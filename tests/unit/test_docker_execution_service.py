@@ -18,6 +18,7 @@ import threading
 import time
 from unittest.mock import MagicMock, patch
 
+import gevent
 import pytest
 
 from purplex.problems_app.services.docker_execution_service import (
@@ -58,6 +59,15 @@ class MockContainer:
     def exec_run(self, cmd, **kwargs):
         """Simulate exec_run - override in tests for specific behavior."""
         return MagicMock(exit_code=0, output=b'{"success": true}')
+
+    def top(self):
+        """Simulate the daemon's process list: only the keep-alive PID 1."""
+        return {
+            "Titles": ["UID", "PID", "PPID", "C", "STIME", "TTY", "TIME", "CMD"],
+            "Processes": [
+                ["1000", "4242", "4200", "0", "10:00", "?", "00:00:00", "python -c"]
+            ],
+        }
 
 
 class MockDockerClient:
@@ -701,6 +711,141 @@ class TestContainerPool:
         pooled_docker_service._return_container_to_pool(mock_container)
 
         assert mock_container in pooled_docker_service.container_pool
+        assert mock_container._removed is False
+
+    def test_return_container_runs_reset_as_sandbox_user_isolated(
+        self, pooled_docker_service
+    ):
+        """The reset runs as the sandbox user and cannot import from /sandbox."""
+        mock_container = MockContainer("container-1")
+        mock_container.exec_run = MagicMock(return_value=MagicMock(exit_code=0))
+
+        pooled_docker_service._return_container_to_pool(mock_container)
+
+        mock_container.exec_run.assert_called_once()
+        kwargs = mock_container.exec_run.call_args.kwargs
+        assert kwargs["cmd"][:3] == ["python", "-I", "-c"]
+        assert kwargs["user"] == "sandbox"
+        assert kwargs["workdir"] == "/"
+
+    def test_failed_reset_destroys_container(self, pooled_docker_service):
+        """A non-zero reset exit means not provably clean: never pool it."""
+        mock_container = MockContainer("container-1")
+        mock_container.exec_run = MagicMock(
+            return_value=MagicMock(exit_code=4, output=b"processes still present")
+        )
+        pooled_docker_service.container_pool = []
+
+        pooled_docker_service._return_container_to_pool(mock_container)
+
+        assert mock_container._removed is True
+        assert pooled_docker_service.container_pool == []
+
+    def test_reset_killed_by_leftover_process_destroys_container(
+        self, pooled_docker_service
+    ):
+        """A reset process that was itself killed (exit 137) is a failure."""
+        mock_container = MockContainer("container-1")
+        mock_container.exec_run = MagicMock(
+            return_value=MagicMock(exit_code=137, output=b"")
+        )
+        pooled_docker_service.container_pool = []
+
+        pooled_docker_service._return_container_to_pool(mock_container)
+
+        assert mock_container._removed is True
+        assert pooled_docker_service.container_pool == []
+
+    def test_reset_exec_error_destroys_container(self, pooled_docker_service):
+        """If the reset cannot even be started, the container is destroyed."""
+        mock_container = MockContainer("container-1")
+        mock_container.exec_run = MagicMock(side_effect=RuntimeError("exec failed"))
+        pooled_docker_service.container_pool = []
+
+        pooled_docker_service._return_container_to_pool(mock_container)
+
+        assert mock_container._removed is True
+        assert pooled_docker_service.container_pool == []
+
+    def test_reset_timeout_destroys_container(self, pooled_docker_service):
+        """A reset that hangs (e.g. stopped by a leftover process) times out."""
+        mock_container = MockContainer("container-1")
+        mock_container.exec_run = MagicMock(side_effect=lambda **kw: gevent.sleep(30))
+        pooled_docker_service.container_pool = []
+
+        started = time.monotonic()
+        with patch(
+            "purplex.problems_app.services.docker_execution_service"
+            ".POOL_CLEANUP_TIMEOUT_SECONDS",
+            0.05,
+        ):
+            pooled_docker_service._return_container_to_pool(mock_container)
+
+        assert time.monotonic() - started < 5
+        assert mock_container._removed is True
+        assert pooled_docker_service.container_pool == []
+
+    def test_leftover_process_seen_by_daemon_destroys_container(
+        self, pooled_docker_service
+    ):
+        """The daemon's process list overrules a reset that reported success."""
+        mock_container = MockContainer("container-1")
+        mock_container.exec_run = MagicMock(return_value=MagicMock(exit_code=0))
+        mock_container.top = MagicMock(
+            return_value={
+                "Titles": ["PID", "CMD"],
+                "Processes": [["4242", "python -c"], ["4311", "sleep 1000"]],
+            }
+        )
+        pooled_docker_service.container_pool = []
+
+        pooled_docker_service._return_container_to_pool(mock_container)
+
+        assert mock_container._removed is True
+        assert pooled_docker_service.container_pool == []
+
+    def test_process_list_error_destroys_container(self, pooled_docker_service):
+        """No process list from the daemon means clean cannot be shown."""
+        mock_container = MockContainer("container-1")
+        mock_container.exec_run = MagicMock(return_value=MagicMock(exit_code=0))
+        mock_container.top = MagicMock(side_effect=RuntimeError("top failed"))
+        pooled_docker_service.container_pool = []
+
+        pooled_docker_service._return_container_to_pool(mock_container)
+
+        assert mock_container._removed is True
+        assert pooled_docker_service.container_pool == []
+
+    def test_process_list_timeout_destroys_container(self, pooled_docker_service):
+        """The daemon-side check is inside the same time budget as the reset."""
+        mock_container = MockContainer("container-1")
+        mock_container.exec_run = MagicMock(return_value=MagicMock(exit_code=0))
+        mock_container.top = MagicMock(side_effect=lambda: gevent.sleep(30))
+        pooled_docker_service.container_pool = []
+
+        started = time.monotonic()
+        with patch(
+            "purplex.problems_app.services.docker_execution_service"
+            ".POOL_CLEANUP_TIMEOUT_SECONDS",
+            0.05,
+        ):
+            pooled_docker_service._return_container_to_pool(mock_container)
+
+        assert time.monotonic() - started < 5
+        assert mock_container._removed is True
+        assert pooled_docker_service.container_pool == []
+
+    def test_dead_container_is_destroyed_without_reset(self, pooled_docker_service):
+        """A run that killed PID 1 leaves a stopped container: just remove it."""
+        mock_container = MockContainer("container-1", status="exited")
+        mock_container.exec_run = MagicMock()
+        pooled_docker_service.container_pool = []
+
+        pooled_docker_service._return_container_to_pool(mock_container)
+
+        mock_container.exec_run.assert_not_called()
+        assert mock_container._removed is True
+        assert pooled_docker_service.container_pool == []
 
     def test_return_container_pool_full(self, pooled_docker_service):
         """When pool is full, returned container should be removed."""
