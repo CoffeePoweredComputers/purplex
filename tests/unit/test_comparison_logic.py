@@ -40,9 +40,10 @@ When adding support for new languages, create language-specific test classes:
 
 import math
 from decimal import Decimal
-from typing import Any
 
 import pytest
+
+from purplex.problems_app.services.test_grading import compare_results
 
 pytestmark = pytest.mark.unit
 
@@ -50,63 +51,8 @@ pytestmark = pytest.mark.unit
 # =============================================================================
 # COMPARISON FUNCTION UNDER TEST
 # =============================================================================
-# This is an exact copy of the function embedded in docker_execution_service.py.
-# Any changes to the production code MUST be mirrored here.
-
-
-def compare_results(actual: Any, expected: Any) -> bool:
-    """
-    Type-aware comparison for test results.
-
-    This comparison is stricter than Python's == operator to catch semantic
-    errors in student code. The key difference is boolean handling.
-
-    Args:
-        actual: The value produced by student code
-        expected: The expected value from the test case
-
-    Returns:
-        True if values are equivalent for grading purposes
-    """
-    # Rule 1: Boolean type strictness (CRITICAL)
-    actual_is_bool = isinstance(actual, bool)
-    expected_is_bool = isinstance(expected, bool)
-
-    if actual_is_bool or expected_is_bool:
-        return actual_is_bool and expected_is_bool and actual == expected
-
-    # Rule 2: Numeric equivalence (after bool check - bool is int subclass)
-    if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
-        return actual == expected
-
-    # Rule 3: String comparison
-    if isinstance(actual, str) and isinstance(expected, str):
-        return actual == expected
-
-    # Rule 4: List/tuple equivalence (JSON converts tuples to lists)
-    if isinstance(actual, (list, tuple)) and isinstance(expected, (list, tuple)):
-        if len(actual) != len(expected):
-            return False
-        return all(
-            compare_results(a, e) for a, e in zip(actual, expected, strict=False)
-        )
-
-    # Rule 5: Dict comparison (recursive)
-    if isinstance(actual, dict) and isinstance(expected, dict):
-        if set(actual.keys()) != set(expected.keys()):
-            return False
-        return all(compare_results(actual[k], expected[k]) for k in actual)
-
-    # Rule 6: None comparison
-    if actual is None and expected is None:
-        return True
-
-    # Rule 7: Type mismatch
-    if type(actual) is not type(expected):
-        return False
-
-    # Rule 8: Direct equality fallback
-    return actual == expected
+# The production comparator itself. It runs on the host (never inside the
+# sandbox), so it can be imported and tested directly.
 
 
 # =============================================================================
