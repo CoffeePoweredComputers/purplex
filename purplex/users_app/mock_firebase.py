@@ -188,50 +188,6 @@ class MockFirebaseAuth:
             raise InvalidIdTokenError(f"Invalid mock token: {str(e)}")
 
     @classmethod
-    def create_custom_token(
-        cls, uid: str, developer_claims: dict | None = None
-    ) -> bytes:
-        """
-        Create a custom token for the given user.
-
-        Args:
-            uid: The user's UID
-            developer_claims: Optional custom claims to include
-
-        Returns:
-            The encoded JWT token as bytes
-        """
-        # Find user by UID
-        email = None
-        name = None
-        for test_email, test_data in cls.TEST_USERS.items():
-            if test_data["uid"] == uid:
-                email = test_email
-                name = test_data["name"]
-                break
-
-        if not email:
-            # Default for unknown UIDs
-            email = f"{uid}@test.local"
-            name = uid
-
-        payload = {
-            "uid": uid,
-            "email": email,
-            "name": name,
-            "iat": int(time.time()),
-            "exp": int(time.time()) + 3600,  # 1 hour expiry
-            "iss": "mock-firebase",
-            "aud": "mock-firebase-project",
-        }
-
-        if developer_claims:
-            payload.update(developer_claims)
-
-        token = jwt.encode(payload, cls.get_mock_secret(), algorithm="HS256")
-        return token.encode() if isinstance(token, str) else token
-
-    @classmethod
     def create_user(
         cls, email: str, password: str = None, display_name: str = None
     ) -> "MockUserRecord":
@@ -252,52 +208,6 @@ class MockFirebaseAuth:
         )
 
     @classmethod
-    def get_user(cls, uid: str) -> "MockUserRecord":
-        """
-        Get a user by UID (mock implementation).
-
-        Args:
-            uid: The user's UID
-
-        Returns:
-            MockUserRecord object
-
-        Raises:
-            UserNotFoundError: If user doesn't exist
-        """
-        # Check test users
-        for email, data in cls.TEST_USERS.items():
-            if data["uid"] == uid:
-                return MockUserRecord(uid=uid, email=email, display_name=data["name"])
-
-        # For development, allow any UID
-        return MockUserRecord(uid=uid, email=f"{uid}@test.local", display_name=uid)
-
-    @classmethod
-    def get_user_by_email(cls, email: str) -> "MockUserRecord":
-        """
-        Get a user by email (mock implementation).
-
-        Args:
-            email: The user's email
-
-        Returns:
-            MockUserRecord object
-        """
-        if email in cls.TEST_USERS:
-            data = cls.TEST_USERS[email]
-            return MockUserRecord(
-                uid=data["uid"], email=email, display_name=data["name"]
-            )
-
-        # For development, create user on the fly
-        return MockUserRecord(
-            uid=f"mock-uid-{email.replace('@', '-').replace('.', '-')}",
-            email=email,
-            display_name=email.split("@")[0],
-        )
-
-    @classmethod
     def delete_user(cls, uid: str) -> None:
         """
         Delete a user (mock implementation - does nothing).
@@ -306,28 +216,6 @@ class MockFirebaseAuth:
             uid: The user's UID
         """
         pass  # No-op in mock
-
-    @classmethod
-    def list_users(
-        cls, page_token: str | None = None, max_results: int = 1000
-    ) -> "MockListUsersPage":
-        """
-        List users (mock implementation).
-
-        Args:
-            page_token: Token for pagination (ignored in mock)
-            max_results: Maximum number of results
-
-        Returns:
-            MockListUsersPage object
-        """
-        users = []
-        for email, data in cls.TEST_USERS.items():
-            users.append(
-                MockUserRecord(uid=data["uid"], email=email, display_name=data["name"])
-            )
-
-        return MockListUsersPage(users=users[:max_results])
 
 
 class MockUserRecord:
@@ -344,18 +232,6 @@ class MockUserRecord:
         self.tokens_valid_after_timestamp = int(time.time())
 
 
-class MockListUsersPage:
-    """Mock implementation of Firebase ListUsersPage"""
-
-    def __init__(self, users: list[MockUserRecord], next_page_token: str | None = None):
-        self.users = users
-        self.next_page_token = next_page_token
-
-    def iterate_all(self):
-        """Iterate through all users"""
-        return iter(self.users)
-
-
 class InvalidIdTokenError(Exception):
     """Raised when an ID token is invalid"""
 
@@ -366,41 +242,3 @@ class ExpiredIdTokenError(Exception):
     """Raised when an ID token has expired"""
 
     pass
-
-
-class UserNotFoundError(Exception):
-    """Raised when a user is not found"""
-
-    pass
-
-
-# Convenience function for creating test tokens
-def create_test_token(email: str) -> str:
-    """
-    Create a test token for the given email.
-
-    This is a convenience function for testing.
-
-    Args:
-        email: The user's email address
-
-    Returns:
-        A valid mock Firebase token
-    """
-    if email in MockFirebaseAuth.TEST_USERS:
-        uid = MockFirebaseAuth.TEST_USERS[email]["uid"]
-        name = MockFirebaseAuth.TEST_USERS[email]["name"]
-    else:
-        uid = f"mock-uid-{email.replace('@', '-').replace('.', '-')}"
-        name = email.split("@")[0]
-
-    payload = {
-        "uid": uid,
-        "email": email,
-        "name": name,
-        "iat": int(time.time()),
-        "exp": int(time.time()) + 3600,  # 1 hour expiry
-        "email_verified": True,
-    }
-
-    return jwt.encode(payload, MockFirebaseAuth.get_mock_secret(), algorithm="HS256")

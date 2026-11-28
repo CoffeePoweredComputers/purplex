@@ -8,14 +8,11 @@
       "courses": "Courses"
     },
     "users": {
-      "title": "User Management",
       "console": "User Management Console",
-      "searchPlaceholder": "Search users...",
       "searchByUsernameOrEmail": "Search by username or email...",
       "role": "Role",
       "email": "Email",
       "username": "Username",
-      "status": "Status",
       "actions": "Actions",
       "allRoles": "All Roles",
       "clearFilters": "Clear Filters",
@@ -32,10 +29,8 @@
       "failedToUpdateRole": "Failed to update user role. Please try again."
     },
     "problems": {
-      "title": "Problem Management",
       "create": "Create Problem",
       "edit": "Edit Problem",
-      "delete": "Delete Problem",
       "addNew": "Add New Problem",
       "noProblems": "No Problems",
       "emptyInstructor": "You haven't created any problems yet. Create your first one!",
@@ -71,11 +66,9 @@
       "deleteHasSubmissionsHint": "Deactivate the problem instead to hide it from students.",
       "deleteFailed": "Delete failed",
       "deleteFailedMessage": "Please try again.",
-      "problemDeleted": "Problem deleted",
       "failedToDeleteProblem": "Failed to delete problem"
     },
     "problemSets": {
-      "title": "Problem Sets",
       "addNew": "Add New Problem Set",
       "noProblemSets": "No Problem Sets",
       "emptyInstructor": "You haven't created any problem sets yet. Create your first one!",
@@ -311,7 +304,6 @@
       }
     },
     "courses": {
-      "title": "Courses",
       "createCourse": "Create Course",
       "noCourses": "No Courses Yet",
       "emptyInstructor": "You haven't created any courses yet. Create your first one!",
@@ -357,7 +349,6 @@
       "activeHint": "Active courses are visible to enrolled students",
       "enrollmentOpen": "Enrollment is open",
       "enrollmentHint": "Allow new students to enroll in this course",
-      "backToMyCourses": "Back to My Courses",
       "failedToSaveCourse": "Failed to save course",
       "failedToDeleteCourse": "Failed to delete course",
       "deleting": "Deleting..."
@@ -379,7 +370,6 @@
       "removeConfirmMessage": "Are you sure you want to remove \"{name}\" from this course?",
       "removeFromCourse": "Remove from course",
       "failedToRemove": "Failed to remove student",
-      "backToMyCourses": "Back to My Courses",
       "loadingStudents": "Loading students...",
       "errorLabel": "Error:",
       "unableToLoadStudents": "Unable to Load Students",
@@ -484,7 +474,6 @@
       "probeSettings": {
         "title": "Probe Settings",
         "sectionDescription": "Configure how students can query the oracle function to discover its behavior.",
-        "cooldownAttemptsHint": "Number of submissions required before probes are refilled",
         "showFunctionSignature": "Show Function Signature",
         "studentsSeeTypes": "Students see types",
         "typesHidden": "Types hidden",
@@ -571,8 +560,6 @@
         "displayModeImage": "Image",
         "displayModeTerminal": "Terminal Interaction",
         "displayModeFunctionTable": "Function Call Table",
-        "promptImage": "Prompt Image",
-        "promptImageDescription": "Configure the image that students will see and explain.",
         "imageUrlLabel": "Image URL *",
         "invalidUrl": "Please enter a valid URL",
         "altTextLabel": "Alt Text",

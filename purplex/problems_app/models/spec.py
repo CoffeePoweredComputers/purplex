@@ -82,9 +82,6 @@ class SpecProblem(Problem):
         """
         return self.segmentation_threshold if self.segmentation_threshold > 0 else 2
 
-    def get_segmentation_examples(self):
-        return self.segmentation_config.get("examples", {})
-
     @property
     def test_cases_count(self):
         return self.test_cases.count()

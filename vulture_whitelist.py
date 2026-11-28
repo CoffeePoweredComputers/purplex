@@ -19,39 +19,21 @@ these exact parameter names in their interfaces. We suppress these via
 # DRF dynamically calls these - vulture can't trace the dispatch.
 
 from purplex.users_app.permissions import (
-    CanAccessAdminPanel,
-    CanManageCourse,
-    CanManageProblems,
-    CanSubmitCode,
-    CanViewCourseAnalytics,
-    CanViewResearchData,
-    CanViewSubmission,
     IsAdmin,
     IsAuthenticated,
-    IsCourseEnrolled,
     IsCourseInstructor,
     IsInstructor,
-    IsInstructorOrAdmin,
-    IsOwner,
-    IsOwnerOrReadOnly,
+    IsInstructorAndOwner,
+    IsPrimaryCourseInstructor,
 )
 
 # Mark the classes themselves as used (DRF dispatches to these)
 IsAuthenticated
-IsOwnerOrReadOnly
-IsInstructorOrAdmin
 IsAdmin
 IsInstructor
 IsCourseInstructor
-IsCourseEnrolled
-IsOwner
-CanViewSubmission
-CanSubmitCode
-CanManageCourse
-CanViewCourseAnalytics
-CanAccessAdminPanel
-CanManageProblems
-CanViewResearchData
+IsPrimaryCourseInstructor
+IsInstructorAndOwner
 
 
 # =============================================================================
@@ -61,20 +43,11 @@ from purplex.problems_app.services.docker_execution_service import (  # noqa: E4
     DockerExecutionService,
 )
 from purplex.problems_app.services.docker_service_factory import (  # noqa: E402
-    DockerServiceFactory,
+    SharedDockerServiceContext,
 )
 
 DockerExecutionService.__exit__
-DockerServiceFactory.__exit__
-
-
-# =============================================================================
-# Mock Firebase (Development Only)
-# =============================================================================
-from purplex.users_app.mock_firebase import MockAuth, MockFirebaseAdmin  # noqa: E402
-
-MockAuth.verify_id_token
-MockFirebaseAdmin.list_users
+SharedDockerServiceContext.__exit__
 
 
 # =============================================================================
@@ -85,14 +58,6 @@ from purplex.problems_app.repositories.base_repository import (  # noqa: E402
 )
 
 BaseRepository.get_by_id
-BaseRepository.get_all
-BaseRepository.filter_with_select_related
-BaseRepository.filter_with_prefetch
-BaseRepository.get_first
-BaseRepository.get_last
-BaseRepository.paginate
-BaseRepository._get_queryset
-BaseRepository._build_optimized_queryset
 
 
 # =============================================================================

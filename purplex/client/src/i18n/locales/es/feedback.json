@@ -2,25 +2,8 @@
   "feedback": {
     "loading": "Generando retroalimentación...",
     "emptyState": "¡Envía una respuesta para comenzar a recibir retroalimentación!",
-    "yourResponse": "Tu respuesta",
     "yourExplanation": "Tu Explicación",
-    "comprehension": {
-      "sectionTitle": "Nivel de Comprensión",
-      "sectionDescription": "Muestra qué tan general vs. línea por línea es tu explicación",
-      "level": {
-        "relational": "¡Excelente!",
-        "multiStructural": "Demasiado detallado",
-        "default": "Analizado"
-      },
-      "description": {
-        "relational": "Comprensión de alto nivel",
-        "multiStructural": "Revisa las mejoras sugeridas",
-        "default": "Ver análisis"
-      }
-    },
     "correctness": {
-      "sectionTitle": "Corrección",
-      "sectionDescription": "Múltiples interpretaciones de IA de tu descripción probadas contra pruebas unitarias",
       "label": "CORRECCIÓN",
       "status": {
         "notYetWorking": "Aún no funciona",
@@ -80,9 +63,6 @@
       "expectedInline": "esperado",
       "lockedRow": "{count} pruebas más · se desbloquean cuando la prueba {n} pase",
       "lockedRowOne": "1 prueba más · se desbloquea cuando la prueba {n} pase"
-    },
-    "solution": {
-      "title": "Solución {current} de {total}"
     },
     "attempts": {
       "label": "Entregas Anteriores:",
@@ -172,21 +152,12 @@
       "title": "Análisis del Nivel de Comprensión",
       "levelUnderstanding": "Comprensión {level}",
       "sizeLabel": "Tamaño",
-      "openInNewTab": "Abrir en nueva pestaña",
-      "openInNewTabAriaLabel": "Abrir análisis de comprensión en nueva pestaña",
       "closeEsc": "Cerrar (ESC)",
       "closeModal": "Cerrar modal",
       "relationalFeedback": "¡Excelente! Tus {count} segmentos muestran comprensión de alto nivel.",
       "multiStructuralFeedback": "Tus {count} segmentos son demasiado detallados. Intenta describir el propósito general en {goal} o menos segmentos.",
       "explanationRelational": "Te enfocaste en el propósito general. Esto muestra una sólida comprensión conceptual.",
       "explanationMultiStructural": "Proporcionaste detalle línea por línea. Intenta enfocarte en el objetivo principal.",
-      "newTabTitle": "Análisis de Comprensión",
-      "feedbackLabel": "Retroalimentación",
-      "explanationLabel": "Explicación",
-      "segmentsHeading": "Segmentos",
-      "segmentLabel": "Segmento {id}",
-      "linesLabel": "Líneas",
-      "referenceCodeHeading": "Código de Referencia",
       "levelExcellent": "Excelente",
       "levelDetailed": "Detallado",
       "levelUnknown": "Desconocido",

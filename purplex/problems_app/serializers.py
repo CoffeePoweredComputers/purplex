@@ -1,7 +1,6 @@
 from rest_framework import serializers
 from rest_polymorphic.serializers import PolymorphicSerializer
 
-from .handlers import get_handler, is_registered
 from .models import (
     Course,
     CourseEnrollment,
@@ -402,44 +401,6 @@ class AdminProbeableCodeProblemSerializer(ProbeableCodeProblemSerializer):
 # ============================================================================
 # Type-Specific Serializers for Problem Set Context
 # ============================================================================
-
-
-class HandlerConfigMixin:
-    """Mixin for serializers that need handler-provided configuration."""
-
-    def _get_handler_config(self, problem):
-        """Get full config from handler, cached per serialization."""
-        if not hasattr(self, "_handler_config_cache"):
-            self._handler_config_cache = {}
-        if problem.pk not in self._handler_config_cache:
-            if is_registered(problem.problem_type):
-                handler = get_handler(problem.problem_type)
-                self._handler_config_cache[problem.pk] = handler.get_problem_config(
-                    problem
-                )
-            else:
-                self._handler_config_cache[problem.pk] = {}
-        return self._handler_config_cache[problem.pk]
-
-    def get_display_config(self, problem):
-        """Get display configuration from handler."""
-        return self._get_handler_config(problem).get("display", {})
-
-    def get_input_config(self, problem):
-        """Get input configuration from handler."""
-        return self._get_handler_config(problem).get("input", {})
-
-    def get_hints_config(self, problem):
-        """Get hints configuration from handler."""
-        return self._get_handler_config(problem).get("hints", {})
-
-    def get_feedback_config(self, problem):
-        """Get feedback configuration from handler."""
-        return self._get_handler_config(problem).get("feedback", {})
-
-    def get_probe_config(self, problem):
-        """Get probe configuration from handler."""
-        return self._get_handler_config(problem).get("probe", {})
 
 
 # ============================================================================

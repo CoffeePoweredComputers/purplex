@@ -1,11 +1,11 @@
 """
 Tests for Submission related_name cleanup (Change 7, P2).
 
-The Submission model's FKs all use related_name="new_submissions" (a migration
-artifact). After cleanup, they should use related_name="submissions".
+The Submission model's FKs used related_name="new_submissions" (a migration
+artifact) and were renamed to related_name="submissions".
 
-- Filter-based access is unaffected by related_name (regression, always passes)
-- Reverse-relation accessor tests are xfail before rename, pass after
+- Filter-based access is unaffected by related_name (regression)
+- Reverse-relation accessor tests pin the renamed accessors
 """
 
 import pytest

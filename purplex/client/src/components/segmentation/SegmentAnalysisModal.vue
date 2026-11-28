@@ -360,17 +360,11 @@ onMounted(() => {
   gap: var(--spacing-sm);
 }
 
-.badge-count,
 .badge-level {
   padding: 2px var(--spacing-sm);
   border-radius: var(--radius-xs);
   font-size: var(--font-size-xs);
   font-weight: 600;
-}
-
-.badge-count {
-  background: var(--color-border);
-  color: var(--color-text-muted);
 }
 
 

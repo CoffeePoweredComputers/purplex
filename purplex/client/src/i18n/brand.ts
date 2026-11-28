@@ -101,13 +101,6 @@ export function getBrandName(locale: string): string {
 }
 
 /**
- * Get language info by code
- */
-export function getLanguageInfo(code: string): LanguageInfo | undefined {
-  return SUPPORTED_LANGUAGES.find(lang => lang.code === code);
-}
-
-/**
  * Check if a locale uses non-Latin script for the brand
  */
 export function usesNonLatinBrand(locale: string): boolean {

@@ -103,23 +103,6 @@ class UserService:
         return stats
 
     @classmethod
-    def is_admin(cls, user: User) -> bool:
-        """
-        Check if user is an admin.
-
-        Args:
-            user: User instance
-
-        Returns:
-            True if user is admin
-        """
-        if user.is_superuser:
-            return True
-
-        profile = cls.get_user_profile(user)
-        return profile and profile.role == "admin"
-
-    @classmethod
     def is_instructor(cls, user: User) -> bool:
         """
         Check if user is an instructor or admin.

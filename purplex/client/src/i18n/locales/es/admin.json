@@ -8,14 +8,11 @@
       "courses": "Cursos"
     },
     "users": {
-      "title": "Gestión de Usuarios",
       "console": "Consola de Gestión de Usuarios",
-      "searchPlaceholder": "Buscar usuarios...",
       "searchByUsernameOrEmail": "Buscar por nombre de usuario o correo...",
       "role": "Rol",
       "email": "Correo electrónico",
       "username": "Nombre de usuario",
-      "status": "Estado",
       "actions": "Acciones",
       "allRoles": "Todos los Roles",
       "clearFilters": "Limpiar Filtros",
@@ -32,10 +29,8 @@
       "failedToUpdateRole": "No se pudo actualizar el rol del usuario. Inténtalo de nuevo."
     },
     "problems": {
-      "title": "Gestión de Problemas",
       "create": "Crear Problema",
       "edit": "Editar Problema",
-      "delete": "Eliminar Problema",
       "addNew": "Agregar Nuevo Problema",
       "noProblems": "Sin Problemas",
       "emptyInstructor": "Aún no has creado ningún problema. ¡Crea el primero!",
@@ -71,11 +66,9 @@
       "deleteHasSubmissionsHint": "Desactiva el problema en su lugar para ocultarlo de los estudiantes.",
       "deleteFailed": "Error al eliminar",
       "deleteFailedMessage": "Por favor, inténtalo de nuevo.",
-      "problemDeleted": "Problema eliminado",
       "failedToDeleteProblem": "No se pudo eliminar el problema"
     },
     "problemSets": {
-      "title": "Conjuntos de Problemas",
       "addNew": "Agregar Nuevo Conjunto de Problemas",
       "noProblemSets": "Sin Conjuntos de Problemas",
       "emptyInstructor": "Aún no has creado ningún conjunto de problemas. ¡Crea el primero!",
@@ -311,7 +304,6 @@
       }
     },
     "courses": {
-      "title": "Cursos",
       "createCourse": "Crear Curso",
       "noCourses": "Aún No Hay Cursos",
       "emptyInstructor": "Aún no has creado ningún curso. ¡Crea el primero!",
@@ -357,7 +349,6 @@
       "activeHint": "Los cursos activos son visibles para los estudiantes inscritos",
       "enrollmentOpen": "La inscripción está abierta",
       "enrollmentHint": "Permitir que nuevos estudiantes se inscriban en este curso",
-      "backToMyCourses": "Volver a Mis Cursos",
       "failedToSaveCourse": "No se pudo guardar el curso",
       "failedToDeleteCourse": "No se pudo eliminar el curso",
       "deleting": "Eliminando..."
@@ -379,7 +370,6 @@
       "removeConfirmMessage": "¿Estás seguro de que quieres eliminar a \"{name}\" de este curso?",
       "removeFromCourse": "Eliminar del curso",
       "failedToRemove": "No se pudo eliminar al estudiante",
-      "backToMyCourses": "Volver a Mis Cursos",
       "loadingStudents": "Cargando estudiantes...",
       "errorLabel": "Error:",
       "unableToLoadStudents": "No se pudieron cargar los estudiantes",
@@ -484,7 +474,6 @@
       "probeSettings": {
         "title": "Configuración de Sondeos",
         "sectionDescription": "Configura cómo los estudiantes pueden consultar la función oráculo para descubrir su comportamiento.",
-        "cooldownAttemptsHint": "Número de entregas necesarias antes de que los sondeos se recarguen",
         "showFunctionSignature": "Mostrar Firma de la Función",
         "studentsSeeTypes": "Los estudiantes ven los tipos",
         "typesHidden": "Tipos ocultos",
@@ -571,8 +560,6 @@
         "displayModeImage": "Imagen",
         "displayModeTerminal": "Interacción de Terminal",
         "displayModeFunctionTable": "Tabla de Llamadas a Función",
-        "promptImage": "Imagen del Enunciado",
-        "promptImageDescription": "Configura la imagen que los estudiantes verán y explicarán.",
         "imageUrlLabel": "URL de la Imagen *",
         "invalidUrl": "Por favor, ingresa una URL válida",
         "altTextLabel": "Texto Alternativo",
