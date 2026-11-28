@@ -15,6 +15,7 @@ defined and never read. They do not prove that a reader uses the value well.
 """
 
 import ast
+import json
 import os
 import re
 import subprocess
@@ -221,6 +222,93 @@ class TestCeleryConfiguration:
         assert settings.CELERY_RESULT_BACKEND == config.redis_url
         assert app.conf.broker_url == config.redis_url
         assert app.conf.result_backend == config.redis_url
+
+    @pytest.mark.parametrize(
+        ("environment", "expected"),
+        [
+            pytest.param(
+                "production",
+                {
+                    "task_time_limit": 1800,
+                    "task_soft_time_limit": 1500,
+                    "worker_prefetch_multiplier": 4,
+                },
+                id="production",
+            ),
+            pytest.param(
+                "development",
+                {
+                    "task_time_limit": 300,
+                    "task_soft_time_limit": 240,
+                    "worker_prefetch_multiplier": 4,
+                },
+                id="development",
+            ),
+        ],
+    )
+    def test_effective_celery_values(self, environment, expected, tmp_path):
+        """The values the workers really run with, read from ``app.conf``.
+
+        The time limits come from the Django settings (``CELERY_TASK_TIME_LIMIT``
+        and ``CELERY_TASK_SOFT_TIME_LIMIT``, whose defaults depend on the
+        environment), so production needs its own interpreter. A long AI
+        pipeline relies on the 30-minute production limit: do not lower it by
+        adding a value to ``celery_simple.py`` or changing the default.
+        """
+        expected = {
+            **expected,
+            "task_serializer": "json",
+            "result_serializer": "json",
+            "accept_content": ["json"],
+            "timezone": "UTC",
+            "enable_utc": True,
+            "task_track_started": True,
+            "task_acks_late": True,
+        }
+        probe = (
+            "import json; from purplex.celery_simple import app; "
+            f"print(json.dumps({{k: app.conf[k] for k in {sorted(expected)!r}}}))"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            env=_environment_for(environment, tmp_path),
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout.strip().splitlines()[-1]) == expected
+
+    def test_celery_simple_sets_no_key_that_a_django_setting_overrides(self):
+        """A value in ``app.conf.update()`` loses to a ``CELERY_*`` setting.
+
+        ``config_from_object(..., namespace="CELERY")`` makes the Django
+        settings win, so such a line is dead and its value misleading:
+        ``task_time_limit=300`` sat here for months while production ran with
+        1800. Set the value in the settings, or only here, never in both.
+        """
+        tree = ast.parse(
+            (PACKAGE_ROOT / "celery_simple.py").read_text(encoding="utf-8")
+        )
+        update_calls = [
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call)
+            and ast.unparse(node.func) == "app.conf.update"
+        ]
+        assert len(update_calls) == 1
+        keys = {keyword.arg for keyword in update_calls[0].keywords}
+        assert "task_acks_late" in keys  # the scan found the real block
+
+        settings_source = "\n".join(
+            path.read_text(encoding="utf-8") for path in SETTINGS_DIR.glob("*.py")
+        )
+        defined = set(re.findall(r"^CELERY_(\w+)\s*=", settings_source, re.MULTILINE))
+        assert "TASK_TIME_LIMIT" in defined  # the scan found the real settings
+
+        shadowed = sorted(key for key in keys if key.upper() in defined)
+        assert shadowed == []
 
 
 class TestNoUnreadSettings:

@@ -52,23 +52,19 @@ if _is_celery_worker:
         print("⚠ psycogreen not installed - using gevent monkey-patch only")
         print("  Install with: pip install psycogreen")
 
-# Defaults only: a CELERY_* Django setting of the same name wins over a value
-# given here. The broker and result backend are not set here at all. Celery
-# reads the CELERY_BROKER_URL / CELERY_RESULT_BACKEND environment variables
-# itself and otherwise uses the settings of those names in settings/base.py.
+# Only keys that no CELERY_* Django setting defines belong here. Because of
+# config_from_object(..., namespace="CELERY") above, a setting of the same name
+# wins over a value given here, so a duplicate would be dead and misleading.
+# Set in the settings instead: the task time limits (CELERY_TASK_TIME_LIMIT and
+# CELERY_TASK_SOFT_TIME_LIMIT, 1800 s / 1500 s in production), serializers,
+# timezone, task_track_started and the production worker prefetch multiplier.
+# The broker and result backend are not set here either: Celery reads the
+# CELERY_BROKER_URL / CELERY_RESULT_BACKEND environment variables itself and
+# otherwise uses the settings of those names in settings/base.py.
+# tests/unit/test_settings_hygiene.py enforces this and pins the effective values.
 app.conf.update(
-    # Serialization
-    task_serializer="json",
-    accept_content=["json"],
-    result_serializer="json",
-    timezone="UTC",
     enable_utc=True,
-    # Task execution
-    task_track_started=True,
-    task_time_limit=300,  # 5 minutes hard limit
-    task_soft_time_limit=240,  # 4 minutes soft limit
     task_acks_late=True,
-    worker_prefetch_multiplier=4,
     # Simple retry policy
     task_default_retry_delay=30,
     task_max_retries=3,
