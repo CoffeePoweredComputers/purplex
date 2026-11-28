@@ -402,6 +402,39 @@ class TestGradingStaysCorrect:
         assert hidden_row["actual_output"] is None
         assert result["testsPassed"] == 1
 
+    def test_return_whose_serialization_raises_fails_only_that_test(self, service):
+        """Any exception while serializing a return value is that test's error.
+
+        Catching only TypeError/ValueError/RecursionError let other exceptions
+        abort the runner, failing tests that had already passed.
+        """
+        code = (
+            "class Weird(dict):\n"
+            "    def items(self):\n"
+            "        raise ZeroDivisionError('nope')\n"
+            "def mystery(n):\n"
+            "    return Weird(a=1) if n == 7 else n * n + 1\n"
+        )
+        result = grade(service, code)
+        assert_hidden_test_failed(result)
+        visible_row, hidden_row = result["results"]
+        assert visible_row["isSuccessful"] is True
+        assert hidden_row["error"] == "returned a Weird, which can't be compared"
+        assert result["testsPassed"] == 1
+
+    def test_output_after_the_result_line_does_not_fail_grading(self, service):
+        """Stderr written after the result line (warnings, atexit, Docker log
+        interleaving) must not turn a correct solution into 0/N."""
+        code = (
+            "import atexit\n"
+            "import sys\n"
+            "atexit.register(lambda: print('ResourceWarning: noise', file=sys.stderr))\n"
+            + CORRECT
+        )
+        result = grade(service, code)
+        assert result["success"] is True
+        assert result["testsPassed"] == 2
+
     def test_syntax_error_fails_every_test(self, service):
         result = grade(service, "def mystery(n)\n    return 50\n")
         assert_hidden_test_failed(result)

@@ -293,7 +293,9 @@ def _purplex_run_tests(_purplex_all_inputs):
             # NaN and Infinity pass through, as they always have.
             try:
                 _value = _json.loads(_json.dumps(_actual))
-            except (TypeError, ValueError, RecursionError):
+            # Any exception here belongs to this test only: the return value
+            # is student-controlled and may raise anything while serializing.
+            except Exception:
                 _records.append(
                     {
                         "index": _index,
@@ -329,8 +331,12 @@ _purplex_run_tests(__ALL_INPUTS__)
 def parse_result_records(output: str, test_count: int) -> dict[int, dict] | None:
     """Read the runner's result line from sandbox output.
 
-    Everything in ``output`` is untrusted. Only the last line is considered and
-    it must be a framed JSON list. Each usable record names a test index in
+    Everything in ``output`` is untrusted. Only the last line that starts with
+    the marker is considered (stderr is merged into the output, so warnings or
+    atexit output may follow it), and it must be a framed JSON list. Taking
+    the last marker line instead of the last line gives a forger nothing: a
+    forged line can only claim actual values, which are graded against
+    expected outputs the container never sees. Each usable record names a test index in
     range and carries either a ``value`` or a string ``error``; other keys are
     ignored, malformed records are skipped, and the last record for an index
     wins.
@@ -339,11 +345,13 @@ def parse_result_records(output: str, test_count: int) -> dict[int, dict] | None
         ``{index: {"value": ...} | {"error": str}}``, or None when the output
         does not end with a well-formed result line.
     """
-    lines = output.strip().splitlines()
-    if not lines or not lines[-1].startswith(RESULT_MARKER):
+    result_lines = [
+        line for line in output.splitlines() if line.startswith(RESULT_MARKER)
+    ]
+    if not result_lines:
         return None
     try:
-        payload = json.loads(lines[-1][len(RESULT_MARKER) :])
+        payload = json.loads(result_lines[-1][len(RESULT_MARKER) :])
     except (ValueError, RecursionError):
         return None
     if not isinstance(payload, list):

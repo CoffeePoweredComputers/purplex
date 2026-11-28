@@ -2089,13 +2089,29 @@ class TestParseResultRecords:
             RESULT_MARKER + "not json",
             RESULT_MARKER + '{"index": 0, "value": 1}',
             RESULT_MARKER + '"passed"',
-            RESULT_MARKER + '[{"index": 0, "value": 1}]\ntrailing line',
             "prefix " + RESULT_MARKER + '[{"index": 0, "value": 1}]',
             RESULT_MARKER + "[" * 100_000,
+            # The LAST marker line decides; a malformed one is not skipped
+            # in favour of an earlier well-formed one.
+            RESULT_MARKER + '[{"index": 0, "value": 1}]\n' + RESULT_MARKER + "junk",
         ],
     )
-    def test_output_without_a_final_result_line_is_rejected(self, output):
+    def test_output_without_a_valid_result_line_is_rejected(self, output):
         assert parse_result_records(output, 1) is None
+
+    def test_output_after_the_result_line_is_ignored(self):
+        """stderr is merged in, so warnings may follow the result line."""
+        output = RESULT_MARKER + '[{"index": 0, "value": 1}]\nResourceWarning: x\n'
+        assert parse_result_records(output, 1) == {0: {"value": 1}}
+
+    def test_last_result_line_wins(self):
+        output = (
+            RESULT_MARKER
+            + '[{"index": 0, "value": 1}]\nnoise\n'
+            + RESULT_MARKER
+            + '[{"index": 0, "value": 2}]'
+        )
+        assert parse_result_records(output, 1) == {0: {"value": 2}}
 
     @pytest.mark.parametrize(
         "record",
