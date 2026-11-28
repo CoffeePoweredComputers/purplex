@@ -174,8 +174,10 @@ class ActivityEvent(models.Model):
     """
     Append-only activity event log.
 
-    Retention: 3 years active. Events older than 3 years exported to
-    Parquet via `manage.py archive_activity_events` before deletion.
+    Retention: 3 years active (DATA_RETENTION["ACTIVITY_EVENTS_YEARS"]).
+    Archival: export to Parquet before purge; no archive command exists yet.
+    Cleanup: `manage.py cleanup_expired_data` only reports old events until
+    archival exists.
     Estimated volume: ~6M rows/semester (500 students x 100 events/hr x 4hr x 30d).
     """
 ```

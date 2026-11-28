@@ -3,8 +3,8 @@
 ## Code Quality Checks
 
 Code quality is enforced through:
-- **Linting**: `make lint` runs flake8 (Python) and eslint (TypeScript)
-- **Formatting**: `make format` runs black and isort
+- **Linting**: `make lint` runs ruff (Python: `ruff check` and `ruff format --check`) and eslint (TypeScript), the same checks as CI
+- **Formatting**: `make format` runs `ruff format` and ruff's import sorting
 - **Pre-commit hooks**: See `.pre-commit-config.yaml`
 - **Code review**: Follow patterns in [STANDARDS.md](./STANDARDS.md) and [PATTERNS.md](./PATTERNS.md)
 

@@ -5,7 +5,7 @@
 Views (controllers) -> Services (business logic) -> Repositories (data access).
 
 - **Views** must not import model classes or call Django ORM (`Model.objects.*`, `instance.save()`, `instance.delete()`). Serializer `.save()` is fine.
-- **Services** never import or call Django ORM — they call repository methods.
+- **Services** call repository methods instead of the Django ORM. The only allowed exceptions are the ones whitelisted in the architecture tests: direct ORM use in `EXCEPTIONS` (`tests/unit/test_repository_pattern.py`) and runtime model imports in `ALLOWED_RUNTIME_MODEL_IMPORTS` (`tests/unit/test_service_isolation.py`). Flag any service ORM use or runtime model import that is not whitelisted there.
 - **Repositories** prefer concrete types (`list[Model]`, `Model | None`, primitives) over QuerySets. Intentional QuerySet returns for DRF validation, pagination, or annotated listings are allowed.
 
 Flag any violation of these boundaries.

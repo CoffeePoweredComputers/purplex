@@ -23,7 +23,7 @@ pytest --cov=purplex --cov-report=html
 | `pytest tests/integration/` | Run only integration tests |
 | `pytest -m unit` | Run tests marked as unit |
 | `pytest -m integration` | Run tests marked as integration |
-| `pytest -n auto` | Run tests in parallel (faster) |
+| `pytest -n auto` | Run tests in parallel (needs `pip install pytest-xdist`; it is not in `requirements.txt`, CI installs it separately) |
 | `pytest -v` | Verbose output |
 | `pytest -x` | Stop on first failure |
 | `pytest --lf` | Re-run last failed tests |
@@ -80,11 +80,11 @@ Configured in `.github/workflows/ci.yml`.
 
 ### Status Checks
 
-- **Lint** - Code quality (flake8, black, isort, eslint, typecheck)
+- **Lint** - Code quality (ruff check, ruff format --check, eslint, stylelint; typecheck runs but is not required)
 - **Unit Tests** - Python 3.11 & 3.12 (min 30% coverage, required)
 - **Integration Tests** - Workflow tests (allowed to fail)
 - **Frontend Tests** - Vue component tests (required)
-- **Security** - Bandit, Safety, Trivy scans
+- **Security** - runs from `.github/workflows/security.yml`, not `ci.yml`: pip-audit, yarn audit, Bandit, Semgrep, Gitleaks, and Trivy (scheduled or manual runs only)
 - **Build** - Docker images (depends on all tests passing)
 
 ### Coverage Requirements
