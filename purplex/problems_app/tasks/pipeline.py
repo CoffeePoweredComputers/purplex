@@ -41,6 +41,9 @@ except ImportError:
 from purplex.problems_app.repositories import ProblemRepository
 from purplex.problems_app.services.ai_generation_service import AITestGenerationService
 from purplex.problems_app.services.course_service import CourseService
+from purplex.problems_app.services.docker_execution_service import (
+    ExecutionRateLimitedError,
+)
 from purplex.problems_app.services.docker_service_factory import (
     SharedDockerServiceContext,
 )
@@ -285,10 +288,81 @@ def generate_variations_helper(
     return result.get("variations", [])
 
 
-def test_variation_helper(
-    code: str, problem_id: int, variation_index: int
+def admit_code_execution(user_id: int | None) -> None:
+    """Charge the submitting user's execution rate limit once for a submission.
+
+    One submission may need several sandbox runs (EiPL tests five generated
+    variations), so the limit is charged here, once, and the runs themselves
+    pass ``enforce_rate_limit=False``.
+
+    Raises:
+        ExecutionRateLimitedError: the user is over the limit. Let it propagate
+            so the task fails as an infrastructure error. Catching it and
+            recording zero passed tests would grade a submission nobody ran.
+    """
+    with SharedDockerServiceContext() as service:
+        service.admit_submission(user_id)
+
+
+def report_rate_limited(
+    pipeline: str,
+    task_id: str,
+    user_id: int | None,
+    error: ExecutionRateLimitedError,
+    sentry_txn: Any = None,
+) -> None:
+    """Tell the student they were throttled, without raising an alarm.
+
+    Throttling is the limit working as designed, so it is logged at WARNING
+    and never sent to Sentry: no ``capture_exception``, and no ERROR record
+    (the logging integration turns those into events). The tasks also list
+    the exception in ``throws`` so Celery and Sentry's Celery integration
+    treat the failed task as expected.
+    """
+    logger.warning(
+        f"{pipeline} pipeline refused by the execution rate limit: "
+        f"task_id={task_id}, user_id={user_id}"
+    )
+    publish_error(task_id, str(error))
+    if sentry_txn:
+        sentry_txn.set_status("resource_exhausted")
+        sentry_txn.finish()
+
+
+def run_code_submission(
+    code: str, function_name: str, test_cases: list[dict], user_id: int | None
 ) -> dict[str, Any]:
-    """Helper function to test a single variation using repository layer."""
+    """Charge one submission and run it against its test cases.
+
+    With no test cases there is nothing to run: the submission is not charged
+    and the Docker service is not constructed. The result is what the sandbox
+    reports for an empty test list as far as grading goes (0 of 0).
+
+    Raises:
+        ExecutionRateLimitedError: the user is over the limit; nothing ran.
+    """
+    if not test_cases:
+        return {"testsPassed": 0, "totalTests": 0, "results": [], "success": False}
+
+    with SharedDockerServiceContext() as service:
+        service.admit_submission(user_id)
+        return service.test_solution(
+            code,
+            function_name,
+            test_cases,
+            user_id=user_id,
+            enforce_rate_limit=False,
+        )
+
+
+def test_variation_helper(
+    code: str, problem_id: int, variation_index: int, user_id: int | None = None
+) -> dict[str, Any]:
+    """Helper function to test a single variation using repository layer.
+
+    ``user_id`` is the submitting user. The caller must already have charged
+    the submission with ``admit_code_execution``.
+    """
     # Get problem through repository
     problem = ProblemRepository.get_by_id(problem_id)
     if not problem:
@@ -304,9 +378,13 @@ def test_variation_helper(
 
     # Test the code using shared Docker service (no cleanup needed)
     with SharedDockerServiceContext() as service:
-        # Set user context for async task (no user context in celery tasks)
-        service.set_user_context(f"task_{variation_index}")
-        result = service.test_solution(code, problem.function_name, test_cases)
+        result = service.test_solution(
+            code,
+            problem.function_name,
+            test_cases,
+            user_id=user_id,
+            enforce_rate_limit=False,
+        )
 
     # DEBUG: Log raw Docker result to capture errors
     logger.warning(
@@ -700,7 +778,11 @@ def save_submission_helper(
     return result_data
 
 
-@shared_task(bind=True, name="pipeline.execute_eipl")
+@shared_task(
+    bind=True,
+    name="pipeline.execute_eipl",
+    throws=(ExecutionRateLimitedError,),
+)
 def execute_eipl_pipeline(
     self,
     problem_id: int,
@@ -858,19 +940,31 @@ def execute_eipl_pipeline(
 
         test_results = []
 
+        # Charge the student's execution rate limit once for the whole
+        # submission, not once per variation. Over the limit this raises and
+        # the task fails without recording a grade. It must happen here and
+        # not inside test_variation_helper: the loop below turns a variation's
+        # exception into a 0/0 result, which would be graded.
+        # With no variations nothing will run, so the submission is not charged
+        # and the Docker service is not constructed.
+        if variation_count > 0:
+            admit_code_execution(user_id)
+
         # Use GeventPool for parallel execution (gevent-native, no threading conflicts)
-        # With pool of 30 containers, we can safely run all variations in parallel
+        # The warm pool holds 5 containers by default (DOCKER_POOL_SIZE), one
+        # per variation of an EiPL submission; a run that finds the pool empty
+        # falls back to a fresh container.
         # CRITICAL: GeventPool instead of ThreadPoolExecutor prevents deadlocks with gevent workers
-        max_workers = min(
-            variation_count, 6
-        )  # Allow up to 6 concurrent tests (pool has 30 containers)
+        max_workers = min(variation_count, 6)  # Allow up to 6 concurrent tests
 
         # Create gevent pool with automatic cleanup via context manager
         with managed_gevent_pool(max_workers) as pool:
             # Spawn greenlets for each variation test
             greenlet_to_index = {}
             for i, code in enumerate(variations):
-                greenlet = pool.spawn(test_variation_helper, code, problem_id, i)
+                greenlet = pool.spawn(
+                    test_variation_helper, code, problem_id, i, user_id
+                )
                 greenlet_to_index[greenlet] = i
 
             # Collect results as they complete
@@ -1121,6 +1215,10 @@ def execute_eipl_pipeline(
         )
         return submission_result
 
+    except ExecutionRateLimitedError as e:
+        report_rate_limited("EiPL", task_id, user_id, e, transaction)
+        raise
+
     except Exception as e:
         error_msg = str(e)
         logger.error(
@@ -1173,7 +1271,11 @@ def _build_cached_debug_fix_result(existing: "Submission") -> dict[str, Any]:
     }
 
 
-@shared_task(bind=True, name="pipeline.execute_debug_fix")
+@shared_task(
+    bind=True,
+    name="pipeline.execute_debug_fix",
+    throws=(ExecutionRateLimitedError,),
+)
 def execute_debug_fix_pipeline(
     self,
     problem_id: int,
@@ -1282,12 +1384,11 @@ def execute_debug_fix_pipeline(
         )
         test_case_ids = [tc.get("id") for tc in test_cases]
 
-        # Execute code in Docker
-        with SharedDockerServiceContext() as service:
-            service.set_user_context(f"debug_fix_{user_id}")
-            result = service.test_solution(
-                fixed_code, problem.function_name, test_cases
-            )
+        # Execute code in Docker. Raises ExecutionRateLimitedError when over
+        # the limit: the task then fails without recording a grade.
+        result = run_code_submission(
+            fixed_code, problem.function_name, test_cases, user_id
+        )
 
         publish_progress(
             task_id,
@@ -1464,6 +1565,10 @@ def execute_debug_fix_pipeline(
         logger.info(f"DEBUG_FIX PIPELINE COMPLETE: task_id={task_id}, score={score}%")
         return submission_result
 
+    except ExecutionRateLimitedError as e:
+        report_rate_limited("Debug Fix", task_id, user_id, e, sentry_txn)
+        raise
+
     except Exception as e:
         error_msg = str(e)
         logger.error(
@@ -1509,7 +1614,11 @@ def _build_cached_probeable_code_result(existing: "Submission") -> dict[str, Any
     }
 
 
-@shared_task(bind=True, name="pipeline.execute_probeable_code")
+@shared_task(
+    bind=True,
+    name="pipeline.execute_probeable_code",
+    throws=(ExecutionRateLimitedError,),
+)
 def execute_probeable_code_pipeline(
     self,
     problem_id: int,
@@ -1620,12 +1729,11 @@ def execute_probeable_code_pipeline(
         )
         test_case_ids = [tc.get("id") for tc in test_cases]
 
-        # Execute code in Docker
-        with SharedDockerServiceContext() as service:
-            service.set_user_context(f"probeable_code_{user_id}")
-            result = service.test_solution(
-                student_code, problem.function_name, test_cases
-            )
+        # Execute code in Docker. Raises ExecutionRateLimitedError when over
+        # the limit: the task then fails without recording a grade.
+        result = run_code_submission(
+            student_code, problem.function_name, test_cases, user_id
+        )
 
         publish_progress(
             task_id,
@@ -1808,6 +1916,10 @@ def execute_probeable_code_pipeline(
             f"PROBEABLE_CODE PIPELINE COMPLETE: task_id={task_id}, score={score}%"
         )
         return submission_result
+
+    except ExecutionRateLimitedError as e:
+        report_rate_limited("Probeable Code", task_id, user_id, e, sentry_txn)
+        raise
 
     except Exception as e:
         error_msg = str(e)

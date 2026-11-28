@@ -191,7 +191,7 @@ These variables have sensible defaults but can be customized:
 - `DJANGO_LOG_LEVEL` (default: WARNING prod, DEBUG dev)
 
 #### Docker Pool Health Monitoring
-- `DOCKER_POOL_SIZE` (default: 30 prod, 3 dev)
+- `DOCKER_POOL_SIZE` (default: 5 in every environment)
 - `DOCKER_POOL_HEALTH_CHECK_INTERVAL` (default: 60s prod, 120s dev)
 - `DOCKER_POOL_CONTAINER_MAX_AGE` (default: 3600s prod, 7200s dev)
 - `DOCKER_POOL_MAX_RESTART_ATTEMPTS` (default: 3)

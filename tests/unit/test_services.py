@@ -36,9 +36,19 @@ class TestServiceInitialization:
 
     def test_code_execution_service(self):
         """Test DockerExecutionService basic functionality."""
+        from django.conf import settings
+
         service = DockerExecutionService()
         assert service is not None
-        assert service.max_execution_time == 5  # Default max execution time
+        # The limit comes from settings.CODE_EXECUTION (CODE_EXEC_MAX_TIME:
+        # 10s in development, 5s in production). This used to assert the
+        # service's in-code fallback of 5, which was only ever in effect
+        # because the setting was never loaded (issue #179).
+        assert (
+            service.max_execution_time
+            == (settings.CODE_EXECUTION["MAX_EXECUTION_TIME"])
+        )
+        assert service.max_execution_time in (5, 10)
 
     def test_validation_service(self):
         """Test ProblemValidationService initialization."""

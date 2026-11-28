@@ -310,13 +310,13 @@ class AdminTestProblemView(APIView):
         # Admin tests use inline test data, so we use shared service directly
         try:
             with SharedDockerServiceContext() as code_service:
-                code_service.set_user_context(
-                    str(request.user.id) if request.user.is_authenticated else None
-                )
                 result = code_service.test_solution(
                     problem_data["reference_solution"],
                     problem_data["function_name"],
                     problem_data.get("test_cases", []),
+                    user_id=(
+                        request.user.id if request.user.is_authenticated else None
+                    ),
                 )
                 return Response(result)
         except Exception as e:

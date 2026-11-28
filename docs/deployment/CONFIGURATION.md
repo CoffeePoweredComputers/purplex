@@ -251,22 +251,28 @@ CSRF_TRUSTED_ORIGINS=http://purplex.example.com
 | `CODE_EXEC_MAX_TIME` | No | Dev: `10`, Prod: `5` | Max execution time in seconds |
 | `CODE_EXEC_MAX_MEMORY` | No | Dev: `512m`, Prod: `256m` | Max memory for code execution |
 | `CODE_EXEC_MAX_CPU` | No | Dev: `100`, Prod: `50` | Max CPU percentage |
-| `DOCKER_POOL_SIZE` | No | Dev: `3`, Prod: `30` | Number of pre-warmed Docker containers in the pool |
+| `DOCKER_SANDBOX_IMAGE` | No | `purplex/python-sandbox:latest` | Image the sandbox containers run |
+| `RATE_LIMIT_SUBMIT_PER_MINUTE` | No | `20` | Graded submissions one user may start per minute. One submission counts once, however many container runs it needs |
+| `LOG_CODE_EXECUTIONS` | No | `true` | Write an audit log line (user id, SHA-256 of the code, outcome) for every run |
+| `DOCKER_POOL_ENABLED` | No | `true` | Keep a pool of warm containers. `false` creates a fresh container per run |
+| `DOCKER_POOL_SIZE` | No | `5` | Number of pre-warmed Docker containers in the pool, per process that executes code. The default is the same in every environment |
+
+These variables feed `CODE_EXECUTION` in `purplex/settings/base.py`, which `DockerExecutionService` reads at start-up. They are the only sandbox settings that can be changed from the environment: the network mode, read-only root filesystem, container user, process limit, file-descriptor limit and tmpfs sizes are fixed in code, and the blocked import/builtin lists are edited in `base.py`.
 
 **Security**: All code runs in isolated Docker containers with these hard limits
 
-**Docker Pool Sizing**: Each EiPL submission tests 5 code variations, so a pool of 30 containers supports approximately 6 concurrent EiPL submissions. Adjust based on expected concurrent load.
+**Docker Pool Sizing**: Each EiPL submission tests 5 code variations in parallel, so the default pool of 5 serves one EiPL submission entirely from warm containers. A run that finds the pool empty is not refused: it gets a fresh one-off container, which is slower to start. Raise `DOCKER_POOL_SIZE` if concurrent load makes that fallback common (the service counts it as `pool_misses` in its pool metrics). The pool is per process: the Celery worker has one, and each web worker process creates its own the first time an instructor tests a reference solution, so the idle container count is the pool size times the number of those processes.
 
 #### Docker Pool Health Monitoring
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `DOCKER_POOL_HEALTH_CHECK_INTERVAL` | No | Dev: `120`, Prod: `60` | Seconds between container health checks |
-| `DOCKER_POOL_CONTAINER_MAX_AGE` | No | Dev: `7200`, Prod: `3600` | Maximum container age in seconds before rotation |
+| `DOCKER_POOL_HEALTH_CHECK_INTERVAL` | No | `60` | Seconds between container health checks |
+| `DOCKER_POOL_CONTAINER_MAX_AGE` | No | `3600` | Maximum container age in seconds before rotation |
 | `DOCKER_POOL_MAX_RESTART_ATTEMPTS` | No | `3` | Max restart attempts before removing unhealthy container |
 
 **Health Monitoring Features**:
-- **Background Thread**: Checks container pool health every 60-120 seconds
+- **Background Thread**: Checks container pool health every 60 seconds by default
 - **Age-Based Rotation**: Containers older than max age are automatically replaced
 - **Unhealthy Container Detection**: Non-running containers are removed and replaced
 - **Graceful Degradation**: Falls back to one-off containers if Docker daemon fails
@@ -274,8 +280,8 @@ CSRF_TRUSTED_ORIGINS=http://purplex.example.com
 - **Zero Performance Impact**: Health checks run in daemon thread, don't block execution
 
 **Tuning Recommendations**:
-- **Development**: Longer intervals (120s), higher max age (2 hours) for less churn
-- **Production**: Shorter intervals (60s), lower max age (1 hour) to prevent memory leaks
+- The defaults (60s interval, 1 hour max age) are the same in every environment
+- **Development**: Set a longer interval (120s) and a higher max age (2 hours) for less churn
 - **High Load**: Consider interval=30s with larger pool size
 
 **Monitoring**: All health events reported to logs and Sentry (if configured)

@@ -203,8 +203,7 @@ purplex/
 │   ├── base.py          # Shared settings
 │   ├── development.py   # Development environment
 │   ├── production.py    # Production environment
-│   ├── aws.py           # AWS-specific settings
-│   └── security.py      # Security settings
+│   └── aws.py           # AWS-specific settings
 ├── config/              # Environment configuration
 │   └── environment.py   # Configuration management
 ├── utils/               # Shared utilities
@@ -262,8 +261,7 @@ settings/
 ├── base.py         # Shared configuration
 ├── development.py  # Development overrides
 ├── production.py   # Production overrides
-├── aws.py          # AWS-specific configuration
-└── security.py     # Security-related settings
+└── aws.py          # AWS-specific configuration
 
 config/
 └── environment.py  # Environment detection and configuration
