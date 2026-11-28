@@ -108,11 +108,13 @@ Required security-related environment variables:
 **Solution Implemented**:
 - Complete Docker containerization with full isolation
 - Network disabled (`network_mode: none`)
-- Resource limits: Configurable RAM (default 256MB), CPU (default 50%), timeout (default 5s)
+- Resource limits: Configurable RAM (production default 256MB), CPU (50%), timeout (5s). Development defaults are 512MB, 100%, 10s.
 - Read-only filesystem with minimal tmpfs (10MB /tmp, 1MB /sandbox)
 - Non-root user execution (UID 1000)
 - All Linux capabilities dropped (`cap_drop: ["ALL"]`)
-- Code validation blocks dangerous imports and functions
+- A pre-flight denylist rejects obviously dangerous imports and calls with a clear message. It is a convenience, not the security boundary: a denylist can be evaded, so the container limits above are what contain untrusted code.
+
+All of the configurable values live in `CODE_EXECUTION` in `purplex/settings/base.py`. (Until issue #179 they sat in `purplex/settings/security.py`, which nothing imported, so none of them were applied and the denylist was empty.)
 
 ### Container Security Configuration
 ```python
@@ -137,34 +139,44 @@ Required security-related environment variables:
 ```
 
 ### Code Validation Rules
-**Blocked Imports** (defined in `purplex/settings/security.py`):
+Applied by `DockerExecutionService._validate_code` before the code reaches a container.
+
+**Blocked Imports** (`CODE_EXECUTION["FORBIDDEN_IMPORTS"]`, matched on the top-level module of real `import` / `from ... import` statements):
 - System: `os`, `sys`, `subprocess`
 - Network: `socket`, `requests`, `urllib`, `http`, `ftplib`, `telnetlib`, `ssl`
 - Serialization: `pickle`, `shelve`, `marshal`
-- Dynamic: `importlib`, `__import__`, `eval`, `exec`, `compile`
-- I/O: `open`, `file`, `input`, `raw_input`
+- Dynamic: `importlib`
 
-**Blocked Builtins**:
+**Blocked Builtins** (`CODE_EXECUTION["FORBIDDEN_BUILTINS"]`, matched on real calls by name):
 - Execution: `eval()`, `exec()`, `compile()`, `__import__()`
 - File Access: `open()`, `file()`, `input()`, `raw_input()`
 - Introspection: `globals()`, `locals()`, `vars()`, `dir()`
 - Attribute Access: `getattr()`, `setattr()`, `delattr()`, `hasattr()`
 
-**Additional Suspicious Pattern Detection**:
+Both lists are checked against the parsed syntax tree, so a comment such as "read from input", a string, or an identifier such as `sanitize_input(` is not rejected. Code that does not parse on its own is checked with a stricter substring scan instead.
+
+Ordinary standard-library modules (`math`, `collections`, `itertools`, `functools`, `string`, `re`, `typing`, `dataclasses`, `heapq`, `bisect`, `random`) are allowed, as are `chr`, `ord`, `hex`, `oct`, `bin`, `bytes`, `bytearray` and `memoryview`.
+
+**Additional Suspicious Pattern Detection** (hardcoded, plain substring match anywhere in the code, including comments and strings):
+- `exec(`, `eval(`, `compile(`, `globals(`, `locals(`, `vars(`, `getattr(`, `__import__`
 - `__dict__`, `__class__`, `__bases__`, `__subclasses__`
 - `__code__`, `__builtins__`, `__globals__`
 - `base64` (encoding bypass attempts)
 
+Because this last list is a substring match, it also rejects `re.compile(...)`.
+
 ### Execution Rate Limiting
-Configurable via environment variables (defaults shown):
-- Per minute: 20 executions (`RATE_LIMIT_SUBMIT_PER_MINUTE`)
-- Per hour: 300 executions (`CODE_EXEC_RATE_LIMIT_PER_HOUR`)
-- Per day: 500 executions (`CODE_EXEC_RATE_LIMIT_PER_DAY`)
-- Cached in Django cache (Redis backend) with automatic expiration
+- One limit: 20 per user per minute, set by `RATE_LIMIT_SUBMIT_PER_MINUTE`. There is no per-hour or per-day execution limit.
+- The unit is one submission, not one container run. The grading pipelines charge the submitting student once per submission (`DockerExecutionService.admit_submission`), so an EiPL submission that tests five generated variations costs one. An instructor's "test reference solution" request costs one per request.
+- The key is the real user id (`exec_rate:{user_id}:{minute}`), passed explicitly on every call. One student reaching the limit does not affect anyone else.
+- A submission refused by the limit is not graded. The pipeline task fails with `ExecutionRateLimitedError` (`error_type` `rate_limited`) before any container run; the student sees a "too many submissions" error and no score, test result or progress is recorded. To find refusals, search the logs for `Rate limit exceeded for user`.
+- Counters are kept in the Django cache (Redis in production) and expire after 60 seconds.
+- The submission endpoint has its own, separate request throttle (`ActivitySubmissionView`, 50 requests per user per minute).
 
 ### Container Pooling
 For performance, containers are pooled and reused:
-- Pool size: 3 (development) / 15 (production)
+- Pool size: 3 (development) / 30 (production), set by `DOCKER_POOL_SIZE`. Each process that executes code keeps its own pool.
+- `DOCKER_POOL_ENABLED=false` turns pooling off; every run then gets a fresh container.
 - Containers are cleaned between executions (tmpfs cleared)
 - Health monitoring runs every 60 seconds
 - Containers rotated after 1 hour max age

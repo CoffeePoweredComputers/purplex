@@ -338,8 +338,6 @@ PRIVACY_CURRENT_POLICY_VERSION = "1.0"
 
 # Limits for the in-request oracle subprocess used by probeable-code probes and
 # refute counterexamples (purplex/problems_app/services/oracle_sandbox.py).
-# Defined here, not in settings/security.py, because that module is never
-# imported by the settings package.
 # MAX_CONCURRENT is per worker process: with 4 gunicorn workers the worst case
 # is 4 * MAX_CONCURRENT * MEMORY_MB of address space, which must fit inside the
 # app container's memory limit (3584M in config/docker/production.yml).
@@ -352,4 +350,72 @@ PROBE_SANDBOX = {
     "QUEUE_TIMEOUT_SECONDS": 5,
 }
 
-# Import security configuration
+# Limits for the Docker sandbox that runs submitted and AI-generated code
+# (purplex/problems_app/services/docker_execution_service.py). Every key here
+# is read by DockerExecutionService.__init__; tests/unit/
+# test_code_execution_settings.py fails if a key is added that nothing reads.
+# The container boundary (no network, read-only root, non-root user, dropped
+# capabilities, pids and file-descriptor limits) is hardcoded in the service
+# and is not configurable from here.
+CODE_EXECUTION = {
+    # Per-container resource limits. Defaults differ by environment:
+    # development 10s / 512m / 100%, production 5s / 256m / 50%.
+    "MAX_EXECUTION_TIME": config.code_exec_max_time,
+    "MAX_MEMORY": config.code_exec_max_memory,
+    "MAX_CPU_PERCENT": config.code_exec_max_cpu,
+    "DOCKER_IMAGE": config.get("DOCKER_SANDBOX_IMAGE", "purplex/python-sandbox:latest"),
+    # Graded submissions (or instructor reference-solution test runs) one user
+    # may start per minute. A submission counts once however many sandbox runs
+    # it needs: an EiPL submission tests five generated variations.
+    "RATE_LIMIT_PER_MINUTE": config.get_int("RATE_LIMIT_SUBMIT_PER_MINUTE", 20),
+    # Warm container pool, one pool per process that executes code.
+    "POOL_ENABLED": config.get_bool("DOCKER_POOL_ENABLED", True),
+    "POOL_SIZE": config.docker_pool_size,  # development 3, production 30
+    "POOL_HEALTH_CHECK_INTERVAL": config.get_int(
+        "DOCKER_POOL_HEALTH_CHECK_INTERVAL", 60
+    ),
+    "POOL_CONTAINER_MAX_AGE": config.get_int("DOCKER_POOL_CONTAINER_MAX_AGE", 3600),
+    "POOL_MAX_RESTART_ATTEMPTS": config.get_int("DOCKER_POOL_MAX_RESTART_ATTEMPTS", 3),
+    # Pre-flight denylist, applied to the code before it reaches the container.
+    # It gives students a clear message and keeps noise out of the sandbox; it
+    # is NOT the security boundary (a denylist can be evaded), the container is.
+    # Top-level module names: `import x`, `import x.y`, `from x import ...`.
+    "FORBIDDEN_IMPORTS": [
+        "os",
+        "sys",
+        "subprocess",
+        "socket",
+        "requests",
+        "urllib",
+        "http",
+        "ftplib",
+        "telnetlib",
+        "ssl",
+        "pickle",
+        "shelve",
+        "marshal",
+        "importlib",
+    ],
+    # Builtins that may not be called by name. chr/ord/hex/oct/bin and
+    # bytes/bytearray/memoryview are deliberately allowed: string and number
+    # conversion problems need them.
+    "FORBIDDEN_BUILTINS": [
+        "eval",
+        "exec",
+        "compile",
+        "__import__",
+        "open",
+        "file",
+        "input",
+        "raw_input",
+        "globals",
+        "locals",
+        "vars",
+        "dir",
+        "getattr",
+        "setattr",
+        "delattr",
+        "hasattr",
+    ],
+    "LOG_EXECUTIONS": config.get_bool("LOG_CODE_EXECUTIONS", True),
+}
