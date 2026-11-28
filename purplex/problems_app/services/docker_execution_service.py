@@ -25,6 +25,150 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+# ---------------------------------------------------------------------------
+# Pool container lifecycle scripts
+#
+# A pooled container is handed to the next student after each run, so nothing
+# a run started may outlive it. Both scripts below run INSIDE the container as
+# the sandbox user, i.e. with exactly the privileges of the code they clean up
+# after. They are therefore written to fail closed, and the service does not
+# take the cleanup script's word for it (see _reset_pool_container).
+# ---------------------------------------------------------------------------
+
+# Appears in PID 1's command line; the cleanup script refuses to run anywhere
+# PID 1 does not carry it.
+POOL_KEEPALIVE_MARKER = "purplex-pool-keepalive"
+
+POOL_KEEPALIVE_SCRIPT = (
+    f"# {POOL_KEEPALIVE_MARKER}"
+    + """
+import sys
+import time
+import signal
+
+def signal_handler(sig, frame):
+    sys.exit(0)
+
+signal.signal(signal.SIGTERM, signal_handler)
+signal.signal(signal.SIGINT, signal_handler)
+
+# As PID 1 this process inherits every orphan in the container. Ignoring
+# SIGCHLD makes the kernel reap them as they die. Without it, processes killed
+# by the between-run reset would stay behind as zombies that can never be
+# removed and that each hold one of the container's pid slots.
+signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+
+# Keep the container alive
+while True:
+    time.sleep(1)
+"""
+)
+
+# Exit status 0 means: PID 1 is the keep-alive, no other process is left (in
+# any state, zombies included) and the writable directories are empty.
+# Anything else means the container must be destroyed.
+POOL_CLEANUP_SCRIPT = (
+    f"KEEPALIVE_MARKER = {POOL_KEEPALIVE_MARKER.encode()!r}"
+    + """
+import os
+import shutil
+import signal
+import sys
+import time
+
+# Everything outside the read-only root filesystem that a run may write to.
+WRITABLE_DIRS = ('/tmp', '/sandbox', '/dev/shm', '/dev/mqueue')
+KILL_DEADLINE_SECONDS = 2.0
+ME = os.getpid()
+
+
+def fail(code, reason):
+    sys.stderr.write('pool reset failed: ' + reason + '\\n')
+    sys.exit(code)
+
+
+def pid1_is_keepalive():
+    try:
+        with open('/proc/1/cmdline', 'rb') as f:
+            return KEEPALIVE_MARKER in f.read()
+    except OSError:
+        return False
+
+
+def other_processes():
+    return sorted(
+        int(name) for name in os.listdir('/proc')
+        if name.isdigit() and int(name) not in (1, ME)
+    )
+
+
+def wipe(top):
+    # A previous run may have removed its own permissions to make something
+    # undeletable; take them back before deleting.
+    for dirpath, dirnames, _ in os.walk(top):
+        for name in dirnames:
+            path = os.path.join(dirpath, name)
+            if not os.path.islink(path):
+                try:
+                    os.chmod(path, 0o700)
+                except OSError:
+                    pass
+    for name in os.listdir(top):
+        path = os.path.join(top, name)
+        try:
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                os.unlink(path)
+        except OSError:
+            pass  # Caught by the emptiness check below
+
+
+# Checked before anything is signalled: kill(-1) below is only safe where
+# PID 1 is the keep-alive of a pool container.
+if ME == 1 or not pid1_is_keepalive():
+    fail(3, 'PID 1 is not the pool keep-alive process')
+
+# kill(-1, SIGKILL) signals every process except PID 1 and the caller in one
+# system call. fork() cannot complete while it runs and a process with SIGKILL
+# pending cannot fork, so respawning processes cannot outrun it the way they
+# can outrun killing a list of pids. It is repeated until /proc shows nothing
+# else: dying processes take a moment to exit and to be reaped by PID 1.
+deadline = time.monotonic() + KILL_DEADLINE_SECONDS
+while True:
+    try:
+        os.kill(-1, signal.SIGKILL)
+    except ProcessLookupError:
+        pass  # Nothing left to signal
+    except PermissionError:
+        pass  # Not ours to kill; reported as a survivor below
+    survivors = other_processes()
+    if not survivors:
+        break
+    if time.monotonic() >= deadline:
+        fail(4, str(len(survivors)) + ' processes still present: '
+             + repr(survivors[:10]))
+    time.sleep(0.002)
+
+# Only now, with nothing left that could write, clear the filesystem.
+for top in WRITABLE_DIRS:
+    if os.path.isdir(top):
+        wipe(top)
+        leftover = os.listdir(top)
+        if leftover:
+            fail(5, 'could not empty ' + top + ': ' + repr(leftover[:5]))
+
+survivors = other_processes()
+if survivors or not pid1_is_keepalive():
+    fail(4, 'not clean after wipe: ' + repr(survivors[:10]))
+"""
+)
+
+# Upper bound for the whole reset (a healthy one takes about 0.15s). A leftover
+# process can stop the cleanup process before it gets to kill anything; that
+# must cost one container, not a worker.
+POOL_CLEANUP_TIMEOUT_SECONDS = 5
+
 
 class DockerExecutionService:
     """Service for running Python code securely in Docker containers."""
@@ -160,27 +304,10 @@ class DockerExecutionService:
 
     def _create_pool_container(self):
         """Create a warm container for the pool."""
-        # Container with a keep-alive Python process
-        keep_alive_script = """
-import sys
-import time
-import signal
-
-def signal_handler(sig, frame):
-    sys.exit(0)
-
-signal.signal(signal.SIGTERM, signal_handler)
-signal.signal(signal.SIGINT, signal_handler)
-
-# Keep the container alive
-while True:
-    time.sleep(1)
-"""
-
         try:
             container = self.docker_client.containers.run(
                 self.docker_image,
-                command=["python", "-c", keep_alive_script],
+                command=["python", "-c", POOL_KEEPALIVE_SCRIPT],
                 detach=True,
                 network_mode="none",  # No network access
                 mem_limit=self.max_memory,
@@ -572,6 +699,57 @@ while True:
 
         return container
 
+    def _reset_pool_container(self, container) -> bool:
+        """Reset a used pool container; return True only if it is provably clean.
+
+        Runs POOL_CLEANUP_SCRIPT in the container, then confirms from the host
+        that only the keep-alive process is left. The cleanup script runs as
+        the same user as the code it cleans up after, so a leftover process
+        could in principle interfere with it and with its exit status; the
+        Docker daemon's process list cannot be influenced from inside the
+        container. The caller destroys the container on False.
+        """
+        short_id = container.id[:12]
+        try:
+            with GeventTimeout(POOL_CLEANUP_TIMEOUT_SECONDS):
+                # -I and workdir="/": this script must not import anything
+                # from the cwd or PYTHONPATH (/sandbox in the image), where a
+                # previous run could have planted a module named like one of
+                # its imports.
+                cleanup_result = container.exec_run(
+                    cmd=["python", "-I", "-c", POOL_CLEANUP_SCRIPT],
+                    user="sandbox",
+                    workdir="/",
+                )
+                if cleanup_result.exit_code != 0:
+                    detail = (cleanup_result.output or b"")[:300]
+                    logger.warning(
+                        f"Container {short_id} reset failed (exit "
+                        f"{cleanup_result.exit_code}), removing from pool: "
+                        f"{detail.decode('utf-8', 'replace')}"
+                    )
+                    return False
+
+                processes = container.top().get("Processes") or []
+                if len(processes) != 1:
+                    logger.warning(
+                        f"Container {short_id} has {len(processes)} processes "
+                        f"after reset (expected 1), removing from pool"
+                    )
+                    return False
+                return True
+        except GeventTimeout:
+            logger.warning(
+                f"Container {short_id} reset timed out after "
+                f"{POOL_CLEANUP_TIMEOUT_SECONDS}s, removing from pool"
+            )
+            return False
+        except Exception as reset_error:
+            logger.warning(
+                f"Container {short_id} reset error: {reset_error}, removing from pool"
+            )
+            return False
+
     def _return_container_to_pool(self, container):
         """Return a container to the pool after cleaning it."""
         if not self.pool_enabled:
@@ -597,56 +775,10 @@ while True:
                     self.container_metadata[container_id].get("execution_count", 0) + 1
                 )
 
-            # PERFORMANCE FIX: Clean tmpfs directories between executions
-            # Previously: No cleanup led to stale state accumulation
-            # Now: Explicit cleanup ensures isolation while maintaining pool performance
-            try:
-                # Clean /tmp and /sandbox tmpfs mounts
-                cleanup_script = """
-import os
-import shutil
-
-# Clean /tmp (keeping directory structure)
-for item in os.listdir('/tmp'):
-    item_path = os.path.join('/tmp', item)
-    try:
-        if os.path.isfile(item_path) or os.path.islink(item_path):
-            os.unlink(item_path)
-        elif os.path.isdir(item_path):
-            shutil.rmtree(item_path)
-    except Exception:
-        pass
-
-# Clean /sandbox (keeping directory structure)
-for item in os.listdir('/sandbox'):
-    if item != '__pycache__':  # Keep cache dir
-        item_path = os.path.join('/sandbox', item)
-        try:
-            if os.path.isfile(item_path) or os.path.islink(item_path):
-                os.unlink(item_path)
-            elif os.path.isdir(item_path):
-                shutil.rmtree(item_path)
-        except Exception:
-            pass
-"""
-                # Execute cleanup in container (fast, ~50ms)
-                cleanup_result = container.exec_run(
-                    cmd=["python", "-c", cleanup_script],
-                    user="sandbox",
-                    workdir="/sandbox",
-                )
-
-                if cleanup_result.exit_code != 0:
-                    logger.warning(
-                        f"Container {container.id[:12]} cleanup failed, removing from pool"
-                    )
-                    container.remove(force=True)
-                    return
-
-            except Exception as cleanup_error:
-                logger.warning(
-                    f"Container {container.id[:12]} cleanup error: {cleanup_error}, removing"
-                )
+            # Reset the container before anyone else uses it: kill everything
+            # the run left behind and empty the writable directories. A
+            # container that cannot be shown to be clean is destroyed.
+            if not self._reset_pool_container(container):
                 container.remove(force=True)
                 return
 
