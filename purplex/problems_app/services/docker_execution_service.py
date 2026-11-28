@@ -1040,7 +1040,6 @@ for item in os.listdir('/sandbox'):
             "__builtins__",
             "__globals__",  # Prevent __globals__ attribute access
             "__import__",  # Catch __import__ calls
-            "getattr(",  # Already in forbidden_builtins, double-check here
             # Removed: chr(), ord(), .encode(), .decode() - these are legitimate for string/encoding problems
             "base64",  # Base64 encoding bypass attempts (keep this - not common in intro problems)
         ]

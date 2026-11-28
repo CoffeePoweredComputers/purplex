@@ -312,3 +312,203 @@ class TestThrottledRunIsNotGraded:
         third = submit(other)
         assert third.successful()
         assert third.result["score"] == 100
+
+
+def _docker_must_not_be_touched():
+    """Make any attempt to obtain the Docker service fail the task."""
+    return patch(
+        "purplex.problems_app.services.docker_service_factory"
+        ".get_shared_docker_service",
+        side_effect=AssertionError("the Docker service must not be constructed"),
+    )
+
+
+class TestNothingToRunCostsNothing:
+    """A submission with no sandbox run to make is not charged and needs no Docker.
+
+    Admission exists to protect the sandbox. Charging (or building the Docker
+    service) for a submission that will not run anything would refuse or break
+    submissions that used to complete without Docker.
+    """
+
+    def test_zero_variation_eipl_submission_completes_without_docker(
+        self, sandbox, eipl
+    ):
+        problem, problem_set = eipl
+        student = _student()
+
+        with _docker_must_not_be_touched():
+            outcome, generate = _submit_eipl(student, problem, problem_set, [])
+
+        assert outcome.successful(), outcome.result
+        generate.assert_called_once()
+        assert outcome.result["score"] == 0
+        assert sandbox.runs.call_count == 0
+        submission = Submission.objects.get(user=student)
+        assert submission.execution_status == "completed"
+        assert submission.score == 0
+        assert submission.code_variations.count() == 0
+
+    def test_zero_variation_eipl_submission_is_not_charged(self, sandbox, eipl):
+        """It neither spends the student's budget nor is refused by it."""
+        problem, problem_set = eipl
+        sandbox.rate_limit_per_minute = 1
+        student = _student()
+
+        empty_first, _ = _submit_eipl(student, problem, problem_set, [])
+        real, _ = _submit_eipl(student, problem, problem_set, [CORRECT_CODE])
+        empty_after_limit, _ = _submit_eipl(student, problem, problem_set, [])
+
+        assert empty_first.successful(), empty_first.result
+        assert real.successful(), real.result
+        assert real.result["score"] == 100
+        assert empty_after_limit.successful(), empty_after_limit.result
+        assert sandbox.runs.call_count == 1
+
+    @pytest.mark.parametrize(
+        "factory, task",
+        [
+            (DebugFixProblemFactory, execute_debug_fix_pipeline),
+            (ProbeableCodeProblemFactory, execute_probeable_code_pipeline),
+        ],
+        ids=["debug_fix", "probeable_code"],
+    )
+    def test_code_submission_with_no_test_cases_completes_without_docker(
+        self, sandbox, factory, task
+    ):
+        problem = factory(is_active=True, function_name="double")
+        problem_set = ProblemSetFactory()
+        ProblemSetMembershipFactory(problem_set=problem_set, problem=problem)
+        sandbox.rate_limit_per_minute = 1
+        student = _student()
+        args = [problem.id, CORRECT_CODE, student.id, problem_set.id]
+
+        with _docker_must_not_be_touched():
+            outcomes = [task.apply(args=args, throw=False) for _ in range(2)]
+
+        # Neither is refused although the limit is 1: nothing was charged.
+        assert [o.successful() for o in outcomes] == [True, True], [
+            o.result for o in outcomes
+        ]
+        assert [o.result["score"] for o in outcomes] == [0, 0]
+        assert sandbox.runs.call_count == 0
+        graded = Submission.objects.filter(user=student)
+        assert [s.execution_status for s in graded] == ["completed", "completed"]
+        assert [s.passed_all_tests for s in graded] == [False, False]
+
+
+class TestThrottlingIsNotReportedToSentry:
+    """Being throttled is expected behaviour, not an error to page anyone about.
+
+    Sentry hears about a failed task three ways: the pipeline's explicit
+    ``capture_exception``, an ERROR log record (LoggingIntegration turns those
+    into events), and CeleryIntegration, which skips exceptions listed in the
+    task's ``throws``. All three must stay quiet for a rate-limit refusal.
+    """
+
+    @pytest.fixture
+    def sentry(self):
+        with (
+            patch(f"{PIPELINE_MODULE}.sentry_sdk", create=True) as sentry_sdk,
+            patch(f"{PIPELINE_MODULE}.SENTRY_AVAILABLE", True),
+            patch(f"{PIPELINE_MODULE}.publish_error"),
+        ):
+            yield sentry_sdk
+
+    @pytest.fixture
+    def pipeline_log(self):
+        """The pipeline's logger (the ``purplex`` loggers do not propagate)."""
+        with patch(f"{PIPELINE_MODULE}.logger") as pipeline_logger:
+            yield pipeline_logger
+
+    @staticmethod
+    def _assert_nothing_logged_as_an_error(pipeline_log):
+        pipeline_log.error.assert_not_called()
+        pipeline_log.exception.assert_not_called()
+        pipeline_log.critical.assert_not_called()
+
+    def test_throttled_eipl_submission_is_not_captured(
+        self, sandbox, eipl, sentry, pipeline_log
+    ):
+        problem, problem_set = eipl
+        sandbox.rate_limit_per_minute = 1
+        student = _student()
+        _submit_eipl(student, problem, problem_set, [CORRECT_CODE])
+        pipeline_log.reset_mock()
+        sentry.reset_mock()
+
+        second, _ = _submit_eipl(student, problem, problem_set, [CORRECT_CODE])
+
+        assert isinstance(second.result, ExecutionRateLimitedError)
+        sentry.capture_exception.assert_not_called()
+        self._assert_nothing_logged_as_an_error(pipeline_log)
+        refusals = [
+            call.args[0]
+            for call in pipeline_log.warning.call_args_list
+            if "rate limit" in call.args[0]
+        ]
+        assert len(refusals) == 1
+        assert f"user_id={student.id}" in refusals[0]
+        # The Sentry transaction is closed, not left open, and not as "ok".
+        transaction = sentry.start_transaction.return_value
+        transaction.finish.assert_called_once()
+        transaction.set_status.assert_called_once_with("resource_exhausted")
+
+    @pytest.mark.parametrize(
+        "factory, task",
+        [
+            (DebugFixProblemFactory, execute_debug_fix_pipeline),
+            (ProbeableCodeProblemFactory, execute_probeable_code_pipeline),
+        ],
+        ids=["debug_fix", "probeable_code"],
+    )
+    def test_throttled_code_submission_is_not_captured(
+        self, sandbox, sentry, pipeline_log, factory, task
+    ):
+        problem, problem_set = _problem(factory)
+        sandbox.rate_limit_per_minute = 1
+        student = _student()
+        args = [problem.id, CORRECT_CODE, student.id, problem_set.id]
+        assert task.apply(args=args, throw=False).successful()
+        pipeline_log.reset_mock()
+
+        second = task.apply(args=args, throw=False)
+
+        assert isinstance(second.result, ExecutionRateLimitedError)
+        sentry.capture_exception.assert_not_called()
+        self._assert_nothing_logged_as_an_error(pipeline_log)
+        assert any(
+            "rate limit" in call.args[0] for call in pipeline_log.warning.call_args_list
+        )
+
+    @pytest.mark.parametrize(
+        "task",
+        [
+            execute_eipl_pipeline,
+            execute_debug_fix_pipeline,
+            execute_probeable_code_pipeline,
+        ],
+        ids=["eipl", "debug_fix", "probeable_code"],
+    )
+    def test_task_declares_the_refusal_as_expected(self, task):
+        """``throws`` is what Celery and Sentry's CeleryIntegration consult."""
+        assert ExecutionRateLimitedError in task.throws
+
+    def test_a_real_failure_is_still_captured(self, sandbox, eipl, sentry):
+        """Only throttling is silenced; other pipeline failures still reach Sentry."""
+        problem, problem_set = eipl
+        student = _student()
+        boom = RuntimeError("AI provider down")
+
+        with patch(f"{PIPELINE_MODULE}.generate_variations_helper", side_effect=boom):
+            outcome = execute_eipl_pipeline.apply(
+                args=[problem.id, "Doubles the input", student.id, problem_set.id],
+                throw=False,
+            )
+
+        assert outcome.failed()
+        sentry.capture_exception.assert_called_once()
+        assert sentry.capture_exception.call_args[0][0] is boom
+        sentry.start_transaction.return_value.set_status.assert_called_once_with(
+            "error"
+        )

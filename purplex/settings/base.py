@@ -370,7 +370,7 @@ CODE_EXECUTION = {
     "RATE_LIMIT_PER_MINUTE": config.get_int("RATE_LIMIT_SUBMIT_PER_MINUTE", 20),
     # Warm container pool, one pool per process that executes code.
     "POOL_ENABLED": config.get_bool("DOCKER_POOL_ENABLED", True),
-    "POOL_SIZE": config.docker_pool_size,  # development 3, production 30
+    "POOL_SIZE": config.docker_pool_size,  # 5 unless DOCKER_POOL_SIZE is set
     "POOL_HEALTH_CHECK_INTERVAL": config.get_int(
         "DOCKER_POOL_HEALTH_CHECK_INTERVAL", 60
     ),
@@ -380,9 +380,12 @@ CODE_EXECUTION = {
     # It gives students a clear message and keeps noise out of the sandbox; it
     # is NOT the security boundary (a denylist can be evaded), the container is.
     # Top-level module names: `import x`, `import x.y`, `from x import ...`.
+    # `sys` is deliberately allowed (sys.maxsize, sys.setrecursionlimit are
+    # ordinary in student and AI-generated solutions). `builtins` is blocked
+    # because `builtins.open(...)` is an attribute call, which the by-name
+    # check on FORBIDDEN_BUILTINS below does not see.
     "FORBIDDEN_IMPORTS": [
         "os",
-        "sys",
         "subprocess",
         "socket",
         "requests",
@@ -395,10 +398,11 @@ CODE_EXECUTION = {
         "shelve",
         "marshal",
         "importlib",
+        "builtins",
     ],
-    # Builtins that may not be called by name. chr/ord/hex/oct/bin and
-    # bytes/bytearray/memoryview are deliberately allowed: string and number
-    # conversion problems need them.
+    # Builtins that may not be called by name. chr/ord/hex/oct/bin,
+    # bytes/bytearray/memoryview and getattr/hasattr/setattr/dir are
+    # deliberately allowed: ordinary solutions use them.
     "FORBIDDEN_BUILTINS": [
         "eval",
         "exec",
@@ -411,11 +415,7 @@ CODE_EXECUTION = {
         "globals",
         "locals",
         "vars",
-        "dir",
-        "getattr",
-        "setattr",
         "delattr",
-        "hasattr",
     ],
     "LOG_EXECUTIONS": config.get_bool("LOG_CODE_EXECUTIONS", True),
 }

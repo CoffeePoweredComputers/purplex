@@ -142,23 +142,27 @@ All of the configurable values live in `CODE_EXECUTION` in `purplex/settings/bas
 Applied by `DockerExecutionService._validate_code` before the code reaches a container.
 
 **Blocked Imports** (`CODE_EXECUTION["FORBIDDEN_IMPORTS"]`, matched on the top-level module of real `import` / `from ... import` statements):
-- System: `os`, `sys`, `subprocess`
+- System: `os`, `subprocess`
 - Network: `socket`, `requests`, `urllib`, `http`, `ftplib`, `telnetlib`, `ssl`
 - Serialization: `pickle`, `shelve`, `marshal`
-- Dynamic: `importlib`
+- Dynamic: `importlib`, `builtins`
+
+`builtins` is blocked because `import builtins; builtins.open(...)` is an attribute call, which the by-name builtin check below does not see. `sys` is allowed: `sys.maxsize` and `sys.setrecursionlimit` are ordinary in student and AI-generated solutions.
 
 **Blocked Builtins** (`CODE_EXECUTION["FORBIDDEN_BUILTINS"]`, matched on real calls by name):
 - Execution: `eval()`, `exec()`, `compile()`, `__import__()`
 - File Access: `open()`, `file()`, `input()`, `raw_input()`
-- Introspection: `globals()`, `locals()`, `vars()`, `dir()`
-- Attribute Access: `getattr()`, `setattr()`, `delattr()`, `hasattr()`
+- Introspection: `globals()`, `locals()`, `vars()`
+- Attribute Access: `delattr()`
+
+`getattr()`, `hasattr()`, `setattr()` and `dir()` are allowed. The lists apply to all code that reaches the sandbox, including the AI-generated variations of an EiPL submission.
 
 Both lists are checked against the parsed syntax tree, so a comment such as "read from input", a string, or an identifier such as `sanitize_input(` is not rejected. Code that does not parse on its own is checked with a stricter substring scan instead.
 
 Ordinary standard-library modules (`math`, `collections`, `itertools`, `functools`, `string`, `re`, `typing`, `dataclasses`, `heapq`, `bisect`, `random`) are allowed, as are `chr`, `ord`, `hex`, `oct`, `bin`, `bytes`, `bytearray` and `memoryview`.
 
 **Additional Suspicious Pattern Detection** (hardcoded, plain substring match anywhere in the code, including comments and strings):
-- `exec(`, `eval(`, `compile(`, `globals(`, `locals(`, `vars(`, `getattr(`, `__import__`
+- `exec(`, `eval(`, `compile(`, `globals(`, `locals(`, `vars(`, `__import__`
 - `__dict__`, `__class__`, `__bases__`, `__subclasses__`
 - `__code__`, `__builtins__`, `__globals__`
 - `base64` (encoding bypass attempts)
@@ -169,13 +173,15 @@ Because this last list is a substring match, it also rejects `re.compile(...)`.
 - One limit: 20 per user per minute, set by `RATE_LIMIT_SUBMIT_PER_MINUTE`. There is no per-hour or per-day execution limit.
 - The unit is one submission, not one container run. The grading pipelines charge the submitting student once per submission (`DockerExecutionService.admit_submission`), so an EiPL submission that tests five generated variations costs one. An instructor's "test reference solution" request costs one per request.
 - The key is the real user id (`exec_rate:{user_id}:{minute}`), passed explicitly on every call. One student reaching the limit does not affect anyone else.
-- A submission refused by the limit is not graded. The pipeline task fails with `ExecutionRateLimitedError` (`error_type` `rate_limited`) before any container run; the student sees a "too many submissions" error and no score, test result or progress is recorded. To find refusals, search the logs for `Rate limit exceeded for user`.
+- A submission refused by the limit is not graded. The pipeline task fails with `ExecutionRateLimitedError` (`error_type` `rate_limited`) before any container run; the student sees a "too many submissions" error and no score, test result or progress is recorded.
+- A refusal is expected behaviour and is not reported to Sentry: the pipeline logs it at WARNING (`pipeline refused by the execution rate limit`, with the task and user id) and the tasks list the exception in `throws`. To find refusals, search the logs for that phrase or for `Rate limit exceeded for user`.
+- A submission with nothing to run (an EiPL submission for which no variation was generated, or a code submission to a problem with no test cases) is not charged and does not touch Docker.
 - Counters are kept in the Django cache (Redis in production) and expire after 60 seconds.
 - The submission endpoint has its own, separate request throttle (`ActivitySubmissionView`, 50 requests per user per minute).
 
 ### Container Pooling
 For performance, containers are pooled and reused:
-- Pool size: 3 (development) / 30 (production), set by `DOCKER_POOL_SIZE`. Each process that executes code keeps its own pool.
+- Pool size: 5 by default in every environment, set by `DOCKER_POOL_SIZE`. Each process that executes code keeps its own pool. A run that finds the pool empty uses a fresh one-off container.
 - `DOCKER_POOL_ENABLED=false` turns pooling off; every run then gets a fresh container.
 - Containers are cleaned between executions (tmpfs cleared)
 - Health monitoring runs every 60 seconds

@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.conf import settings
 
+from purplex.config.environment import Config
 from purplex.problems_app.services.docker_execution_service import (
     DockerExecutionService,
 )
@@ -130,9 +131,54 @@ class TestCodeExecutionSettingIsLoaded:
         assert out.stdout.split()[-3:] == ["False", "7", "13"]
 
 
+class TestPoolSizeDefault:
+    """With DOCKER_POOL_SIZE unset the pool is 5 containers in every environment.
+
+    Five is what every deployment actually ran while the setting was not
+    loaded (the in-code fallback). A larger default would multiply warm
+    containers on deploy, since each process that executes code has its own
+    pool.
+    """
+
+    @pytest.mark.parametrize("env_name", ["development", "staging", "production"])
+    def test_default_is_five_in_every_environment(self, monkeypatch, env_name):
+        monkeypatch.setenv("PURPLEX_ENV", env_name)
+        monkeypatch.setenv("DJANGO_SECRET_KEY", "x" * 50)
+        monkeypatch.setenv("USE_MOCK_FIREBASE", "false")
+        monkeypatch.setenv("USE_MOCK_OPENAI", "false")
+        monkeypatch.delenv("DJANGO_DEBUG", raising=False)
+        monkeypatch.delenv("DOCKER_POOL_SIZE", raising=False)
+
+        assert Config().docker_pool_size == 5
+
+    def test_environment_variable_overrides_the_default(self, monkeypatch):
+        monkeypatch.setenv("DOCKER_POOL_SIZE", "12")
+
+        assert Config().docker_pool_size == 12
+
+    def test_setting_defaults_to_five(self):
+        """The default reaches settings.CODE_EXECUTION (fresh interpreter)."""
+        env = {k: v for k, v in os.environ.items() if k != "DOCKER_POOL_SIZE"}
+        probe = (
+            "import django; django.setup();"
+            "from django.conf import settings as s;"
+            "print(s.CODE_EXECUTION['POOL_SIZE'])"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", probe],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert out.returncode == 0, out.stderr
+        assert out.stdout.split()[-1] == "5"
+
+
 class TestRealBlocklistRejectsWhatItShould:
     @pytest.mark.parametrize(
-        "module", ["os", "sys", "subprocess", "socket", "pickle", "importlib"]
+        "module",
+        ["os", "subprocess", "socket", "pickle", "importlib", "builtins"],
     )
     def test_forbidden_import_rejected(self, real_settings_service, module):
         with pytest.raises(ValueError, match="Forbidden import detected"):
@@ -149,10 +195,29 @@ class TestRealBlocklistRejectsWhatItShould:
         with pytest.raises(ValueError, match="Forbidden import detected"):
             real_settings_service._validate_code(f"import math, {module}\n")
 
-    @pytest.mark.parametrize("builtin", ["open", "input", "setattr", "dir"])
+    @pytest.mark.parametrize(
+        "builtin",
+        ["open", "input", "eval", "exec", "compile", "__import__", "delattr", "vars"],
+    )
     def test_forbidden_builtin_call_rejected(self, real_settings_service, builtin):
         with pytest.raises(ValueError, match="Forbidden function detected"):
             real_settings_service._validate_code(f"x = {builtin}('a')\n")
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "import builtins\nf = builtins.open('/etc/passwd')\n",
+            "from builtins import open as o\nf = o('/etc/passwd')\n",
+            "import builtins as b\nb.eval('1')\n",
+        ],
+        ids=["import", "from_import", "aliased"],
+    )
+    def test_builtins_module_cannot_be_used_to_reach_blocked_builtins(
+        self, real_settings_service, code
+    ):
+        """``builtins.open`` is an attribute call, which the by-name check misses."""
+        with pytest.raises(ValueError, match="Forbidden import detected: builtins"):
+            real_settings_service._validate_code(code)
 
     def test_unparseable_code_still_goes_through_the_blocklist(
         self, real_settings_service
@@ -161,6 +226,86 @@ class TestRealBlocklistRejectsWhatItShould:
         module = "os"
         with pytest.raises(ValueError, match="Forbidden import detected"):
             real_settings_service._validate_code(f"import {module}; x = (1 \\")
+
+
+class TestTrimmedDenylistAcceptsOrdinaryIntrospection:
+    """``sys`` and getattr/hasattr/setattr/dir are ordinary Python.
+
+    They are off the denylist for all code, including AI-generated EiPL
+    variations, which use them routinely.
+    """
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "import sys\n\ndef f(xs):\n    best = sys.maxsize\n    return min(xs, default=best)\n",
+            "import sys\nsys.setrecursionlimit(5000)\n\ndef f(n):\n    return 0 if n == 0 else 1 + f(n - 1)\n",
+            "from sys import maxsize\n\ndef f():\n    return maxsize\n",
+            "def f(obj):\n    return getattr(obj, 'name', None)\n",
+            "def f(obj):\n    return hasattr(obj, '__len__')\n",
+            "def f(obj):\n    setattr(obj, 'seen', True)\n    return obj\n",
+            "def f(obj):\n    return [n for n in dir(obj) if not n.startswith('_')]\n",
+        ],
+        ids=[
+            "sys.maxsize",
+            "sys.setrecursionlimit",
+            "from_sys_import",
+            "getattr",
+            "hasattr",
+            "setattr",
+            "dir",
+        ],
+    )
+    def test_accepted(self, real_settings_service, code):
+        real_settings_service._validate_code(code)
+
+    def test_denylists_no_longer_carry_the_trimmed_names(self):
+        assert "sys" not in settings.CODE_EXECUTION["FORBIDDEN_IMPORTS"]
+        assert not {"getattr", "hasattr", "setattr", "dir"} & set(
+            settings.CODE_EXECUTION["FORBIDDEN_BUILTINS"]
+        )
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "eval",
+            "exec",
+            "compile",
+            "__import__",
+            "open",
+            "file",
+            "input",
+            "raw_input",
+            "globals",
+            "locals",
+            "vars",
+            "delattr",
+        ],
+    )
+    def test_builtins_that_stay_blocked(self, name):
+        assert name in settings.CODE_EXECUTION["FORBIDDEN_BUILTINS"]
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "os",
+            "subprocess",
+            "socket",
+            "requests",
+            "urllib",
+            "http",
+            "ftplib",
+            "telnetlib",
+            "ssl",
+            "pickle",
+            "shelve",
+            "marshal",
+            "importlib",
+            "builtins",
+        ],
+    )
+    def test_imports_that_stay_blocked(self, name):
+        assert name in settings.CODE_EXECUTION["FORBIDDEN_IMPORTS"]
 
 
 class TestRealBlocklistAcceptsOrdinaryCode:
