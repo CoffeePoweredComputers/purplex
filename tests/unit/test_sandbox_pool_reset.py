@@ -9,12 +9,12 @@ becomes PID 1 of a throwaway PID namespace (as it is in a pool container) and
 ``docker exec`` would.
 
 Isolation of the test itself: the cleanup script signals every process it can
-see and wipes directories, so it only ever runs inside a private PID namespace
-and a chroot built on a fresh tmpfs. The chroot contains none of the host's
-/tmp, /dev/shm or home directories; only the interpreter's directories are
-bound in (read-only where that remount is permitted).
-``NamespaceSandbox.assert_isolated`` checks the tmpfs part before any cleanup
-script is run.
+see, removes every System V IPC object it can see and wipes directories, so it
+only ever runs inside private PID and IPC namespaces and a chroot built on a
+fresh tmpfs. The chroot contains none of the host's /tmp, /dev/shm or home
+directories; only the interpreter's directories are bound in (read-only where
+that remount is permitted). ``NamespaceSandbox.assert_isolated`` checks the
+tmpfs and the IPC namespace before any cleanup script is run.
 
 The namespace needs unprivileged user namespaces plus util-linux ``unshare``,
 ``nsenter`` and ``setpriv``; the tests skip where those are unavailable.
@@ -41,7 +41,7 @@ PYTHON = os.path.realpath(getattr(sys, "_base_executable", None) or sys.executab
 PYTHON_PREFIX = os.path.realpath(sys.base_prefix)
 
 # Mirrors cap_drop=["ALL"] on the pool containers: without this the namespace's
-# "root" could delete files that the real sandbox user cannot.
+# "root" could delete files (and IPC objects) the real sandbox user cannot.
 DROP_CAPS = ["setpriv", "--bounding-set=-all", "--inh-caps=-all"]
 
 # Builds the chroot and turns into PID 1. Runs as "root" of a new user
@@ -101,6 +101,16 @@ for top in ('/tmp', '/sandbox', '/dev/shm', '/dev/mqueue'):
 print(json.dumps(sorted(found)))
 """
 
+# Keys of the System V IPC objects in the sandbox's IPC namespace, per kind.
+LIST_SYSV_IPC = """
+import json
+found = {}
+for kind in ('shm', 'sem', 'msg'):
+    with open('/proc/sysvipc/' + kind) as f:
+        found[kind] = [int(line.split()[0]) for line in f.read().splitlines()[1:]]
+print(json.dumps(found))
+"""
+
 
 def _namespaces_available() -> bool:
     if not sys.platform.startswith("linux"):
@@ -109,7 +119,7 @@ def _namespaces_available() -> bool:
         return False
     try:
         probe = subprocess.run(
-            ["unshare", "--user", "--map-root-user", "--pid", "--fork"]
+            ["unshare", "--user", "--map-root-user", "--pid", "--ipc", "--fork"]
             + ["--mount-proc", "true"],
             capture_output=True,
             timeout=10,
@@ -126,7 +136,7 @@ requires_namespaces = pytest.mark.skipif(
 
 
 class NamespaceSandbox:
-    """A stand-in pool container: private PID namespace, tmpfs chroot."""
+    """A stand-in pool container: private PID + IPC namespaces, tmpfs chroot."""
 
     def __init__(self, workdir, init_command):
         self.workdir = workdir
@@ -134,7 +144,7 @@ class NamespaceSandbox:
         self.root.mkdir()
         self._runs = 0
         self._launcher = subprocess.Popen(
-            ["unshare", "--user", "--map-root-user", "--pid", "--fork"]
+            ["unshare", "--user", "--map-root-user", "--pid", "--ipc", "--fork"]
             + ["--mount", "--kill-child", "sh", "-c", SETUP_SCRIPT, "sh"]
             + [str(self.root), PYTHON_PREFIX]
             + DROP_CAPS
@@ -186,7 +196,17 @@ class NamespaceSandbox:
         with open(out_path, "wb") as out:
             started = time.monotonic()
             proc = subprocess.run(
-                ["nsenter", "-t", str(self.init_pid), "-U", "-p", "-m", "-r", "-w"]
+                [
+                    "nsenter",
+                    "-t",
+                    str(self.init_pid),
+                    "-U",
+                    "-p",
+                    "-i",
+                    "-m",
+                    "-r",
+                    "-w",
+                ]
                 + ["--preserve-credentials"]
                 + DROP_CAPS
                 + [PYTHON, *python_args],
@@ -209,15 +229,27 @@ class NamespaceSandbox:
         assert result.returncode == 0, result.output
         return json.loads(result.output)
 
+    def sysv_ipc(self) -> dict:
+        result = self.exec(LIST_SYSV_IPC)
+        assert result.returncode == 0, result.output
+        return json.loads(result.output)
+
     def assert_isolated(self):
         """Fail before a cleanup script could touch anything on the host."""
         result = self.exec(
             "import json, os\n"
             "print(json.dumps({p: os.stat(p).st_dev for p in "
-            "('/', '/tmp', '/sandbox', '/dev/shm', '/dev/mqueue')}))"
+            "('/', '/tmp', '/sandbox', '/dev/shm', '/dev/mqueue')}))\n"
+            "print(os.readlink('/proc/self/ns/ipc'))"
         )
         assert result.returncode == 0, result.output
-        inside = json.loads(result.output)
+        devices, ipc_namespace = result.output.splitlines()
+        # The cleanup script removes every System V IPC object it can see;
+        # that must never be the host's.
+        assert ipc_namespace.startswith("ipc:["), ipc_namespace
+        assert ipc_namespace != os.readlink("/proc/self/ns/ipc")
+        assert self.sysv_ipc() == {"shm": [], "sem": [], "msg": []}
+        inside = json.loads(devices)
         host_devices = {
             os.stat(p).st_dev for p in ("/", "/tmp", "/dev/shm") if os.path.exists(p)
         }
@@ -373,6 +405,72 @@ os.chmod('/sandbox/json', 0o555)
 print('student run done')
 """
 
+SYSV_KEY = 0x5EC2E7
+SYSV_PAYLOAD = "LEFT-BY-PREVIOUS-STUDENT"
+
+# System V IPC objects are in no file system and belong to no process: a
+# shared memory segment holding data, one that a background process is still
+# attached to, a semaphore set and a message queue with a message in it.
+LEAVE_SYSV_IPC = f"""
+import ctypes, os, time
+libc = ctypes.CDLL(None, use_errno=True)
+libc.shmat.restype = ctypes.c_void_p
+IPC_CREAT = 0o1000
+
+def must(value):
+    if value in (-1, ctypes.c_void_p(-1).value):
+        raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
+    return value
+
+payload = {SYSV_PAYLOAD!r}.encode()
+shmid = must(libc.shmget({SYSV_KEY}, 4096, IPC_CREAT | 0o666))
+ctypes.memmove(must(libc.shmat(shmid, None, 0)), payload, len(payload))
+
+held = must(libc.shmget({SYSV_KEY} + 1, 4096, IPC_CREAT | 0o666))
+if os.fork() == 0:
+    os.setsid()
+    must(libc.shmat(held, None, 0))
+    time.sleep(1000)
+
+must(libc.semget({SYSV_KEY}, 1, IPC_CREAT | 0o666))
+msqid = must(libc.msgget({SYSV_KEY}, IPC_CREAT | 0o666))
+message = ctypes.create_string_buffer(
+    (1).to_bytes(ctypes.sizeof(ctypes.c_long), 'little') + payload)
+must(libc.msgsnd(msqid, message, len(payload), 0))
+time.sleep(0.2)
+print('student run done')
+"""
+
+# What the next student's run could do with those objects.
+READ_SYSV_IPC = f"""
+import ctypes, errno
+libc = ctypes.CDLL(None, use_errno=True)
+libc.shmat.restype = ctypes.c_void_p
+found = []
+shmid = libc.shmget({SYSV_KEY}, 0, 0)
+if shmid != -1:
+    found.append(ctypes.string_at(libc.shmat(shmid, None, 0), 24).decode())
+elif ctypes.get_errno() != errno.ENOENT:
+    found.append('shmget: ' + errno.errorcode[ctypes.get_errno()])
+for name, lookup in (('sem', lambda: libc.semget({SYSV_KEY}, 0, 0)),
+                     ('msg', lambda: libc.msgget({SYSV_KEY}, 0))):
+    if lookup() != -1 or ctypes.get_errno() != errno.ENOENT:
+        found.append(name)
+print(found)
+"""
+
+PID_1_MEMORY_ACCESS = """
+import json, os
+result = {}
+for name, mode in (('mem', 'r+b'), ('mem', 'rb'), ('environ', 'rb')):
+    try:
+        open('/proc/1/' + name, mode).close()
+        result[name + ':' + mode] = 'opened'
+    except OSError as e:
+        result[name + ':' + mode] = type(e).__name__
+print(json.dumps(result))
+"""
+
 
 @requires_namespaces
 class TestPoolResetScripts:
@@ -445,6 +543,43 @@ class TestPoolResetScripts:
         assert cleanup.returncode == 0, cleanup.output
         assert list(sandbox.processes()) == ["1"]
         assert sandbox.files() == []
+
+    def test_sysv_ipc_objects_do_not_survive_reset(self, sandbox, pool_scripts):
+        run = sandbox.exec(LEAVE_SYSV_IPC)
+        assert run.returncode == 0, run.output
+        assert sandbox.sysv_ipc() == {
+            "shm": [SYSV_KEY, SYSV_KEY + 1],
+            "sem": [SYSV_KEY],
+            "msg": [SYSV_KEY],
+        }
+        visible = sandbox.exec(READ_SYSV_IPC)
+        assert SYSV_PAYLOAD in visible.output, "test setup: the data is readable"
+
+        cleanup = sandbox.exec(pool_scripts["cleanup"])
+
+        assert cleanup.returncode == 0, cleanup.output
+        # Nothing at all is listed: a segment that was merely marked for
+        # removal while still attached would show up here with key 0.
+        assert sandbox.sysv_ipc() == {"shm": [], "sem": [], "msg": []}
+        next_run = sandbox.exec(READ_SYSV_IPC)
+        assert next_run.returncode == 0, next_run.output
+        assert next_run.output.strip() == "[]"
+        assert list(sandbox.processes()) == ["1"]
+
+    def test_keep_alive_memory_cannot_be_opened_by_a_run(self, sandbox):
+        # Code injected into PID 1 would outlive every reset. The keep-alive
+        # makes itself non-dumpable, so its /proc/1/mem and ptrace are off
+        # limits to the sandbox user whatever the host's Yama setting is.
+        # /proc/1/environ is behind the same kernel check and, unlike mem, is
+        # not also covered by Yama, so it shows the flag on any host.
+        run = sandbox.exec(PID_1_MEMORY_ACCESS)
+
+        assert run.returncode == 0, run.output
+        assert json.loads(run.output) == {
+            "mem:r+b": "PermissionError",
+            "mem:rb": "PermissionError",
+            "environ:rb": "PermissionError",
+        }
 
     def test_next_run_works_and_is_alone_after_reset(self, sandbox, pool_scripts):
         assert sandbox.exec(BACKGROUND_SLEEP).returncode == 0

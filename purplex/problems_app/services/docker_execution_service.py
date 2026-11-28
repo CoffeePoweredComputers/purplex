@@ -59,6 +59,23 @@ signal.signal(signal.SIGINT, signal_handler)
 # removed and that each hold one of the container's pid slots.
 signal.signal(signal.SIGCHLD, signal.SIG_IGN)
 
+# Every run in the container has this process's uid, and the reset cannot kill
+# PID 1, so code injected into it (ptrace, /proc/1/mem) would outlive every
+# reset. Clearing the dumpable flag makes the kernel refuse both to anything
+# without CAP_SYS_PTRACE, whatever the host's Yama ptrace_scope is. Best
+# effort: without ctypes the container still works, as it did before.
+#
+# Not covered: a run can still change attributes of PID 1 that any process of
+# the same uid may set (nice value, CPU affinity, rlimits, oom_score_adj).
+# They survive a reset but are not inherited by later runs: docker exec
+# processes are started by the runtime, not forked from PID 1.
+try:
+    import ctypes
+    PR_SET_DUMPABLE = 4
+    ctypes.CDLL(None, use_errno=True).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
+except Exception:
+    pass
+
 # Keep the container alive
 while True:
     time.sleep(1)
@@ -66,7 +83,8 @@ while True:
 )
 
 # Exit status 0 means: PID 1 is the keep-alive, no other process is left (in
-# any state, zombies included) and the writable directories are empty.
+# any state, zombies included), no System V IPC object exists and the writable
+# directories are empty.
 # Anything else means the container must be destroyed.
 POOL_CLEANUP_SCRIPT = (
     f"KEEPALIVE_MARKER = {POOL_KEEPALIVE_MARKER.encode()!r}"
@@ -81,6 +99,10 @@ import time
 WRITABLE_DIRS = ('/tmp', '/sandbox', '/dev/shm', '/dev/mqueue')
 KILL_DEADLINE_SECONDS = 2.0
 ME = os.getpid()
+# System V IPC objects live in the container's IPC namespace, not in a file
+# system, and outlive the processes that created them.
+SYSV_IPC_KINDS = ('shm', 'sem', 'msg')
+IPC_RMID = 0
 
 
 def fail(code, reason):
@@ -101,6 +123,31 @@ def other_processes():
         int(name) for name in os.listdir('/proc')
         if name.isdigit() and int(name) not in (1, ME)
     )
+
+
+def sysv_ipc_ids(kind):
+    # One header line, then one object per line: key, id, ...
+    try:
+        with open('/proc/sysvipc/' + kind) as f:
+            lines = f.read().splitlines()[1:]
+    except FileNotFoundError:
+        return []  # Kernel without System V IPC: nothing can exist
+    return [int(line.split()[1]) for line in lines if line.strip()]
+
+
+def remove_sysv_ipc():
+    found = {kind: sysv_ipc_ids(kind) for kind in SYSV_IPC_KINDS}
+    if not any(found.values()):
+        return  # The usual case; costs three small reads
+    # Imported only when needed: it is the slowest import of this script.
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    for ipc_id in found['shm']:
+        libc.shmctl(ipc_id, IPC_RMID, None)
+    for ipc_id in found['sem']:
+        libc.semctl(ipc_id, 0, IPC_RMID)
+    for ipc_id in found['msg']:
+        libc.msgctl(ipc_id, IPC_RMID, None)
 
 
 def wipe(top):
@@ -150,6 +197,18 @@ while True:
         fail(4, str(len(survivors)) + ' processes still present: '
              + repr(survivors[:10]))
     time.sleep(0.002)
+
+# No process is left, so no shared memory segment is attached any more and
+# removal takes effect at once. Everything a run created belongs to the
+# sandbox user, as this process does. Any failure here (an object that is not
+# ours to remove, no ctypes, an unreadable /proc/sysvipc) ends in a non-zero
+# exit: either from the check below or from the uncaught exception.
+remove_sysv_ipc()
+for kind in SYSV_IPC_KINDS:
+    leftover = sysv_ipc_ids(kind)
+    if leftover:
+        fail(6, 'could not remove System V ' + kind + ' objects: '
+             + repr(leftover[:5]))
 
 # Only now, with nothing left that could write, clear the filesystem.
 for top in WRITABLE_DIRS:
