@@ -8,6 +8,10 @@ from datetime import datetime, timedelta
 from celery import shared_task
 from django.utils import timezone
 
+from purplex.problems_app.services.docker_service_factory import (
+    SharedDockerServiceContext,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -104,14 +108,14 @@ def log_pool_metrics():
     """
     Periodic task to log Docker pool metrics for monitoring.
     Runs every 15 minutes.
-    """
-    from purplex.problems_app.services.docker_execution_service import (
-        DockerExecutionService,
-    )
 
+    Reads the worker's shared service. A private DockerExecutionService would
+    start its own container pool and health-monitor thread on every run, and
+    closing it removes every pool container on the host, shared pool included.
+    """
     try:
-        service = DockerExecutionService()
-        metrics = service.get_pool_metrics()
+        with SharedDockerServiceContext() as service:
+            metrics = service.get_pool_metrics()
         logger.info(f"Docker pool metrics: {metrics}")
         return metrics
     except Exception as e:
