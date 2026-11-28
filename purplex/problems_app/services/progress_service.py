@@ -26,7 +26,6 @@ if TYPE_CHECKING:
 
     from ..models import (
         Course,
-        Problem,
         ProblemSet,
         UserProblemSetProgress,
         UserProgress,
@@ -63,54 +62,6 @@ class ProgressService:
             problem_set_id=problem_set_id,
             course_id=course_id,
         )
-
-    @staticmethod
-    def get_cached_progress(
-        user_id: int,
-        problem_id: int | None = None,
-        problem_set_id: int | None = None,
-    ) -> dict[str, Any] | None:
-        """
-        Get cached progress data with fallback to database.
-
-        Returns:
-            Progress data dict or None if not found
-        """
-        # Build cache key
-        if problem_id:
-            cache_key = f"user_progress:{user_id}:problem:{problem_id}"
-        elif problem_set_id:
-            cache_key = f"user_progress:{user_id}:set:{problem_set_id}"
-        else:
-            cache_key = f"user_progress_all:{user_id}"
-
-        # Try cache first
-        cached_data = cache.get(cache_key)
-        if cached_data is not None:
-            return cached_data
-
-        # Fetch from database
-        if problem_id:
-            data = ProgressRepository.get_progress_with_problem(
-                user_id=user_id, problem_id=problem_id
-            )
-
-            if data:
-                # Cache for 5 minutes
-                cache.set(cache_key, data, 300)
-                return data
-
-        elif problem_set_id:
-            data = ProgressRepository.get_problem_set_progress_with_relations(
-                user_id=user_id, problem_set_id=problem_set_id
-            )
-
-            if data:
-                # Cache for 5 minutes
-                cache.set(cache_key, data, 300)
-                return data
-
-        return None
 
     @staticmethod
     def get_all_user_progress(user_id: int) -> list[dict[str, Any]]:
@@ -228,27 +179,6 @@ class ProgressService:
         return progress
 
     @staticmethod
-    def get_user_progress_for_problem(
-        user: "User",
-        problem: "Problem",
-        course: Optional["Course"] = None,
-        problem_set: Optional["ProblemSet"] = None,
-    ) -> "UserProgress":
-        """
-        Get user's progress for a specific problem.
-
-        Args:
-            user: The user
-            problem: The problem
-            course: Optional course context
-            problem_set: Optional problem set context
-
-        Returns:
-            UserProgress instance or None
-        """
-        return ProgressRepository.get_user_progress(user, problem, course, problem_set)
-
-    @staticmethod
     def get_user_all_progress(
         user: "User", course: Optional["Course"] = None
     ) -> "models.QuerySet":
@@ -263,22 +193,6 @@ class ProgressService:
             QuerySet of UserProgress instances
         """
         return ProgressRepository.get_user_all_progress(user, course)
-
-    @staticmethod
-    def get_course_problem_set_progress(
-        user: "User", course: "Course"
-    ) -> "models.QuerySet":
-        """
-        Get all problem set progress for a user in a course.
-
-        Args:
-            user: The user
-            course: The course
-
-        Returns:
-            QuerySet of UserProblemSetProgress instances
-        """
-        return ProgressRepository.get_user_problem_set_progresses(user, course)
 
     @staticmethod
     def format_problems_progress(
@@ -313,42 +227,6 @@ class ProgressService:
         return problems_progress
 
     @staticmethod
-    def format_course_progress_summary(
-        progresses: list,
-    ) -> dict[str, list[dict[str, Any]]]:
-        """
-        Format course progress summary data for API response.
-
-        Args:
-            progresses: List of UserProblemSetProgress instances
-
-        Returns:
-            Dict mapping course IDs to formatted progress data
-        """
-        course_data = {}
-        for progress in progresses:
-            course_id = progress.course.course_id if progress.course else "no_course"
-            if course_id not in course_data:
-                course_data[course_id] = {
-                    "course_name": (
-                        progress.course.name if progress.course else "No Course"
-                    ),
-                    "problem_sets": [],
-                }
-            course_data[course_id]["problem_sets"].append(
-                {
-                    "problem_set_slug": progress.problem_set.slug,
-                    "problem_set_title": progress.problem_set.title,
-                    "completed_problems": progress.completed_problems,
-                    "total_problems": progress.total_problems,
-                    "completion_percentage": progress.completion_percentage,
-                    "is_completed": progress.is_completed,
-                    "last_activity": progress.last_activity,
-                }
-            )
-        return course_data
-
-    @staticmethod
     def _invalidate_progress_cache(
         user_id: int,
         problem_id: int | None = None,
@@ -366,66 +244,6 @@ class ProgressService:
             cache_keys.append(f"user_progress:{user_id}:set:{problem_set_id}")
 
         cache.delete_many(cache_keys)
-
-    @staticmethod
-    def get_user_summary(user_id: int) -> dict[str, Any]:
-        """
-        Get comprehensive summary of user's progress across all courses.
-        Uses caching to reduce database load.
-        """
-        cache_key = f"user_progress_summary:{user_id}"
-        summary = cache.get(cache_key)
-
-        if summary is None:
-            # Build summary from database
-            course_progresses = ProgressRepository.get_course_progress_summary_data(
-                user_id=user_id
-            )
-
-            course_data = {}
-            total_problems = 0
-            total_completed = 0
-
-            for progress in course_progresses:
-                course_id = progress["course_id"]
-                if course_id not in course_data:
-                    course_data[course_id] = {
-                        "course_name": progress["course_name"],
-                        "problem_sets": [],
-                    }
-
-                course_data[course_id]["problem_sets"].append(
-                    {
-                        "problem_set_slug": progress["problem_set_slug"],
-                        "problem_set_title": progress["problem_set_title"],
-                        "completed_problems": progress["completed_problems"],
-                        "total_problems": progress["total_problems"],
-                        "completion_percentage": progress["completion_percentage"],
-                        "is_completed": progress["is_completed"],
-                        "last_activity": progress["last_activity"],
-                    }
-                )
-
-                total_problems += progress["total_problems"]
-                total_completed += progress["completed_problems"]
-
-            summary = {
-                "overall": {
-                    "total_problems": total_problems,
-                    "completed_problems": total_completed,
-                    "completion_percentage": int(
-                        (total_completed / total_problems * 100)
-                        if total_problems > 0
-                        else 0
-                    ),
-                },
-                "courses": course_data,
-            }
-
-            # Cache for 10 minutes
-            cache.set(cache_key, summary, 600)
-
-        return summary
 
     @staticmethod
     def get_progress_context(
@@ -694,25 +512,6 @@ class ProgressService:
         """Transform TestExecution objects to frontend format by delegating to handler."""
         handler = get_handler(submission.submission_type)
         return handler.extract_test_results(submission, problem)
-
-    @staticmethod
-    def _format_function_call(function_name, input_values):
-        """Format a function call string from function name and input values."""
-        import json
-
-        if isinstance(input_values, list):
-            # Use json.dumps for strings to ensure proper quoting, repr for others
-            args = ", ".join(
-                json.dumps(v) if isinstance(v, str) else repr(v) for v in input_values
-            )
-        else:
-            # Single value case
-            args = (
-                json.dumps(input_values)
-                if isinstance(input_values, str)
-                else repr(input_values)
-            )
-        return f"{function_name}({args})"
 
     @staticmethod
     def _extract_segmentation(submission):
@@ -1066,19 +865,6 @@ class ProgressService:
 
         # Otherwise, we're in progress
         return "in_progress"
-
-    @staticmethod
-    def _evaluate_completion(submission) -> bool:
-        """
-        Simple completion check for a single submission.
-        Used internally and can be called externally if needed.
-
-        Returns:
-            True if submission meets completion criteria, False otherwise
-        """
-        handler = get_handler(submission.submission_type)
-        result = handler.evaluate_completion(submission, submission.problem)
-        return result == "complete"
 
     @staticmethod
     def _create_daily_snapshot(progress, submission):

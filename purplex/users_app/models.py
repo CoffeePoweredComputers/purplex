@@ -56,10 +56,6 @@ class UserProfile(models.Model):
     def is_instructor(self):
         return self.role == UserRole.INSTRUCTOR
 
-    @property
-    def is_instructor_or_admin(self):
-        return self.role in [UserRole.INSTRUCTOR, UserRole.ADMIN]
-
     # FERPA directory information opt-out
     directory_info_visible = models.BooleanField(
         default=True,

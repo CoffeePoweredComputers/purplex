@@ -5,7 +5,7 @@ Handles ownership-scoped CRUD operations for problems, problem sets, and courses
 
 from django.contrib.auth.models import User
 
-from ..models import Course, Problem, ProblemSet
+from ..models import Problem, ProblemSet
 from ..repositories import ProblemRepository, ProblemSetRepository
 from .admin_service import AdminProblemService
 
@@ -34,22 +34,6 @@ class InstructorContentService:
         data["created_by"] = user
         return AdminProblemService.create_problem(data)
 
-    @staticmethod
-    def update_instructor_problem(user: User, slug: str, data: dict) -> Problem | None:
-        """Update a problem only if owned by instructor."""
-        problem = InstructorContentService.get_instructor_problem(user, slug)
-        if not problem:
-            return None
-        return AdminProblemService.update_problem(problem, data)
-
-    @staticmethod
-    def delete_instructor_problem(user: User, slug: str) -> dict:
-        """Delete a problem only if owned by instructor."""
-        problem = InstructorContentService.get_instructor_problem(user, slug)
-        if not problem:
-            return {"success": False, "error": "Problem not found or not owned by you"}
-        return AdminProblemService.delete_problem(problem)
-
     # === PROBLEM SETS ===
 
     @staticmethod
@@ -65,17 +49,4 @@ class InstructorContentService:
             return ps
         return None
 
-    @staticmethod
-    def create_problem_set(user: User, data: dict) -> ProblemSet:
-        """Create a problem set with user as creator."""
-        data["created_by"] = user
-        return ProblemSetRepository.create(**data)
-
     # === COURSES ===
-
-    @staticmethod
-    def can_manage_course(user: User, course: Course) -> bool:
-        """Check if user is an instructor on the course."""
-        if hasattr(user, "profile") and user.profile.role == "admin":
-            return True
-        return course.is_instructor(user)

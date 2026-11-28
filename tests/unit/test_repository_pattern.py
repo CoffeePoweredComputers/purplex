@@ -93,7 +93,6 @@ ALLOWED_PATHS = {
 # Serializers should NOT contain direct ORM calls - delegate to services.
 SERIALIZER_FILES = [
     "purplex/problems_app/serializers.py",
-    "purplex/users_app/serializers.py",
 ]
 
 # Service files that should be checked for ORM violations.

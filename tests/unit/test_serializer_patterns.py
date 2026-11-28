@@ -39,7 +39,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.architecture]
 # Serializer files to check
 SERIALIZER_FILES = [
     "purplex/problems_app/serializers.py",
-    "purplex/users_app/serializers.py",
 ]
 
 # Classes that extend ModelSerializer - these need Meta class

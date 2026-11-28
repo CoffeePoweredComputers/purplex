@@ -1,9 +1,9 @@
 """
 Tests for Course soft-delete manager (Change 4, P2).
 
-Mixed: the soft_delete() method already exists (regression),
-but the custom default manager that filters is_deleted=False
-does not exist yet (xfail / post-fix).
+Covers the soft_delete() method and the custom default manager
+(Course.objects) that filters is_deleted=False; Course.all_objects
+still returns soft-deleted rows.
 """
 
 import pytest

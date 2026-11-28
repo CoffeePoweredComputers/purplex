@@ -1,9 +1,9 @@
 """
 Bug-proving tests for repository field-name bugs (Change 1, P0).
 
-Every test here calls a repository method that references a wrong field name.
-These are xfail before fix (the methods raise FieldError/AttributeError/TypeError)
-and should pass after the field names are corrected.
+Every test here calls a repository method that used to reference a wrong field
+name (raising FieldError/AttributeError/TypeError). The field names have been
+corrected; these tests guard against regressions.
 """
 
 import pytest

@@ -208,7 +208,6 @@ purplex/
 ├── config/              # Environment configuration
 │   └── environment.py   # Configuration management
 ├── utils/               # Shared utilities
-│   ├── language_utils.py
 │   ├── anonymization.py
 │   └── redis_client.py
 └── celery_simple.py     # Celery configuration
