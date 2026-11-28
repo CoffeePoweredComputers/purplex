@@ -4,30 +4,19 @@
     "tagline": "Natural Language Programming Problems for the Age of GenAI"
   },
   "nav": {
-    "home": "Home",
     "admin": "Admin",
     "instructor": "Instructor",
-    "account": "Account",
-    "signOut": "Sign Out"
+    "account": "Account"
   },
   "common": {
     "loading": "Loading...",
     "error": "Error",
-    "success": "Success",
     "cancel": "Cancel",
-    "save": "Save",
-    "submit": "Submit",
     "close": "Close",
     "back": "Back",
-    "next": "Next",
     "delete": "Delete",
     "edit": "Edit",
-    "view": "View",
     "search": "Search",
-    "filter": "Filter",
-    "clear": "Clear",
-    "copy": "Copy",
-    "copied": "Copied",
     "confirm": "Confirm",
     "retry": "Retry",
     "tryAgain": "Try Again",
@@ -35,15 +24,10 @@
     "remove": "Remove",
     "processing": "Processing...",
     "continue": "Continue",
-    "name": "Name",
-    "email": "Email",
-    "role": "Role",
     "status": "Status",
-    "actions": "Actions",
     "active": "Active",
     "inactive": "Inactive",
     "required": "Required",
-    "optional": "Optional",
     "pleaseWait": "Please wait...",
     "failedToLoad": "Failed to load component",
     "unknown": "Unknown",
@@ -74,10 +58,7 @@
       "lastPage": "Last page"
     },
     "units": {
-      "ms": "{value}ms",
-      "timeMinSec": "{mins}m {secs}s",
-      "timeSec": "{secs}s",
-      "timeNA": "N/A"
+      "ms": "{value}ms"
     },
     "dueDate": {
       "pastDue": "Past due",
@@ -126,8 +107,6 @@
   },
   "aria": {
     "etymologyMeaning": "Learn about the meaning of this name",
-    "progress": "Progress",
-    "closeDialog": "Close",
     "joinCourse": "Join a new course to access problem sets"
   }
 }
