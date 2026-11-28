@@ -31,13 +31,14 @@ cp .env.production .env.production.backup 2>/dev/null || true
 The new system uses a single `PURPLEX_ENV` variable to control the environment:
 
 - `development` - Local development with relaxed security
-- `staging` - Pre-production testing
 - `production` - Live production environment
+
+There is no `staging` value. Run a pre-production deployment with `PURPLEX_ENV=production` and its own database, Redis and host variables.
 
 Set this in your shell or .env file:
 
 ```bash
-export PURPLEX_ENV=production  # or development, staging
+export PURPLEX_ENV=production  # or development
 ```
 
 ### Step 3: Use the New Configuration Templates
@@ -173,22 +174,18 @@ These variables have sensible defaults but can be customized:
 
 #### Resource Limits
 - `FILE_UPLOAD_MAX_MEMORY_SIZE` (default: 5MB prod, 10MB dev)
-- `MAX_PROMPT_LENGTH` (default: 2000 prod, 5000 dev)
-- `MAX_CODE_LENGTH` (default: 50000 prod, 100000 dev)
 - `CODE_EXEC_MAX_TIME` (default: 5s prod, 10s dev)
 - `CODE_EXEC_MAX_MEMORY` (default: 256m prod, 512m dev)
 
 #### Rate Limiting
 - `RATE_LIMIT_ENABLED` (default: true in prod)
-- `RATE_LIMIT_PER_MINUTE` (default: 60 prod, 1000 dev)
-- `RATE_LIMIT_AUTH_PER_MINUTE` (default: 5 prod, 100 dev)
+- `RATE_LIMIT_SUBMIT_PER_MINUTE` (default: 20; graded submissions one user may start per minute)
 
 #### Logging
 - `DJANGO_LOG_FILE` (default: `/app/logs/django.log` prod, `logs/django.log` dev)
 - `ERROR_LOG_FILE` (default: `/app/logs/errors.log` prod, `logs/errors.log` dev)
 - `ACCESS_LOG_FILE` (default: `/app/logs/access.log` prod, `logs/access.log` dev)
-- `LOG_LEVEL` (default: INFO prod, DEBUG dev)
-- `DJANGO_LOG_LEVEL` (default: WARNING prod, DEBUG dev)
+- `DJANGO_LOG_LEVEL` (development only, default: INFO)
 
 #### Docker Pool Health Monitoring
 - `DOCKER_POOL_SIZE` (default: 5 in every environment)

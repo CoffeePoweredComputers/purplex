@@ -144,7 +144,7 @@ print(
 ========================================
 Purplex Development Server
 ========================================
-Environment: {PURPLEX_ENVIRONMENT}
+Environment: {config.env.value}
 Debug: {DEBUG}
 Mock Firebase: {USE_MOCK_FIREBASE}
 Mock OpenAI: {USE_MOCK_OPENAI}
