@@ -312,8 +312,8 @@ When you open a PR, automated checks ("CI") run on it. **Your PR can't be merged
 until they're green.** Save yourself a round-trip by running them locally first:
 
 ```bash
-make format       # black + isort + prettier
-make lint         # flake8 + eslint
+make format       # ruff format + import sorting (Python)
+make lint         # ruff + eslint, same checks as CI
 make test         # full test suite
 ```
 

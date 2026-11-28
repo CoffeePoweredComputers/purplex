@@ -11,9 +11,11 @@ repos:
         args: ["--fix"]
       - id: ruff-format
 
-  # Note: mypy is run in CI, not pre-commit, because it needs all project
-  # dependencies installed (gevent, celery, etc.) which pre-commit's isolated
-  # environment doesn't have. Run locally with: mypy purplex/
+  # Note: mypy is not run here because it needs all project dependencies
+  # installed (gevent, celery, etc.), which pre-commit's isolated environment
+  # doesn't have. It is not run in CI either, and mypy is not in
+  # requirements.in. To run it locally, install mypy plus the django-stubs and
+  # djangorestframework-stubs plugins named in pyproject.toml, then: mypy purplex/
 
   # Security scanning
   - repo: https://github.com/PyCQA/bandit
