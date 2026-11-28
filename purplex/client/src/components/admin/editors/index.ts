@@ -8,7 +8,6 @@
 
 import type {
   EditorComponentLoader,
-  ProblemEditorDefinition,
   ProblemEditorRegistry,
 } from './types'
 
@@ -62,31 +61,10 @@ export function getProblemEditor(type: string): EditorComponentLoader | undefine
 }
 
 /**
- * Get the full definition for a problem type.
- */
-export function getProblemEditorDefinition(type: string): ProblemEditorDefinition | undefined {
-  return PROBLEM_EDITORS[type]
-}
-
-/**
  * Check if a problem type has a registered editor.
  */
 export function isProblemTypeRegistered(type: string): boolean {
   return type in PROBLEM_EDITORS
-}
-
-/**
- * Get all registered problem types.
- */
-export function getRegisteredProblemTypes(): string[] {
-  return Object.keys(PROBLEM_EDITORS)
-}
-
-/**
- * Get the full registry (for iteration).
- */
-export function getProblemEditorRegistry(): ProblemEditorRegistry {
-  return { ...PROBLEM_EDITORS }
 }
 
 // Re-export types
