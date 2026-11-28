@@ -1,5 +1,6 @@
 """Docker-based secure code execution service with container pooling."""
 
+import ast
 import atexit
 import hashlib
 import json
@@ -25,6 +26,31 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+# error_type carried by a result (or exception) that was refused by the
+# execution rate limit. Nothing ran, so such a result says nothing about the
+# code and must never be graded.
+RATE_LIMITED_ERROR_TYPE = "rate_limited"
+
+
+class ExecutionRateLimitedError(Exception):
+    """The user started too many code executions in the current minute.
+
+    This is an infrastructure refusal, not a verdict on the submitted code.
+    """
+
+    error_type = RATE_LIMITED_ERROR_TYPE
+
+    # The message is a positional argument (not built inside __init__) so the
+    # exception round-trips through pickle, which Celery needs to store it.
+    def __init__(
+        self,
+        message: str = (
+            "Too many submissions in the last minute. "
+            "Please wait a moment and submit again."
+        ),
+    ):
+        super().__init__(message)
+
 
 class DockerExecutionService:
     """Service for running Python code securely in Docker containers."""
@@ -34,8 +60,9 @@ class DockerExecutionService:
         if docker is None:
             raise ImportError("Docker SDK is not installed. Run: pip install docker")
 
-        # Load security settings
-        security_config = getattr(settings, "CODE_EXECUTION", {})
+        # Load security settings. No getattr fallback: a missing setting must
+        # fail loudly instead of silently running on the in-code defaults.
+        security_config = settings.CODE_EXECUTION
         self.max_execution_time = security_config.get("MAX_EXECUTION_TIME", 5)
         self.max_memory = security_config.get("MAX_MEMORY", "256m")
         self.max_cpu_percent = security_config.get("MAX_CPU_PERCENT", 50)
@@ -762,7 +789,13 @@ for item in os.listdir('/sandbox'):
             pass
 
     def test_solution(
-        self, user_code: str, function_name: str, test_cases: list[dict]
+        self,
+        user_code: str,
+        function_name: str,
+        test_cases: list[dict],
+        *,
+        user_id: int | str | None = None,
+        enforce_rate_limit: bool = True,
     ) -> dict:
         """
         Test a solution against provided test cases in a secure Docker container.
@@ -771,11 +804,19 @@ for item in os.listdir('/sandbox'):
             user_code: The user's code to test
             function_name: Name of the function to test
             test_cases: List of test cases with inputs and expected outputs
+            user_id: The real user the code runs for. Keys the rate limit and
+                the audit log. Passed per call, never stored on this shared
+                instance, so concurrent greenlets cannot see each other's user.
+            enforce_rate_limit: Charge this call against the user's per-minute
+                limit. Pass False only when the caller already charged the
+                whole submission with ``admit_submission`` (one submission may
+                need several sandbox runs).
 
         Returns:
-            Dict with test results matching the original service format
+            Dict with test results matching the original service format. A call
+            refused by the rate limit carries ``error_type == "rate_limited"``.
         """
-        user_id = getattr(self, "_current_user_id", "anonymous")
+        user_id = self._rate_limit_identity(user_id)
 
         # Validate function name first (prevent code injection)
         if not re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", function_name):
@@ -788,9 +829,10 @@ for item in os.listdir('/sandbox'):
             }
 
         # Check rate limiting
-        if not self._check_rate_limit(user_id):
+        if enforce_rate_limit and not self._check_rate_limit(user_id):
             return {
                 "error": "Rate limit exceeded. Please wait before submitting again.",
+                "error_type": RATE_LIMITED_ERROR_TYPE,
                 "testsPassed": 0,
                 "totalTests": len(test_cases),
                 "results": [],
@@ -879,6 +921,27 @@ for item in os.listdir('/sandbox'):
                 "success": False,
             }
 
+    @staticmethod
+    def _rate_limit_identity(user_id: int | str | None) -> str:
+        """Normalise a user id into the rate-limit / audit-log identity."""
+        return "anonymous" if user_id is None else str(user_id)
+
+    def admit_submission(self, user_id: int | str | None) -> None:
+        """Charge one submission against the user's per-minute execution limit.
+
+        Call once per submission, before any sandbox run, then run the code
+        with ``test_solution(..., enforce_rate_limit=False)``. That keeps the
+        unit of the limit "submissions per student per minute" regardless of
+        how many sandbox runs one submission needs.
+
+        Raises:
+            ExecutionRateLimitedError: the user is over the limit. Nothing was
+                executed, so the caller must fail the submission as an
+                infrastructure error rather than grade it.
+        """
+        if not self._check_rate_limit(self._rate_limit_identity(user_id)):
+            raise ExecutionRateLimitedError()
+
     def _check_rate_limit(self, user_id: str) -> bool:
         """Check if user has exceeded rate limit."""
         current_minute = timezone.now().strftime("%Y%m%d%H%M")
@@ -893,7 +956,53 @@ for item in os.listdir('/sandbox'):
         return True
 
     def _validate_code(self, user_code: str):
-        """Validate code for forbidden patterns."""
+        """Validate code for forbidden patterns.
+
+        This is a pre-flight denylist that gives a clear error message. It is
+        not the security boundary: the container is.
+        """
+        try:
+            tree = ast.parse(user_code)
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            # Not valid Python on its own. It could still become valid once
+            # embedded in the test runner, so it does not get to skip the
+            # checks: fall back to the stricter textual scan.
+            self._check_blocklist_as_text(user_code)
+        else:
+            self._check_blocklist_in_ast(tree)
+
+        self._check_suspicious_patterns(user_code)
+
+    def _check_blocklist_in_ast(self, tree: ast.AST):
+        """Reject real imports of blocked modules and real calls to blocked builtins.
+
+        Working on the syntax tree means prose ("read from input"), strings and
+        longer identifiers (``def sanitize_input(``) are not mistaken for them.
+        """
+        forbidden_imports = set(self.forbidden_imports)
+        forbidden_builtins = set(self.forbidden_builtins)
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                modules = [node.module or ""]
+            else:
+                modules = []
+            for module in modules:
+                top_level = module.split(".")[0]
+                if top_level in forbidden_imports:
+                    raise ValueError(f"Forbidden import detected: {top_level}")
+
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in forbidden_builtins
+            ):
+                raise ValueError(f"Forbidden function detected: {node.func.id}")
+
+    def _check_blocklist_as_text(self, user_code: str):
+        """Substring scan, used only for code that does not parse."""
         code_lower = user_code.lower()
 
         # Check for forbidden imports
@@ -913,6 +1022,8 @@ for item in os.listdir('/sandbox'):
             if forbidden + "(" in user_code:
                 raise ValueError(f"Forbidden function detected: {forbidden}")
 
+    def _check_suspicious_patterns(self, user_code: str):
+        """Reject introspection and dynamic-execution patterns anywhere in the text."""
         # Check for suspicious patterns
         suspicious_patterns = [
             "exec(",
@@ -929,7 +1040,6 @@ for item in os.listdir('/sandbox'):
             "__builtins__",
             "__globals__",  # Prevent __globals__ attribute access
             "__import__",  # Catch __import__ calls
-            "getattr(",  # Already in forbidden_builtins, double-check here
             # Removed: chr(), ord(), .encode(), .decode() - these are legitimate for string/encoding problems
             "base64",  # Base64 encoding bypass attempts (keep this - not common in intro problems)
         ]
@@ -1313,8 +1423,3 @@ print(json.dumps(output))
             logger.warning(
                 f"Suspicious code pattern detected for user {user_id}, hash: {code_hash}"
             )
-
-    def set_user_context(self, user_id: str | None):
-        """Set the current user context for rate limiting."""
-        self._current_user_id = user_id or "anonymous"
-        return self

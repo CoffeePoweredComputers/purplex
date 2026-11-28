@@ -22,6 +22,7 @@ import pytest
 
 from purplex.problems_app.services.docker_execution_service import (
     DockerExecutionService,
+    ExecutionRateLimitedError,
 )
 
 pytestmark = pytest.mark.unit
@@ -248,6 +249,130 @@ class TestRateLimiting:
             result = docker_service._check_rate_limit("user-123")
 
             assert result is False
+
+
+class TestRateLimitIdentity:
+    """The limit is keyed on the real user, passed per call (issue #196).
+
+    These use the real Django cache, not a mock, so the keys are the real ones.
+    """
+
+    TEST_CASES = [{"inputs": [1], "expected_output": 1}]
+    CODE = "def foo(x):\n    return x"
+
+    @pytest.fixture(autouse=True)
+    def clean_cache(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        yield
+        cache.clear()
+
+    @pytest.fixture
+    def service(self, docker_service):
+        """docker_service with a limit of 2/minute and a fake sandbox run."""
+        docker_service.rate_limit_per_minute = 2
+        passing_run = {
+            "success": True,
+            "output": json.dumps(
+                {"testsPassed": 1, "totalTests": 1, "results": [], "success": True}
+            ),
+            "error": None,
+        }
+        with patch.object(
+            docker_service, "_execute_in_container", return_value=passing_run
+        ) as run:
+            docker_service.sandbox_run = run
+            yield docker_service
+
+    def _run(self, service, **kwargs):
+        return service.test_solution(self.CODE, "foo", self.TEST_CASES, **kwargs)
+
+    def test_two_users_do_not_throttle_each_other(self, service):
+        assert self._run(service, user_id=101)["success"] is True
+        assert self._run(service, user_id=101)["success"] is True
+        # User 101 is now at the limit; user 202 must be unaffected.
+        assert self._run(service, user_id=202)["success"] is True
+        assert self._run(service, user_id=202)["success"] is True
+        assert service.sandbox_run.call_count == 4
+
+    def test_same_user_is_throttled_at_the_limit(self, service):
+        self._run(service, user_id=101)
+        self._run(service, user_id=101)
+        result = self._run(service, user_id=101)
+        assert result["success"] is False
+        assert "Rate limit exceeded" in result["error"]
+        assert service.sandbox_run.call_count == 2
+
+    def test_throttled_result_is_marked_as_not_a_grade(self, service):
+        """A refused run must be distinguishable from code that failed its tests."""
+        service.rate_limit_per_minute = 0
+        result = self._run(service, user_id=101)
+        assert result["error_type"] == "rate_limited"
+        assert result["results"] == []
+        service.sandbox_run.assert_not_called()
+
+    def test_ordinary_failure_is_not_marked_rate_limited(self, service):
+        service.sandbox_run.return_value = {
+            "success": False,
+            "output": "",
+            "error": "NameError",
+        }
+        result = self._run(service, user_id=101)
+        assert result["success"] is False
+        assert result.get("error_type") != "rate_limited"
+
+    def test_enforce_rate_limit_false_does_not_charge_or_refuse(self, service):
+        """Runs of an already-admitted submission are not counted again."""
+        for _ in range(5):
+            result = self._run(service, user_id=101, enforce_rate_limit=False)
+            assert result["success"] is True
+        # Nothing was charged: the user still has the full budget of 2.
+        service.admit_submission(101)
+        service.admit_submission(101)
+        with pytest.raises(ExecutionRateLimitedError):
+            service.admit_submission(101)
+
+    def test_admit_submission_raises_with_distinct_error_type(self, service):
+        service.rate_limit_per_minute = 1
+        service.admit_submission(101)
+        with pytest.raises(ExecutionRateLimitedError) as exc_info:
+            service.admit_submission(101)
+        assert exc_info.value.error_type == "rate_limited"
+        # A different user is still admitted.
+        service.admit_submission(202)
+
+    def test_rate_limited_error_survives_pickling(self):
+        """Celery pickles the exception to store the failed task's result."""
+        import pickle
+
+        # Safe: the bytes are produced on this line from an object built here.
+        restored = pickle.loads(pickle.dumps(ExecutionRateLimitedError()))
+        assert isinstance(restored, ExecutionRateLimitedError)
+        assert str(restored) == str(ExecutionRateLimitedError())
+
+    def test_int_and_str_ids_are_the_same_identity(self, service):
+        service.rate_limit_per_minute = 1
+        service.admit_submission(101)
+        with pytest.raises(ExecutionRateLimitedError):
+            service.admit_submission("101")
+
+    def test_missing_user_falls_back_to_anonymous_bucket(self, service):
+        with patch.object(service, "_check_rate_limit", return_value=True) as check:
+            self._run(service)
+        check.assert_called_once_with("anonymous")
+
+    def test_user_id_reaches_the_audit_log(self, service):
+        service.log_executions = True
+        with patch.object(service, "_log_execution") as log:
+            self._run(service, user_id=101)
+        assert log.call_args[0][0] == "101"
+
+    def test_no_user_state_is_kept_on_the_shared_instance(self, service):
+        """Identity on the singleton was shared by every concurrent greenlet."""
+        self._run(service, user_id=101)
+        assert not hasattr(service, "set_user_context")
+        assert not hasattr(service, "_current_user_id")
 
 
 # =============================================================================
@@ -1718,7 +1843,7 @@ class TestTestRunnerComparison:
 
 
 class TestUtilitiesAndEdgeCases:
-    """Tests for _log_execution, log_metrics_if_needed, set_user_context, cleanup."""
+    """Tests for _log_execution, log_metrics_if_needed, cleanup."""
 
     def test_log_execution_logs_code_hash(self, docker_service):
         """_log_execution should log an entry with the user ID and code hash."""
@@ -1756,15 +1881,6 @@ class TestUtilitiesAndEdgeCases:
         docker_service.container_pool = []
         docker_service.log_metrics_if_needed()
         assert time.time() - docker_service.pool_metrics["last_metrics_log"] < 5
-
-    def test_set_user_context(self, docker_service):
-        result = docker_service.set_user_context("user-42")
-        assert docker_service._current_user_id == "user-42"
-        assert result is docker_service
-
-    def test_set_user_context_none_defaults_to_anonymous(self, docker_service):
-        docker_service.set_user_context(None)
-        assert docker_service._current_user_id == "anonymous"
 
     def test_cleanup_pool_removes_all(self, docker_service):
         c1 = MockContainer("c-1")

@@ -503,12 +503,16 @@ class Config:
 
     @property
     def docker_pool_size(self) -> int:
-        """Docker container pool size - environment specific"""
-        # Development: Small pool (3) - faster startup, less memory
-        # Production: Larger pool (30) - handles 50+ concurrent users during beta
-        # Each EiPL submission tests 5 variations, so 30 containers = 6 concurrent EiPL submissions
-        default = 3 if self.is_development else 30
-        return self.get_int("DOCKER_POOL_SIZE", default)
+        """Warm sandbox containers per process that executes code.
+
+        The default is 5 in every environment: one EiPL submission's five
+        variations in parallel. A run that finds the pool empty still gets a
+        fresh one-off container, so a larger pool buys latency under load, not
+        correctness. Raise it with DOCKER_POOL_SIZE; remember the pool is per
+        process (the Celery worker, plus each web worker that tests a
+        reference solution).
+        """
+        return self.get_int("DOCKER_POOL_SIZE", 5)
 
     # =====================================================================
     # Logging Configuration
