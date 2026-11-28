@@ -760,7 +760,7 @@ function getValueTypeDescription(value: unknown): string {
 
 // ===== ENHANCED TYPE INFERENCE =====
 
-export function inferPythonTypeFromValue(value: unknown): TypeSpec {
+function inferPythonTypeFromValue(value: unknown): TypeSpec {
   if (value === null || value === undefined) {
     return { type: 'None' };
   }
@@ -815,7 +815,7 @@ export function inferPythonTypeFromValue(value: unknown): TypeSpec {
   return { type: 'Any' };
 }
 
-export function findCommonType(types: TypeSpec[]): TypeSpec {
+function findCommonType(types: TypeSpec[]): TypeSpec {
   if (types.length === 0) {return { type: 'Any' };}
   if (types.length === 1) {return types[0];}
 
@@ -863,7 +863,7 @@ export function findCommonType(types: TypeSpec[]): TypeSpec {
   return { type: 'Any' };
 }
 
-export function deepTypeEquals(type1: TypeSpec, type2: TypeSpec): boolean {
+function deepTypeEquals(type1: TypeSpec, type2: TypeSpec): boolean {
   if (type1.type !== type2.type) {return false;}
 
   if (type1.type === 'list') {
@@ -885,31 +885,6 @@ export function deepTypeEquals(type1: TypeSpec, type2: TypeSpec): boolean {
   }
 
   return true;
-}
-
-export function inferTypeFromString(str: string): TypeSpec {
-  // Check for None
-  if (/^(None|null|none)$/i.test(str)) {
-    return { type: 'None' };
-  }
-
-  // Check for boolean
-  if (/^(true|false|True|False)$/i.test(str)) {
-    return { type: 'bool' };
-  }
-
-  // Check for integer
-  if (/^-?\d+$/.test(str)) {
-    return { type: 'int' };
-  }
-
-  // Check for float
-  if (/^-?\d*\.\d+$/.test(str)) {
-    return { type: 'float' };
-  }
-
-  // Default to string
-  return { type: 'str' };
 }
 
 // ===== PYTHON-STYLE DICT PARSING =====
@@ -1266,14 +1241,4 @@ export function formatValueForInput(value: unknown): string {
     return JSON.stringify(value);
   }
   return String(value);
-}
-
-export function getTypeExamples(typeStr: string): string[] {
-  const simplified = simplifyPythonType(typeStr);
-  return pythonTypes[simplified]?.examples || [];
-}
-
-export function getTypeDescription(typeStr: string): string {
-  const simplified = simplifyPythonType(typeStr);
-  return pythonTypes[simplified]?.description || 'Unknown type';
 }

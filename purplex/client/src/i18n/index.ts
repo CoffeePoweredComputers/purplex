@@ -1,10 +1,10 @@
-import { createI18n, type I18n } from 'vue-i18n';
+import { createI18n } from 'vue-i18n';
 import en from './locales/en';
 import { getBrandName } from './brand';
 import { log } from '../utils/logger';
 
 // Type for message schema based on English locale
-export type MessageSchema = typeof en;
+type MessageSchema = typeof en;
 
 // Supported locale codes
 export type SupportedLocale =
@@ -97,11 +97,4 @@ export function isValidLocale(locale: string): locale is SupportedLocale {
     'ja', 'zh', 'pt', 'vi', 'th', 'es', 'fr', 'de', 'mi'
   ];
   return validLocales.includes(locale as SupportedLocale);
-}
-
-/**
- * Get the i18n instance for use in setup functions
- */
-export function useI18nInstance(): I18n<[MessageSchema], object, object, SupportedLocale, false> {
-  return i18n as I18n<[MessageSchema], object, object, SupportedLocale, false>;
 }

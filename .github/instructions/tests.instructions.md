@@ -34,7 +34,7 @@ course = CourseFactory()
 
 ## 3. Use conftest fixtures for common objects
 
-Shared fixtures are defined in `tests/conftest.py`. Use them for standard objects like `user`, `admin_user`, `course`, `problem_set`, `problem`.
+Shared fixtures are defined in `tests/conftest.py`. Use them for standard objects like `user`, `admin_user`, `course`, `problem_set`, `eipl_problem` (one fixture per problem type, e.g. `mcq_problem`, `refute_problem`).
 
 ```python
 # WRONG — recreating what conftest already provides

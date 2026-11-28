@@ -34,22 +34,6 @@ class TestHintTypeDisplayNames:
         assert HintDisplayService.get_display_name("some_new_type") == "Some New Type"
 
 
-class TestHintTypeEmojis:
-    """Tests for get_emoji()."""
-
-    def test_variable_fade(self):
-        assert HintDisplayService.get_emoji("variable_fade") == "🏷️"
-
-    def test_subgoal_highlight(self):
-        assert HintDisplayService.get_emoji("subgoal_highlight") == "🎯"
-
-    def test_suggested_trace(self):
-        assert HintDisplayService.get_emoji("suggested_trace") == "🔍"
-
-    def test_unknown_type_falls_back_to_lightbulb(self):
-        assert HintDisplayService.get_emoji("unknown") == "💡"
-
-
 class TestHintTypeDescriptions:
     """Tests for get_description()."""
 
@@ -121,17 +105,6 @@ class TestFormatAvailableHints:
         assert result[0]["title"] == "Subgoal Highlighting"
         assert "subgoal" in result[0]["description"].lower()
         assert result[0]["unlocked"] is True
-
-
-class TestTransformHintForDisplay:
-    """Tests for transform_hint_for_display()."""
-
-    def test_subgoal_highlight_has_correct_display_name_and_emoji(self):
-        hint = {"type": "subgoal_highlight", "id": 1, "available": True}
-        result = HintDisplayService.transform_hint_for_display(hint)
-        assert result["display_name"] == "Subgoal Highlighting"
-        assert result["emoji"] == "🎯"
-        assert result["type"] == "subgoal_highlight"
 
 
 class TestHintDisplayServiceModelConsistency:

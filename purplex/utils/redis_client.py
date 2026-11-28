@@ -143,37 +143,6 @@ class RedisClientManager:
         )
         return client
 
-    @classmethod
-    def reset_clients(cls):
-        """
-        Reset all cached clients (for testing).
-
-        WARNING: Only use in tests or during graceful shutdown.
-        This will close all existing connections and clear the cached clients.
-
-        After calling this, the next call to get_pubsub_client() or
-        get_rate_limit_client() will create fresh clients.
-        """
-        global _pubsub_client, _rate_limit_client
-
-        if _pubsub_client:
-            try:
-                _pubsub_client.close()
-                logger.debug("Closed pub/sub Redis client")
-            except Exception as e:
-                logger.warning(f"Error closing pub/sub client: {e}")
-            _pubsub_client = None
-
-        if _rate_limit_client:
-            try:
-                _rate_limit_client.close()
-                logger.debug("Closed rate limit Redis client")
-            except Exception as e:
-                logger.warning(f"Error closing rate limit client: {e}")
-            _rate_limit_client = None
-
-        logger.info("Reset all Redis clients")
-
 
 # Convenience functions for backward compatibility and ease of use
 def get_pubsub_client() -> redis.Redis:

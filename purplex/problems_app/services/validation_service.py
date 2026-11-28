@@ -45,15 +45,9 @@ class ProblemValidationService:
     }
 
     # Validation constants
-    MIN_PROMPT_LENGTH = 10
-    MAX_PROMPT_LENGTH = 2000
-    MAX_CODE_LENGTH = 50000
     MIN_TITLE_LENGTH = 3
     MAX_TITLE_LENGTH = 200
     MIN_DESCRIPTION_LENGTH = 10
-
-    # Injection patterns to detect
-    INJECTION_PATTERNS = ["<script", "<?php", "<%", "<jsp"]
 
     @staticmethod
     def validate_problem_data(data: dict) -> tuple[bool, str | None]:
@@ -187,85 +181,3 @@ class ProblemValidationService:
             )
 
         return True, ""
-
-    @staticmethod
-    def validate_test_case(
-        test_case: dict, function_signature: str = None
-    ) -> tuple[bool, str | None]:
-        """
-        Validate a test case against the function signature
-
-        Returns:
-            (is_valid, error_message)
-        """
-        if not isinstance(test_case.get("inputs"), list):
-            return False, "Test case inputs must be a list"
-
-        if "expected_output" not in test_case:
-            return False, "Test case must have expected_output"
-
-        # Validate boolean fields
-        for field in ["is_hidden", "is_sample"]:
-            if field in test_case and not isinstance(test_case[field], bool):
-                return False, f"{field} must be a boolean value"
-
-        # Validate order if present
-        if "order" in test_case:
-            order = test_case["order"]
-            if not isinstance(order, int) or order < 0:
-                return False, "Order must be a non-negative integer"
-
-        return True, None
-
-    @staticmethod
-    def validate_user_prompt(prompt: str) -> tuple[bool, str | None]:
-        """
-        Validate user EiPL prompt for length and content
-
-        Returns:
-            (is_valid, error_message)
-        """
-        if not prompt or not prompt.strip():
-            return False, "user_prompt is required and cannot be empty"
-
-        prompt = prompt.strip()
-
-        # Length validation
-        if len(prompt) < ProblemValidationService.MIN_PROMPT_LENGTH:
-            return (
-                False,
-                f"user_prompt must be at least {ProblemValidationService.MIN_PROMPT_LENGTH} characters long",
-            )
-
-        if len(prompt) > ProblemValidationService.MAX_PROMPT_LENGTH:
-            return (
-                False,
-                f"user_prompt must not exceed {ProblemValidationService.MAX_PROMPT_LENGTH} characters",
-            )
-
-        # Content validation - prevent potential injection attempts
-        if any(
-            pattern in prompt for pattern in ProblemValidationService.INJECTION_PATTERNS
-        ):
-            return False, "Invalid characters detected in prompt"
-
-        return True, None
-
-    @staticmethod
-    def validate_user_code(code: str) -> tuple[bool, str | None]:
-        """
-        Validate user submitted code for length
-
-        Returns:
-            (is_valid, error_message)
-        """
-        if not code or not code.strip():
-            return False, "Code is required and cannot be empty"
-
-        if len(code) > ProblemValidationService.MAX_CODE_LENGTH:
-            return (
-                False,
-                f"Code must not exceed {ProblemValidationService.MAX_CODE_LENGTH} characters",
-            )
-
-        return True, None

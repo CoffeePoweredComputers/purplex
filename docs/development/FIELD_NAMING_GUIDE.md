@@ -224,7 +224,7 @@ Course.objects.prefetch_related(
 
 ### UserProfile Model
 - **Fields**: `user` (OneToOneField, related_name='profile'), `firebase_uid`, `role`, `language_preference`
-- **Properties**: `is_admin`, `is_instructor`, `is_instructor_or_admin`
+- **Properties**: `is_admin`, `is_instructor`
 
 ### Problem Model (Polymorphic Base)
 - **Fields**: `slug`, `title`, `description`, `difficulty`, `categories` (ManyToMany), `tags` (JSONField), `is_active`, `created_by`, `created_at`, `updated_at`, `version`, `completion_threshold`, `max_attempts`, `prerequisites` (ManyToMany to self)

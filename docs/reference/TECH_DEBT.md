@@ -75,11 +75,13 @@ Originally Generated: 2024-11-28
 - **Status**: Marked as fixed in Quick Wins section
 - **Resolution**: Use `len()` on prefetched list instead of `.filter().count()`
 
-### 8. ~~Celery: Missing Retry Config on Cleanup Tasks~~ FIXED
+### 8. Celery: Cleanup Tasks (registered in #197; retry config is inert)
 - **Location**: `purplex/problems_app/tasks/cleanup.py`
-- **Resolution**: Both tasks now have retry configuration:
-  - `prune_orphaned_containers` (lines 14-18): `autoretry_for=(Exception,)`, `retry_backoff=True`, `max_retries=3`
-  - `log_pool_metrics` (lines 97-101): `autoretry_for=(Exception,)`, `retry_backoff=True`, `max_retries=2`
+- **History**: This item was marked FIXED on 2024-11-28 when retry options were added, but the module was never imported, so the worker rejected both beat tasks as unregistered and neither ever ran.
+- **Resolved (#197)**:
+  - `tasks/__init__.py` imports `cleanup`, so `cleanup.prune_orphaned_containers` and `cleanup.log_pool_metrics` are registered. `tests/unit/test_beat_task_registration.py` fails if any `beat_schedule` entry names an unregistered task.
+  - `log_pool_metrics` reads the worker's shared Docker service instead of building a new pool and health-monitor thread on every run.
+- **Outstanding**: Both tasks declare `autoretry_for=(Exception,)` with `retry_backoff=True` (`max_retries=3` and `2`), but each body catches every exception and returns `{"error": ...}`, so a retry can never trigger. Either let Docker errors propagate or drop the retry options.
 
 ### 9. ~~Celery: GeventPool Not Cleaned on Exception~~ FIXED
 - **Location**: `purplex/problems_app/tasks/pipeline.py`
@@ -199,7 +201,7 @@ Originally Generated: 2024-11-28
 ## Quick Wins (< 30 min each)
 
 1. [x] Add Docker hardening (P0) - DONE 2024-11-28
-2. [x] Add Celery retry configs (P1) - DONE 2024-11-28
+2. [x] Add Celery retry configs (P1) - DONE 2024-11-28 (inert on the cleanup tasks, see item 8)
 3. [x] Fix GeventPool cleanup (P1) - DONE 2024-11-28 (context manager)
 4. [x] Replace `.extra()` with `TruncDate` (P2) - DONE 2024-11-28
 5. [x] Add Docker resource limits (P1) - DONE 2024-11-28 (cpu_shares)

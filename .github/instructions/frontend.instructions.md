@@ -27,11 +27,11 @@ const increment = () => count.value++
 
 ## 2. Component naming
 
-Components use PascalCase filenames: `CourseTeamManager.vue`, `ProblemEditor.vue`. Flag `kebab-case.vue` or `camelCase.vue` names.
+Components use PascalCase filenames: `CourseTeamManager.vue`, `ProblemEditorShell.vue`. Flag `kebab-case.vue` or `camelCase.vue` names.
 
 ## 3. Composables use `use` prefix
 
-Composable files and exported functions must start with `use`: `useSubmissions.ts`, `useTaskPolling.ts`.
+Composable files and exported functions must start with `use`: `useSubmissions.ts`, `useSubmissionTracking.ts`.
 
 ```typescript
 // WRONG

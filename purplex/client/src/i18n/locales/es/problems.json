@@ -1,11 +1,5 @@
 {
   "problems": {
-    "status": {
-      "completed": "Completado",
-      "inProgress": "En Progreso",
-      "remaining": "Pendiente",
-      "notStarted": "Sin Comenzar"
-    },
     "home": {
       "welcome": "¡Bienvenido a Purplex!",
       "welcomeMessage": "Comienza uniéndote a un curso para acceder a los conjuntos de problemas.",
@@ -46,9 +40,6 @@
       "enrolling": "Inscribiendo..."
     },
     "problemSet": {
-      "title": "Conjunto de Problemas",
-      "progress": "Progreso",
-      "problems": "Problemas",
       "loading": "Cargando conjunto de problemas...",
       "noProblems": "No se encontraron problemas en este conjunto.",
       "skipToEditor": "Ir al editor de código",
@@ -138,11 +129,6 @@
       }
     },
     "submission": {
-      "submit": "Enviar",
-      "submitting": "Enviando...",
-      "runTests": "Ejecutar Pruebas",
-      "running": "Ejecutando...",
-      "placeholder": "Describe lo que hace este código en tus propias palabras...",
       "submitSolution": "Enviar Solución",
       "submittingWait": "Enviando solución, por favor espera",
       "draftSaved": "Borrador guardado",
@@ -153,10 +139,6 @@
       "resetToOriginal": "Restablecer al Original"
     },
     "hints": {
-      "title": "Pistas",
-      "showHint": "Mostrar Pista",
-      "hideHint": "Ocultar Pista",
-      "noHints": "No hay pistas disponibles",
       "suggestedTrace": {
         "tryTracing": "Intenta trazar:",
         "traceInPythonTutor": "Trazar en Python Tutor"
@@ -301,8 +283,7 @@
       "problemsCount": "{count} problemas",
       "courseNotFound": "Curso No Encontrado",
       "courseNotFoundMessage": "El curso que buscas no existe o no tienes acceso.",
-      "goBackToCourses": "Volver a cursos",
-      "dueInDays": "Vence en {days} días"
+      "goBackToCourses": "Volver a cursos"
     },
     "display": {
       "runNumber": "Ejecuci\u00f3n {n}",

@@ -8,9 +8,9 @@ Purplex is an educational coding challenge platform with AI-powered problem gene
 
 ## Tech Stack
 
-- **Backend**: Django 5.0 + Django REST Framework
+- **Backend**: Django 5.2 + Django REST Framework
 - **Frontend**: Vue 3 + TypeScript + Vite (in `purplex/client/`)
-- **Database**: PostgreSQL 15 (SQLite in legacy dev)
+- **Database**: PostgreSQL 15
 - **Task Queue**: Celery 5.x with Redis broker + gevent workers
 - **Auth**: Firebase Authentication (mock in dev)
 - **Code Execution**: Docker containers via Docker-in-Docker
@@ -29,8 +29,8 @@ make migrate                # Run database migrations
 make test                   # Run all tests
 make test-unit              # Run unit tests only
 make test-coverage          # Run with coverage report
-make lint                   # Run linters (flake8 + eslint)
-make format                 # Format code (black + isort)
+make lint                   # Run linters, same as CI (ruff check + ruff format --check + eslint)
+make format                 # Format Python code (ruff format + import sorting)
 ```
 
 ### Testing
@@ -40,11 +40,10 @@ pytest                       # All tests
 pytest -m unit               # Unit tests only
 pytest -m integration        # Integration tests only
 pytest -m "not slow"         # Skip slow tests
-pytest tests/test_setup.py   # Infrastructure tests (known working)
 pytest -k test_name          # Run specific test by name
 
 # Frontend tests
-cd purplex/client && npm run test
+cd purplex/client && yarn test
 ```
 
 ### Manual Service Commands
@@ -57,7 +56,7 @@ celery -A purplex.celery_simple worker -l info
 celery -A purplex.celery_simple flower  # Monitoring at :5555
 
 # Frontend
-cd purplex/client && npm run dev
+cd purplex/client && yarn dev
 ```
 
 ### Docker Development
@@ -71,9 +70,8 @@ COMPOSE_PROFILES=development docker-compose build web-dev celery-dev
 
 ### Django Apps
 
-- `purplex/problems_app/` - Problems, problem sets, courses, hints, test cases
+- `purplex/problems_app/` - Problems, problem sets, courses, hints, test cases, user progress tracking (`models/progress.py`)
 - `purplex/submissions/` - Code submissions, execution results, scoring
-- `purplex/progress/` - User progress tracking, analytics
 - `purplex/users_app/` - User management, Firebase integration
 
 ### Key Patterns
@@ -90,22 +88,27 @@ COMPOSE_PROFILES=development docker-compose build web-dev celery-dev
 3. Celery task queued for async execution
 4. Code executed in isolated Docker container
 5. Results stored, progress updated
-6. Frontend polls for completion status
+6. Frontend receives the result over Server-Sent Events (`sseService`, tracked per problem by `useSubmissionTracking`)
 
 ### Frontend Structure (`purplex/client/`)
 
 - Composition API with TypeScript
 - Vuex 4 for state management
 - Services layer for API calls
-- Composables with `use` prefix (e.g., `useTaskPolling`)
+- Composables with `use` prefix (e.g., `useSubmissionTracking`)
 
-## Architectural Rules (Enforced)
+## Architectural Rules (Partly Enforced)
 
-These rules are tested by `pytest -m architecture` and reviewed by Copilot. Violating them will fail CI and block the PR.
+These rules are reviewed by Copilot and partly tested by `pytest -m architecture` (static AST checks in `tests/unit/`, so they run in CI's unit-test job). A violation the tests detect fails CI and blocks the PR. The tests have known gaps, so a green run does not prove compliance:
+- The ORM check only flags `<Model>.objects` on the models listed in `PROTECTED_MODELS` (`tests/unit/test_repository_pattern.py`). Models missing from that list (e.g. `CourseProblemSet`, `DataAccessAuditLog`) are not detected, and some views still call `.objects` on them. Instance `.save()` / `.delete()` calls are not detected either.
+- Whitelists are keyed by file basename, not path.
+- The consent rule below is not covered by an architecture test.
+
+Follow the rules even where the tests would not catch a violation.
 
 ### Three-Layer Separation
 - **Views** must not call Django ORM (`Model.objects.*`, `.save()`, `.delete()`). Use service/repository methods.
-- **Services** must not call Django ORM directly. Use repository methods. Exceptions must be whitelisted in `test_service_isolation.py`.
+- **Services** must not call Django ORM directly. Use repository methods. ORM exceptions must be whitelisted in `EXCEPTIONS` in `tests/unit/test_repository_pattern.py`; runtime model imports in `ALLOWED_RUNTIME_MODEL_IMPORTS` in `tests/unit/test_service_isolation.py`.
 - **Repositories** centralize all ORM access.
 
 ### No bare `except Exception` in views

@@ -757,10 +757,6 @@ export default {
   transition: background 0.2s;
 }
 
-.hint-header.clickable {
-  cursor: pointer;
-}
-
 .hint-item.active .hint-header {
   background: var(--color-accent-overlay);
   border-left: 3px solid var(--color-accent);
@@ -793,10 +789,6 @@ export default {
   font-size: 11px;
   color: var(--color-warning);
   font-weight: 500;
-}
-
-.hint-status {
-  flex-shrink: 0;
 }
 
 .status-icon {

@@ -196,7 +196,7 @@ registered_types = get_registered_types()  # ['eipl', 'mcq', 'prompt', 'refute',
 
 | Pattern | Types | Execution | Processing |
 |---------|-------|-----------|------------|
-| **Simple (Sync)** | MCQ, Refute | Synchronous | `execute_mcq_pipeline` or inline |
+| **Simple (Sync)** | MCQ, Refute | Synchronous | Inline in the request by `handler.submit()` (no Celery task) |
 | **Complex (Async)** | EiPL, Prompt, ProbeableSpec | Async (Celery) | `execute_eipl_pipeline` task |
 | **Code Execution (Async)** | DebugFix, ProbeableCode | Async (Celery) | `execute_debug_fix_pipeline`, `execute_probeable_code_pipeline` |
 
@@ -273,10 +273,11 @@ class BaseRepository(Generic[T]):
 | Task | Timeout | Retry | Idempotency |
 |------|---------|-------|-------------|
 | `execute_eipl_pipeline` | 5min (dev) / 30min (prod) | None (ISSUE) | celery_task_id unique |
-| `execute_mcq_pipeline` | Global default | max_retries=1 | celery_task_id unique |
 | `execute_debug_fix_pipeline` | Global default | None | celery_task_id unique |
 | `execute_probeable_code_pipeline` | Global default | None | celery_task_id unique |
 | `prune_orphaned_containers` | - | 3 retries + backoff | N/A |
+
+MCQ and Refute have no Celery task. `MCQHandler.submit` and `RefuteHandler.submit` grade inside the request and return a finished result, so there is no task id, retry, or idempotency key on that path.
 
 ### Pipeline Flow (EiPL)
 

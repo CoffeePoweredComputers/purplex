@@ -27,7 +27,7 @@ stop: ## Stop development environment
 install: ## Install all dependencies (pinned; edit requirements.in and run make lock to change)
 	pip install -r requirements.txt
 	pip install pre-commit bandit pip-audit
-	cd purplex/client && npm install
+	cd purplex/client && yarn install --frozen-lockfile
 
 .PHONY: install-hooks
 install-hooks: ## Install pre-commit hooks for security scanning
@@ -79,14 +79,15 @@ test-coverage: ## Run tests with coverage report
 	pytest --cov=purplex --cov-report=html --cov-report=term
 
 .PHONY: lint
-lint: ## Run linters
-	flake8 purplex/
-	cd purplex/client && yarn lint
+lint: ## Run linters, same checks as CI (ruff + eslint, no auto-fix)
+	ruff check purplex/
+	ruff format --check purplex/
+	cd purplex/client && yarn lint:check
 
 .PHONY: format
-format: ## Format code
-	black purplex/
-	isort purplex/
+format: ## Format Python code (ruff format + import sorting)
+	ruff check --select I --fix purplex/
+	ruff format purplex/
 
 .PHONY: typecheck
 typecheck: ## Run type checking
@@ -174,20 +175,17 @@ db-reset: ## Reset database (WARNING: Deletes all data!)
 # =====================================================================================
 
 .PHONY: clean
-clean: ## Clean temporary files
-	find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
-	find . -type f -name "*.pyc" -delete
-	find . -type f -name "*.pyo" -delete
-	find . -type f -name "*.log" -delete
+clean: ## Clean temporary files (Python caches under purplex/ and tests/, logs under logs/)
+	find purplex tests -path purplex/client/node_modules -prune -o -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+	find purplex tests -path purplex/client/node_modules -prune -o -type f \( -name "*.pyc" -o -name "*.pyo" \) -exec rm -f {} +
+	[ ! -d logs ] || find logs -type f -name "*.log" -delete
 	rm -rf .pytest_cache/
 	rm -rf htmlcov/
 	rm -rf .coverage
 	rm -rf purplex/client/dist/
 
 .PHONY: requirements
-requirements: ## Update requirements files
-	pip freeze > requirements.txt
-	@echo "Current requirements saved to requirements.txt"
+requirements: lock ## Alias for make lock (requirements.txt is generated from requirements.in, never pip freeze)
 
 .PHONY: check-security
 check-security: ## Check for security vulnerabilities (Python + frontend)
@@ -197,8 +195,8 @@ check-security: ## Check for security vulnerabilities (Python + frontend)
 	@echo "=== Python SAST Scan (Bandit) ==="
 	bandit -r purplex/ -ll
 	@echo ""
-	@echo "=== Frontend Dependency Scan (npm audit) ==="
-	cd purplex/client && npm audit --audit-level=high
+	@echo "=== Frontend Dependency Scan (yarn audit) ==="
+	cd purplex/client && yarn audit --groups dependencies --level high
 
 .PHONY: check-security-full
 check-security-full: ## Full security scan including container images
@@ -209,7 +207,13 @@ check-security-full: ## Full security scan including container images
 	@which trufflehog > /dev/null && trufflehog filesystem . --only-verified || echo "trufflehog not installed, skipping"
 	@echo ""
 	@echo "=== Container Scan (if trivy installed) ==="
-	@which trivy > /dev/null && trivy config docker/ || echo "trivy not installed, skipping"
+	@if which trivy > /dev/null; then \
+		for target in Dockerfile Dockerfile.nginx docker/ config/docker/; do \
+			trivy config $$target || exit 1; \
+		done; \
+	else \
+		echo "trivy not installed, skipping"; \
+	fi
 
 .PHONY: check-dead-code
 check-dead-code: ## Detect unused code with vulture

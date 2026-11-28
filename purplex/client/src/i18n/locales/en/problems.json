@@ -1,11 +1,5 @@
 {
   "problems": {
-    "status": {
-      "completed": "Completed",
-      "inProgress": "In Progress",
-      "remaining": "Remaining",
-      "notStarted": "Not Started"
-    },
     "home": {
       "welcome": "Welcome to Purplex!",
       "welcomeMessage": "Get started by joining a course to access problem sets.",
@@ -46,9 +40,6 @@
       "enrolling": "Enrolling..."
     },
     "problemSet": {
-      "title": "Problem Set",
-      "progress": "Progress",
-      "problems": "Problems",
       "loading": "Loading problem set...",
       "noProblems": "No problems found in this set.",
       "skipToEditor": "Skip to code editor",
@@ -138,11 +129,6 @@
       }
     },
     "submission": {
-      "submit": "Submit",
-      "submitting": "Submitting...",
-      "runTests": "Run Tests",
-      "running": "Running...",
-      "placeholder": "Describe what this code does in your own words...",
       "submitSolution": "Submit Solution",
       "submittingWait": "Submitting solution, please wait",
       "draftSaved": "Draft saved",
@@ -153,10 +139,6 @@
       "resetToOriginal": "Reset to Original"
     },
     "hints": {
-      "title": "Hints",
-      "showHint": "Show Hint",
-      "hideHint": "Hide Hint",
-      "noHints": "No hints available",
       "suggestedTrace": {
         "tryTracing": "Try tracing:",
         "traceInPythonTutor": "Trace in Python Tutor"
@@ -301,8 +283,7 @@
       "problemsCount": "{count} problems",
       "courseNotFound": "Course Not Found",
       "courseNotFoundMessage": "The course you're looking for doesn't exist or you don't have access to it.",
-      "goBackToCourses": "Go back to courses",
-      "dueInDays": "Due in {days} days"
+      "goBackToCourses": "Go back to courses"
     },
     "display": {
       "runNumber": "Run {n}",
