@@ -24,6 +24,8 @@ try:
 except ImportError:
     docker = None
 
+from . import test_grading
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -233,6 +235,148 @@ POOL_CLEANUP_TIMEOUT_SECONDS = 5
 # execution rate limit. Nothing ran, so such a result says nothing about the
 # code and must never be graded.
 RATE_LIMITED_ERROR_TYPE = "rate_limited"
+
+
+# --- Sandbox result protocol ---------------------------------------------------
+#
+# The test runner ends its output with exactly one line:
+#     RESULT_MARKER + JSON list of {"index": int, "value": ...} or
+#                                  {"index": int, "error": str}
+# Only the LAST line of the output is read, so anything the user's code prints
+# before it is ignored.
+#
+# Why a forged line is harmless: the user's code runs in the same process as
+# the runner, so it can print a line of its own, exit early, or leave one to an
+# atexit hook, and the host cannot tell that line from the real one. But a
+# record can only claim an ACTUAL value for a test index. Expected outputs are
+# not in the container, and the host (test_grading.grade) takes the number of
+# rows, their order, inputs, expected values, test case IDs and the verdicts
+# from its own test cases. Forging a line is therefore no stronger than
+# returning those values from the function: to pass a test, the claimed value
+# must equal an expected value the container never saw.
+RESULT_MARKER = "__PURPLEX_TEST_RESULTS__:"
+
+# Largest result line the runner will emit (same cap as oracle_sandbox).
+MAX_RESULT_BYTES = 1024 * 1024
+
+# Longest error message kept per test.
+MAX_ERROR_CHARS = 1000
+
+# json/sys/traceback stay imported at module level because the runner always
+# did so, and submitted code may use them without importing.
+_RUNNER_HEADER = """
+import json
+import sys
+import traceback
+"""
+
+# Runs after the user's code. Everything lives in function locals with private
+# imports, so module-level names in the user's code neither break the runner
+# nor are overwritten by it. The finally block reports the tests that did run
+# even if the user's code exits the interpreter mid-run.
+_RUNNER_FOOTER = """
+def _purplex_run_tests(_purplex_all_inputs):
+    import json as _json
+    import sys as _sys
+
+    _records = []
+    try:
+        for _index, _args in enumerate(_purplex_all_inputs):
+            try:
+                _actual = __FUNCTION_NAME__(*_args)
+            except Exception as _exc:
+                _records.append(
+                    {"index": _index, "error": str(_exc)[:__MAX_ERROR_CHARS__]}
+                )
+                continue
+            # Normalize via JSON (tuples become lists, dict keys become str).
+            # NaN and Infinity pass through, as they always have.
+            try:
+                _value = _json.loads(_json.dumps(_actual))
+            # Any exception here belongs to this test only: the return value
+            # is student-controlled and may raise anything while serializing.
+            except Exception:
+                _records.append(
+                    {
+                        "index": _index,
+                        "error": f"returned a {type(_actual).__name__}, "
+                        "which can't be compared",
+                    }
+                )
+                continue
+            _records.append({"index": _index, "value": _value})
+    finally:
+        _line = _json.dumps(_records)
+        if len(_line) > __MAX_RESULT_BYTES__:
+            _line = _json.dumps(
+                [
+                    _record
+                    if "error" in _record
+                    else {
+                        "index": _record["index"],
+                        "error": "Result is too large to grade",
+                    }
+                    for _record in _records
+                ]
+            )
+        # Leading newline: the user's last print may not have ended its line.
+        _sys.__stdout__.write("\\n" + __RESULT_MARKER__ + _line + "\\n")
+        _sys.__stdout__.flush()
+
+
+_purplex_run_tests(__ALL_INPUTS__)
+"""
+
+
+def parse_result_records(output: str, test_count: int) -> dict[int, dict] | None:
+    """Read the runner's result line from sandbox output.
+
+    Everything in ``output`` is untrusted. Only the last line that starts with
+    the marker is considered (stderr is merged into the output, so warnings or
+    atexit output may follow it), and it must be a framed JSON list. Taking
+    the last marker line instead of the last line gives a forger nothing: a
+    forged line can only claim actual values, which are graded against
+    expected outputs the container never sees. Each usable record names a test index in
+    range and carries either a ``value`` or a string ``error``; other keys are
+    ignored, malformed records are skipped, and the last record for an index
+    wins.
+
+    Returns:
+        ``{index: {"value": ...} | {"error": str}}``, or None when the output
+        does not end with a well-formed result line.
+    """
+    result_lines = [
+        line for line in output.splitlines() if line.startswith(RESULT_MARKER)
+    ]
+    if not result_lines:
+        return None
+    try:
+        payload = json.loads(result_lines[-1][len(RESULT_MARKER) :])
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(payload, list):
+        return None
+
+    records: dict[int, dict] = {}
+    for record in payload:
+        if not isinstance(record, dict):
+            continue
+        index = record.get("index")
+        # type() check: bool is an int subclass and must not pass as an index.
+        if type(index) is not int or not 0 <= index < test_count:
+            continue
+        error = record.get("error")
+        if isinstance(error, str):
+            records[index] = {"error": error[:MAX_ERROR_CHARS]}
+        elif error is None and "value" in record:
+            records[index] = {"value": record["value"]}
+    return records
+
+
+def _strip_result_lines(text: str) -> str:
+    """Drop result lines from output shown as an error message."""
+    kept = [line for line in text.splitlines() if not line.startswith(RESULT_MARKER)]
+    return "\n".join(kept).strip() or "Code execution failed"
 
 
 class ExecutionRateLimitedError(Exception):
@@ -1052,65 +1196,32 @@ class DockerExecutionService:
         if self.log_executions:
             self._log_execution(user_id, user_code, result)
 
-        # Parse and return results
+        # Grade on the host. The container only reports what each call
+        # returned; expected outputs never left this process.
         if result["success"]:
-            try:
-                output_data = json.loads(result["output"])
-                return output_data
-            except json.JSONDecodeError as e:
-                # BUGFIX: When JSON parsing fails, create proper error results
-                # Previously: Returned empty results array with non-zero totalTests
-                # Now: Generate error results for each test case to preserve test execution data
-                logger.error(f"Failed to parse Docker output as JSON: {e}")
+            records = parse_result_records(result["output"], len(test_cases))
+            if records is None:
+                logger.warning("Sandbox output did not end with a result line")
                 logger.debug(f"Raw output (first 500 chars): {result['output'][:500]}")
+                return test_grading.failed_run(
+                    test_cases,
+                    function_name,
+                    error="Failed to parse test results: no result line in the output",
+                    row_error=(
+                        "Failed to parse test results - output may have been "
+                        "truncated or corrupted"
+                    ),
+                )
+            return test_grading.grade(test_cases, records, function_name)
 
-                error_results = [
-                    {
-                        "test_number": i + 1,
-                        "inputs": test_cases[i].get("inputs", []),
-                        "expected_output": test_cases[i].get("expected_output"),
-                        "actual_output": None,
-                        "isSuccessful": False,
-                        "error": "Failed to parse test results - output may have been truncated or corrupted",
-                        "function_call": f"{function_name}(...)",
-                    }
-                    for i in range(len(test_cases))
-                ]
-
-                return {
-                    "error": f"Failed to parse test results: {str(e)}",
-                    "testsPassed": 0,
-                    "totalTests": len(test_cases),
-                    "results": error_results,
-                    "success": False,
-                }
-        else:
-            # BUGFIX: When execution fails, create proper error results
-            # Previously: Returned empty results array with non-zero totalTests
-            # Now: Generate error results for each test case to preserve test execution data
-            error_message = result.get("error", "Code execution failed")
-            logger.warning(f"Docker execution failed: {error_message}")
-
-            error_results = [
-                {
-                    "test_number": i + 1,
-                    "inputs": test_cases[i].get("inputs", []),
-                    "expected_output": test_cases[i].get("expected_output"),
-                    "actual_output": None,
-                    "isSuccessful": False,
-                    "error": error_message,
-                    "function_call": f"{function_name}(...)",
-                }
-                for i in range(len(test_cases))
-            ]
-
-            return {
-                "error": error_message,
-                "testsPassed": 0,
-                "totalTests": len(test_cases),
-                "results": error_results,
-                "success": False,
-            }
+        # Syntax error, non-zero exit or timeout: every test fails.
+        error_message = _strip_result_lines(
+            result.get("error") or "Code execution failed"
+        )
+        logger.warning(f"Docker execution failed: {error_message}")
+        return test_grading.failed_run(
+            test_cases, function_name, error=error_message, row_error=error_message
+        )
 
     @staticmethod
     def _rate_limit_identity(user_id: int | str | None) -> str:
@@ -1243,135 +1354,27 @@ class DockerExecutionService:
     def _create_test_runner(
         self, user_code: str, function_name: str, test_cases: list[dict]
     ) -> str:
-        """Create a test runner script that executes test cases and returns JSON results."""
+        """Create the script that calls the function once per test case.
 
-        # Same test runner as original service to maintain compatibility
-        test_runner = f'''
-import json
-import sys
-import traceback
-
-def compare_results(actual, expected):
-    """
-    Type-aware comparison for test results.
-
-    Design principles:
-    1. Booleans only equal booleans (prevents False==0, True==1 confusion)
-    2. Numbers (int/float) compare by value for flexibility
-    3. Lists and tuples are equivalent (JSON doesn't distinguish)
-    4. Recursive comparison for nested structures
-    """
-    # Rule 1: Boolean type strictness
-    # Python's bool is a subclass of int, so False==0 and True==1 in Python.
-    # For educational testing, we want type-strict comparison.
-    actual_is_bool = isinstance(actual, bool)
-    expected_is_bool = isinstance(expected, bool)
-
-    if actual_is_bool or expected_is_bool:
-        # If either is boolean, both must be boolean AND equal
-        return actual_is_bool and expected_is_bool and actual == expected
-
-    # Rule 2: Numeric equivalence (int/float) - after bool check since bool is int subclass
-    if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
-        return actual == expected
-
-    # Rule 3: String comparison
-    if isinstance(actual, str) and isinstance(expected, str):
-        return actual == expected
-
-    # Rule 4: List/tuple equivalence (JSON converts tuples to lists)
-    if isinstance(actual, (list, tuple)) and isinstance(expected, (list, tuple)):
-        if len(actual) != len(expected):
-            return False
-        return all(compare_results(a, e) for a, e in zip(actual, expected))
-
-    # Rule 5: Dict comparison (recursive)
-    if isinstance(actual, dict) and isinstance(expected, dict):
-        if set(actual.keys()) != set(expected.keys()):
-            return False
-        return all(compare_results(actual[k], expected[k]) for k in actual)
-
-    # Rule 6: None comparison
-    if actual is None and expected is None:
-        return True
-
-    # Rule 7: Type mismatch for everything else
-    if type(actual) != type(expected):
-        return False
-
-    # Rule 8: Direct equality fallback
-    return actual == expected
-
-# User's code
-{user_code}
-
-# Test execution
-results = []
-passed_count = 0
-
-test_cases = {repr(test_cases)}
-
-for i, test_case in enumerate(test_cases):
-    try:
-        inputs = test_case.get('inputs', [])
-        expected = test_case.get('expected_output')
-
-        # Call the function with unpacked arguments
-        actual = {function_name}(*inputs)
-
-        # Normalize via JSON (converts tuples to lists, etc.) then use type-aware comparison
-        try:
-            actual_normalized = json.loads(json.dumps(actual))
-            expected_normalized = json.loads(json.dumps(expected))
-        except (TypeError, ValueError):
-            actual_normalized = actual
-            expected_normalized = expected
-
-        # Use type-aware comparison (handles bool vs int, nested structures, etc.)
-        test_passed = compare_results(actual_normalized, expected_normalized)
-
-        if test_passed:
-            passed_count += 1
-
-        # Format the function call string with proper repr for all arguments
-        args_str = ', '.join(json.dumps(arg) if isinstance(arg, str) else repr(arg) for arg in inputs)
-        function_call = "{function_name}(" + args_str + ")"
-
-        results.append({{
-            'test_number': i + 1,
-            'inputs': inputs,
-            'expected_output': expected,
-            'actual_output': actual,
-            'isSuccessful': test_passed,
-            'error': None,
-            'function_call': function_call
-        }})
-    except Exception as e:
-        inputs = test_case.get('inputs', [])
-        args_str = ', '.join(json.dumps(arg) if isinstance(arg, str) else repr(arg) for arg in inputs)
-        function_call = "{function_name}(" + args_str + ")"
-
-        results.append({{
-            'test_number': i + 1,
-            'inputs': inputs,
-            'expected_output': test_case.get('expected_output'),
-            'actual_output': None,
-            'isSuccessful': False,
-            'error': str(e),
-            'function_call': function_call
-        }})
-
-# Output results as JSON
-output = {{
-    'testsPassed': passed_count,
-    'totalTests': len(test_cases),
-    'results': results,
-    'success': passed_count == len(test_cases)
-}}
-
-print(json.dumps(output))
-'''
-        return test_runner
+        The script gets the user's code and the test INPUTS only. Expected
+        outputs and the comparison stay on the host (``test_grading``), so
+        nothing in the container knows what the right answers are.
+        """
+        all_inputs = [test_case.get("inputs", []) for test_case in test_cases]
+        values = {
+            "FUNCTION_NAME": function_name,
+            "ALL_INPUTS": repr(all_inputs),
+            "RESULT_MARKER": repr(RESULT_MARKER),
+            "MAX_RESULT_BYTES": str(MAX_RESULT_BYTES),
+            "MAX_ERROR_CHARS": str(MAX_ERROR_CHARS),
+        }
+        # One pass, so text inside the inputs is never taken for a placeholder.
+        footer = re.sub(
+            r"__(" + "|".join(values) + r")__",
+            lambda match: values[match.group(1)],
+            _RUNNER_FOOTER,
+        )
+        return f"{_RUNNER_HEADER}\n# User's code\n{user_code}\n{footer}"
 
     def _execute_in_container(self, code: str) -> dict:
         """Execute code in a Docker container with pooling support."""

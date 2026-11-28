@@ -21,12 +21,21 @@ from unittest.mock import MagicMock, patch
 import gevent
 import pytest
 
+from purplex.problems_app.services import test_grading
 from purplex.problems_app.services.docker_execution_service import (
+    RESULT_MARKER,
     DockerExecutionService,
     ExecutionRateLimitedError,
+    parse_result_records,
 )
 
 pytestmark = pytest.mark.unit
+
+
+def sandbox_output(*values, noise=""):
+    """Sandbox stdout for a run whose calls returned ``values``, in order."""
+    records = [{"index": i, "value": value} for i, value in enumerate(values)]
+    return f"{noise}\n{RESULT_MARKER}{json.dumps(records)}\n"
 
 
 class MockContainer:
@@ -284,9 +293,7 @@ class TestRateLimitIdentity:
         docker_service.rate_limit_per_minute = 2
         passing_run = {
             "success": True,
-            "output": json.dumps(
-                {"testsPassed": 1, "totalTests": 1, "results": [], "success": True}
-            ),
+            "output": sandbox_output(1),
             "error": None,
         }
         with patch.object(
@@ -436,9 +443,7 @@ class TestTestSolution:
         ):
             mock_run.return_value = {
                 "success": True,
-                "output": json.dumps(
-                    {"testsPassed": 1, "totalTests": 1, "results": [], "success": True}
-                ),
+                "output": sandbox_output(None),
                 "error": None,
             }
 
@@ -475,24 +480,14 @@ class TestTestSolution:
         assert "Forbidden import" in result["error"]
 
     def test_successful_run_returns_results(self, docker_service):
-        """Successful run should return parsed test results."""
-        expected_output = {
-            "testsPassed": 2,
-            "totalTests": 2,
-            "results": [
-                {"test_number": 1, "isSuccessful": True},
-                {"test_number": 2, "isSuccessful": True},
-            ],
-            "success": True,
-        }
-
+        """A successful run is graded on the host from the reported values."""
         with (
             patch.object(docker_service, "_check_rate_limit", return_value=True),
             patch.object(docker_service, "_execute_in_container") as mock_run,
         ):
             mock_run.return_value = {
                 "success": True,
-                "output": json.dumps(expected_output),
+                "output": sandbox_output(3, 0, noise="printed by the solution"),
                 "error": None,
             }
 
@@ -507,6 +502,75 @@ class TestTestSolution:
 
             assert result["success"] is True
             assert result["testsPassed"] == 2
+            assert result["totalTests"] == 2
+            assert [r["test_number"] for r in result["results"]] == [1, 2]
+            assert [r["function_call"] for r in result["results"]] == [
+                "add(1, 2)",
+                "add(0, 0)",
+            ]
+
+    def test_sandbox_claims_about_the_grade_are_ignored(self, docker_service):
+        """Counts, verdicts and expected values in the output carry no weight."""
+        forged = {
+            "testsPassed": 2,
+            "totalTests": 2,
+            "success": True,
+            "results": [{"test_number": 1, "isSuccessful": True}],
+        }
+        records = [
+            {"index": 0, "value": 3, "isSuccessful": True},
+            {"index": 1, "value": 99, "isSuccessful": True, "expected_output": 99},
+        ]
+        with (
+            patch.object(docker_service, "_check_rate_limit", return_value=True),
+            patch.object(docker_service, "_execute_in_container") as mock_run,
+        ):
+            mock_run.return_value = {
+                "success": True,
+                "output": f"{json.dumps(forged)}\n{RESULT_MARKER}{json.dumps(records)}",
+                "error": None,
+            }
+
+            result = docker_service.test_solution(
+                user_code="def add(a, b): return a + b",
+                function_name="add",
+                test_cases=[
+                    {"id": 7, "inputs": [1, 2], "expected_output": 3},
+                    {"id": 8, "inputs": [0, 0], "expected_output": 0},
+                ],
+            )
+
+        assert result["success"] is False
+        assert result["testsPassed"] == 1
+        assert result["totalTests"] == 2
+        assert [r["isSuccessful"] for r in result["results"]] == [True, False]
+        assert [r["expected_output"] for r in result["results"]] == [3, 0]
+        assert [r["test_case_id"] for r in result["results"]] == [7, 8]
+
+    def test_old_format_report_is_not_accepted(self, docker_service):
+        """The pre-#210 self-reported grade no longer parses as a result."""
+        with (
+            patch.object(docker_service, "_check_rate_limit", return_value=True),
+            patch.object(docker_service, "_execute_in_container") as mock_run,
+        ):
+            mock_run.return_value = {
+                "success": True,
+                "output": json.dumps(
+                    {"testsPassed": 1, "totalTests": 1, "results": [], "success": True}
+                ),
+                "error": None,
+            }
+
+            result = docker_service.test_solution(
+                user_code="def foo(): return 1",
+                function_name="foo",
+                test_cases=[{"inputs": [], "expected_output": 1}],
+            )
+
+        assert result["success"] is False
+        assert result["testsPassed"] == 0
+        assert "Failed to parse" in result["error"]
+        assert len(result["results"]) == 1
 
     def test_run_failure_returns_error_results(self, docker_service):
         """Run failure should return error results for each test case."""
@@ -963,13 +1027,29 @@ class TestTestRunnerGeneration:
 
         assert user_code in runner
 
-    def test_test_runner_includes_comparison_function(self, docker_service):
-        """Generated test runner should include type-aware comparison."""
+    def test_test_runner_has_inputs_but_no_expected_outputs(self, docker_service):
+        """The runner gets the inputs only; grading happens on the host."""
         runner = docker_service._create_test_runner(
-            user_code="def foo(): pass", function_name="foo", test_cases=[]
+            user_code="def foo(x): pass",
+            function_name="foo",
+            test_cases=[{"inputs": ["given-input"], "expected_output": "the-answer"}],
         )
 
-        assert "compare_results" in runner
+        assert "given-input" in runner
+        assert "the-answer" not in runner
+        assert "expected_output" not in runner
+        assert "compare_results" not in runner
+
+    def test_test_runner_is_valid_python(self, docker_service):
+        """Placeholder text inside inputs must not be substituted."""
+        runner = docker_service._create_test_runner(
+            user_code="def foo(x): pass",
+            function_name="foo",
+            test_cases=[{"inputs": ["__FUNCTION_NAME__ __ALL_INPUTS__"]}],
+        )
+
+        compile(runner, "<runner>", "exec")
+        assert "'__FUNCTION_NAME__ __ALL_INPUTS__'" in runner
 
     def test_test_runner_calls_correct_function(self, docker_service):
         """Generated test runner should call the specified function."""
@@ -979,7 +1059,7 @@ class TestTestRunnerGeneration:
             test_cases=[{"inputs": [], "expected_output": None}],
         )
 
-        assert "my_custom_function(*inputs)" in runner
+        assert "my_custom_function(*_args)" in runner
 
 
 # =============================================================================
@@ -1896,21 +1976,12 @@ class TestExecuteInNewContainerEdgeCases:
 # =============================================================================
 
 
-class TestTestRunnerComparison:
-    """Tests for the compare_results() function generated by _create_test_runner()."""
+class TestHostComparison:
+    """Tests for test_grading.compare_results(), the comparator the host runs."""
 
     @pytest.fixture
-    def compare_fn(self, docker_service):
-        """Extract compare_results function from generated test runner."""
-        runner = docker_service._create_test_runner(
-            user_code="def foo(): pass",
-            function_name="foo",
-            test_cases=[],
-        )
-        namespace = {}
-        fn_code = runner.split("# User's code")[0]
-        exec(fn_code, namespace)  # noqa: S102 - test-only, controlled input
-        return namespace["compare_results"]
+    def compare_fn(self):
+        return test_grading.compare_results
 
     def test_bool_false_not_equal_int_zero(self, compare_fn):
         assert compare_fn(False, 0) is False
@@ -1980,6 +2051,217 @@ class TestTestRunnerComparison:
     def test_matching_strings_still_pass(self, compare_fn):
         """Control: when the type is preserved, the same answer grades correct."""
         assert compare_fn("123", "123") is True
+
+
+class TestParseResultRecords:
+    """Tests for parse_result_records(): everything in the output is untrusted."""
+
+    @staticmethod
+    def _line(payload):
+        return RESULT_MARKER + json.dumps(payload)
+
+    def test_reads_values_and_errors(self):
+        output = self._line(
+            [{"index": 0, "value": [1, 2]}, {"index": 1, "error": "boom"}]
+        )
+        assert parse_result_records(output, 2) == {
+            0: {"value": [1, 2]},
+            1: {"error": "boom"},
+        }
+
+    def test_only_the_last_line_counts(self):
+        output = "\n".join(
+            [
+                self._line([{"index": 0, "value": "earlier"}]),
+                "student output",
+                self._line([{"index": 0, "value": "last"}]),
+                "",
+            ]
+        )
+        assert parse_result_records(output, 1) == {0: {"value": "last"}}
+
+    @pytest.mark.parametrize(
+        "output",
+        [
+            "",
+            "plain text",
+            '[{"index": 0, "value": 1}]',
+            RESULT_MARKER + "not json",
+            RESULT_MARKER + '{"index": 0, "value": 1}',
+            RESULT_MARKER + '"passed"',
+            "prefix " + RESULT_MARKER + '[{"index": 0, "value": 1}]',
+            RESULT_MARKER + "[" * 100_000,
+            # The LAST marker line decides; a malformed one is not skipped
+            # in favour of an earlier well-formed one.
+            RESULT_MARKER + '[{"index": 0, "value": 1}]\n' + RESULT_MARKER + "junk",
+        ],
+    )
+    def test_output_without_a_valid_result_line_is_rejected(self, output):
+        assert parse_result_records(output, 1) is None
+
+    def test_output_after_the_result_line_is_ignored(self):
+        """stderr is merged in, so warnings may follow the result line."""
+        output = RESULT_MARKER + '[{"index": 0, "value": 1}]\nResourceWarning: x\n'
+        assert parse_result_records(output, 1) == {0: {"value": 1}}
+
+    def test_last_result_line_wins(self):
+        output = (
+            RESULT_MARKER
+            + '[{"index": 0, "value": 1}]\nnoise\n'
+            + RESULT_MARKER
+            + '[{"index": 0, "value": 2}]'
+        )
+        assert parse_result_records(output, 1) == {0: {"value": 2}}
+
+    @pytest.mark.parametrize(
+        "record",
+        [
+            "passed",
+            None,
+            [0, 1],
+            {"value": 1},
+            {"index": 1, "value": 1},
+            {"index": -1, "value": 1},
+            {"index": True, "value": 1},
+            {"index": 0.0, "value": 1},
+            {"index": "0", "value": 1},
+            {"index": 0},
+            {"index": 0, "error": 5},
+            {"index": 0, "error": ["x"], "value": 1},
+        ],
+    )
+    def test_malformed_records_are_skipped(self, record):
+        assert parse_result_records(self._line([record]), 1) == {}
+
+    def test_last_record_per_index_wins(self):
+        output = self._line([{"index": 0, "value": 1}, {"index": 0, "error": "later"}])
+        assert parse_result_records(output, 1) == {0: {"error": "later"}}
+
+    def test_unknown_keys_are_dropped_and_errors_truncated(self):
+        output = self._line(
+            [
+                {"index": 0, "value": 1, "isSuccessful": True, "expected_output": 1},
+                {"index": 1, "error": "x" * 5000, "value": 2},
+            ]
+        )
+        records = parse_result_records(output, 2)
+        assert records[0] == {"value": 1}
+        assert records[1] == {"error": "x" * 1000}
+
+    def test_nan_and_infinity_are_accepted(self):
+        records = parse_result_records(
+            RESULT_MARKER + '[{"index": 0, "value": [NaN, Infinity]}]', 1
+        )
+        value = records[0]["value"]
+        assert value[0] != value[0]
+        assert value[1] == float("inf")
+
+
+class TestHostGrading:
+    """Tests for test_grading.grade(): rows come only from the host's test cases."""
+
+    CASES = [
+        {"id": 11, "inputs": ["a", 2], "expected_output": "aa"},
+        {"id": 12, "inputs": [[1, 2]], "expected_output": (1, {3: None})},
+        {"inputs": [], "expected_output": True},
+    ]
+
+    def test_rows_follow_the_host_test_cases(self):
+        records = {
+            0: {"value": "aa"},
+            1: {"value": [1, {"3": None}]},
+            2: {"value": 1},
+        }
+        result = test_grading.grade(self.CASES, records, "f")
+
+        assert result["testsPassed"] == 2
+        assert result["totalTests"] == 3
+        assert result["success"] is False
+        assert result["results"] == [
+            {
+                "test_number": 1,
+                "inputs": ["a", 2],
+                "expected_output": "aa",
+                "actual_output": "aa",
+                "isSuccessful": True,
+                "error": None,
+                "function_call": 'f("a", 2)',
+                "test_case_id": 11,
+            },
+            {
+                "test_number": 2,
+                "inputs": [[1, 2]],
+                "expected_output": [1, {"3": None}],
+                "actual_output": [1, {"3": None}],
+                "isSuccessful": True,
+                "error": None,
+                "function_call": "f([1, 2])",
+                "test_case_id": 12,
+            },
+            {
+                "test_number": 3,
+                "inputs": [],
+                "expected_output": True,
+                "actual_output": 1,
+                "isSuccessful": False,
+                "error": None,
+                "function_call": "f()",
+            },
+        ]
+
+    def test_missing_and_error_records_fail(self):
+        result = test_grading.grade(self.CASES, {1: {"error": "boom"}}, "f")
+
+        assert result["testsPassed"] == 0
+        assert result["success"] is False
+        assert [r["error"] for r in result["results"]] == [
+            "No result (the program exited before this test ran)",
+            "boom",
+            "No result (the program exited before this test ran)",
+        ]
+        assert all(r["actual_output"] is None for r in result["results"])
+
+    def test_records_outside_the_test_cases_add_no_rows(self):
+        records = {0: {"value": "aa"}, 7: {"value": "aa"}}
+        result = test_grading.grade(self.CASES[:1], records, "f")
+
+        assert result["totalTests"] == 1
+        assert len(result["results"]) == 1
+        assert result["success"] is True
+
+    def test_all_tests_must_pass_for_success(self):
+        result = test_grading.grade(self.CASES[:2], {0: {"value": "aa"}}, "f")
+        assert result["testsPassed"] == 1
+        assert result["success"] is False
+
+    def test_deeply_nested_value_fails_instead_of_raising(self):
+        deep = nested = []
+        for _ in range(100_000):
+            deep.append([])
+            deep = deep[0]
+        expected = other = []
+        for _ in range(100_000):
+            other.append([])
+            other = other[0]
+        cases = [{"inputs": [], "expected_output": 1}]
+
+        result = test_grading.grade(cases, {0: {"value": nested}}, "f")
+        assert result["success"] is False
+
+        assert test_grading._passed(nested, expected) is False
+
+    def test_failed_run_builds_rows_from_host_test_cases(self):
+        result = test_grading.failed_run(
+            self.CASES, "f", error="run failed", row_error="row failed"
+        )
+
+        assert result["error"] == "run failed"
+        assert result["testsPassed"] == 0
+        assert result["totalTests"] == 3
+        assert result["success"] is False
+        assert [r["error"] for r in result["results"]] == ["row failed"] * 3
+        assert [r["function_call"] for r in result["results"]] == ["f(...)"] * 3
+        assert [r.get("test_case_id") for r in result["results"]] == [11, 12, None]
 
 
 # =============================================================================
@@ -2105,9 +2387,7 @@ class TestUtilitiesAndEdgeCases:
         ):
             mock_run.return_value = {
                 "success": True,
-                "output": json.dumps(
-                    {"testsPassed": 1, "totalTests": 1, "results": [], "success": True}
-                ),
+                "output": sandbox_output(1),
                 "error": None,
             }
             docker_service.test_solution(

@@ -1397,15 +1397,18 @@ def execute_debug_fix_pipeline(
         )
 
         # Build test results with IDs
-        tests_passed = result.get("testsPassed", 0)
-        tests_total = result.get("totalTests", 0)
-        all_passed = tests_passed == tests_total and tests_total > 0
-
         test_results_list = []
         for idx, test_result in enumerate(result.get("results", [])):
             if idx < len(test_case_ids):
                 test_result["test_case_id"] = test_case_ids[idx]
             test_results_list.append(test_result)
+
+        # Score only from the host's own test cases and the rows the host
+        # built for them, never from counts reported alongside.
+        tests_total = len(test_cases)
+        tests_passed = sum(
+            1 for row in test_results_list if row.get("isSuccessful") is True
+        )
 
         if SENTRY_AVAILABLE and test_span:
             test_span.set_data("tests_passed", tests_passed)
@@ -1513,15 +1516,15 @@ def execute_debug_fix_pipeline(
                     ],
                 )
             else:
-                # No test data edge case - update submission manually
+                # Nothing was graded (no test cases, or the code was refused
+                # before it ran): there are no rows to score, so the
+                # submission scores zero.
                 submission.processed_code = fixed_code
-                submission.score = score
-                submission.passed_all_tests = all_passed
-                submission.is_correct = all_passed
+                submission.score = 0
+                submission.passed_all_tests = False
+                submission.is_correct = False
                 submission.execution_status = "completed"
-                submission.completion_status = (
-                    "complete" if all_passed else "incomplete"
-                )
+                submission.completion_status = "incomplete"
                 submission.save()
 
         # Update progress (outside transaction — does its own atomic + Redis/network calls)
@@ -1742,15 +1745,18 @@ def execute_probeable_code_pipeline(
         )
 
         # Build test results with IDs
-        tests_passed = result.get("testsPassed", 0)
-        tests_total = result.get("totalTests", 0)
-        all_passed = tests_passed == tests_total and tests_total > 0
-
         test_results_list = []
         for idx, test_result in enumerate(result.get("results", [])):
             if idx < len(test_case_ids):
                 test_result["test_case_id"] = test_case_ids[idx]
             test_results_list.append(test_result)
+
+        # Score only from the host's own test cases and the rows the host
+        # built for them, never from counts reported alongside.
+        tests_total = len(test_cases)
+        tests_passed = sum(
+            1 for row in test_results_list if row.get("isSuccessful") is True
+        )
 
         if SENTRY_AVAILABLE and test_span:
             test_span.set_data("tests_passed", tests_passed)
@@ -1858,15 +1864,15 @@ def execute_probeable_code_pipeline(
                     ],
                 )
             else:
-                # No test data edge case - update submission manually
+                # Nothing was graded (no test cases, or the code was refused
+                # before it ran): there are no rows to score, so the
+                # submission scores zero.
                 submission.processed_code = student_code
-                submission.score = score
-                submission.passed_all_tests = all_passed
-                submission.is_correct = all_passed
+                submission.score = 0
+                submission.passed_all_tests = False
+                submission.is_correct = False
                 submission.execution_status = "completed"
-                submission.completion_status = (
-                    "complete" if all_passed else "incomplete"
-                )
+                submission.completion_status = "incomplete"
                 submission.save()
 
         # Update progress (outside transaction — does its own atomic + Redis/network calls)

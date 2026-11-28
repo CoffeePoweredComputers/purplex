@@ -15,6 +15,7 @@ import pytest
 from django.core.cache import cache
 
 from purplex.problems_app.services.docker_execution_service import (
+    RESULT_MARKER,
     DockerExecutionService,
     ExecutionRateLimitedError,
 )
@@ -54,24 +55,15 @@ FIVE_VARIATIONS = [
 
 
 def _all_tests_pass(code: str) -> dict:
-    """Stand-in for the container: every test case passes."""
-    results = [
-        {
-            "test_number": i + 1,
-            "inputs": inputs,
-            "expected_output": expected,
-            "actual_output": expected,
-            "isSuccessful": True,
-            "error": None,
-            "function_call": f"double({inputs[0]})",
-        }
-        for i, (inputs, expected) in enumerate([([2], 4), ([5], 10)])
-    ]
+    """Stand-in for the container: double() returned the right value each time.
+
+    The container only reports the values; the service grades them on the host
+    against the problem's test cases (double(2) == 4, double(5) == 10).
+    """
+    records = [{"index": 0, "value": 4}, {"index": 1, "value": 10}]
     return {
         "success": True,
-        "output": json.dumps(
-            {"testsPassed": 2, "totalTests": 2, "results": results, "success": True}
-        ),
+        "output": RESULT_MARKER + json.dumps(records) + "\n",
         "error": None,
     }
 
