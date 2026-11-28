@@ -67,9 +67,11 @@ docker-compose -f docker-compose.yml up -d
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `PURPLEX_ENV` | Yes | `development` | Environment: `development`, `staging`, or `production` |
+| `PURPLEX_ENV` | Yes | `development` | Environment: `development` or `production` |
 
-**Validation**: Must be one of the three allowed values. Determines which settings module is loaded and activates environment-specific defaults.
+**Validation**: Must be one of the two allowed values; anything else stops the process at start-up with `Invalid PURPLEX_ENV value`. Determines which settings module is loaded (`purplex/settings/development.py` or `purplex/settings/production.py`) and activates environment-specific defaults.
+
+**There is no `staging` environment.** A staging or pre-production deployment runs with `PURPLEX_ENV=production` and its own values for the variables below (database, Redis, hosts, Sentry environment), so that it exercises the same settings module as production.
 
 ---
 
@@ -80,7 +82,7 @@ docker-compose -f docker-compose.yml up -d
 | `DJANGO_SECRET_KEY` | Yes (prod) | Dev: `dev-secret-key-...` | Django cryptographic signing key |
 | `DJANGO_DEBUG` | No | Dev: `true`, Prod: `false` | Enable debug mode (MUST be false in production) |
 | `DJANGO_ALLOWED_HOSTS` | Yes (prod) | Dev: `*`, Prod: required | Comma-separated list of allowed hostnames |
-| `SERVER_URL` | No | Dev: `http://localhost:8000` | Internal server URL for link generation |
+| `SERVER_URL` | No | None | **Not read by the backend today.** `admin_views.py` looks up a `SERVER_URL` Django setting to build problem-set icon URLs, but no settings module defines it from this variable, so the fallback `http://localhost:8000` is always used (issue #199) |
 
 **Security Notes**:
 - `DJANGO_SECRET_KEY`: Generate with `python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"`
@@ -94,8 +96,8 @@ docker-compose -f docker-compose.yml up -d
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `DATABASE_URL` | Yes (prod) | Dev: Local PostgreSQL | Full PostgreSQL connection string |
-| `DB_CONN_MAX_AGE` | No | Dev: `0`, Prod: `600` | Database connection max age in seconds |
-| `DB_POOL_SIZE` | No | Dev: `5`, Prod: `75` | Connection pool size (increased for beta with gevent workers) |
+
+Connection reuse is not configurable from the environment: `purplex/settings/base.py` sets `CONN_MAX_AGE` to 600 seconds in production and 0 in development, and there is no connection-pool-size setting.
 
 **Format**: `postgresql://username:password@host:port/database` <!-- pragma: allowlist secret -->
 
@@ -113,7 +115,6 @@ docker-compose -f docker-compose.yml up -d
 | `REDIS_URL` | Yes (prod) | Dev: `redis://localhost:6379/0` | Full Redis connection string |
 | `REDIS_HOST` | No | Derived from `REDIS_URL` | Redis hostname |
 | `REDIS_PORT` | No | `6379` | Redis port |
-| `REDIS_MAX_MEMORY` | No | Dev: `512mb`, Prod: `2gb` | Redis memory limit |
 
 **Format**: `redis://host:port/database`
 
@@ -122,7 +123,7 @@ docker-compose -f docker-compose.yml up -d
 - AWS ElastiCache: `redis://purplex-redis.abc123.cache.amazonaws.com:6379/0`
 - Docker: `redis://redis:6379/0`
 
-**Note**: By default, Celery uses database 0 for broker and database 1 for results. The `.env.example` template uses databases 1/2 to keep database 0 separate for caching.
+**Note**: Unless `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` are set, Celery uses `REDIS_URL` (same database) for both the broker and the results. The `.env.example` template sets them to databases 1/2 to keep database 0 separate for caching. The Redis memory limit is set on the Redis server (see the compose files), not through an application variable.
 
 ---
 
@@ -130,8 +131,8 @@ docker-compose -f docker-compose.yml up -d
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `CELERY_BROKER_URL` | No | Same as `REDIS_URL` | Message broker URL (Redis database 0) |
-| `CELERY_RESULT_BACKEND` | No | `REDIS_URL` with `/1` | Result backend URL (Redis database 1) |
+| `CELERY_BROKER_URL` | No | Same as `REDIS_URL` | Message broker URL. Read by Celery itself from the environment |
+| `CELERY_RESULT_BACKEND` | No | Same as `REDIS_URL` | Result backend URL. Read by Celery itself from the environment |
 | `CELERY_TASK_TIME_LIMIT` | No | Dev: `300`, Prod: `1800` | Hard task timeout in seconds |
 | `CELERY_TASK_SOFT_TIME_LIMIT` | No | Dev: `240`, Prod: `1500` | Soft task timeout in seconds |
 | `CELERY_MAX_TASKS_PER_CHILD` | No | `1000` | Max tasks per worker before restart |
@@ -189,7 +190,6 @@ Uses the OpenAI Python SDK, which works with any OpenAI-compatible API endpoint.
 | `SESSION_COOKIE_SECURE` | No | Dev: `false`, Prod: `true` (code default) | Require HTTPS for session cookies |
 | `CSRF_COOKIE_SECURE` | No | Dev: `false`, Prod: `true` (code default) | Require HTTPS for CSRF cookies |
 | `ENFORCE_SSL_IN_PRODUCTION` | No | `false` | Fail validation if SSL not configured |
-| `X_FRAME_OPTIONS` | No | Dev: `SAMEORIGIN`, Prod: `DENY` | X-Frame-Options header |
 
 **Note**: While the code defaults SSL settings to `true` in production, the `.env.production.template` sets them to `false` to support HTTP deployments. Override to `true` when using HTTPS.
 
@@ -235,12 +235,12 @@ CSRF_TRUSTED_ORIGINS=http://purplex.example.com
 |----------|----------|---------|-------------|
 | `FILE_UPLOAD_MAX_MEMORY_SIZE` | No | Dev: `10485760`, Prod: `5242880` | Max file upload size in bytes |
 | `DATA_UPLOAD_MAX_MEMORY_SIZE` | No | Same as file upload | Max request body size in bytes |
-| `MAX_PROMPT_LENGTH` | No | Dev: `5000`, Prod: `2000` | Max EiPL prompt length |
-| `MAX_CODE_LENGTH` | No | Dev: `100000`, Prod: `50000` | Max code submission length |
 
 **Default Sizes**:
-- Development: 10MB uploads, 5000 char prompts
-- Production: 5MB uploads, 2000 char prompts
+- Development: 10MB uploads
+- Production: 5MB uploads
+
+Prompt and code length limits are constants in the code (`ProblemValidationService.MAX_PROMPT_LENGTH` / `MAX_CODE_LENGTH` and the per-type handlers), not environment variables.
 
 ---
 
@@ -292,8 +292,7 @@ These variables feed `CODE_EXECUTION` in `purplex/settings/base.py`, which `Dock
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `LOG_LEVEL` | No | Dev: `DEBUG`, Prod: `INFO` | Application log level |
-| `DJANGO_LOG_LEVEL` | No | Dev: `DEBUG`, Prod: `WARNING` | Django framework log level |
+| `DJANGO_LOG_LEVEL` | No | Dev: `INFO` | Level of the `django` logger. Development only: production log levels are fixed in `purplex/settings/production.py` |
 | `DJANGO_LOG_FILE` | No | Dev: `logs/django.log`, Prod: `/app/logs/django.log` | Django log file path |
 | `ERROR_LOG_FILE` | No | Dev: `logs/errors.log`, Prod: `/app/logs/errors.log` | Error log file path |
 | `ACCESS_LOG_FILE` | No | Dev: `logs/access.log`, Prod: `/app/logs/access.log` | Access log file path |
@@ -307,10 +306,8 @@ These variables feed `CODE_EXECUTION` in `purplex/settings/base.py`, which `Dock
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `ENABLE_EIPL` | No | `true` | Enable Explain in Plain Language feature |
 | `ENABLE_HINTS` | No | `true` | Enable hints system |
-| `ENABLE_COURSES` | No | `true` | Enable course management |
-| `ENABLE_DEBUG_TOOLBAR` | No | Dev: `true`, Prod: `false` | Enable Django Debug Toolbar |
+| `ENABLE_DEBUG_TOOLBAR` | No | `false` | Install Django Debug Toolbar. Development only: production never reads it |
 | `SHOW_DEBUG_TOOLBAR` | No | `false` | Actually display the debug toolbar (requires ENABLE_DEBUG_TOOLBAR) |
 | `ENABLE_QUERY_LOGGING` | No | `false` | Log SQL queries (development debugging) |
 | `ENABLE_REQUEST_LOGGING` | No | Dev: `true`, Prod: `false` | Log HTTP requests |
@@ -335,8 +332,8 @@ These variables feed `CODE_EXECUTION` in `purplex/settings/base.py`, which `Dock
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `RATE_LIMIT_ENABLED` | No | Prod: `true` | Enable rate limiting |
-| `RATE_LIMIT_PER_MINUTE` | No | Dev: `1000`, Prod: `60` | Global rate limit per minute |
-| `RATE_LIMIT_AUTH_PER_MINUTE` | No | Dev: `100`, Prod: `5` | Auth endpoint rate limit per minute |
+
+`RATE_LIMIT_ENABLED` switches the limits in `RateLimitService` on or off. The limits themselves are constants in that class. The only limit that can be tuned from the environment is `RATE_LIMIT_SUBMIT_PER_MINUTE` (see [Code Execution Security](#code-execution-security)).
 
 **Recommendation**: Always enable in production to prevent abuse
 
@@ -435,36 +432,9 @@ All health endpoints require **no authentication** and are safe to expose to mon
 
 ---
 
-### AWS-Specific Settings (Optional)
+### AWS-Specific Settings
 
-These settings are only used when deploying to AWS and using the `aws` settings module.
-
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `AWS_REGION` | No | `us-east-1` | AWS region for services |
-| `INITIAL_DEPLOYMENT` | No | `false` | Allow wildcard ALLOWED_HOSTS during initial setup |
-| `CORS_ALLOW_ALL` | No | `false` | Allow all CORS origins (development only) |
-| `USE_S3` | No | `false` | Use S3 for static file storage |
-| `AWS_STORAGE_BUCKET_NAME` | If USE_S3 | None | S3 bucket name for static files |
-| `AWS_ACCESS_KEY_ID` | If USE_S3 | None | AWS access key for S3 |
-| `AWS_SECRET_ACCESS_KEY` | If USE_S3 | None | AWS secret key for S3 |
-| `AWS_S3_REGION_NAME` | No | `us-east-1` | S3 bucket region |
-| `AWS_S3_CUSTOM_DOMAIN` | No | None | Custom domain for S3 (CloudFront) |
-| `USE_CLOUDWATCH` | No | `false` | Enable CloudWatch logging |
-| `USE_ELASTICACHE` | No | `false` | Use ElastiCache for Redis |
-| `ELASTICACHE_ENDPOINT` | If USE_ELASTICACHE | `redis` | ElastiCache endpoint |
-| `USE_RDS` | No | `false` | Use RDS for PostgreSQL |
-| `RDS_DB_NAME` | If USE_RDS | None | RDS database name |
-| `RDS_USERNAME` | If USE_RDS | None | RDS username |
-| `RDS_PASSWORD` | If USE_RDS | None | RDS password |
-| `RDS_HOSTNAME` | If USE_RDS | None | RDS hostname |
-| `RDS_PORT` | No | `5432` | RDS port |
-| `USE_SECRETS_MANAGER` | No | `false` | Load secrets from AWS Secrets Manager |
-| `USE_SES` | No | `false` | Use AWS SES for email |
-| `AWS_SES_REGION_NAME` | No | `us-east-1` | SES region |
-| `USE_XRAY` | No | `false` | Enable AWS X-Ray tracing |
-
-**Note**: When `USE_SECRETS_MANAGER=true`, database credentials and other secrets are automatically loaded from AWS Secrets Manager.
+There is no AWS settings module. `purplex/settings/aws.py` was removed because nothing could load it (settings are selected by `PURPLEX_ENV`, which never selected it), so the `USE_S3`, `USE_RDS`, `RDS_*`, `USE_ELASTICACHE`, `USE_CLOUDWATCH`, `USE_SECRETS_MANAGER`, `USE_SES`, `USE_XRAY`, `AWS_S3_*`, `AWS_STORAGE_BUCKET_NAME` and `INITIAL_DEPLOYMENT` variables it read have no effect. An AWS deployment uses the production settings: point `DATABASE_URL` at RDS and `REDIS_URL` at ElastiCache. `AWS_REGION` is read only by `scripts/load-aws-secrets.sh`, not by the application.
 
 ---
 
@@ -554,7 +524,7 @@ Purplex Configuration Summary:
   Mock OpenAI: False
   SSL Redirect: True
   Rate Limiting: True
-  Features: EiPL=True, Hints=True, Courses=True
+  Hints: True
   Database: Configured
   Redis: Configured
 ```

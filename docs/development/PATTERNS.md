@@ -1079,7 +1079,7 @@ class PurplexAuthentication(authentication.BaseAuthentication):
 from typing import Optional, Tuple, Dict, Any
 from django.contrib.auth.models import User
 from django.db import transaction
-from config.environment import config
+from purplex.config.environment import config
 from purplex.users_app.models import UserProfile
 import logging
 

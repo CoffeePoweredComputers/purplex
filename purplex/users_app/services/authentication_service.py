@@ -17,15 +17,9 @@ if TYPE_CHECKING:
 import hmac
 import os
 import secrets
-import sys
 import time
 
-# Add parent directory to path for config import
-sys.path.append(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-)
-from config.environment import config
-
+from purplex.config.environment import config
 from purplex.users_app.models import UserProfile
 from purplex.users_app.repositories import UserProfileRepository, UserRepository
 

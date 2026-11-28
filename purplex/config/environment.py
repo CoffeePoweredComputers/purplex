@@ -15,10 +15,15 @@ from typing import Any
 
 
 class Environment(Enum):
-    """Supported environments for Purplex"""
+    """Supported environments for Purplex.
+
+    Each value needs a settings module of the same name in purplex/settings/;
+    tests/unit/test_settings_hygiene.py imports the settings under every value.
+    There is no staging environment: a staging deployment runs with
+    PURPLEX_ENV=production and its own environment variables.
+    """
 
     DEVELOPMENT = "development"
-    STAGING = "staging"
     PRODUCTION = "production"
 
 
@@ -51,18 +56,6 @@ class ConfigValidator:
             if default is not None:
                 return default
             raise ConfigurationError(f"Invalid integer value: {value}") from None
-
-    @staticmethod
-    def to_float(value: Any, default: float | None = None) -> float | None:
-        """Convert to float with optional default"""
-        if value is None or value == "":
-            return default
-        try:
-            return float(value)
-        except (ValueError, TypeError):
-            if default is not None:
-                return default
-            raise ConfigurationError(f"Invalid float value: {value}") from None
 
     @staticmethod
     def to_list(value: Any, separator: str = ",") -> list[str]:
@@ -118,9 +111,9 @@ class Config:
         try:
             self.env = Environment(env_value)
         except ValueError as err:
+            valid = ", ".join(environment.value for environment in Environment)
             raise ConfigurationError(
-                f"Invalid PURPLEX_ENV value: '{env_value}'. "
-                f"Must be one of: development, staging, production"
+                f"Invalid PURPLEX_ENV value: '{env_value}'. Must be one of: {valid}"
             ) from err
 
         # Cache for validated values
@@ -158,11 +151,6 @@ class Config:
     def is_development(self) -> bool:
         """Check if running in development environment"""
         return self.env == Environment.DEVELOPMENT
-
-    @property
-    def is_staging(self) -> bool:
-        """Check if running in staging environment"""
-        return self.env == Environment.STAGING
 
     @property
     def is_production(self) -> bool:
@@ -206,21 +194,6 @@ class Config:
             raise ConfigurationError(f"Required configuration missing: {key}")
 
         result = self.validator.to_int(value, default)
-        self._cache[key] = result
-        return result
-
-    def get_float(
-        self, key: str, default: float | None = None, required: bool = False
-    ) -> float | None:
-        """Get float configuration value"""
-        if key in self._cache:
-            return self._cache[key]
-
-        value = os.environ.get(key)
-        if value is None and required:
-            raise ConfigurationError(f"Required configuration missing: {key}")
-
-        result = self.validator.to_float(value, default)
         self._cache[key] = result
         return result
 
@@ -293,14 +266,6 @@ class Config:
             )
         return hosts
 
-    @property
-    def server_url(self) -> str:
-        """Internal server URL"""
-        default = (
-            "http://localhost:8000" if self.is_development else "https://purplex.com"
-        )
-        return self.get("SERVER_URL", default)
-
     # =====================================================================
     # Database Configuration
     # =====================================================================
@@ -313,20 +278,6 @@ class Config:
             return self.get_url("DATABASE_URL", default)
         return self.get_url("DATABASE_URL", required=True)
 
-    @property
-    def db_conn_max_age(self) -> int:
-        """Database connection max age"""
-        default = 0 if self.is_development else 600
-        return self.get_int("DB_CONN_MAX_AGE", default)
-
-    @property
-    def db_pool_size(self) -> int:
-        """Database connection pool size"""
-        # Increased for beta test: (4 gevent workers × 50 connections) + (12 celery workers × 2) = ~224
-        # Using 75 as safe middle ground with buffer
-        default = 5 if self.is_development else 75
-        return self.get_int("DB_POOL_SIZE", default)
-
     # =====================================================================
     # Redis Configuration
     # =====================================================================
@@ -338,26 +289,9 @@ class Config:
             return self.get_url("REDIS_URL", "redis://localhost:6379/0")
         return self.get_url("REDIS_URL", required=True)
 
-    @property
-    def redis_max_memory(self) -> str:
-        """Redis max memory setting"""
-        default = "512mb" if self.is_development else "2gb"
-        return self.get("REDIS_MAX_MEMORY", default)
-
     # =====================================================================
     # Celery Configuration
     # =====================================================================
-
-    @property
-    def celery_broker_url(self) -> str:
-        """Celery broker URL"""
-        return self.get("CELERY_BROKER_URL", self.redis_url)
-
-    @property
-    def celery_result_backend(self) -> str:
-        """Celery result backend URL"""
-        default = self.redis_url.replace("/0", "/1")
-        return self.get("CELERY_RESULT_BACKEND", default)
 
     @property
     def celery_task_time_limit(self) -> int:
@@ -435,12 +369,6 @@ class Config:
         """Secure CSRF cookies"""
         return self.get_bool("CSRF_COOKIE_SECURE", not self.is_development)
 
-    @property
-    def x_frame_options(self) -> str:
-        """X-Frame-Options header value"""
-        default = "SAMEORIGIN" if self.is_development else "DENY"
-        return self.get("X_FRAME_OPTIONS", default)
-
     # =====================================================================
     # Network Configuration
     # =====================================================================
@@ -466,18 +394,6 @@ class Config:
         """Max file upload size in bytes"""
         default = 10485760 if self.is_development else 5242880  # 10MB dev, 5MB prod
         return self.get_int("FILE_UPLOAD_MAX_MEMORY_SIZE", default)
-
-    @property
-    def max_prompt_length(self) -> int:
-        """Maximum prompt length for validation"""
-        default = 5000 if self.is_development else 2000
-        return self.get_int("MAX_PROMPT_LENGTH", default)
-
-    @property
-    def max_code_length(self) -> int:
-        """Maximum code length for validation"""
-        default = 100000 if self.is_development else 50000
-        return self.get_int("MAX_CODE_LENGTH", default)
 
     # =====================================================================
     # Code Execution Security
@@ -519,18 +435,6 @@ class Config:
     # =====================================================================
 
     @property
-    def log_level(self) -> str:
-        """Application log level"""
-        default = "DEBUG" if self.is_development else "INFO"
-        return self.get("LOG_LEVEL", default)
-
-    @property
-    def django_log_level(self) -> str:
-        """Django log level"""
-        default = "DEBUG" if self.is_development else "WARNING"
-        return self.get("DJANGO_LOG_LEVEL", default)
-
-    @property
     def log_file_paths(self) -> dict[str, str]:
         """Log file paths"""
         if self.is_development:
@@ -550,26 +454,9 @@ class Config:
     # =====================================================================
 
     @property
-    def enable_eipl(self) -> bool:
-        """Enable EiPL feature"""
-        return self.get_bool("ENABLE_EIPL", True)
-
-    @property
     def enable_hints(self) -> bool:
         """Enable hints feature"""
         return self.get_bool("ENABLE_HINTS", True)
-
-    @property
-    def enable_courses(self) -> bool:
-        """Enable courses feature"""
-        return self.get_bool("ENABLE_COURSES", True)
-
-    @property
-    def enable_debug_toolbar(self) -> bool:
-        """Enable Django debug toolbar"""
-        if self.is_production:
-            return False  # Never in production
-        return self.get_bool("ENABLE_DEBUG_TOOLBAR", self.is_development)
 
     # =====================================================================
     # Rate Limiting
@@ -580,18 +467,6 @@ class Config:
         """Check if rate limiting is enabled"""
         default = not self.is_development
         return self.get_bool("RATE_LIMIT_ENABLED", default)
-
-    @property
-    def rate_limit_per_minute(self) -> int:
-        """Global rate limit per minute"""
-        default = 1000 if self.is_development else 60
-        return self.get_int("RATE_LIMIT_PER_MINUTE", default)
-
-    @property
-    def rate_limit_auth_per_minute(self) -> int:
-        """Authentication rate limit per minute"""
-        default = 100 if self.is_development else 5
-        return self.get_int("RATE_LIMIT_AUTH_PER_MINUTE", default)
 
     # =====================================================================
     # Validation Methods
@@ -717,7 +592,7 @@ class Config:
             f"  Mock OpenAI: {self.use_mock_openai}\n"
             f"  SSL Redirect: {self.secure_ssl_redirect}\n"
             f"  Rate Limiting: {self.rate_limit_enabled}\n"
-            f"  Features: EiPL={self.enable_eipl}, Hints={self.enable_hints}, Courses={self.enable_courses}\n"
+            f"  Hints: {self.enable_hints}\n"
             f"  Database: {'Configured' if self.database_url else 'Not configured'}\n"
             f"  Redis: {'Configured' if self.redis_url else 'Not configured'}"
         )
@@ -740,7 +615,7 @@ except ConfigurationError as e:
     if config.is_development:
         print(f"⚠️  Configuration Warning (Development Mode):\n{e}")
     else:
-        # In production/staging, fail fast
+        # In production, fail fast
         print(f"❌ Configuration Error:\n{e}", file=sys.stderr)
         sys.exit(1)
 

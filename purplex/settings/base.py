@@ -1,16 +1,15 @@
 """
 Base Django settings for Purplex.
-These settings are shared by all environments (development, staging, production).
+These settings are shared by all environments (development, production).
 Environment-specific settings are in their respective files.
 """
 
 import os
-import sys
 from pathlib import Path
 
-# Add parent directory to path for config import
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config.environment import config
+# The one config object. Always import it by this path: importing it as
+# ``config.environment`` creates a second module with its own state.
+from purplex.config.environment import config
 
 # Build paths inside the project
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -267,6 +266,9 @@ else:
     logger.debug(f"Redis configured from individual params: {REDIS_HOST}:{REDIS_PORT}")
 
 # Celery Configuration
+# These two are the fallback when the CELERY_BROKER_URL / CELERY_RESULT_BACKEND
+# environment variables are unset: Celery reads those variables itself, then
+# these settings. Do not remove them as duplicates of celery_simple.py.
 CELERY_BROKER_URL = config.redis_url
 CELERY_RESULT_BACKEND = config.redis_url
 CELERY_ACCEPT_CONTENT = ["json"]
@@ -277,12 +279,8 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = config.celery_task_time_limit
 CELERY_TASK_SOFT_TIME_LIMIT = config.celery_task_soft_time_limit
 
-# Celery task routing
-CELERY_TASK_ROUTES = {
-    "purplex.problems_app.tasks.pipeline.*": {"queue": "ai_operations"},
-    "purplex.problems_app.tasks.execution.*": {"queue": "code_execution"},
-    "purplex.problems_app.tasks.analytics.*": {"queue": "analytics"},
-}
+# No CELERY_TASK_ROUTES: workers are started without -Q and consume only the
+# default queue, so a task routed to any other queue is never run.
 
 # AI Configuration (OpenAI SDK — works with any OpenAI-compatible API)
 OPENAI_API_KEY = config.openai_api_key
@@ -304,14 +302,11 @@ FIREBASE_TOKEN_CACHE_TTL = 3300  # 55 minutes in seconds
 FIREBASE_GRACE_PERIOD_SECONDS = 600  # 10 minutes in seconds
 
 # Feature Flags
-ENABLE_EIPL = config.enable_eipl
 ENABLE_HINTS = config.enable_hints
-ENABLE_COURSES = config.enable_courses
 
 # Custom settings from environment config
 USE_MOCK_FIREBASE = config.use_mock_firebase
 USE_MOCK_OPENAI = config.use_mock_openai
-PURPLEX_ENVIRONMENT = config.env.value
 
 # ============================================================================
 # DATA RETENTION & PRIVACY CONFIGURATION
@@ -319,22 +314,21 @@ PURPLEX_ENVIRONMENT = config.env.value
 # Controls for GDPR Art. 5(1)(e) storage limitation, DPDPA Sec. 9,
 # and general data lifecycle management.
 
+# Every key here is read by cleanup_expired_data or DataDeletionService;
+# tests/unit/test_settings_hygiene.py fails if a key is added that nothing
+# reads. Submissions and log files have no automated retention, and inactive
+# accounts are only reported, never deleted.
 DATA_RETENTION = {
-    "SUBMISSIONS_YEARS": 3,  # After course completion
     "PROGRESS_SNAPSHOTS_YEARS": 2,
-    "LOGS_DAYS": 90,
     "INACTIVE_ACCOUNT_WARNING_MONTHS": 12,
-    "INACTIVE_ACCOUNT_DELETION_MONTHS": 24,
     "DELETION_GRACE_PERIOD_DAYS": 30,
     "AUDIT_LOG_RETENTION_YEARS": 7,  # FERPA requires 3+ years
-    "ACTIVITY_EVENTS_YEARS": 3,  # Match submission retention
+    "ACTIVITY_EVENTS_YEARS": 3,
 }
 
-# Privacy feature flags
-PRIVACY_REQUIRE_CONSENT_AT_REGISTRATION = True
-PRIVACY_REQUIRE_AGE_VERIFICATION = True
+# Privacy feature flags. Only flags that code reads belong here: an unread
+# flag looks like an enforced control.
 PRIVACY_ENABLE_AI_CONSENT_GATE = True  # Block AI calls without consent
-PRIVACY_CURRENT_POLICY_VERSION = "1.0"
 
 # Limits for the in-request oracle subprocess used by probeable-code probes and
 # refute counterexamples (purplex/problems_app/services/oracle_sandbox.py).

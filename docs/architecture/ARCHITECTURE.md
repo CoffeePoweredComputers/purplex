@@ -202,8 +202,7 @@ purplex/
 ├── settings/             # Modular settings structure
 │   ├── base.py          # Shared settings
 │   ├── development.py   # Development environment
-│   ├── production.py    # Production environment
-│   └── aws.py           # AWS-specific settings
+│   └── production.py    # Production environment
 ├── config/              # Environment configuration
 │   └── environment.py   # Configuration management
 ├── utils/               # Shared utilities
@@ -260,8 +259,7 @@ client/src/
 settings/
 ├── base.py         # Shared configuration
 ├── development.py  # Development overrides
-├── production.py   # Production overrides
-└── aws.py          # AWS-specific configuration
+└── production.py   # Production overrides
 
 config/
 └── environment.py  # Environment detection and configuration

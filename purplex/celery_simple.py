@@ -52,11 +52,11 @@ if _is_celery_worker:
         print("⚠ psycogreen not installed - using gevent monkey-patch only")
         print("  Install with: pip install psycogreen")
 
-# Minimal configuration - everything else goes in settings.py
+# Defaults only: a CELERY_* Django setting of the same name wins over a value
+# given here. The broker and result backend are not set here at all. Celery
+# reads the CELERY_BROKER_URL / CELERY_RESULT_BACKEND environment variables
+# itself and otherwise uses the settings of those names in settings/base.py.
 app.conf.update(
-    # Core settings
-    broker_url=os.environ.get("CELERY_BROKER_URL", "redis://localhost:6379/0"),
-    result_backend=os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/0"),
     # Serialization
     task_serializer="json",
     accept_content=["json"],
