@@ -312,7 +312,7 @@ purplex/config/
 └── environment.py  # Environment detection and configuration
 ```
 
-The correct settings module is automatically loaded based on the `PURPLEX_ENV` environment variable.
+The correct settings module is automatically loaded based on the `PURPLEX_ENV` environment variable. There is one module per allowed value (`development`, `production`) and no others: no staging, test or AWS settings module exists. Always import the configuration object as `from purplex.config.environment import config`.
 
 ### Required Environment Variables
 

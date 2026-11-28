@@ -4,7 +4,8 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from rest_framework import status
-from users_app.repositories import UserRepository
+
+from purplex.users_app.repositories import UserRepository
 
 from ..repositories import CourseInstructorRepository, CourseRepository
 from ..repositories.course_problem_set_repository import CourseProblemSetRepository

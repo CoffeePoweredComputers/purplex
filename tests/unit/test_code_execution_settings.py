@@ -15,7 +15,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from django.conf import settings
 
-from purplex.config.environment import Config
+from purplex.config.environment import Config, Environment
 from purplex.problems_app.services.docker_execution_service import (
     DockerExecutionService,
 )
@@ -140,7 +140,7 @@ class TestPoolSizeDefault:
     pool.
     """
 
-    @pytest.mark.parametrize("env_name", ["development", "staging", "production"])
+    @pytest.mark.parametrize("env_name", [env.value for env in Environment])
     def test_default_is_five_in_every_environment(self, monkeypatch, env_name):
         monkeypatch.setenv("PURPLEX_ENV", env_name)
         monkeypatch.setenv("DJANGO_SECRET_KEY", "x" * 50)

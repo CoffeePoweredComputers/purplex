@@ -16,7 +16,7 @@ This checklist ensures your Purplex configuration is secure before production de
 - [ ] Generated new SECRET_KEY for production (not using development key)
 - [ ] SECRET_KEY is at least 50 characters long
 - [ ] SECRET_KEY contains random characters (not a simple phrase)
-- [ ] SECRET_KEY is unique per environment (different for staging/production)
+- [ ] SECRET_KEY is unique per deployment (a pre-production deployment does not share the production key)
 - [ ] SECRET_KEY is stored securely (environment variable or secrets manager)
 - [ ] SECRET_KEY does not contain "test", "dev", or "development"
 - [ ] Old SECRET_KEY rotated if compromised
@@ -472,7 +472,7 @@ If a security incident occurs:
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
-| `PURPLEX_ENV` | Yes | development | Environment: development, staging, production |
+| `PURPLEX_ENV` | Yes | development | Environment: development or production (a staging deployment uses production) |
 | `DJANGO_SECRET_KEY` | Yes (prod) | - | Django secret key (50+ random chars) |
 | `DJANGO_DEBUG` | No | False (prod) | Debug mode (must be False in prod) |
 | `DJANGO_ALLOWED_HOSTS` | Yes (prod) | - | Comma-separated list of allowed hosts |
