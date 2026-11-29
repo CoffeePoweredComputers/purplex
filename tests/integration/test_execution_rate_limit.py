@@ -16,8 +16,11 @@ from django.core.cache import cache
 
 from purplex.problems_app.services.docker_execution_service import (
     RESULT_MARKER,
+    SANDBOX_ERROR_MESSAGE,
+    SANDBOX_ERROR_TYPE,
     DockerExecutionService,
     ExecutionRateLimitedError,
+    SandboxExecutionError,
 )
 from purplex.problems_app.tasks.pipeline import (
     execute_debug_fix_pipeline,
@@ -304,6 +307,117 @@ class TestThrottledRunIsNotGraded:
         third = submit(other)
         assert third.successful()
         assert third.result["score"] == 100
+
+
+def _sandbox_breaks(code: str) -> dict:
+    """Stand-in for the container: exec_run raised after the code may have started."""
+    return {
+        "success": False,
+        "output": "",
+        "error": SANDBOX_ERROR_MESSAGE,
+        "error_type": SANDBOX_ERROR_TYPE,
+    }
+
+
+class TestSandboxErrorIsNotGraded:
+    """A run the sandbox broke fails the task; it is never stored as a 0 (#212).
+
+    The student is told to submit again, so the broken run must leave no
+    graded submission (and so no attempt) behind, exactly like a throttled one.
+    """
+
+    def test_eipl_submission_with_a_broken_run_fails_without_a_grade(
+        self, sandbox, eipl
+    ):
+        problem, problem_set = eipl
+        student = _student()
+        runs = iter(range(5))
+
+        def third_run_breaks(code):
+            return _sandbox_breaks(code) if next(runs) == 2 else _all_tests_pass(code)
+
+        sandbox.runs.side_effect = third_run_breaks
+        pending = SubmissionService.create_submission(
+            user=student,
+            problem=problem,
+            raw_input="Doubles the input",
+            submission_type="eipl",
+            problem_set=problem_set,
+        )
+
+        with patch(f"{PIPELINE_MODULE}.publish_error") as publish_error:
+            outcome, _ = _submit_eipl(
+                student,
+                problem,
+                problem_set,
+                FIVE_VARIATIONS,
+                submission_id=str(pending.submission_id),
+            )
+
+        # The task failed as an infrastructure error with a distinct type...
+        assert outcome.failed()
+        assert isinstance(outcome.result, SandboxExecutionError)
+        assert outcome.result.error_type == "sandbox_error"
+        publish_error.assert_called_once()
+        assert publish_error.call_args[0][1] == SANDBOX_ERROR_MESSAGE
+
+        # ...after every variation's run had finished (none is cut off)...
+        assert sandbox.runs.call_count == 5
+
+        # ...and nothing was graded, although four variations passed.
+        pending.refresh_from_db()
+        assert pending.execution_status != "completed"
+        assert pending.completion_status != "complete"
+        assert pending.passed_all_tests is False
+        assert CodeVariation.objects.filter(submission=pending).count() == 0
+        assert TestExecution.objects.filter(submission=pending).count() == 0
+        assert not Submission.objects.filter(
+            user=student, execution_status="completed"
+        ).exists()
+
+    @pytest.mark.parametrize(
+        "factory, task",
+        [
+            (DebugFixProblemFactory, execute_debug_fix_pipeline),
+            (ProbeableCodeProblemFactory, execute_probeable_code_pipeline),
+        ],
+        ids=["debug_fix", "probeable_code"],
+    )
+    def test_code_submission_with_a_broken_run_fails_without_a_grade(
+        self, sandbox, factory, task
+    ):
+        problem, problem_set = _problem(factory)
+        sandbox.rate_limit_per_minute = 2
+        student = _student()
+        args = [problem.id, CORRECT_CODE, student.id, problem_set.id]
+
+        sandbox.runs.side_effect = _sandbox_breaks
+        with patch(f"{PIPELINE_MODULE}.publish_error") as publish_error:
+            broken = task.apply(args=args, throw=False)
+
+        assert broken.failed()
+        assert isinstance(broken.result, SandboxExecutionError)
+        publish_error.assert_called_once()
+        assert publish_error.call_args[0][1] == SANDBOX_ERROR_MESSAGE
+        assert sandbox.runs.call_count == 1
+        # No graded 0-score row, so no attempt was used up.
+        assert not Submission.objects.filter(user=student).exists()
+
+        # Submitting again, as the message asks, is graded normally.
+        sandbox.runs.side_effect = _all_tests_pass
+        again = task.apply(args=args, throw=False)
+
+        assert again.successful(), again.result
+        assert again.result["score"] == 100
+        assert [s.score for s in Submission.objects.filter(user=student)] == [100]
+
+        # The broken run stays charged against the execution rate limit: it
+        # did start a run, and the limit is what protects the sandbox.
+        with patch(f"{PIPELINE_MODULE}.publish_error"):
+            third = task.apply(args=args, throw=False)
+
+        assert isinstance(third.result, ExecutionRateLimitedError)
+        assert sandbox.runs.call_count == 2
 
 
 def _docker_must_not_be_touched():

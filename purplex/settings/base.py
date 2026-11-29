@@ -369,7 +369,6 @@ CODE_EXECUTION = {
         "DOCKER_POOL_HEALTH_CHECK_INTERVAL", 60
     ),
     "POOL_CONTAINER_MAX_AGE": config.get_int("DOCKER_POOL_CONTAINER_MAX_AGE", 3600),
-    "POOL_MAX_RESTART_ATTEMPTS": config.get_int("DOCKER_POOL_MAX_RESTART_ATTEMPTS", 3),
     # Pre-flight denylist, applied to the code before it reaches the container.
     # It gives students a clear message and keeps noise out of the sandbox; it
     # is NOT the security boundary (a denylist can be evaded), the container is.

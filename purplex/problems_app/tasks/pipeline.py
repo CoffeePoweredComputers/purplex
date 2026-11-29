@@ -42,7 +42,9 @@ from purplex.problems_app.repositories import ProblemRepository
 from purplex.problems_app.services.ai_generation_service import AITestGenerationService
 from purplex.problems_app.services.course_service import CourseService
 from purplex.problems_app.services.docker_execution_service import (
+    SANDBOX_ERROR_TYPE,
     ExecutionRateLimitedError,
+    SandboxExecutionError,
 )
 from purplex.problems_app.services.docker_service_factory import (
     SharedDockerServiceContext,
@@ -329,6 +331,21 @@ def report_rate_limited(
         sentry_txn.finish()
 
 
+def fail_on_sandbox_error(result: dict[str, Any]) -> dict[str, Any]:
+    """Return a sandbox result, unless the sandbox itself broke during the run.
+
+    Raises:
+        SandboxExecutionError: the run says nothing about the code. Let it
+            propagate so the task fails as an infrastructure error; recording
+            the result would store a 0 for a submission the student was told
+            to send again. The submission stays charged against the rate
+            limit: a run did start, and the limit protects the sandbox.
+    """
+    if result.get("error_type") == SANDBOX_ERROR_TYPE:
+        raise SandboxExecutionError(result.get("error") or "Sandbox error")
+    return result
+
+
 def run_code_submission(
     code: str, function_name: str, test_cases: list[dict], user_id: int | None
 ) -> dict[str, Any]:
@@ -340,18 +357,21 @@ def run_code_submission(
 
     Raises:
         ExecutionRateLimitedError: the user is over the limit; nothing ran.
+        SandboxExecutionError: the sandbox broke; there is nothing to grade.
     """
     if not test_cases:
         return {"testsPassed": 0, "totalTests": 0, "results": [], "success": False}
 
     with SharedDockerServiceContext() as service:
         service.admit_submission(user_id)
-        return service.test_solution(
-            code,
-            function_name,
-            test_cases,
-            user_id=user_id,
-            enforce_rate_limit=False,
+        return fail_on_sandbox_error(
+            service.test_solution(
+                code,
+                function_name,
+                test_cases,
+                user_id=user_id,
+                enforce_rate_limit=False,
+            )
         )
 
 
@@ -362,6 +382,9 @@ def test_variation_helper(
 
     ``user_id`` is the submitting user. The caller must already have charged
     the submission with ``admit_code_execution``.
+
+    Raises:
+        SandboxExecutionError: the sandbox broke; there is nothing to grade.
     """
     # Get problem through repository
     problem = ProblemRepository.get_by_id(problem_id)
@@ -378,12 +401,14 @@ def test_variation_helper(
 
     # Test the code using shared Docker service (no cleanup needed)
     with SharedDockerServiceContext() as service:
-        result = service.test_solution(
-            code,
-            problem.function_name,
-            test_cases,
-            user_id=user_id,
-            enforce_rate_limit=False,
+        result = fail_on_sandbox_error(
+            service.test_solution(
+                code,
+                problem.function_name,
+                test_cases,
+                user_id=user_id,
+                enforce_rate_limit=False,
+            )
         )
 
     # DEBUG: Log raw Docker result to capture errors
@@ -970,6 +995,7 @@ def execute_eipl_pipeline(
             # Collect results as they complete
             completed = 0
             results_by_index = {}
+            sandbox_error = None
 
             # Wait for greenlets to complete (cooperative, no deadlock)
             for greenlet in greenlet_to_index:
@@ -1008,6 +1034,14 @@ def execute_eipl_pipeline(
                                 f"Variation {i + 1}: {result['testsPassed']}/{result['totalTests']} tests passed ({completed}/{variation_count} complete)",
                             )
 
+                except SandboxExecutionError as e:
+                    # Not this variation's failure: the handler below would
+                    # turn it into a 0/0 result, which would be graded. The
+                    # whole submission fails ungraded instead, but only after
+                    # the loop: leaving now would kill the other runs
+                    # mid-flight and strand their pool containers.
+                    sandbox_error = sandbox_error or e
+
                 except Exception as e:
                     # Enhanced error logging with full traceback
                     import traceback
@@ -1038,6 +1072,9 @@ def execute_eipl_pipeline(
                         "error": str(e),
                         "error_traceback": error_details,
                     }
+
+            if sandbox_error is not None:
+                raise sandbox_error
 
         # Pool cleanup handled by context manager
 

@@ -7,8 +7,10 @@ import json
 import logging
 import os
 import re
+import socket
 import threading
 import time
+import uuid
 
 # Gevent imports for greenlet-aware timeouts (prevents deadlocks with gevent workers)
 import gevent
@@ -18,7 +20,10 @@ from django.utils import timezone
 from gevent import Timeout as GeventTimeout
 
 try:
-    from docker.errors import APIError, ContainerError, ImageNotFound
+    # requests is a dependency of the Docker SDK; its exceptions are what
+    # docker-py raises when a call outlives its HTTP timeout.
+    import requests
+    from docker.errors import APIError, ContainerError, ImageNotFound, NotFound
 
     import docker
 except ImportError:
@@ -231,6 +236,57 @@ if survivors or not pid1_is_keepalive():
 # must cost one container, not a worker.
 POOL_CLEANUP_TIMEOUT_SECONDS = 5
 
+# Every pool container carries POOL_LABEL. Several processes (each gunicorn
+# worker, the Celery worker) keep their own pool on the same Docker host, so
+# each container also names the one process that owns it. A process only ever
+# removes containers that carry its own owner value, or whose owner it can
+# prove dead (see DockerExecutionService._owner_is_dead).
+POOL_LABEL = "purplex-pool"
+POOL_OWNER_LABEL = "purplex-pool-owner"  # "<hostname>:<pid>:<nonce>"
+POOL_OWNER_PIDNS_LABEL = "purplex-pool-owner-pidns"  # the owner's PID namespace
+
+# Shown when a pooled run broke after the code may have started. The code is
+# not run a second time (it could repeat side effects and double the load).
+SANDBOX_ERROR_MESSAGE = (
+    "Code execution failed because of a sandbox error. Please submit again."
+)
+
+# error_type carried by a result (or exception) for a run that the sandbox
+# itself broke. Like a rate-limit refusal it says nothing about the code and
+# must never be graded.
+SANDBOX_ERROR_TYPE = "sandbox_error"
+
+
+def _pid_namespace() -> str:
+    """Identify this process's PID namespace ("" where it cannot be read).
+
+    A PID only means something inside its own PID namespace: the web and
+    Celery containers each have one, and PID 12 in one says nothing about
+    PID 12 in the other.
+    """
+    try:
+        return os.readlink("/proc/self/ns/pid")
+    except OSError:
+        return ""
+
+
+def _is_read_timeout(error: Exception) -> bool:
+    """True if a requests error means the HTTP read timed out.
+
+    Usually a ReadTimeout; urllib3's read timeout can also surface wrapped in
+    a ConnectionError ("... Read timed out."). A connect that timed out or
+    was refused (ConnectTimeout, "Connection to ... timed out", "Connection
+    refused") is not one: the daemon was unreachable, the code was not slow.
+    """
+    if isinstance(error, requests.exceptions.ReadTimeout):
+        return True
+    return (
+        isinstance(error, requests.exceptions.ConnectionError)
+        and not isinstance(error, requests.exceptions.ConnectTimeout)
+        and "read timed out" in str(error).lower()
+    )
+
+
 # error_type carried by a result (or exception) that was refused by the
 # execution rate limit. Nothing ran, so such a result says nothing about the
 # code and must never be graded.
@@ -399,6 +455,20 @@ class ExecutionRateLimitedError(Exception):
         super().__init__(message)
 
 
+class SandboxExecutionError(Exception):
+    """The sandbox broke during a run; the code was not (fully) evaluated.
+
+    This is an infrastructure failure, not a verdict on the submitted code.
+    Callers that record grades raise it instead of grading the result.
+    """
+
+    error_type = SANDBOX_ERROR_TYPE
+
+    # Positional message, so the exception round-trips through pickle (Celery).
+    def __init__(self, message: str = SANDBOX_ERROR_MESSAGE):
+        super().__init__(message)
+
+
 class DockerExecutionService:
     """Service for running Python code securely in Docker containers."""
 
@@ -432,7 +502,18 @@ class DockerExecutionService:
         # a hub never wakes the waiter, which hung concurrent submissions.
         self.pool_lock = threading.RLock()
         self._pool_initialized = False
+        self._pool_fill_thread = None
+        self._shutting_down = False
         self._closed = False
+
+        # Who owns the containers this instance creates. The nonce keeps two
+        # instances in one process (and a recycled PID) apart.
+        self._owner_pid = os.getpid()
+        self._owner_hostname = socket.gethostname()
+        self._owner_pidns = _pid_namespace()
+        self._pool_owner = (
+            f"{self._owner_hostname}:{self._owner_pid}:{uuid.uuid4().hex[:12]}"
+        )
 
         # Health monitoring settings
         self.health_check_interval = security_config.get(
@@ -441,13 +522,13 @@ class DockerExecutionService:
         self.container_max_age = security_config.get(
             "POOL_CONTAINER_MAX_AGE", 3600
         )  # Rotate after 1 hour
-        self.max_restart_attempts = security_config.get("POOL_MAX_RESTART_ATTEMPTS", 3)
 
-        # Container metadata tracking: {container_id: {'created_at': timestamp, 'restart_count': int, 'last_health_check': timestamp}}
+        # Every pool container this instance created and has not removed yet,
+        # checked out or not: {container_id: {'created_at': timestamp,
+        # 'last_health_check': timestamp}}. Guarded by pool_lock.
         self.container_metadata = {}
         self.pool_metrics = {
             "total_created": 0,
-            "total_removed": 0,
             "health_checks_performed": 0,
             "unhealthy_containers_removed": 0,
             "age_rotations": 0,
@@ -458,7 +539,6 @@ class DockerExecutionService:
             "pool_hits": 0,  # Got container from pool
             "pool_misses": 0,  # Had to create new container
             "pool_wait_time_total": 0.0,  # Cumulative time spent acquiring containers
-            "containers_active_peak": 0,  # Most containers in use at once
             "cleanup_failures": 0,  # Failed container cleanup attempts
             "last_metrics_log": time.time(),  # Last time metrics were logged
         }
@@ -512,28 +592,118 @@ class DockerExecutionService:
             raise
 
     def _init_pool(self):
-        """Initialize the container pool with warm containers."""
+        """Start the pool: one warm container now, the rest in the background.
+
+        The caller holds the factory lock, so every greenlet that needs the
+        service waits for this method. Creating the whole pool here made the
+        first request block all the others for pool_size container starts.
+        """
         if self._pool_initialized:
             return
+        self._pool_initialized = True
 
         logger.info(f"Initializing container pool with {self.pool_size} containers")
 
-        for i in range(self.pool_size):
+        try:
+            container = self._create_pool_container()
+            if container:
+                self._add_to_pool(container)
+        except Exception as e:
+            logger.warning(f"Failed to create first pool container: {e}")
+
+        self._pool_fill_thread = threading.Thread(
+            target=self._fill_pool_in_background,
+            daemon=True,
+            name="DockerPoolFill",
+        )
+        self._pool_fill_thread.start()
+
+    def _fill_pool_in_background(self):
+        """Bring the pool to full size and clear out dead owners' containers."""
+        try:
+            self._replenish_pool()
+            self._remove_dead_owner_containers()
+            with self.pool_lock:
+                size = len(self.container_pool)
+            logger.info(f"Container pool initialized with {size} containers")
+        except Exception as e:
+            logger.error(f"Error filling container pool: {e}", exc_info=True)
+
+    def _replenish_pool(self):
+        """Create containers until the pool is full.
+
+        Stops at the first failure: the health monitor tries again on its
+        next round, and a struggling daemon is not hammered meanwhile.
+        """
+        with self.pool_lock:
+            needed = self.pool_size - len(self.container_pool)
+        if needed <= 0:
+            return
+
+        logger.info(f"Replenishing pool: creating {needed} containers")
+        for i in range(needed):
+            if self._shutting_down or not self._docker_available:
+                break
             try:
                 container = self._create_pool_container()
-                if container:
-                    self.container_pool.append(container)
-                    logger.debug(f"Created pool container {i + 1}/{self.pool_size}")
             except Exception as e:
-                logger.warning(f"Failed to create pool container {i + 1}: {e}")
+                logger.error(f"Failed to replenish container {i + 1}/{needed}: {e}")
+                break
+            if container is None:
+                break
+            self._add_to_pool(container)
 
-        self._pool_initialized = True
-        logger.info(
-            f"Container pool initialized with {len(self.container_pool)} containers"
-        )
+    def _add_to_pool(self, container) -> bool:
+        """Put a clean container into the pool; remove it if there is no room.
+
+        Returns True if the container is now in the pool.
+        """
+        with self.pool_lock:
+            # While Docker is marked unavailable nothing takes containers from
+            # the pool and the health check does not look at it, so a
+            # container added now would sit there until shutdown.
+            if (
+                not self._shutting_down
+                and self._docker_available
+                and len(self.container_pool) < self.pool_size
+            ):
+                self.container_pool.append(container)
+                return True
+        self._discard_container(container)
+        return False
+
+    def _discard_container(self, container) -> bool:
+        """Remove a container from Docker and forget everything about it.
+
+        Every path that gives up on a pool container ends here, so its
+        metadata never outlives it. Returns False if Docker could not remove
+        it; such a container still carries this process's owner label and is
+        removed by close().
+        """
+        with self.pool_lock:
+            self.container_metadata.pop(container.id, None)
+        try:
+            container.remove(force=True)
+            return True
+        except NotFound:
+            return True  # Already gone
+        except Exception as e:
+            logger.warning(f"Failed to remove container {container.id[:12]}: {e}")
+            with self.pool_lock:
+                self.pool_metrics["cleanup_failures"] += 1
+            return False
+
+    def _is_expired(self, container, now: float) -> bool:
+        """True if the container is older than POOL_CONTAINER_MAX_AGE."""
+        with self.pool_lock:
+            metadata = self.container_metadata.get(container.id)
+        if not metadata:
+            return False
+        return now - metadata.get("created_at", now) > self.container_max_age
 
     def _create_pool_container(self):
         """Create a warm container for the pool."""
+        container = None
         try:
             container = self.docker_client.containers.run(
                 self.docker_image,
@@ -567,7 +737,11 @@ class DockerExecutionService:
                     if docker
                     else []
                 ),
-                labels={"purplex-pool": "true"},  # Mark as pool container
+                labels={
+                    POOL_LABEL: "true",
+                    POOL_OWNER_LABEL: self._pool_owner,
+                    POOL_OWNER_PIDNS_LABEL: self._owner_pidns,
+                },
                 auto_remove=False,  # Don't auto-remove, we'll manage lifecycle
             )
 
@@ -580,25 +754,26 @@ class DockerExecutionService:
             # Verify container is running
             container.reload()
             if container.status == "running":
-                # Track container metadata
-                container_id = container.id
-                self.container_metadata[container_id] = {
-                    "created_at": time.time(),
-                    "restart_count": 0,
-                    "last_health_check": time.time(),
-                    "execution_count": 0,
-                }
-                self.pool_metrics["total_created"] += 1
+                now = time.time()
+                with self.pool_lock:
+                    self.container_metadata[container.id] = {
+                        "created_at": now,
+                        "last_health_check": now,
+                    }
+                    self.pool_metrics["total_created"] += 1
                 return container
             else:
                 logger.warning(
                     f"Container {container.id[:12]} not running, status: {container.status}"
                 )
-                container.remove(force=True)
+                self._discard_container(container)
                 return None
 
         except Exception as e:
             logger.error(f"Failed to create pool container: {e}")
+            if container is not None:
+                # Started but could not be verified: do not leave it behind.
+                self._discard_container(container)
             return None
 
     def _start_health_monitor(self):
@@ -654,6 +829,11 @@ class DockerExecutionService:
 
         logger.info("Health monitor thread exiting")
 
+    def _count(self, metric: str):
+        """Increment a pool metric."""
+        with self.pool_lock:
+            self.pool_metrics[metric] += 1
+
     def _perform_health_check(self):
         """Perform health check on all pool containers."""
         if not self.pool_enabled or not self._docker_available:
@@ -678,133 +858,73 @@ class DockerExecutionService:
                 logger.info("Docker daemon available again, re-enabling pool")
                 self._docker_available = True
 
+            current_time = time.time()
             with self.pool_lock:
-                current_time = time.time()
-                containers_to_check = list(self.container_pool)
+                to_check = len(self.container_pool)
 
-                for container in containers_to_check:
-                    checked_count += 1
-                    container_id = container.id
+            for _ in range(to_check):
+                # pool_lock guards only the list. The container is taken OUT
+                # of the pool while Docker is asked about it, so no run can be
+                # handed a container that this check is about to remove, and
+                # no greenlet waits on the lock for the duration of Docker I/O.
+                # Runs take containers from the other end of the list.
+                with self.pool_lock:
+                    if not self.container_pool:
+                        break
+                    container = self.container_pool.pop(0)
 
-                    try:
-                        # Reload container state
-                        container.reload()
+                checked_count += 1
+                container_id = container.id
 
-                        # Get metadata
-                        metadata = self.container_metadata.get(container_id, {})
-                        created_at = metadata.get("created_at", current_time)
-                        restart_count = metadata.get("restart_count", 0)
-                        container_age = current_time - created_at
+                try:
+                    container.reload()
+                    status = container.status
+                except Exception as e:
+                    logger.warning(f"Error checking container {container_id[:12]}: {e}")
+                    self._discard_container(container)
+                    removed_count += 1
+                    continue
 
-                        # Health check criteria
-                        is_running = container.status == "running"
-                        is_too_old = container_age > self.container_max_age
-                        is_restarted_too_much = (
-                            restart_count > self.max_restart_attempts
-                        )
+                if status != "running":
+                    logger.warning(
+                        f"Container {container_id[:12]} unhealthy (status: {status}), removing"
+                    )
+                    self._discard_container(container)
+                    removed_count += 1
+                    self._count("unhealthy_containers_removed")
+                elif self._is_expired(container, current_time):
+                    logger.info(
+                        f"Container {container_id[:12]} exceeded max age "
+                        f"({self.container_max_age}s), rotating"
+                    )
+                    self._discard_container(container)
+                    rotated_count += 1
+                    self._count("age_rotations")
+                else:
+                    with self.pool_lock:
+                        metadata = self.container_metadata.get(container_id)
+                        if metadata is not None:
+                            metadata["last_health_check"] = current_time
+                    self._add_to_pool(container)
 
-                        # Remove unhealthy containers
-                        if not is_running:
-                            logger.warning(
-                                f"Container {container_id[:12]} unhealthy (status: {container.status}), removing"
-                            )
-                            self.container_pool.remove(container)
-                            container.remove(force=True)
-                            removed_count += 1
-                            self.pool_metrics["unhealthy_containers_removed"] += 1
+            # Replaces what was removed above and anything lost since
+            self._replenish_pool()
 
-                            # Clean up metadata
-                            self.container_metadata.pop(container_id, None)
-
-                        elif is_too_old:
-                            logger.info(
-                                f"Container {container_id[:12]} exceeded max age "
-                                f"({container_age:.0f}s > {self.container_max_age}s), rotating"
-                            )
-                            self.container_pool.remove(container)
-                            container.remove(force=True)
-                            rotated_count += 1
-                            self.pool_metrics["age_rotations"] += 1
-
-                            # Clean up metadata
-                            self.container_metadata.pop(container_id, None)
-
-                            # Create replacement
-                            try:
-                                new_container = self._create_pool_container()
-                                if new_container:
-                                    self.container_pool.append(new_container)
-                                    logger.debug(
-                                        f"Created replacement container {new_container.id[:12]}"
-                                    )
-                            except Exception as e:
-                                logger.error(
-                                    f"Failed to create replacement container: {e}"
-                                )
-
-                        elif is_restarted_too_much:
-                            logger.warning(
-                                f"Container {container_id[:12]} restarted too many times ({restart_count}), removing"
-                            )
-                            self.container_pool.remove(container)
-                            container.remove(force=True)
-                            removed_count += 1
-                            self.pool_metrics["unhealthy_containers_removed"] += 1
-
-                            # Clean up metadata
-                            self.container_metadata.pop(container_id, None)
-
-                        else:
-                            # Container is healthy, update last check time
-                            if container_id in self.container_metadata:
-                                self.container_metadata[container_id][
-                                    "last_health_check"
-                                ] = current_time
-
-                    except Exception as e:
-                        logger.warning(
-                            f"Error checking container {container_id[:12]}: {e}"
-                        )
-                        # Try to remove problematic container
-                        try:
-                            self.container_pool.remove(container)
-                            container.remove(force=True)
-                            removed_count += 1
-                            self.container_metadata.pop(container_id, None)
-                        except Exception:
-                            pass
-
-                # Replenish pool if needed
-                current_pool_size = len(self.container_pool)
-                if current_pool_size < self.pool_size:
-                    needed = self.pool_size - current_pool_size
-                    logger.info(f"Replenishing pool: creating {needed} containers")
-
-                    for i in range(needed):
-                        try:
-                            container = self._create_pool_container()
-                            if container:
-                                self.container_pool.append(container)
-                        except Exception as e:
-                            logger.error(
-                                f"Failed to replenish container {i + 1}/{needed}: {e}"
-                            )
-                            break  # Don't overwhelm on repeated failures
-
-            # Update metrics
-            self.pool_metrics["health_checks_performed"] += 1
-            self.pool_metrics["last_health_check"] = current_time
+            with self.pool_lock:
+                self.pool_metrics["health_checks_performed"] += 1
+                self.pool_metrics["last_health_check"] = current_time
+                pool_size = len(self.container_pool)
 
             duration = time.time() - start_time
 
             if removed_count > 0 or rotated_count > 0:
                 logger.info(
                     f"Health check complete: checked={checked_count}, removed={removed_count}, "
-                    f"rotated={rotated_count}, pool_size={len(self.container_pool)}, duration={duration:.2f}s"
+                    f"rotated={rotated_count}, pool_size={pool_size}, duration={duration:.2f}s"
                 )
             else:
                 logger.debug(
-                    f"Health check complete: pool_size={len(self.container_pool)}, duration={duration:.2f}s"
+                    f"Health check complete: pool_size={pool_size}, duration={duration:.2f}s"
                 )
 
         except Exception as e:
@@ -818,10 +938,17 @@ class DockerExecutionService:
             self._docker_available = False
             self.pool_metrics["docker_errors"] += 1
 
-        # Clear pool since containers are likely invalid
+        # Drop the pool: its containers are likely invalid.
         with self.pool_lock:
+            dropped = list(self.container_pool)
             self.container_pool.clear()
-            self.container_metadata.clear()
+
+        # Dropping the references alone would leave the containers running
+        # with nobody tracking them. Removal is best effort (the daemon just
+        # failed a ping); whatever survives still carries this process's owner
+        # label and is removed by close().
+        for container in dropped:
+            self._discard_container(container)
 
     def get_pool_metrics(self):
         """Get current pool metrics for monitoring/debugging."""
@@ -845,6 +972,7 @@ class DockerExecutionService:
                 "pool_avg_wait_time": round(avg_wait_time, 3),
                 "docker_available": self._docker_available,
                 "containers_tracked": len(self.container_metadata),
+                "pool_owner": self._pool_owner,
                 **self.pool_metrics,
             }
 
@@ -864,42 +992,45 @@ class DockerExecutionService:
         """Get a container from the pool or create a new one."""
         start_time = time.time()
 
-        # Track request
         with self.pool_lock:
             self.pool_metrics["pool_requests_total"] += 1
 
-            while self.container_pool:
-                self.pool_metrics["pool_hits"] += 1
+        while True:
+            # pool_lock guards only the pop. The pop is what makes a container
+            # belong to exactly one caller; asking Docker about it afterwards
+            # needs no lock and must not make other greenlets queue behind it.
+            with self.pool_lock:
+                if not self.container_pool:
+                    break
                 container = self.container_pool.pop()
 
-                # Check if container is healthy
-                try:
-                    container.reload()
-                    if container.status == "running":
-                        # Track wait time
-                        wait_time = time.time() - start_time
-                        self.pool_metrics["pool_wait_time_total"] += wait_time
+            try:
+                container.reload()
+                healthy = container.status == "running"
+            except Exception as e:
+                logger.warning(f"Error checking container health: {e}")
+                healthy = False
 
-                        logger.debug(
-                            f"Retrieved container {container.id[:12]} from pool (wait: {wait_time:.3f}s)"
-                        )
+            if not healthy:
+                logger.warning(
+                    f"Removing unhealthy container {container.id[:12]} from pool"
+                )
+                self._discard_container(container)
+                continue
 
-                        # Log metrics periodically
-                        self.log_metrics_if_needed()
+            wait_time = time.time() - start_time
+            with self.pool_lock:
+                self.pool_metrics["pool_hits"] += 1
+                self.pool_metrics["pool_wait_time_total"] += wait_time
 
-                        return container
-                    else:
-                        # Container is not healthy, remove it
-                        logger.warning(
-                            f"Removing unhealthy container {container.id[:12]} from pool"
-                        )
-                        try:
-                            container.remove(force=True)
-                        except Exception:
-                            self.pool_metrics["cleanup_failures"] += 1
-                except Exception as e:
-                    logger.warning(f"Error checking container health: {e}")
-                    continue
+            logger.debug(
+                f"Retrieved container {container.id[:12]} from pool (wait: {wait_time:.3f}s)"
+            )
+
+            # Log metrics periodically
+            self.log_metrics_if_needed()
+
+            return container
 
         # Pool is empty - track miss
         with self.pool_lock:
@@ -984,10 +1115,7 @@ class DockerExecutionService:
         """Return a container to the pool after cleaning it."""
         if not self.pool_enabled:
             # If pooling is disabled, just remove the container
-            try:
-                container.remove(force=True)
-            except Exception:
-                pass
+            self._discard_container(container)
             return
 
         try:
@@ -995,78 +1123,138 @@ class DockerExecutionService:
             container.reload()
             if container.status != "running":
                 logger.warning(f"Container {container.id[:12]} not running, removing")
-                container.remove(force=True)
+                self._discard_container(container)
                 return
 
-            # Track execution count
-            container_id = container.id
-            if container_id in self.container_metadata:
-                self.container_metadata[container_id]["execution_count"] = (
-                    self.container_metadata[container_id].get("execution_count", 0) + 1
-                )
+            # A busy container may never be in the pool when the health check
+            # looks, so its age is also checked here. Together the two checks
+            # mean a live pool holds no container much older than
+            # POOL_CONTAINER_MAX_AGE, which is what lets the prune task treat
+            # very old pool containers as abandoned.
+            if self._is_expired(container, time.time()):
+                logger.info(f"Container {container.id[:12]} exceeded max age, removing")
+                self._discard_container(container)
+                self._count("age_rotations")
+                return
 
             # Reset the container before anyone else uses it: kill everything
             # the run left behind and empty the writable directories. A
             # container that cannot be shown to be clean is destroyed.
             if not self._reset_pool_container(container):
-                container.remove(force=True)
+                self._discard_container(container)
                 return
 
             # Return directly to pool after cleanup
-            with self.pool_lock:
-                if len(self.container_pool) < self.pool_size:
-                    self.container_pool.append(container)
-                    logger.debug(
-                        f"Returned container {container.id[:12]} to pool (cleaned)"
-                    )
-                else:
-                    # Pool is full, remove container
-                    logger.debug(f"Pool full, removing container {container.id[:12]}")
-                    container.remove(force=True)
+            if self._add_to_pool(container):
+                logger.debug(
+                    f"Returned container {container.id[:12]} to pool (cleaned)"
+                )
+            else:
+                logger.debug(f"Pool full, removed container {container.id[:12]}")
 
         except Exception as e:
             logger.error(f"Error returning container to pool: {e}")
-            try:
-                container.remove(force=True)
-            except Exception:
-                pass
+            self._discard_container(container)
+
+    def _owner_is_dead(self, container) -> bool:
+        """True only if the process that owns a pool container provably is gone.
+
+        Provable means: the owner ran in this process's PID namespace on this
+        hostname, and no process has its PID any more. Anything else (another
+        container's worker, a container from before owner labels, a PID that
+        has been reused) counts as alive; such leftovers are removed by the
+        prune task once they are old enough.
+        """
+        labels = getattr(container, "labels", None) or {}
+        owner = labels.get(POOL_OWNER_LABEL, "")
+        pidns = labels.get(POOL_OWNER_PIDNS_LABEL, "")
+        if not owner or not pidns or pidns != self._owner_pidns:
+            return False
+        try:
+            hostname, pid_text, _nonce = owner.rsplit(":", 2)
+            pid = int(pid_text)
+        except ValueError:
+            return False
+        if hostname != self._owner_hostname or pid <= 0 or pid == os.getpid():
+            return False
+        try:
+            os.kill(pid, 0)  # Signal 0: existence check only
+        except ProcessLookupError:
+            return True
+        except OSError:
+            return False  # Exists, but is not ours to signal
+        return False
+
+    def _remove_labelled_containers(self, label: str, only_if=None) -> int:
+        """Remove the containers carrying ``label``; return how many went."""
+        # ignore_removed: list() inspects each container, and one that another
+        # process removes in between must not abort the whole sweep.
+        containers = self.docker_client.containers.list(
+            all=True, filters={"label": label}, ignore_removed=True
+        )
+        removed = 0
+        for container in containers:
+            if only_if is not None and not only_if(container):
+                continue
+            if self._discard_container(container):
+                removed += 1
+        return removed
+
+    def _remove_dead_owner_containers(self):
+        """Remove pool containers left behind by workers that died uncleanly."""
+        removed = self._remove_labelled_containers(
+            f"{POOL_LABEL}=true", only_if=self._owner_is_dead
+        )
+        if removed:
+            logger.info(f"Removed {removed} pool containers of dead workers")
 
     def _cleanup_pool(self):
-        """Clean up all pool containers on shutdown."""
+        """Remove this process's pool containers on shutdown.
+
+        Other processes keep their own pools on the same Docker host (every
+        gunicorn worker, the Celery worker), and workers are recycled while
+        the others are mid-run. So this removes only what this instance owns,
+        plus containers whose owner is provably dead; never "every pool
+        container on the host".
+        """
         logger.info("Cleaning up container pool")
 
         with self.pool_lock:
-            for container in self.container_pool:
-                try:
-                    container.remove(force=True)
-                    logger.debug(f"Removed pool container {container.id[:12]}")
-                except Exception as e:
-                    logger.warning(f"Failed to remove container: {e}")
-
+            containers = list(self.container_pool)
             self.container_pool.clear()
 
-        # Clean up orphaned containers only on full cleanup (not every time)
-        # This prevents excessive cleanup during normal operations
-        if getattr(self, "_do_orphan_cleanup", False):
-            try:
-                if hasattr(self, "docker_client") and self.docker_client:
-                    containers = self.docker_client.containers.list(
-                        all=True, filters={"label": "purplex-pool=true"}
-                    )
-                    if containers:
-                        logger.info(
-                            f"Cleaning up {len(containers)} orphaned pool containers"
-                        )
-                        for container in containers:
-                            try:
-                                container.remove(force=True)
-                                logger.debug(
-                                    f"Removed orphaned pool container {container.id[:12]}"
-                                )
-                            except Exception:
-                                pass
-            except Exception as e:
-                logger.warning(f"Error cleaning orphaned containers: {e}")
+        if os.getpid() != self._owner_pid:
+            # A forked copy of the owner's instance: the containers belong to
+            # the parent process, which is still using them.
+            with self.pool_lock:
+                self.container_metadata.clear()
+            return
+
+        for container in containers:
+            if self._discard_container(container):
+                logger.debug(f"Removed pool container {container.id[:12]}")
+
+        if not getattr(self, "docker_client", None):
+            return
+
+        try:
+            # Containers checked out by runs that will never return them, and
+            # any that an earlier removal failed on.
+            removed = self._remove_labelled_containers(
+                f"{POOL_OWNER_LABEL}={self._pool_owner}"
+            )
+            if removed:
+                logger.info(f"Removed {removed} more containers owned by this pool")
+        except Exception as e:
+            logger.warning(f"Error removing this pool's containers: {e}")
+
+        try:
+            self._remove_dead_owner_containers()
+        except Exception as e:
+            logger.warning(f"Error cleaning orphaned containers: {e}")
+
+        with self.pool_lock:
+            self.container_metadata.clear()
 
     def close(self):
         """Close Docker client connection and clean up resources."""
@@ -1075,16 +1263,17 @@ class DockerExecutionService:
 
         logger.info("Closing Docker execution service")
 
-        # Stop health monitor first
+        # From here on nothing is added to the pool any more
+        self._shutting_down = True
+
+        # Stop the background threads first
         if self._health_monitor_thread:
             self._stop_health_monitor_thread()
+        fill_thread = self._pool_fill_thread
+        if fill_thread is not None and fill_thread is not threading.current_thread():
+            fill_thread.join(timeout=5.0)
 
-        # BUGFIX: Always enable orphan cleanup on shutdown
-        # Previously: orphan cleanup was conditional and rarely ran
-        # Now: ensures all pool containers are cleaned up
-        self._do_orphan_cleanup = True
-
-        # Clean up container pool
+        # Remove this process's containers (and only those)
         self._cleanup_pool()
 
         # Log final metrics
@@ -1149,7 +1338,9 @@ class DockerExecutionService:
 
         Returns:
             Dict with test results matching the original service format. A call
-            refused by the rate limit carries ``error_type == "rate_limited"``.
+            refused by the rate limit carries ``error_type == "rate_limited"``,
+            a run the sandbox broke ``error_type == "sandbox_error"``. Neither
+            is a verdict on the code: callers must not record them as grades.
         """
         user_id = self._rate_limit_identity(user_id)
 
@@ -1219,9 +1410,12 @@ class DockerExecutionService:
             result.get("error") or "Code execution failed"
         )
         logger.warning(f"Docker execution failed: {error_message}")
-        return test_grading.failed_run(
+        failed = test_grading.failed_run(
             test_cases, function_name, error=error_message, row_error=error_message
         )
+        if result.get("error_type") == SANDBOX_ERROR_TYPE:
+            failed["error_type"] = SANDBOX_ERROR_TYPE
+        return failed
 
     @staticmethod
     def _rate_limit_identity(user_id: int | str | None) -> str:
@@ -1398,7 +1592,7 @@ class DockerExecutionService:
             # Get container from pool
             container = self._get_container_from_pool()
             if not container:
-                # Fallback to creating new container
+                # Nothing has run yet, so a fresh container is a safe fallback
                 logger.warning(
                     "Failed to get pooled container, falling back to new container"
                 )
@@ -1431,9 +1625,9 @@ class DockerExecutionService:
                     )
                     try:
                         container.kill()
-                        container.remove(force=True)
                     except Exception:
                         pass
+                    self._discard_container(container)
                     return {
                         "success": False,
                         "output": "",
@@ -1478,21 +1672,23 @@ class DockerExecutionService:
             except Exception as e:
                 logger.error(f"Error executing in pooled container: {e}")
                 # Container might be compromised, remove it
-                try:
-                    container.remove(force=True)
-                except Exception:
-                    pass
+                self._discard_container(container)
 
-                # Fallback to new container
-                return self._execute_in_new_container(code)
+                # No fallback to a new container here. exec_run can fail after
+                # the code has started (a dropped connection, the container
+                # dying mid-run), and running it again would execute the
+                # student's code twice.
+                return {
+                    "success": False,
+                    "output": "",
+                    "error": SANDBOX_ERROR_MESSAGE,
+                    "error_type": SANDBOX_ERROR_TYPE,
+                }
 
         except Exception as e:
             logger.error(f"Unexpected error in pooled execution: {e}")
             if container:
-                try:
-                    container.remove(force=True)
-                except Exception:
-                    pass
+                self._discard_container(container)
             return {
                 "success": False,
                 "output": "",
@@ -1542,8 +1738,24 @@ class DockerExecutionService:
             container = self.docker_client.containers.create(**container_config)
             container.start()
 
-            # Wait for completion with timeout
-            exit_code = container.wait(timeout=self.max_execution_time)
+            # Wait for completion with timeout. docker-py enforces it as the
+            # HTTP read timeout of the wait call, so running out of time
+            # surfaces as a requests exception, not as a Docker APIError. The
+            # finally block below removes (and thereby kills) the container.
+            try:
+                exit_code = container.wait(timeout=self.max_execution_time)
+            except (
+                requests.exceptions.Timeout,
+                requests.exceptions.ConnectionError,
+            ) as wait_error:
+                if not _is_read_timeout(wait_error):
+                    raise
+                logger.warning(f"Execution exceeded {self.max_execution_time}s timeout")
+                return {
+                    "success": False,
+                    "output": "",
+                    "error": f"Code execution timed out after {self.max_execution_time} seconds",
+                }
 
             # Get output with size limit
             MAX_OUTPUT_SIZE = 1024 * 1024  # 1MB
@@ -1574,12 +1786,6 @@ class DockerExecutionService:
             logger.error(f"Container execution error: {e}")
             return {"success": False, "output": "", "error": str(e)}
         except APIError as e:
-            if "timeout" in str(e).lower():
-                return {
-                    "success": False,
-                    "output": "",
-                    "error": f"Code execution timed out after {self.max_execution_time} seconds",
-                }
             logger.error(f"Docker API error: {e}")
             return {"success": False, "output": "", "error": "Docker execution error"}
         except Exception as e:
