@@ -150,6 +150,19 @@ jobs:
           pip install -r requirements.txt
           pip install pytest-cov pytest-xdist
 
+      - name: Check for missing migrations
+        env:
+          DATABASE_URL: postgresql://purplex_test:testpass@localhost:5432/purplex_test
+          REDIS_URL: redis://localhost:6379/0
+          DJANGO_SECRET_KEY: test-secret-key-ci
+          DJANGO_SETTINGS_MODULE: purplex.settings
+          PURPLEX_ENV: development
+          USE_MOCK_FIREBASE: true
+          USE_MOCK_OPENAI: true
+          DISABLE_FILE_LOGGING: true
+        run: |
+          python manage.py makemigrations --check --dry-run
+
       - name: Run migrations
         env:
           DATABASE_URL: postgresql://purplex_test:testpass@localhost:5432/purplex_test

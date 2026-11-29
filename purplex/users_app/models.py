@@ -74,6 +74,19 @@ class UserProfile(models.Model):
         help_text="When hard deletion is scheduled to occur",
     )
 
+    class Meta:
+        # Created by migration 0004; the cleanup job filters on both columns.
+        indexes = [
+            models.Index(
+                fields=["deletion_requested_at"],
+                name="users_app_p_deletion_req_idx",
+            ),
+            models.Index(
+                fields=["deletion_scheduled_at"],
+                name="users_app_p_deletion_sched_idx",
+            ),
+        ]
+
 
 class ConsentType(models.TextChoices):
     PRIVACY_POLICY = "privacy_policy", "Privacy Policy"
