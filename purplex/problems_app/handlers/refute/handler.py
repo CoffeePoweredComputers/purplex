@@ -195,6 +195,16 @@ class RefuteHandler(ActivityHandler):
                 error=f"Missing parameter(s): {', '.join(sorted(missing))}",
             )
 
+        # Reject names that are not parameters of the function. An extra key
+        # would otherwise reach the claim predicate's namespace, where it could
+        # shadow a name the predicate relies on (issue #213).
+        unknown = provided_names - expected_names
+        if unknown:
+            return ValidationResult(
+                is_valid=False,
+                error=f"Unknown parameter(s): {', '.join(sorted(unknown))}",
+            )
+
         # Note: JSON already restricts to safe types (str, int, float, bool, None, list, dict)
         # No additional validation needed
 
@@ -275,8 +285,13 @@ class RefuteHandler(ActivityHandler):
         # If a predicate is provided, use it
         if claim_predicate and claim_predicate.strip():
             try:
-                # Build evaluation context with result and input arguments
-                context = {"result": result, **input_args}
+                # Build evaluation context with input arguments and result.
+                # "result" is set last so it always means the function's return
+                # value: student-supplied keys can never override it (issue
+                # #213). If the function has a real parameter named "result",
+                # the predicate still sees the return value under that name,
+                # not the argument.
+                context = {**input_args, "result": result}
 
                 # Restricted builtins for predicate evaluation
                 safe_builtins = {
