@@ -14,16 +14,26 @@ Test Categories:
 """
 
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
+from io import StringIO
 from unittest.mock import MagicMock, patch
 
 import gevent
 import pytest
+import requests
+from django.core.management import call_command
 
 from purplex.problems_app.services import test_grading
 from purplex.problems_app.services.docker_execution_service import (
+    POOL_LABEL,
+    POOL_OWNER_LABEL,
+    POOL_OWNER_PIDNS_LABEL,
     RESULT_MARKER,
+    SANDBOX_ERROR_MESSAGE,
     DockerExecutionService,
     ExecutionRateLimitedError,
     parse_result_records,
@@ -41,8 +51,11 @@ def sandbox_output(*values, noise=""):
 class MockContainer:
     """Mock Docker container for testing."""
 
-    def __init__(self, container_id="test-container-123", status="running"):
+    def __init__(
+        self, container_id="test-container-123", status="running", labels=None
+    ):
         self.id = container_id
+        self.labels = labels or {}
         self._status = status
         self._removed = False
         self.wait = MagicMock(return_value={"StatusCode": 0})
@@ -768,8 +781,7 @@ class TestContainerPool:
 
         pooled_docker_service.container_pool = []
         pooled_docker_service.container_metadata["container-1"] = {
-            "created_at": 0,
-            "execution_count": 0,
+            "created_at": time.time(),
         }
 
         pooled_docker_service._return_container_to_pool(mock_container)
@@ -940,7 +952,7 @@ class TestContainerPool:
 
         class SlowReloadContainer(MockContainer):
             def reload(self):
-                time.sleep(0.02)  # holds pool_lock while "talking to Docker"
+                time.sleep(0.02)  # "talking to Docker"
 
         thread_count = 4
         pooled_docker_service.pool_size = thread_count
@@ -993,18 +1005,78 @@ class TestTimeoutHandling:
     """Tests for run timeout handling."""
 
     def test_timeout_returns_error(self, docker_service, mock_docker_client):
-        """When run times out, should return timeout error."""
-        from docker.errors import APIError
+        """A run that outlives wait(timeout=) is reported as a timeout.
 
+        docker-py enforces the timeout as the HTTP read timeout of the wait
+        call, so it raises requests' ReadTimeout, not a Docker APIError.
+        """
         mock_container = MockContainer()
         mock_docker_client.containers.create.return_value = mock_container
 
-        mock_container.wait = MagicMock(side_effect=APIError("timeout reached"))
+        mock_container.wait = MagicMock(
+            side_effect=requests.exceptions.ReadTimeout(
+                "UnixHTTPConnectionPool(host='localhost', port=None): "
+                "Read timed out. (read timeout=5)"
+            )
+        )
 
         result = docker_service._execute_in_new_container("while True: pass")
 
+        assert result == {
+            "success": False,
+            "output": "",
+            "error": "Code execution timed out after 5 seconds",
+        }
+        mock_container.wait.assert_called_once_with(timeout=5)
+        assert mock_container._removed is True
+
+    def test_read_timeout_wrapped_in_connection_error(
+        self, docker_service, mock_docker_client
+    ):
+        """urllib3's read timeout can arrive wrapped in a ConnectionError."""
+        mock_container = MockContainer()
+        mock_docker_client.containers.create.return_value = mock_container
+        mock_container.wait = MagicMock(
+            side_effect=requests.exceptions.ConnectionError(
+                "UnixHTTPConnectionPool(host='localhost', port=None): Read timed out."
+            )
+        )
+
+        result = docker_service._execute_in_new_container("while True: pass")
+
+        assert result["error"] == "Code execution timed out after 5 seconds"
+        assert mock_container._removed is True
+
+    def test_lost_connection_is_not_reported_as_timeout(
+        self, docker_service, mock_docker_client
+    ):
+        """A dropped daemon connection says nothing about the student's code."""
+        mock_container = MockContainer()
+        mock_docker_client.containers.create.return_value = mock_container
+        mock_container.wait = MagicMock(
+            side_effect=requests.exceptions.ConnectionError("Connection aborted.")
+        )
+
+        result = docker_service._execute_in_new_container("x = 1")
+
         assert result["success"] is False
-        assert "timed out" in result["error"].lower()
+        assert "timed out" not in result["error"].lower()
+        assert mock_container._removed is True
+
+    def test_api_error_mentioning_timeout_is_not_a_code_timeout(
+        self, docker_service, mock_docker_client
+    ):
+        """Only the wait call running out of time means the code timed out."""
+        from docker.errors import APIError
+
+        mock_docker_client.containers.create.side_effect = APIError(
+            "timeout while pulling layer"
+        )
+
+        result = docker_service._execute_in_new_container("x = 1")
+
+        assert result["success"] is False
+        assert result["error"] == "Docker execution error"
 
 
 # =============================================================================
@@ -1226,7 +1298,7 @@ class TestPoolInitialization:
     """Tests for _init_pool() and _create_pool_container()."""
 
     def test_init_pool_creates_containers(self, mock_docker_client, mock_settings):
-        """Init should create pool_size containers."""
+        """Init should create pool_size containers (the rest in the background)."""
         mock_settings["POOL_ENABLED"] = True
         mock_settings["POOL_SIZE"] = 3
 
@@ -1245,6 +1317,7 @@ class TestPoolInitialization:
         ):
             settings_mock.CODE_EXECUTION = mock_settings
             service = DockerExecutionService()
+            service._pool_fill_thread.join(timeout=5)
 
             assert mock_create.call_count == 3
             assert len(service.container_pool) == 3
@@ -1274,6 +1347,7 @@ class TestPoolInitialization:
 
             # First init happened during __init__, pool_initialized is True
             assert service._pool_initialized is True
+            service._pool_fill_thread.join(timeout=5)
             initial_call_count = mock_create.call_count
 
             # Second call should be a no-op
@@ -1282,7 +1356,10 @@ class TestPoolInitialization:
             service._closed = True
 
     def test_init_pool_partial_failure(self, mock_docker_client, mock_settings):
-        """Partial failure during init should still initialize available containers."""
+        """A failure while filling stops the fill; what exists stays usable.
+
+        The health monitor tops the pool up on its next round.
+        """
         mock_settings["POOL_ENABLED"] = True
         mock_settings["POOL_SIZE"] = 3
 
@@ -1310,8 +1387,10 @@ class TestPoolInitialization:
         ):
             settings_mock.CODE_EXECUTION = mock_settings
             service = DockerExecutionService()
+            service._pool_fill_thread.join(timeout=5)
 
-            assert len(service.container_pool) == 2
+            assert [c.id for c in service.container_pool] == ["c-1"]
+            assert call_count == 2
             assert service._pool_initialized is True
             service._closed = True
 
@@ -1388,7 +1467,6 @@ class TestHealthMonitor:
             service.container_metadata = {}
             service._docker_available = True
             service.container_max_age = 3600
-            service.max_restart_attempts = 3
             service.health_check_interval = 60
 
             yield service
@@ -1469,12 +1547,10 @@ class TestHealthMonitor:
         health_service.container_metadata = {
             "c-1": {
                 "created_at": time.time(),
-                "restart_count": 0,
                 "last_health_check": 0,
             },
             "c-2": {
                 "created_at": time.time(),
-                "restart_count": 0,
                 "last_health_check": 0,
             },
         }
@@ -1489,7 +1565,7 @@ class TestHealthMonitor:
         dead = MockContainer("dead-c", status="exited")
         health_service.container_pool = [dead]
         health_service.container_metadata = {
-            "dead-c": {"created_at": time.time(), "restart_count": 0},
+            "dead-c": {"created_at": time.time()},
         }
 
         with patch.object(health_service, "_create_pool_container", return_value=None):
@@ -1505,7 +1581,7 @@ class TestHealthMonitor:
         old = MockContainer("old-c")
         health_service.container_pool = [old]
         health_service.container_metadata = {
-            "old-c": {"created_at": time.time() - 7200, "restart_count": 0},
+            "old-c": {"created_at": time.time() - 7200},
         }
 
         replacement = MockContainer("new-c")
@@ -1517,21 +1593,6 @@ class TestHealthMonitor:
         assert old._removed is True
         assert health_service.pool_metrics["age_rotations"] >= 1
         assert replacement in health_service.container_pool
-
-    def test_health_check_removes_restarted_too_much(
-        self, health_service, mock_docker_client
-    ):
-        """Container restarted too many times should be removed."""
-        bad = MockContainer("bad-c")
-        health_service.container_pool = [bad]
-        health_service.container_metadata = {
-            "bad-c": {"created_at": time.time(), "restart_count": 10},
-        }
-
-        with patch.object(health_service, "_create_pool_container", return_value=None):
-            health_service._perform_health_check()
-
-        assert bad._removed is True
 
     def test_health_check_docker_unavailable(self, health_service, mock_docker_client):
         """Docker daemon unavailable should disable pool."""
@@ -1572,8 +1633,8 @@ class TestHealthMonitor:
 
         health_service.container_pool = [bad, good]
         health_service.container_metadata = {
-            "bad-c": {"created_at": time.time(), "restart_count": 0},
-            "good-c": {"created_at": time.time(), "restart_count": 0},
+            "bad-c": {"created_at": time.time()},
+            "good-c": {"created_at": time.time()},
         }
 
         with patch.object(health_service, "_create_pool_container", return_value=None):
@@ -1585,7 +1646,7 @@ class TestHealthMonitor:
         """Pool below target size should be replenished."""
         health_service.container_pool = [MockContainer("c-1")]
         health_service.container_metadata = {
-            "c-1": {"created_at": time.time(), "restart_count": 0},
+            "c-1": {"created_at": time.time()},
         }
 
         new_c = MockContainer("new-c")
@@ -1778,10 +1839,15 @@ class TestPooledExecution:
         assert result["success"] is True
         assert result["output"] == ""
 
-    def test_exec_exception_falls_back(self, pooled_service):
-        """Exception during execution should fall back to new container."""
+    def test_exec_exception_does_not_run_the_code_again(self, pooled_service):
+        """A failed exec_run must not be retried in a fresh container.
+
+        exec_run can raise after the code has started (dropped connection,
+        container dying mid-run); a retry would run the student's code twice.
+        """
         container = MockContainer("err-c")
         container.exec_run = MagicMock(side_effect=Exception("exec failed"))
+        pooled_service.container_metadata["err-c"] = {"created_at": time.time()}
 
         with (
             patch.object(
@@ -1789,11 +1855,39 @@ class TestPooledExecution:
             ),
             patch.object(pooled_service, "_execute_in_new_container") as mock_new,
         ):
-            mock_new.return_value = {"success": True, "output": "ok", "error": None}
-            pooled_service._execute_in_pooled_container("code")
+            result = pooled_service._execute_in_pooled_container("code")
 
+        mock_new.assert_not_called()
+        container.exec_run.assert_called_once()
+        assert result == {
+            "success": False,
+            "output": "",
+            "error": SANDBOX_ERROR_MESSAGE,
+        }
         assert container._removed is True
-        mock_new.assert_called_once()
+        assert "err-c" not in pooled_service.container_metadata
+
+    def test_exec_exception_fails_the_run_through_test_solution(self, pooled_service):
+        """End to end: one sandbox run, every test failed, nothing graded."""
+        container = MockContainer("err-c")
+        container.exec_run = MagicMock(side_effect=Exception("exec failed"))
+        mock_client = pooled_service.docker_client
+
+        with patch.object(
+            pooled_service, "_get_container_from_pool", return_value=container
+        ):
+            result = pooled_service.test_solution(
+                "def f(x):\n    return x",
+                "f",
+                [{"inputs": [1], "expected_output": 1}],
+                enforce_rate_limit=False,
+            )
+
+        container.exec_run.assert_called_once()
+        mock_client.containers.create.assert_not_called()
+        assert result["success"] is False
+        assert result["testsPassed"] == 0
+        assert result["error"] == SANDBOX_ERROR_MESSAGE
 
     def test_unexpected_outer_exception(self, pooled_service):
         """Unexpected exception at the top level should return error."""
@@ -1877,19 +1971,6 @@ class TestReturnContainerToPool:
         pool_service._return_container_to_pool(container)
 
         assert container._removed is True
-
-    def test_execution_count_incremented(self, pool_service):
-        """Execution count should be incremented."""
-        container = MockContainer("c-1")
-        container.exec_run = MagicMock(return_value=MagicMock(exit_code=0))
-        pool_service.container_metadata["c-1"] = {
-            "created_at": 0,
-            "execution_count": 5,
-        }
-
-        pool_service._return_container_to_pool(container)
-
-        assert pool_service.container_metadata["c-1"]["execution_count"] == 6
 
     def test_outer_exception_removes_container(self, pool_service):
         """Exception in outer try should remove container."""
@@ -2318,13 +2399,21 @@ class TestUtilitiesAndEdgeCases:
         assert c2._removed is True
         assert len(docker_service.container_pool) == 0
 
-    def test_cleanup_pool_with_orphan_cleanup(self, docker_service, mock_docker_client):
-        docker_service._do_orphan_cleanup = True
+    def test_cleanup_pool_removes_own_labelled_containers(
+        self, docker_service, mock_docker_client
+    ):
+        """Containers this instance owns go even if the pool lost track of them."""
         docker_service.container_pool = []
-        orphan = MockContainer("orphan-1")
-        mock_docker_client.containers.list.return_value = [orphan]
+        checked_out = MockContainer(
+            "checked-out-1", labels={POOL_OWNER_LABEL: docker_service._pool_owner}
+        )
+        mock_docker_client.containers.list.side_effect = lambda all, filters: (
+            [checked_out]
+            if filters == {"label": f"{POOL_OWNER_LABEL}={docker_service._pool_owner}"}
+            else []
+        )
         docker_service._cleanup_pool()
-        assert orphan._removed is True
+        assert checked_out._removed is True
 
     def test_close_idempotent(self, docker_service):
         docker_service._closed = False
@@ -2488,7 +2577,6 @@ class TestDeepEdgeCases:
             service.container_metadata = {}
             service._docker_available = True
             service.container_max_age = 3600
-            service.max_restart_attempts = 3
 
             yield service
 
@@ -2501,7 +2589,7 @@ class TestDeepEdgeCases:
         old = MockContainer("old-c")
         health_svc.container_pool = [old]
         health_svc.container_metadata = {
-            "old-c": {"created_at": time.time() - 7200, "restart_count": 0},
+            "old-c": {"created_at": time.time() - 7200},
         }
 
         with patch.object(
@@ -2523,7 +2611,7 @@ class TestDeepEdgeCases:
 
         health_svc.container_pool = [bad]
         health_svc.container_metadata = {
-            "bad-c": {"created_at": time.time(), "restart_count": 0},
+            "bad-c": {"created_at": time.time()},
         }
 
         with patch.object(health_svc, "_create_pool_container", return_value=None):
@@ -2617,23 +2705,8 @@ class TestDeepEdgeCases:
 
         health_svc._return_container_to_pool(container)  # Should not raise
 
-    def test_cleanup_pool_orphan_containers(self, health_svc, mock_docker_client):
-        """Orphan cleanup should list and remove labeled containers."""
-        health_svc._do_orphan_cleanup = True
-        health_svc.container_pool = []
-
-        orphan1 = MockContainer("orphan-1")
-        orphan2 = MockContainer("orphan-2")
-        mock_docker_client.containers.list.return_value = [orphan1, orphan2]
-
-        health_svc._cleanup_pool()
-
-        assert orphan1._removed is True
-        assert orphan2._removed is True
-
-    def test_cleanup_pool_orphan_exception(self, health_svc, mock_docker_client):
-        """Orphan cleanup exception should not crash."""
-        health_svc._do_orphan_cleanup = True
+    def test_cleanup_pool_list_exception(self, health_svc, mock_docker_client):
+        """A failing container listing during cleanup should not crash."""
         health_svc.container_pool = []
         mock_docker_client.containers.list.side_effect = Exception("list failed")
 
@@ -2672,7 +2745,7 @@ class TestDeepEdgeCases:
         assert "timed out" in result["error"]
 
     def test_pooled_execution_inner_exception_remove_failure(self):
-        """Inner exception + remove failure should still fall back."""
+        """Inner exception + remove failure: an error result, no second run."""
         with (
             patch("docker.from_env") as mock_docker,
             patch.object(DockerExecutionService, "_ensure_image_exists"),
@@ -2701,11 +2774,12 @@ class TestDeepEdgeCases:
                 ),
                 patch.object(service, "_execute_in_new_container") as mock_new,
             ):
-                mock_new.return_value = {"success": True, "output": "", "error": None}
+                result = service._execute_in_pooled_container("code")
 
-                service._execute_in_pooled_container("code")
-
-            mock_new.assert_called_once()
+            mock_new.assert_not_called()
+            assert result["success"] is False
+            assert result["error"] == SANDBOX_ERROR_MESSAGE
+            assert service.pool_metrics["cleanup_failures"] == 1
             service._closed = True
 
 
@@ -2761,18 +2835,20 @@ class TestFinalCoverageGaps:
             service._health_monitor_thread.join(timeout=2)
             service._closed = True
 
-    def test_cleanup_pool_orphan_remove_exception(
+    def test_cleanup_pool_own_container_remove_exception(
         self, docker_service, mock_docker_client
     ):
-        """Orphan container remove failure should be silently caught."""
-        docker_service._do_orphan_cleanup = True
+        """A failed removal during cleanup is counted, not raised."""
         docker_service.container_pool = []
 
-        orphan = MockContainer("orphan-1")
-        orphan.remove = MagicMock(side_effect=Exception("remove failed"))
-        mock_docker_client.containers.list.return_value = [orphan]
+        stuck = MockContainer("stuck-1")
+        stuck.remove = MagicMock(side_effect=Exception("remove failed"))
+        mock_docker_client.containers.list.return_value = [stuck]
+        failures = docker_service.pool_metrics["cleanup_failures"]
 
         docker_service._cleanup_pool()  # Should not raise
+
+        assert docker_service.pool_metrics["cleanup_failures"] > failures
 
     def test_del_suppresses_close_exception(self):
         """__del__ should suppress exceptions from close()."""
@@ -2836,8 +2912,8 @@ class TestFinalCoverageGaps:
             container.remove.assert_called_once_with(force=True)
             service._closed = True
 
-    def test_pooled_outer_exception_with_container_remove_succeeds(self):
-        """Outer exception when container was acquired should remove it (lines 1187-1190)."""
+    def test_pooled_exception_after_checkout_removes_container(self):
+        """Any exception once a container was acquired should remove it."""
         with (
             patch("docker.from_env") as mock_docker,
             patch.object(DockerExecutionService, "_ensure_image_exists"),
@@ -2858,11 +2934,8 @@ class TestFinalCoverageGaps:
 
             container = MockContainer("doomed-c")
 
-            # _get_container_from_pool returns the container, but the outer try
-            # block catches the exception. We need the exception AFTER container
-            # is assigned (line 1094) but BEFORE the inner try (line 1103).
-            # The simplest way: mock _get_container_from_pool to return container,
-            # then make the inner try's GeventTimeout constructor raise.
+            # An exception that is not exec_run's own: the GeventTimeout
+            # constructor raising after the container was acquired.
             with (
                 patch.object(
                     service, "_get_container_from_pool", return_value=container
@@ -2878,8 +2951,8 @@ class TestFinalCoverageGaps:
             assert container._removed is True
             service._closed = True
 
-    def test_pooled_outer_exception_with_container_and_remove_failure(self):
-        """Outer except (line 1184) with container remove failure (line 1189)."""
+    def test_pooled_exception_after_checkout_with_remove_failure(self):
+        """Exception after checkout plus a failing removal still returns an error."""
         with (
             patch("docker.from_env") as mock_docker,
             patch.object(DockerExecutionService, "_ensure_image_exists"),
@@ -2900,23 +2973,788 @@ class TestFinalCoverageGaps:
 
             container = MockContainer("doomed-c")
             container.remove = MagicMock(side_effect=Exception("remove failed"))
-            container.exec_run = MagicMock(side_effect=Exception("exec boom"))
 
-            # Inner except (1173) catches exec_run exception and calls
-            # _execute_in_new_container. If THAT also raises, the outer
-            # except (1184) catches it — which is the path we need.
             with (
                 patch.object(
                     service, "_get_container_from_pool", return_value=container
                 ),
-                patch.object(
-                    service,
-                    "_execute_in_new_container",
-                    side_effect=Exception("fallback also failed"),
+                patch(
+                    "purplex.problems_app.services.docker_execution_service.GeventTimeout",
+                    side_effect=Exception("timeout init failed"),
                 ),
             ):
                 result = service._execute_in_pooled_container("code")
 
             assert result["success"] is False
-            assert "Unexpected" in result["error"]
+            assert result["error"] == SANDBOX_ERROR_MESSAGE
+            assert service.pool_metrics["cleanup_failures"] == 1
             service._closed = True
+
+
+# =============================================================================
+# Pool hygiene (#212)
+# =============================================================================
+
+
+def _pool_service(mock_docker_client, mock_settings, pool_size=3):
+    """A pool-enabled service on a mocked client, with nothing started."""
+    mock_settings["POOL_ENABLED"] = True
+    mock_settings["POOL_SIZE"] = pool_size
+    with (
+        patch("docker.from_env", return_value=mock_docker_client),
+        patch.object(DockerExecutionService, "_ensure_image_exists"),
+        patch.object(DockerExecutionService, "_init_pool"),
+        patch.object(DockerExecutionService, "_start_health_monitor"),
+        patch(
+            "purplex.problems_app.services.docker_execution_service.settings"
+        ) as settings_mock,
+    ):
+        settings_mock.CODE_EXECUTION = mock_settings
+        service = DockerExecutionService()
+    service.docker_client = mock_docker_client
+    return service
+
+
+@pytest.fixture
+def hygiene_service(mock_docker_client, mock_settings):
+    service = _pool_service(mock_docker_client, mock_settings)
+    yield service
+    service._closed = True
+
+
+def _dead_pid() -> int:
+    """PID of a process that has exited and been reaped."""
+    process = subprocess.Popen([sys.executable, "-c", "pass"])
+    process.wait()
+    return process.pid
+
+
+def _docker_host(mock_docker_client, containers):
+    """Make containers.list honour label filters like the daemon does."""
+
+    def list_containers(all=False, filters=None):
+        label = (filters or {}).get("label")
+        if label is None:
+            return list(containers)
+        key, _, value = label.partition("=")
+        return [c for c in containers if c.labels.get(key) == value]
+
+    mock_docker_client.containers.list.side_effect = list_containers
+
+
+def _owned_by(service, container_id, *, hostname=None, pid=None, pidns=None):
+    """A pool container labelled as owned by another process."""
+    owner = (
+        f"{hostname or service._owner_hostname}:"
+        f"{service._owner_pid if pid is None else pid}:feedfacecafe"
+    )
+    return MockContainer(
+        container_id,
+        labels={
+            POOL_LABEL: "true",
+            POOL_OWNER_LABEL: owner,
+            POOL_OWNER_PIDNS_LABEL: (service._owner_pidns if pidns is None else pidns),
+        },
+    )
+
+
+class TestPoolOwnership:
+    """A process removes its own pool containers, never another live one's."""
+
+    def test_pool_containers_carry_the_owner_label(
+        self, hygiene_service, mock_docker_client
+    ):
+        mock_docker_client.containers.run.return_value = MockContainer("new-c")
+
+        assert hygiene_service._create_pool_container() is not None
+
+        labels = mock_docker_client.containers.run.call_args.kwargs["labels"]
+        assert labels[POOL_LABEL] == "true"
+        assert labels[POOL_OWNER_LABEL] == hygiene_service._pool_owner
+        assert labels[POOL_OWNER_PIDNS_LABEL] == hygiene_service._owner_pidns
+        hostname, pid, nonce = hygiene_service._pool_owner.rsplit(":", 2)
+        assert int(pid) == os.getpid()
+        assert hostname and nonce
+
+    def test_two_instances_in_one_process_have_different_owners(
+        self, mock_docker_client, mock_settings
+    ):
+        first = _pool_service(mock_docker_client, mock_settings)
+        second = _pool_service(mock_docker_client, mock_settings)
+        try:
+            assert first._pool_owner != second._pool_owner
+        finally:
+            first._closed = second._closed = True
+
+    def test_close_leaves_another_live_process_pool_alone(
+        self, hygiene_service, mock_docker_client
+    ):
+        """The #212 bug: a recycling worker deleted every pool on the host."""
+        service = hygiene_service
+        in_pool = MockContainer(
+            "mine-in-pool", labels={POOL_OWNER_LABEL: service._pool_owner}
+        )
+        checked_out = MockContainer(
+            "mine-checked-out",
+            labels={POOL_LABEL: "true", POOL_OWNER_LABEL: service._pool_owner},
+        )
+        # Another live process on this host: the test runner's parent.
+        other_worker = _owned_by(service, "other-worker", pid=os.getppid())
+        same_process_other_instance = _owned_by(service, "other-instance")
+        service.container_pool = [in_pool]
+        _docker_host(
+            mock_docker_client,
+            [in_pool, checked_out, other_worker, same_process_other_instance],
+        )
+
+        service.close()
+
+        assert in_pool._removed is True
+        assert checked_out._removed is True
+        assert other_worker._removed is False
+        assert same_process_other_instance._removed is False
+        assert service._closed is True
+
+    def test_close_removes_containers_of_a_dead_worker(
+        self, hygiene_service, mock_docker_client
+    ):
+        service = hygiene_service
+        if not service._owner_pidns:
+            pytest.skip("PID namespace not readable on this platform")
+        dead = _owned_by(service, "dead-worker", pid=_dead_pid())
+        _docker_host(mock_docker_client, [dead])
+
+        service.close()
+
+        assert dead._removed is True
+
+    def test_dead_looking_owner_elsewhere_is_left_alone(
+        self, hygiene_service, mock_docker_client
+    ):
+        """A PID proves nothing outside this PID namespace and hostname."""
+        service = hygiene_service
+        dead_pid = _dead_pid()
+        other_namespace = _owned_by(service, "other-ns", pid=dead_pid, pidns="pid:[1]")
+        other_host = _owned_by(
+            service, "other-host", pid=dead_pid, hostname="celery-7f9c"
+        )
+        unknown_namespace = _owned_by(service, "no-ns", pid=dead_pid, pidns="")
+        legacy = MockContainer("legacy", labels={POOL_LABEL: "true"})
+        malformed = MockContainer(
+            "malformed",
+            labels={
+                POOL_LABEL: "true",
+                POOL_OWNER_LABEL: "not-an-owner",
+                POOL_OWNER_PIDNS_LABEL: service._owner_pidns,
+            },
+        )
+        survivors = [other_namespace, other_host, unknown_namespace, legacy, malformed]
+        _docker_host(mock_docker_client, survivors)
+
+        service.close()
+
+        assert [c.id for c in survivors if c._removed] == []
+
+    def test_forked_copy_removes_nothing(self, hygiene_service, mock_docker_client):
+        """A child that inherited the instance must not remove the parent's pool."""
+        service = hygiene_service
+        parents = MockContainer(
+            "parents", labels={POOL_OWNER_LABEL: service._pool_owner}
+        )
+        service.container_pool = [parents]
+        service.container_metadata = {"parents": {"created_at": time.time()}}
+        _docker_host(mock_docker_client, [parents])
+        service._owner_pid = os.getpid() + 1  # as seen from a forked child
+
+        service.close()
+
+        assert parents._removed is False
+        assert service.container_pool == []
+        assert service.container_metadata == {}
+
+    def test_nothing_joins_the_pool_during_shutdown(self, hygiene_service):
+        service = hygiene_service
+        service._shutting_down = True
+        late = MockContainer("late")
+
+        assert service._add_to_pool(late) is False
+
+        assert late._removed is True
+        assert service.container_pool == []
+
+
+class TestPoolStateDoesNotLeak:
+    """Every path that gives up on a container removes it and its metadata."""
+
+    @staticmethod
+    def _tracked(service, container_id, **kwargs):
+        container = MockContainer(container_id, **kwargs)
+        service.container_metadata[container_id] = {"created_at": time.time()}
+        return container
+
+    def test_never_maintained_counters_are_gone(
+        self, hygiene_service, mock_docker_client
+    ):
+        mock_docker_client.containers.run.return_value = MockContainer("new-c")
+        hygiene_service._create_pool_container()
+
+        assert set(hygiene_service.container_metadata["new-c"]) == {
+            "created_at",
+            "last_health_check",
+        }
+        metrics = hygiene_service.get_pool_metrics()
+        assert "total_removed" not in metrics
+        assert "containers_active_peak" not in metrics
+        assert not hasattr(hygiene_service, "max_restart_attempts")
+
+    def test_unhealthy_container_at_checkout(self, hygiene_service):
+        service = hygiene_service
+        dead = self._tracked(service, "dead", status="exited")
+        service.container_pool = [dead]
+
+        with patch.object(service, "_create_pool_container", return_value=None):
+            service._get_container_from_pool()
+
+        assert dead._removed is True
+        assert service.container_metadata == {}
+
+    def test_reload_exception_at_checkout_removes_the_container(self, hygiene_service):
+        service = hygiene_service
+        broken = self._tracked(service, "broken")
+        broken.reload = MagicMock(side_effect=Exception("reload failed"))
+        good = self._tracked(service, "good")
+        service.container_pool = [good, broken]
+
+        assert service._get_container_from_pool() is good
+
+        assert broken._removed is True
+        assert set(service.container_metadata) == {"good"}
+
+    def test_checked_out_container_stays_tracked(self, hygiene_service):
+        service = hygiene_service
+        container = self._tracked(service, "busy")
+        service.container_pool = [container]
+
+        assert service._get_container_from_pool() is container
+
+        assert "busy" in service.container_metadata
+
+    def test_return_of_a_dead_container(self, hygiene_service):
+        service = hygiene_service
+        dead = self._tracked(service, "dead", status="exited")
+
+        service._return_container_to_pool(dead)
+
+        assert dead._removed is True
+        assert service.container_metadata == {}
+
+    def test_return_with_failed_reset(self, hygiene_service):
+        service = hygiene_service
+        dirty = self._tracked(service, "dirty")
+        dirty.exec_run = MagicMock(return_value=MagicMock(exit_code=4, output=b""))
+
+        service._return_container_to_pool(dirty)
+
+        assert dirty._removed is True
+        assert service.container_pool == []
+        assert service.container_metadata == {}
+
+    def test_return_to_a_full_pool(self, hygiene_service):
+        service = hygiene_service
+        service.container_pool = [
+            self._tracked(service, f"c-{i}") for i in range(service.pool_size)
+        ]
+        extra = self._tracked(service, "extra")
+        extra.exec_run = MagicMock(return_value=MagicMock(exit_code=0))
+
+        service._return_container_to_pool(extra)
+
+        assert extra._removed is True
+        assert set(service.container_metadata) == {"c-0", "c-1", "c-2"}
+
+    def test_return_of_an_expired_container_rotates_it(self, hygiene_service):
+        """A busy container may never be in the pool when the health check looks."""
+        service = hygiene_service
+        old = MockContainer("old")
+        old.exec_run = MagicMock(return_value=MagicMock(exit_code=0))
+        service.container_metadata["old"] = {
+            "created_at": time.time() - service.container_max_age - 1
+        }
+
+        service._return_container_to_pool(old)
+
+        assert old._removed is True
+        old.exec_run.assert_not_called()
+        assert service.container_pool == []
+        assert service.container_metadata == {}
+        assert service.pool_metrics["age_rotations"] == 1
+
+    def test_timeout(self, hygiene_service):
+        service = hygiene_service
+        container = self._tracked(service, "slow")
+        container.exec_run = MagicMock(side_effect=gevent.Timeout)
+        service.container_pool = [container]
+
+        result = service._execute_in_pooled_container("while True: pass")
+
+        assert "timed out" in result["error"]
+        assert container._removed is True
+        assert service.container_metadata == {}
+
+    def test_health_check_removals(self, hygiene_service):
+        service = hygiene_service
+        dead = self._tracked(service, "dead", status="exited")
+        broken = self._tracked(service, "broken")
+        broken.reload = MagicMock(side_effect=Exception("reload failed"))
+        old = MockContainer("old")
+        service.container_metadata["old"] = {"created_at": time.time() - 7200}
+        healthy = self._tracked(service, "healthy")
+        service.container_pool = [dead, broken, old, healthy]
+
+        with patch.object(service, "_create_pool_container", return_value=None):
+            service._perform_health_check()
+
+        assert [c._removed for c in (dead, broken, old, healthy)] == [
+            True,
+            True,
+            True,
+            False,
+        ]
+        assert service.container_pool == [healthy]
+        assert set(service.container_metadata) == {"healthy"}
+
+    def test_docker_unavailable_removes_the_containers_it_drops(self, hygiene_service):
+        service = hygiene_service
+        pooled = [self._tracked(service, f"c-{i}") for i in range(2)]
+        busy = self._tracked(service, "busy")  # checked out, not in the pool
+        service.container_pool = list(pooled)
+
+        service._handle_docker_unavailable()
+
+        assert [c._removed for c in pooled] == [True, True]
+        assert busy._removed is False
+        assert service.container_pool == []
+        assert set(service.container_metadata) == {"busy"}
+
+    def test_docker_unavailable_survives_failing_removals(self, hygiene_service):
+        service = hygiene_service
+        stuck = self._tracked(service, "stuck")
+        stuck.remove = MagicMock(side_effect=Exception("daemon is down"))
+        service.container_pool = [stuck]
+
+        service._handle_docker_unavailable()  # Should not raise
+
+        stuck.remove.assert_called_once_with(force=True)
+        assert service.container_pool == []
+        assert service.container_metadata == {}
+        assert service.pool_metrics["cleanup_failures"] == 1
+
+    def test_container_that_cannot_be_verified_is_not_left_behind(
+        self, hygiene_service, mock_docker_client
+    ):
+        started = MockContainer("started")
+        started.reload = MagicMock(side_effect=Exception("reload failed"))
+        mock_docker_client.containers.run.return_value = started
+
+        assert hygiene_service._create_pool_container() is None
+
+        assert started._removed is True
+        assert hygiene_service.container_metadata == {}
+
+    def test_already_removed_container_is_not_a_cleanup_failure(self, hygiene_service):
+        from docker.errors import NotFound
+
+        gone = self._tracked(hygiene_service, "gone")
+        gone.remove = MagicMock(side_effect=NotFound("no such container"))
+
+        assert hygiene_service._discard_container(gone) is True
+
+        assert hygiene_service.pool_metrics["cleanup_failures"] == 0
+        assert hygiene_service.container_metadata == {}
+
+
+class TestPoolLockScope:
+    """pool_lock guards the pool list, not conversations with Docker."""
+
+    @staticmethod
+    def _lock_is_free(service) -> bool:
+        """Whether a thread other than the caller could take pool_lock now."""
+        result = []
+
+        def probe():
+            acquired = service.pool_lock.acquire(blocking=False)
+            if acquired:
+                service.pool_lock.release()
+            result.append(acquired)
+
+        thread = threading.Thread(target=probe)
+        thread.start()
+        thread.join(timeout=5)
+        return result == [True]
+
+    def _probing_container(self, service, container_id, seen, **kwargs):
+        container = MockContainer(container_id, **kwargs)
+        container.reload = lambda: seen.append(
+            ("reload", container_id, self._lock_is_free(service))
+        )
+        original_remove = container.remove
+
+        def remove(force=False):
+            seen.append(("remove", container_id, self._lock_is_free(service)))
+            original_remove(force=force)
+
+        container.remove = remove
+        return container
+
+    def test_checkout_does_not_hold_the_lock_across_docker_calls(self, hygiene_service):
+        service = hygiene_service
+        seen = []
+        service.container_pool = [
+            self._probing_container(service, "good", seen),
+            self._probing_container(service, "dead", seen, status="exited"),
+        ]
+
+        def create():
+            seen.append(("create", "new", self._lock_is_free(service)))
+            return None
+
+        assert service._get_container_from_pool().id == "good"
+        service.container_pool = []
+        with patch.object(service, "_create_pool_container", side_effect=create):
+            service._get_container_from_pool()
+
+        assert [call[:2] for call in seen] == [
+            ("reload", "dead"),
+            ("remove", "dead"),
+            ("reload", "good"),
+            ("create", "new"),
+        ]
+        assert all(lock_free for *_, lock_free in seen), seen
+
+    def test_health_check_does_not_hold_the_lock_across_docker_calls(
+        self, hygiene_service
+    ):
+        service = hygiene_service
+        seen = []
+        service.container_pool = [
+            self._probing_container(service, "good", seen),
+            self._probing_container(service, "dead", seen, status="exited"),
+        ]
+
+        def create():
+            seen.append(("create", "new", self._lock_is_free(service)))
+            return MockContainer(f"new-{len(seen)}")
+
+        with patch.object(service, "_create_pool_container", side_effect=create):
+            service._perform_health_check()
+
+        assert ("reload", "good") in [call[:2] for call in seen]
+        assert ("remove", "dead") in [call[:2] for call in seen]
+        assert [call[0] for call in seen].count("create") == 2
+        assert all(lock_free for *_, lock_free in seen), seen
+        assert len(service.container_pool) == service.pool_size
+
+    def test_full_pool_return_removes_outside_the_lock(self, hygiene_service):
+        service = hygiene_service
+        seen = []
+        service.container_pool = [MockContainer(f"c-{i}") for i in range(3)]
+        extra = self._probing_container(service, "extra", seen)
+        extra.exec_run = MagicMock(return_value=MagicMock(exit_code=0))
+
+        service._return_container_to_pool(extra)
+
+        assert ("remove", "extra", True) in seen
+
+    def test_concurrent_checkouts_never_share_a_container(self, hygiene_service):
+        """More runs than containers: each container goes to exactly one run."""
+        service = hygiene_service
+
+        class SlowReloadContainer(MockContainer):
+            def reload(self):
+                time.sleep(0.01)  # a window for another thread to barge in
+
+        pooled = [SlowReloadContainer(f"pooled-{i}") for i in range(4)]
+        service.pool_size = 4
+        service.container_pool = list(pooled)
+        created = []
+        create_lock = threading.Lock()
+
+        def create():
+            with create_lock:
+                container = MockContainer(f"fresh-{len(created)}")
+                created.append(container)
+            return container
+
+        thread_count = 12
+        start = threading.Barrier(thread_count)
+        got = []
+
+        def run():
+            start.wait()
+            got.append(service._get_container_from_pool())
+
+        with patch.object(service, "_create_pool_container", side_effect=create):
+            threads = [
+                threading.Thread(target=run, daemon=True) for _ in range(thread_count)
+            ]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=10)
+
+        assert len(got) == thread_count
+        assert len({id(container) for container in got}) == thread_count
+        assert {c.id for c in pooled} <= {c.id for c in got}
+        assert len(created) == thread_count - len(pooled)
+        assert service.container_pool == []
+
+    def test_health_check_never_removes_a_container_a_run_holds(self, hygiene_service):
+        """The health check and runs race for the same containers.
+
+        Every container is past its max age, so the health check removes
+        whichever ones it gets hold of. A container must end up either with a
+        run or removed by the check, never both.
+        """
+        service = hygiene_service
+
+        class SlowReloadContainer(MockContainer):
+            def reload(self):
+                time.sleep(0.005)
+
+        for _ in range(20):
+            pooled = [SlowReloadContainer(f"pooled-{i}") for i in range(6)]
+            service.pool_size = 6
+            service.container_pool = list(pooled)
+            service.container_metadata = {
+                c.id: {"created_at": time.time() - 7200} for c in pooled
+            }
+            start = threading.Barrier(5)
+            got = []
+
+            def run(start=start, got=got):
+                start.wait()
+                got.append(service._get_container_from_pool())
+
+            def check(start=start):
+                start.wait()
+                service._perform_health_check()
+
+            with patch.object(service, "_create_pool_container", return_value=None):
+                threads = [threading.Thread(target=check, daemon=True)] + [
+                    threading.Thread(target=run, daemon=True) for _ in range(4)
+                ]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(timeout=10)
+
+            held = [container for container in got if container is not None]
+            assert len({id(container) for container in held}) == len(held)
+            assert [c.id for c in held if c._removed] == []
+            # Nothing is lost: each container is with a run, removed or pooled.
+            assert all(
+                c in held or c._removed or c in service.container_pool for c in pooled
+            )
+
+
+class TestBackgroundPoolFill:
+    """Construction waits for one container, not for the whole pool."""
+
+    def test_first_container_now_and_the_rest_in_the_background(
+        self, mock_docker_client, mock_settings
+    ):
+        mock_settings["POOL_ENABLED"] = True
+        mock_settings["POOL_SIZE"] = 4
+        gate = threading.Event()
+        created = []
+
+        def create(self_arg=None):
+            if created:
+                assert gate.wait(timeout=10)  # every container after the first
+            container = MockContainer(f"c-{len(created)}")
+            created.append(container)
+            return container
+
+        with (
+            patch("docker.from_env", return_value=mock_docker_client),
+            patch.object(DockerExecutionService, "_ensure_image_exists"),
+            patch.object(DockerExecutionService, "_start_health_monitor"),
+            patch.object(
+                DockerExecutionService, "_create_pool_container", side_effect=create
+            ),
+            patch(
+                "purplex.problems_app.services.docker_execution_service.settings"
+            ) as settings_mock,
+        ):
+            settings_mock.CODE_EXECUTION = mock_settings
+            # Returns although the gate still holds back containers 2 to 4.
+            service = DockerExecutionService()
+            try:
+                assert [c.id for c in service.container_pool] == ["c-0"]
+                assert service._pool_fill_thread.is_alive()
+
+                gate.set()
+                service._pool_fill_thread.join(timeout=10)
+
+                assert len(service.container_pool) == 4
+                assert len(created) == 4
+            finally:
+                gate.set()
+                service._closed = True
+
+    def test_close_stops_the_fill_and_keeps_the_pool_empty(
+        self, mock_docker_client, mock_settings
+    ):
+        mock_settings["POOL_ENABLED"] = True
+        mock_settings["POOL_SIZE"] = 4
+        gate = threading.Event()
+        filling = threading.Event()
+        created = []
+
+        def create(self_arg=None):
+            if created:
+                filling.set()
+                assert gate.wait(timeout=10)
+            container = MockContainer(f"c-{len(created)}")
+            created.append(container)
+            return container
+
+        with (
+            patch("docker.from_env", return_value=mock_docker_client),
+            patch.object(DockerExecutionService, "_ensure_image_exists"),
+            patch.object(DockerExecutionService, "_start_health_monitor"),
+            patch.object(
+                DockerExecutionService, "_create_pool_container", side_effect=create
+            ),
+            patch(
+                "purplex.problems_app.services.docker_execution_service.settings"
+            ) as settings_mock,
+        ):
+            settings_mock.CODE_EXECUTION = mock_settings
+            service = DockerExecutionService()
+            fill_thread = service._pool_fill_thread
+            assert filling.wait(timeout=10)
+            # close() waits for the fill thread; let the container it is
+            # creating finish shortly after close() has started.
+            threading.Timer(0.1, gate.set).start()
+
+            service.close()
+            fill_thread.join(timeout=10)
+
+        # The container created during shutdown was removed, not pooled, and
+        # the fill stopped there.
+        assert len(created) == 2
+        assert [c._removed for c in created] == [True, True]
+        assert service.container_pool == []
+
+
+class TestPoolStatusCommand:
+    """pool_status only looks: no service, no pool, no removals."""
+
+    @staticmethod
+    def _run(containers, *args):
+        client = MagicMock()
+        client.containers.list.return_value = containers
+        out = StringIO()
+        with (
+            patch("docker.from_env", return_value=client),
+            patch.object(
+                DockerExecutionService,
+                "__init__",
+                side_effect=AssertionError("pool_status built a service"),
+            ),
+        ):
+            call_command("pool_status", *args, stdout=out)
+        return client, out.getvalue()
+
+    @staticmethod
+    def _pool_container(container_id, owner):
+        labels = {POOL_LABEL: "true"}
+        if owner:
+            labels[POOL_OWNER_LABEL] = owner
+        return MagicMock(id=container_id, labels=labels)
+
+    def test_reports_pools_without_touching_docker_state(self, settings):
+        settings.CODE_EXECUTION = {
+            **settings.CODE_EXECUTION,
+            "POOL_SIZE": 2,
+            "DOCKER_IMAGE": "example/sandbox:test",
+        }
+        containers = [
+            self._pool_container("a1", "web:11:aaaa"),
+            self._pool_container("a2", "web:11:aaaa"),
+            self._pool_container("b1", "celery:7:bbbb"),
+            self._pool_container("old", None),
+        ]
+
+        client, output = self._run(containers, "--json")
+
+        status = json.loads(output)
+        assert status["containers"] == {
+            "total": 4,
+            "pool": 4,
+            "orphaned": 0,
+            "pool_size_per_process": 2,
+        }
+        assert status["pools"] == {
+            "web:11:aaaa": 2,
+            "celery:7:bbbb": 1,
+            "(no owner label)": 1,
+        }
+        assert status["health"] == "HEALTHY"
+
+        # Exactly one read, for the configured image; nothing else.
+        client.containers.list.assert_called_once_with(
+            filters={"ancestor": "example/sandbox:test"}
+        )
+        client.containers.run.assert_not_called()
+        client.containers.create.assert_not_called()
+        client.containers.prune.assert_not_called()
+        for container in containers:
+            container.remove.assert_not_called()
+            container.kill.assert_not_called()
+            container.stop.assert_not_called()
+
+    def test_command_does_not_use_the_shared_service(self):
+        with patch(
+            "purplex.problems_app.services.docker_service_factory."
+            "DockerServiceFactory.get_service",
+            side_effect=AssertionError("pool_status asked for the shared service"),
+        ):
+            _, output = self._run([], "--compact")
+
+        assert "HEALTHY" in output
+
+    @pytest.mark.parametrize(
+        "owner_counts, non_pool, expected",
+        [
+            ({}, 0, "HEALTHY"),
+            ({"a": 3, "b": 3}, 0, "HEALTHY"),
+            ({"a": 4}, 0, "WARNING"),
+            ({"a": 3}, 1, "WARNING"),
+            ({"a": 7}, 0, "CRITICAL"),
+            ({"a": 3}, 7, "CRITICAL"),
+        ],
+    )
+    def test_thresholds_follow_the_configured_pool_size(
+        self, owner_counts, non_pool, expected
+    ):
+        from purplex.problems_app.management.commands.pool_status import (
+            assess_health,
+        )
+
+        assert assess_health(owner_counts, non_pool, pool_size=3) == expected
+
+    def test_formatted_output_lists_each_pool(self, settings):
+        settings.CODE_EXECUTION = {**settings.CODE_EXECUTION, "POOL_SIZE": 1}
+        containers = [
+            self._pool_container("a1", "web:11:aaaa"),
+            self._pool_container("a2", "web:11:aaaa"),
+            MagicMock(id="single-run", labels={}),
+        ]
+
+        _, output = self._run(containers)
+
+        assert "web:11:aaaa" in output
+        assert "2/1" in output
+        assert "WARNING" in output

@@ -36,7 +36,6 @@ KEYS_THE_SERVICE_READS = {
     "POOL_SIZE",
     "POOL_HEALTH_CHECK_INTERVAL",
     "POOL_CONTAINER_MAX_AGE",
-    "POOL_MAX_RESTART_ATTEMPTS",
 }
 
 # Standard-library modules that student and AI-generated solutions rely on.

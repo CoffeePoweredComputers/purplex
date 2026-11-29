@@ -269,7 +269,6 @@ These variables feed `CODE_EXECUTION` in `purplex/settings/base.py`, which `Dock
 |----------|----------|---------|-------------|
 | `DOCKER_POOL_HEALTH_CHECK_INTERVAL` | No | `60` | Seconds between container health checks |
 | `DOCKER_POOL_CONTAINER_MAX_AGE` | No | `3600` | Maximum container age in seconds before rotation |
-| `DOCKER_POOL_MAX_RESTART_ATTEMPTS` | No | `3` | Max restart attempts before removing unhealthy container |
 
 **Health Monitoring Features**:
 - **Background Thread**: Checks container pool health every 60 seconds by default

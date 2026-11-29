@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timedelta
 
 from celery import shared_task
+from django.conf import settings
 from django.utils import timezone
 
 from purplex.problems_app.services.docker_service_factory import (
@@ -13,6 +14,30 @@ from purplex.problems_app.services.docker_service_factory import (
 )
 
 logger = logging.getLogger(__name__)
+
+# A pool container this old has been abandoned (see _abandoned_after).
+ABANDONED_POOL_CONTAINER_AGE = timedelta(hours=24)
+
+
+def _container_age(container) -> timedelta:
+    """Age of a container, from Docker's ISO timestamp (nanoseconds, "Z")."""
+    created_at = container.attrs["Created"]
+    created_time = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+    return timezone.now() - created_time
+
+
+def _abandoned_after() -> timedelta:
+    """Age beyond which no live pool can still be holding a container.
+
+    A live pool rotates its containers once they are older than
+    POOL_CONTAINER_MAX_AGE (health check, and on return from a run), so a
+    running pool container far beyond that age belongs to a process that died
+    without cleaning up. Never less than twice the configured rotation age.
+    """
+    rotation_age = timedelta(
+        seconds=settings.CODE_EXECUTION.get("POOL_CONTAINER_MAX_AGE", 3600)
+    )
+    return max(ABANDONED_POOL_CONTAINER_AGE, 2 * rotation_age)
 
 
 @shared_task(
@@ -25,10 +50,15 @@ def prune_orphaned_containers():
     """
     Periodic task to clean up orphaned Docker sandbox containers.
 
-    This task runs every hour to remove:
-    - Exited containers with label purplex-pool=true
-    - Created but never started containers
-    - Old containers (> 24 hours)
+    This task runs every hour and removes, among the containers labelled
+    purplex-pool=true:
+    - exited containers
+    - containers created more than 1 hour ago that were never started
+    - running containers older than 24 hours (see _abandoned_after): left
+      behind by a worker that was killed before it could remove its pool
+
+    It never removes a container a live pool is using: those are running and
+    are rotated by their owner long before they reach that age.
 
     Prevents disk space accumulation from failed cleanups.
     """
@@ -62,10 +92,7 @@ def prune_orphaned_containers():
         for container in created_containers:
             try:
                 # Only remove if older than 1 hour
-                created_at = container.attrs["Created"]
-                # Docker timestamps are ISO format
-                created_time = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
-                if (timezone.now() - created_time) > timedelta(hours=1):
+                if _container_age(container) > timedelta(hours=1):
                     container.remove(force=True)
                     removed_count += 1
                     logger.debug(f"Removed stale created container {container.id[:12]}")
@@ -73,6 +100,24 @@ def prune_orphaned_containers():
                 error_count += 1
                 logger.warning(
                     f"Failed to remove created container {container.id[:12]}: {e}"
+                )
+
+        # Remove running containers that no live pool can still be holding
+        abandoned_after = _abandoned_after()
+        running_containers = client.containers.list(
+            all=True, filters={"status": "running", "label": "purplex-pool=true"}
+        )
+
+        for container in running_containers:
+            try:
+                if _container_age(container) > abandoned_after:
+                    container.remove(force=True)
+                    removed_count += 1
+                    logger.info(f"Removed abandoned pool container {container.id[:12]}")
+            except Exception as e:
+                error_count += 1
+                logger.warning(
+                    f"Failed to remove abandoned container {container.id[:12]}: {e}"
                 )
 
         client.close()
@@ -110,8 +155,7 @@ def log_pool_metrics():
     Runs every 15 minutes.
 
     Reads the worker's shared service. A private DockerExecutionService would
-    start its own container pool and health-monitor thread on every run, and
-    closing it removes every pool container on the host, shared pool included.
+    start its own container pool and health-monitor thread on every run.
     """
     try:
         with SharedDockerServiceContext() as service:

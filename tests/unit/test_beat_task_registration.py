@@ -168,20 +168,64 @@ class TestPruneOrphanedContainers:
         stale = _container("b" * 64, "2020-01-01T00:00:00.123456789Z")
         fresh = _container("c" * 64, "2999-01-01T00:00:00.123456789Z")
 
+        # Running pool containers: one in use by a live pool, one abandoned
+        # by a worker that died more than 24 hours ago.
+        in_use = _container("d" * 64, "2999-01-01T00:00:00.123456789Z")
+        abandoned = _container("e" * 64, "2020-01-01T00:00:00.123456789Z")
+
         client = MagicMock()
         client.containers.list.side_effect = lambda all, filters: {
             "exited": [exited],
             "created": [stale, fresh],
+            "running": [in_use, abandoned],
         }[filters["status"]]
 
         with patch("docker.from_env", return_value=client):
             result = prune_orphaned_containers()
 
-        assert result["removed"] == 2
+        assert result["removed"] == 3
         assert result["errors"] == 0
         exited.remove.assert_called_once_with(force=True)
         stale.remove.assert_called_once_with(force=True)
         fresh.remove.assert_not_called()
+        abandoned.remove.assert_called_once_with(force=True)
+        in_use.remove.assert_not_called()
         for call in client.containers.list.call_args_list:
             assert call.kwargs["filters"]["label"] == "purplex-pool=true"
         client.close.assert_called_once_with()
+
+    def test_running_container_within_rotation_age_is_never_removed(self, settings):
+        """The age limit follows POOL_CONTAINER_MAX_AGE when that is long.
+
+        A live pool keeps a container for up to POOL_CONTAINER_MAX_AGE, so
+        with a 2-day rotation a 30-hour-old running container is still in use.
+        """
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from purplex.problems_app.tasks.cleanup import prune_orphaned_containers
+
+        settings.CODE_EXECUTION = {
+            **settings.CODE_EXECUTION,
+            "POOL_CONTAINER_MAX_AGE": 2 * 24 * 3600,
+        }
+
+        def aged(container_id, hours):
+            created = timezone.now() - timedelta(hours=hours)
+            return _container(container_id, created.isoformat().replace("+00:00", "Z"))
+
+        in_use = aged("a" * 64, hours=30)
+        abandoned = aged("b" * 64, hours=100)
+
+        client = MagicMock()
+        client.containers.list.side_effect = lambda all, filters: (
+            [in_use, abandoned] if filters["status"] == "running" else []
+        )
+
+        with patch("docker.from_env", return_value=client):
+            result = prune_orphaned_containers()
+
+        assert result["removed"] == 1
+        in_use.remove.assert_not_called()
+        abandoned.remove.assert_called_once_with(force=True)
