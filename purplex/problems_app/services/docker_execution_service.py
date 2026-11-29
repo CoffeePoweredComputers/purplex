@@ -251,6 +251,11 @@ SANDBOX_ERROR_MESSAGE = (
     "Code execution failed because of a sandbox error. Please submit again."
 )
 
+# error_type carried by a result (or exception) for a run that the sandbox
+# itself broke. Like a rate-limit refusal it says nothing about the code and
+# must never be graded.
+SANDBOX_ERROR_TYPE = "sandbox_error"
+
 
 def _pid_namespace() -> str:
     """Identify this process's PID namespace ("" where it cannot be read).
@@ -269,13 +274,16 @@ def _is_read_timeout(error: Exception) -> bool:
     """True if a requests error means the HTTP read timed out.
 
     Usually a ReadTimeout; urllib3's read timeout can also surface wrapped in
-    a ConnectionError ("... Read timed out.").
+    a ConnectionError ("... Read timed out."). A connect that timed out or
+    was refused (ConnectTimeout, "Connection to ... timed out", "Connection
+    refused") is not one: the daemon was unreachable, the code was not slow.
     """
-    if isinstance(error, requests.exceptions.Timeout):
+    if isinstance(error, requests.exceptions.ReadTimeout):
         return True
     return (
         isinstance(error, requests.exceptions.ConnectionError)
-        and "timed out" in str(error).lower()
+        and not isinstance(error, requests.exceptions.ConnectTimeout)
+        and "read timed out" in str(error).lower()
     )
 
 
@@ -444,6 +452,20 @@ class ExecutionRateLimitedError(Exception):
             "Please wait a moment and submit again."
         ),
     ):
+        super().__init__(message)
+
+
+class SandboxExecutionError(Exception):
+    """The sandbox broke during a run; the code was not (fully) evaluated.
+
+    This is an infrastructure failure, not a verdict on the submitted code.
+    Callers that record grades raise it instead of grading the result.
+    """
+
+    error_type = SANDBOX_ERROR_TYPE
+
+    # Positional message, so the exception round-trips through pickle (Celery).
+    def __init__(self, message: str = SANDBOX_ERROR_MESSAGE):
         super().__init__(message)
 
 
@@ -637,7 +659,14 @@ class DockerExecutionService:
         Returns True if the container is now in the pool.
         """
         with self.pool_lock:
-            if not self._shutting_down and len(self.container_pool) < self.pool_size:
+            # While Docker is marked unavailable nothing takes containers from
+            # the pool and the health check does not look at it, so a
+            # container added now would sit there until shutdown.
+            if (
+                not self._shutting_down
+                and self._docker_available
+                and len(self.container_pool) < self.pool_size
+            ):
                 self.container_pool.append(container)
                 return True
         self._discard_container(container)
@@ -1158,8 +1187,10 @@ class DockerExecutionService:
 
     def _remove_labelled_containers(self, label: str, only_if=None) -> int:
         """Remove the containers carrying ``label``; return how many went."""
+        # ignore_removed: list() inspects each container, and one that another
+        # process removes in between must not abort the whole sweep.
         containers = self.docker_client.containers.list(
-            all=True, filters={"label": label}
+            all=True, filters={"label": label}, ignore_removed=True
         )
         removed = 0
         for container in containers:
@@ -1307,7 +1338,9 @@ class DockerExecutionService:
 
         Returns:
             Dict with test results matching the original service format. A call
-            refused by the rate limit carries ``error_type == "rate_limited"``.
+            refused by the rate limit carries ``error_type == "rate_limited"``,
+            a run the sandbox broke ``error_type == "sandbox_error"``. Neither
+            is a verdict on the code: callers must not record them as grades.
         """
         user_id = self._rate_limit_identity(user_id)
 
@@ -1377,9 +1410,12 @@ class DockerExecutionService:
             result.get("error") or "Code execution failed"
         )
         logger.warning(f"Docker execution failed: {error_message}")
-        return test_grading.failed_run(
+        failed = test_grading.failed_run(
             test_cases, function_name, error=error_message, row_error=error_message
         )
+        if result.get("error_type") == SANDBOX_ERROR_TYPE:
+            failed["error_type"] = SANDBOX_ERROR_TYPE
+        return failed
 
     @staticmethod
     def _rate_limit_identity(user_id: int | str | None) -> str:
@@ -1646,6 +1682,7 @@ class DockerExecutionService:
                     "success": False,
                     "output": "",
                     "error": SANDBOX_ERROR_MESSAGE,
+                    "error_type": SANDBOX_ERROR_TYPE,
                 }
 
         except Exception as e:

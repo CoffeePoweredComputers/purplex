@@ -121,8 +121,11 @@ class Command(BaseCommand):
             return
 
         try:
-            # Get all running sandbox containers
-            all_containers = client.containers.list(filters={"ancestor": docker_image})
+            # Get all running sandbox containers. ignore_removed: pools
+            # remove containers all the time, also while this list is built.
+            all_containers = client.containers.list(
+                filters={"ancestor": docker_image}, ignore_removed=True
+            )
         except Exception as e:
             self.stdout.write(self.style.ERROR(f"Failed to list containers: {e}"))
             return

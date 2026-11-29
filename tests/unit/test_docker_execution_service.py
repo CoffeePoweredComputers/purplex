@@ -34,8 +34,10 @@ from purplex.problems_app.services.docker_execution_service import (
     POOL_OWNER_PIDNS_LABEL,
     RESULT_MARKER,
     SANDBOX_ERROR_MESSAGE,
+    SANDBOX_ERROR_TYPE,
     DockerExecutionService,
     ExecutionRateLimitedError,
+    SandboxExecutionError,
     parse_result_records,
 )
 
@@ -1063,6 +1065,41 @@ class TestTimeoutHandling:
         assert "timed out" not in result["error"].lower()
         assert mock_container._removed is True
 
+    @pytest.mark.parametrize(
+        "error",
+        [
+            requests.exceptions.ConnectTimeout(
+                "UnixHTTPConnectionPool(host='localhost', port=None): "
+                "Max retries exceeded (Caused by ConnectTimeoutError("
+                "'Connection to localhost timed out. (connect timeout=60)'))"
+            ),
+            requests.exceptions.ConnectionError(
+                "HTTPConnectionPool(host='dind', port=2375): Max retries exceeded "
+                "(Caused by ConnectTimeoutError('Connection to dind timed out. "
+                "(connect timeout=60)'))"
+            ),
+            requests.exceptions.ConnectionError(
+                "HTTPConnectionPool(host='dind', port=2375): Max retries exceeded "
+                "(Caused by NewConnectionError('Failed to establish a new "
+                "connection: [Errno 111] Connection refused'))"
+            ),
+        ],
+        ids=["connect_timeout", "connect_timeout_wrapped", "connection_refused"],
+    )
+    def test_unreachable_daemon_is_not_reported_as_timeout(
+        self, docker_service, mock_docker_client, error
+    ):
+        """A connect that timed out or was refused is not slow student code."""
+        mock_container = MockContainer()
+        mock_docker_client.containers.create.return_value = mock_container
+        mock_container.wait = MagicMock(side_effect=error)
+
+        result = docker_service._execute_in_new_container("x = 1")
+
+        assert result["success"] is False
+        assert "timed out" not in result["error"].lower()
+        assert mock_container._removed is True
+
     def test_api_error_mentioning_timeout_is_not_a_code_timeout(
         self, docker_service, mock_docker_client
     ):
@@ -1863,6 +1900,7 @@ class TestPooledExecution:
             "success": False,
             "output": "",
             "error": SANDBOX_ERROR_MESSAGE,
+            "error_type": SANDBOX_ERROR_TYPE,
         }
         assert container._removed is True
         assert "err-c" not in pooled_service.container_metadata
@@ -1888,6 +1926,28 @@ class TestPooledExecution:
         assert result["success"] is False
         assert result["testsPassed"] == 0
         assert result["error"] == SANDBOX_ERROR_MESSAGE
+        # Marked as not-a-grade, like a rate-limit refusal.
+        assert result["error_type"] == SANDBOX_ERROR_TYPE
+
+    def test_ordinary_failure_is_not_marked_as_a_sandbox_error(self, pooled_service):
+        """A run that failed on its own merits is still graded."""
+        container = MockContainer("ok-c")
+        container.exec_run = MagicMock(
+            return_value=MagicMock(exit_code=1, output=b"SyntaxError: invalid syntax")
+        )
+
+        with patch.object(
+            pooled_service, "_get_container_from_pool", return_value=container
+        ):
+            result = pooled_service.test_solution(
+                "def f(x):\n    return x",
+                "f",
+                [{"inputs": [1], "expected_output": 1}],
+                enforce_rate_limit=False,
+            )
+
+        assert result["success"] is False
+        assert "error_type" not in result
 
     def test_unexpected_outer_exception(self, pooled_service):
         """Unexpected exception at the top level should return error."""
@@ -2407,10 +2467,13 @@ class TestUtilitiesAndEdgeCases:
         checked_out = MockContainer(
             "checked-out-1", labels={POOL_OWNER_LABEL: docker_service._pool_owner}
         )
-        mock_docker_client.containers.list.side_effect = lambda all, filters: (
-            [checked_out]
-            if filters == {"label": f"{POOL_OWNER_LABEL}={docker_service._pool_owner}"}
-            else []
+        mock_docker_client.containers.list.side_effect = (
+            lambda all, filters, ignore_removed: (
+                [checked_out]
+                if filters
+                == {"label": f"{POOL_OWNER_LABEL}={docker_service._pool_owner}"}
+                else []
+            )
         )
         docker_service._cleanup_pool()
         assert checked_out._removed is True
@@ -3029,10 +3092,18 @@ def _dead_pid() -> int:
     return process.pid
 
 
-def _docker_host(mock_docker_client, containers):
-    """Make containers.list honour label filters like the daemon does."""
+def _docker_host(mock_docker_client, containers, vanishing=False):
+    """Make containers.list honour label filters like the daemon does.
 
-    def list_containers(all=False, filters=None):
+    ``vanishing`` models a container that another process removes while the
+    list is being built: docker-py inspects every listed container and raises
+    NotFound for one that is gone, unless it was told to ignore_removed.
+    """
+    from docker.errors import NotFound
+
+    def list_containers(all=False, filters=None, ignore_removed=False):
+        if vanishing and not ignore_removed:
+            raise NotFound("No such container: vanished mid-list")
         label = (filters or {}).get("label")
         if label is None:
             return list(containers)
@@ -3169,6 +3240,48 @@ class TestPoolOwnership:
         service.close()
 
         assert parents._removed is False
+        assert service.container_pool == []
+        assert service.container_metadata == {}
+
+    def test_sweep_survives_a_container_removed_mid_list(
+        self, hygiene_service, mock_docker_client
+    ):
+        """Another process removing a container must not abort the sweep."""
+        service = hygiene_service
+        mine = MockContainer(
+            "mine", labels={POOL_LABEL: "true", POOL_OWNER_LABEL: service._pool_owner}
+        )
+        _docker_host(mock_docker_client, [mine], vanishing=True)
+
+        service.close()
+
+        assert mine._removed is True
+
+    def test_nothing_joins_a_pool_marked_unavailable(self, hygiene_service):
+        """After a Docker outage nothing reads the pool; don't park containers."""
+        service = hygiene_service
+        service.container_metadata["late"] = {"created_at": time.time()}
+        service._docker_available = False
+        late = MockContainer("late")
+
+        assert service._add_to_pool(late) is False
+
+        assert late._removed is True
+        assert service.container_pool == []
+        assert service.container_metadata == {}
+
+    def test_run_returning_after_an_outage_does_not_refill_the_pool(
+        self, hygiene_service
+    ):
+        service = hygiene_service
+        returning = MockContainer("returning")
+        returning.exec_run = MagicMock(return_value=MagicMock(exit_code=0))
+        service.container_metadata["returning"] = {"created_at": time.time()}
+        service._handle_docker_unavailable()
+
+        service._return_container_to_pool(returning)
+
+        assert returning._removed is True
         assert service.container_pool == []
         assert service.container_metadata == {}
 
@@ -3704,8 +3817,10 @@ class TestPoolStatusCommand:
         assert status["health"] == "HEALTHY"
 
         # Exactly one read, for the configured image; nothing else.
+        # ignore_removed: a pool removing a container mid-list must not
+        # make the command fail.
         client.containers.list.assert_called_once_with(
-            filters={"ancestor": "example/sandbox:test"}
+            filters={"ancestor": "example/sandbox:test"}, ignore_removed=True
         )
         client.containers.run.assert_not_called()
         client.containers.create.assert_not_called()
@@ -3758,3 +3873,54 @@ class TestPoolStatusCommand:
         assert "web:11:aaaa" in output
         assert "2/1" in output
         assert "WARNING" in output
+
+
+class TestSandboxErrorIsNotAGrade:
+    """A run the sandbox broke is an infrastructure failure, never a 0."""
+
+    def test_pipeline_helper_raises_instead_of_returning_the_result(self):
+        from purplex.problems_app.tasks.pipeline import fail_on_sandbox_error
+
+        broken = {
+            "error": SANDBOX_ERROR_MESSAGE,
+            "error_type": SANDBOX_ERROR_TYPE,
+            "testsPassed": 0,
+            "totalTests": 2,
+            "results": [],
+            "success": False,
+        }
+
+        with pytest.raises(SandboxExecutionError) as raised:
+            fail_on_sandbox_error(broken)
+
+        assert str(raised.value) == SANDBOX_ERROR_MESSAGE
+        assert raised.value.error_type == "sandbox_error"
+
+    @pytest.mark.parametrize(
+        "result",
+        [
+            {"testsPassed": 2, "totalTests": 2, "results": [], "success": True},
+            {
+                "error": "SyntaxError",
+                "testsPassed": 0,
+                "totalTests": 2,
+                "results": [],
+                "success": False,
+            },
+        ],
+        ids=["passed", "failed_on_its_merits"],
+    )
+    def test_pipeline_helper_passes_gradable_results_through(self, result):
+        from purplex.problems_app.tasks.pipeline import fail_on_sandbox_error
+
+        assert fail_on_sandbox_error(result) is result
+
+    def test_sandbox_error_survives_pickling(self):
+        """Celery pickles the exception to store the failed task's result."""
+        import pickle
+
+        restored = pickle.loads(pickle.dumps(SandboxExecutionError()))
+
+        assert isinstance(restored, SandboxExecutionError)
+        assert str(restored) == SANDBOX_ERROR_MESSAGE
+        assert restored.error_type == SANDBOX_ERROR_TYPE
