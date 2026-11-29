@@ -83,9 +83,23 @@ class TestRefuteValidation:
         assert "Missing parameter" in result.error
         assert "x" in result.error
 
-    def test_validate_input_extra_params_allowed(self, handler, mock_problem):
-        """Extra parameters should be allowed (JSON is permissive)."""
+    def test_validate_input_extra_params_rejected(self, handler, mock_problem):
+        """Names that are not parameters of the function are rejected (#213)."""
         result = handler.validate_input('{"x": 5, "extra": 10}', mock_problem)
+        assert not result.is_valid
+        assert "Unknown parameter" in result.error
+        assert "extra" in result.error
+
+    def test_validate_input_result_key_rejected(self, handler, mock_problem):
+        """A key named 'result' is rejected when it is not a parameter (#213)."""
+        result = handler.validate_input('{"x": 5, "result": -1}', mock_problem)
+        assert not result.is_valid
+        assert "result" in result.error
+
+    def test_validate_input_real_result_parameter_allowed(self, handler):
+        """A function may genuinely have a parameter named 'result'."""
+        problem = _make_refute_problem(function_signature="f(result: int) -> int")
+        result = handler.validate_input('{"result": -5}', problem)
         assert result.is_valid
 
     def test_validate_input_multiple_params(self, handler):
@@ -247,6 +261,26 @@ class TestRefuteProcessSubmission:
         assert result.type_specific_data["claim_disproven"] is False
         assert result.type_specific_data["result_value"] == 10
 
+    def test_process_submission_result_argument_cannot_flip_claim(self):
+        """An argument named 'result' must not shadow the return value (#213).
+
+        The reference function accepts **kwargs, so the oracle call itself
+        does not reject the extra key; the predicate context has to.
+        """
+        handler = get_handler("refute")
+        mock_problem = _make_refute_problem(
+            reference_solution="def f(x, **kwargs):\n    return x * 2"
+        )
+
+        # f(5) = 10 > 0, so the claim holds whatever "result" the student sends
+        result = handler.process_submission(
+            MagicMock(), json.dumps({"x": 5, "result": -1}), mock_problem
+        )
+
+        assert result.type_specific_data["execution_success"] is True
+        assert result.type_specific_data["result_value"] == 10
+        assert result.type_specific_data["claim_disproven"] is False
+
     def test_process_submission_execution_error(self):
         """Should handle execution errors gracefully."""
         handler = get_handler("refute")
@@ -318,6 +352,26 @@ class TestRefuteEvaluateClaim:
             input_args={"x": 5},
         )
         assert result is True  # 3 > 5 is False => disproven
+
+    def test_result_input_arg_cannot_shadow_return_value(self, handler):
+        """'result' in the predicate is always the return value (#213)."""
+        result = handler._evaluate_claim(
+            claim_predicate="result > 0",
+            claim_text="always positive",
+            result=10,
+            input_args={"x": 5, "result": -1},
+        )
+        assert result is False  # Claim holds: 10 > 0
+
+    def test_parameter_named_result_does_not_hide_return_value(self, handler):
+        """With a real parameter named 'result', the return value still wins."""
+        result = handler._evaluate_claim(
+            claim_predicate="result > 0",
+            claim_text="always positive",
+            result=-10,
+            input_args={"result": 5},
+        )
+        assert result is True  # Disproven: the return value -10 is not > 0
 
     def test_predicate_failure_falls_back_to_legacy(self, handler):
         """Invalid predicate should fall back to legacy pattern matching."""
