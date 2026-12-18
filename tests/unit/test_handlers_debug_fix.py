@@ -355,6 +355,21 @@ class TestDebugFixSerializeResult:
 
         result = handler.serialize_result(submission)
         assert result["fixed_code"] == ""
+        assert result["variations"] == []
+
+    def test_serialize_result_carries_code_as_variation(self, handler):
+        """The frontend reads the submitted code from variations[0].code."""
+        submission = MagicMock()
+        submission.processed_code = "def f(x):\n    return x + 1"
+        submission.problem = MagicMock()
+        submission.problem.function_name = "f"
+
+        mock_cv = MagicMock()
+        mock_cv.exists.return_value = False
+        submission.code_variations = mock_cv
+
+        result = handler.serialize_result(submission)
+        assert result["variations"] == [{"code": "def f(x):\n    return x + 1"}]
 
     def test_serialize_result_problem_type(self, handler):
         """serialize_result should include test_results key."""
