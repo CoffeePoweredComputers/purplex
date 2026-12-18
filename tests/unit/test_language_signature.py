@@ -92,3 +92,23 @@ class TestValueType:
         for alias in sig._PRIMITIVE_ALIASES:
             assert sig.value_type(alias) is not None
             assert sig.value_type(f"list[{alias}]") is not None
+
+
+class TestParseReturnType:
+    @pytest.mark.parametrize(
+        "signature,expected",
+        [
+            ("def f(x: int) -> bool", "bool"),
+            ("def f(x: int) -> list[int]:", "list[int]"),
+            ("def f() ->  str  :  ", "str"),
+            ('def f(s: str = ")") -> int', "int"),
+            ("def f(t: tuple = (1, 2)) -> float", "float"),
+            ("def f(x: int)", None),
+            ("def f(x: int):", None),
+            ("def f(x: int) ->", None),
+            ("def f(x: int -> int", None),
+            ("f", None),
+        ],
+    )
+    def test_parse(self, signature, expected):
+        assert sig.parse_return_type(signature) == expected

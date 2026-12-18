@@ -161,6 +161,34 @@ def parse_function_signature(signature: str) -> list[dict[str, str]]:
     return params
 
 
+def parse_return_type(signature: str) -> str | None:
+    """Return the return annotation of a signature.
+
+    Reads the text after ``->`` that follows the parameter list, dropping a
+    trailing ``:`` (``"def f(x: int) -> list[int]:"`` gives ``"list[int]"``).
+
+    Args:
+        signature: Function signature like ``"def f(x: int) -> bool"``.
+
+    Returns:
+        The stripped annotation, or None when the signature has no parameter
+        list, an unterminated one, or no ``->`` annotation after it.
+    """
+    params = _extract_params_str(signature)
+    if params is None:
+        return None
+    close = signature.find("(") + 1 + len(params)
+    if close >= len(signature) or signature[close] != ")":
+        return None
+    rest = signature[close + 1 :].strip()
+    if not rest.startswith("->"):
+        return None
+    annotation = rest[2:].strip()
+    if annotation.endswith(":"):
+        annotation = annotation[:-1].rstrip()
+    return annotation or None
+
+
 def normalize_primitive_type(type_hint: str | None) -> str | None:
     """Map a parameter type hint to a canonical primitive kind.
 

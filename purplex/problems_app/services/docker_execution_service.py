@@ -11,6 +11,7 @@ import socket
 import threading
 import time
 import uuid
+from collections.abc import Callable
 
 # Gevent imports for greenlet-aware timeouts (prevents deadlocks with gevent workers)
 import gevent
@@ -1816,13 +1817,17 @@ class DockerExecutionService:
             refused by the rate limit carries ``error_type == "rate_limited"``,
             a run the sandbox broke ``error_type == "sandbox_error"``. Neither
             is a verdict on the code: callers must not record them as grades.
+            When a compiled language's runner rejects the signature or a
+            test input (an authoring error), nothing runs and every test
+            fails with that message.
 
         Raises:
             ValueError: ``language`` is not registered, has no sandbox runner
                 yet, or needs a ``signature`` that was not given. Nothing ran.
         """
         user_id = self._rate_limit_identity(user_id)
-        build_job = self._sandbox_runner(get_language(language), signature)
+        lang = get_language(language)
+        build_job = self._sandbox_runner(lang, signature)
 
         # Validate function name first (prevent code injection)
         if not re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", function_name):
@@ -1869,7 +1874,15 @@ class DockerExecutionService:
         else:
             # Inputs only: the runner never sees an expected output.
             all_inputs = [test_case.get("inputs", []) for test_case in test_cases]
-            job = build_job(user_code, function_name, signature, all_inputs)
+            try:
+                job = build_job(user_code, function_name, signature, all_inputs)
+            except ValueError as e:
+                # The problem's signature or test inputs do not fit the
+                # language (an authoring error); nothing can run.
+                message = f"These tests cannot be run in {lang.label}: {e}"
+                return test_grading.failed_run(
+                    test_cases, function_name, error=message, row_error=message
+                )
             result = self._execute_argv(
                 self._driver_argv(job, len(test_cases)),
                 timeout=self.compile_timeout
@@ -1881,8 +1894,18 @@ class DockerExecutionService:
         if self.log_executions:
             self._log_execution(user_id, user_code, result)
 
+        explain = None
+        if build_job is not None and lang.explain_compile_error is not None:
+
+            def explain(message: str) -> str:
+                return lang.explain_compile_error(message, signature)
+
         return self._grade_run(
-            result, test_cases, function_name, compiled=build_job is not None
+            result,
+            test_cases,
+            function_name,
+            compiled=build_job is not None,
+            explain_compile_error=explain,
         )
 
     @staticmethod
@@ -1966,12 +1989,14 @@ class DockerExecutionService:
         function_name: str,
         *,
         compiled: bool,
+        explain_compile_error: Callable[[str], str] | None = None,
     ) -> dict:
         """Grade a sandbox run on the host.
 
         The container only reports what each call returned; expected outputs
         never left this process. A compiled job without a result line may
-        instead carry the driver's compile-error line.
+        instead carry the driver's compile-error line, which
+        ``explain_compile_error`` (the language's rewrite) may reword.
         """
         if result["success"]:
             records = parse_result_records(result["output"], len(test_cases))
@@ -1979,6 +2004,8 @@ class DockerExecutionService:
                 return test_grading.grade(test_cases, records, function_name)
             compile_error = parse_compile_error(result["output"]) if compiled else None
             if compile_error is not None:
+                if explain_compile_error is not None:
+                    compile_error = explain_compile_error(compile_error)
                 message = f"Compilation failed:\n{compile_error}"
                 return test_grading.failed_run(
                     test_cases, function_name, error=message, row_error=message

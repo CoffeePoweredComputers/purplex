@@ -35,7 +35,8 @@ class TestPythonEntry:
         data = LanguageService.get_language_metadata()
 
         assert data["default"] == "python"
-        assert data["languages"] == [
+        assert [lang["key"] for lang in data["languages"]] == ["python", "java"]
+        assert data["languages"][:1] == [
             {
                 "key": "python",
                 "label": "Python",

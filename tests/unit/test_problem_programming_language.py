@@ -9,7 +9,6 @@ in serializers and student payloads.
 import pytest
 from rest_framework import serializers
 
-from purplex.problems_app import languages
 from purplex.problems_app.handlers import get_handler
 from purplex.problems_app.repositories.problem_set_membership_repository import (
     ProblemSetMembershipRepository,
@@ -25,7 +24,6 @@ from purplex.problems_app.serializers import (
     ProblemPolymorphicListSerializer,
     RefuteProblemSerializer,
 )
-from purplex.problems_app.services import validation_service
 from purplex.problems_app.services.admin_service import AdminProblemService
 from purplex.problems_app.services.student_service import StudentService
 from purplex.problems_app.services.validation_service import (
@@ -46,31 +44,10 @@ from tests.factories import (
 
 pytestmark = [pytest.mark.unit, pytest.mark.django_db]
 
-FAKE_JAVA = languages.Language(
-    key="java",
-    label="Java",
-    fence="java",
-    comment_prefix="//",
-    ace_mode="java",
-    runner_key="java",
-    is_identifier=str.isidentifier,
-    render_signature=lambda sig: sig,
-    defines_function=lambda code, name: name in code,
-    extract_function_name=lambda code: None,
-    function_stub=lambda name, comment: f"{name}() {{ // {comment} }}",
-    split_functions=lambda text: [text],
-    syntax_precheck=lambda code: None,
-)
-
 
 @pytest.fixture
-def java_registered(monkeypatch):
-    """Register a stand-in second language and let EiPL support it."""
-    monkeypatch.setattr(
-        validation_service,
-        "LANGUAGES",
-        {"python": languages.LANGUAGES["python"], "java": FAKE_JAVA},
-    )
+def java_supported(monkeypatch):
+    """Let EiPL support Java (no problem type does yet)."""
     monkeypatch.setattr(
         type(get_handler("eipl")), "SUPPORTED_LANGUAGES", ("python", "java")
     )
@@ -120,17 +97,27 @@ class TestSupportedLanguageValidation:
         assert is_valid is False
         assert "Unknown programming language" in error
 
-    def test_registered_but_unsupported_rejected(self, monkeypatch):
-        monkeypatch.setattr(
-            validation_service,
-            "LANGUAGES",
-            {"python": languages.LANGUAGES["python"], "java": FAKE_JAVA},
-        )
+    def test_registered_but_unsupported_rejected(self):
         is_valid, error = ProblemValidationService.validate_programming_language(
             "refute", "java"
         )
         assert is_valid is False
         assert error == "Java is not supported for 'refute' problems"
+
+    @pytest.mark.parametrize(
+        "problem_type", ["eipl", "prompt", "debug_fix", "refute", "mcq"]
+    )
+    def test_java_registered_but_not_selectable_yet(self, problem_type):
+        assert ProblemValidationService.validate_programming_language(
+            problem_type, "java"
+        ) == (False, f"Java is not supported for '{problem_type}' problems")
+
+    def test_serializer_rejects_java_for_now(self):
+        serializer = AdminDebugFixProblemSerializer(
+            data={"title": "Lang", "programming_language": "java"}
+        )
+        assert not serializer.is_valid()
+        assert "programming_language" in serializer.errors
 
     def test_serializer_rejects_unknown_language(self):
         serializer = AdminDebugFixProblemSerializer(
@@ -149,14 +136,14 @@ class TestLockAfterSubmission:
             is None
         )
 
-    def test_change_allowed_without_submissions(self, java_registered):
+    def test_change_allowed_without_submissions(self, java_supported):
         problem = EiplProblemFactory()
         assert (
             AdminProblemService.validate_programming_language("eipl", "java", problem)
             is None
         )
 
-    def test_change_rejected_with_submissions(self, java_registered):
+    def test_change_rejected_with_submissions(self, java_supported):
         problem = EiplProblemFactory()
         SubmissionFactory(problem=problem)
         error = AdminProblemService.validate_programming_language(
@@ -166,10 +153,10 @@ class TestLockAfterSubmission:
         assert "cannot be changed" in error
         assert "1 student submission" in error
 
-    def test_create_ignores_lock(self, java_registered):
+    def test_create_ignores_lock(self, java_supported):
         assert AdminProblemService.validate_programming_language("eipl", "java") is None
 
-    def test_serializer_rejects_change_with_submissions(self, java_registered):
+    def test_serializer_rejects_change_with_submissions(self, java_supported):
         problem = EiplProblemFactory()
         SubmissionFactory(problem=problem)
         serializer = AdminProblemSerializer(problem, partial=True)

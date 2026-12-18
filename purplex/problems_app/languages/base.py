@@ -123,7 +123,11 @@ class Language:
             ``SandboxJob``, where ``signature`` is the canonical ``def``
             string and ``all_inputs`` holds one argument list per test.
             ``None`` for Python, which the service runs itself, and for a
-            language whose runner does not exist yet.
+            language whose runner does not exist yet. Raises ``ValueError``
+            when a test input does not fit the signature.
+        explain_compile_error: Host-side rewrite of the compiler message
+            shown to the student: ``(message, signature)`` to the message.
+            ``None`` shows the compiler message unchanged.
     """
 
     key: str
@@ -144,6 +148,9 @@ class Language:
     value_types: tuple[ValueType, ...] = PORTABLE_VALUE_TYPES
     supports_suggested_trace: bool = False
     build_sandbox_job: Callable[[str, str, str, list[list]], SandboxJob] | None = field(
+        default=None, repr=False, compare=False
+    )
+    explain_compile_error: Callable[[str, str], str] | None = field(
         default=None, repr=False, compare=False
     )
 
