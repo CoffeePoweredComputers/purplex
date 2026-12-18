@@ -483,9 +483,7 @@ class DockerExecutionService:
         self.max_execution_time = security_config.get("MAX_EXECUTION_TIME", 5)
         self.max_memory = security_config.get("MAX_MEMORY", "256m")
         self.max_cpu_percent = security_config.get("MAX_CPU_PERCENT", 50)
-        self.docker_image = security_config.get(
-            "DOCKER_IMAGE", "purplex/python-sandbox:latest"
-        )
+        self.docker_image = security_config.get("DOCKER_IMAGE", "purplex/sandbox:2")
         self.forbidden_imports = security_config.get("FORBIDDEN_IMPORTS", [])
         self.forbidden_builtins = security_config.get("FORBIDDEN_BUILTINS", [])
         self.rate_limit_per_minute = security_config.get("RATE_LIMIT_PER_MINUTE", 10)

@@ -109,9 +109,7 @@ class Command(BaseCommand):
     def show_status(self, json_output=False, compact=False):
         """Collect and display pool status"""
         code_execution = settings.CODE_EXECUTION
-        docker_image = code_execution.get(
-            "DOCKER_IMAGE", "purplex/python-sandbox:latest"
-        )
+        docker_image = code_execution.get("DOCKER_IMAGE", "purplex/sandbox:2")
         pool_size = code_execution.get("POOL_SIZE", 5)
 
         try:

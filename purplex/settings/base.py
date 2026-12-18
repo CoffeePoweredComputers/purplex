@@ -357,7 +357,7 @@ CODE_EXECUTION = {
     "MAX_EXECUTION_TIME": config.code_exec_max_time,
     "MAX_MEMORY": config.code_exec_max_memory,
     "MAX_CPU_PERCENT": config.code_exec_max_cpu,
-    "DOCKER_IMAGE": config.get("DOCKER_SANDBOX_IMAGE", "purplex/python-sandbox:latest"),
+    "DOCKER_IMAGE": config.get("DOCKER_SANDBOX_IMAGE", "purplex/sandbox:2"),
     # Graded submissions (or instructor reference-solution test runs) one user
     # may start per minute. A submission counts once however many sandbox runs
     # it needs: an EiPL submission tests five generated variations.

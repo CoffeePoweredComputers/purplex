@@ -20,6 +20,7 @@ on:
       - 'requirements.txt'
       - 'Dockerfile*'
       - 'config/docker/**'
+      - 'docker/sandbox/**'
       - '.github/workflows/cd.yml'
   workflow_dispatch:
     inputs:
@@ -134,6 +135,8 @@ jobs:
           docker compose -f config/docker/production.yml down
           docker compose -f config/docker/production.yml up -d
           docker compose -f config/docker/production.yml exec -T app python manage.py migrate
+          # Builds CODE_EXECUTION['DOCKER_IMAGE'] in the dind daemon; a no-op when cached
+          docker compose -f config/docker/production.yml exec -T app python manage.py build_sandbox_image
           docker compose -f config/docker/production.yml exec -T app python manage.py collectstatic --noinput
 
       - name: Run smoke tests

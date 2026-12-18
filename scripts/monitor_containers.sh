@@ -7,6 +7,9 @@ LOG_DIR="/var/log/purplex"
 LOG_FILE="$LOG_DIR/container_monitor.log"
 ALERT_FILE="$LOG_DIR/container_alerts.log"
 
+# Sandbox image tag (CODE_EXECUTION["DOCKER_IMAGE"] in purplex/settings/base.py)
+SANDBOX_IMAGE="${DOCKER_SANDBOX_IMAGE:-purplex/sandbox:2}"
+
 # Create log directory if needed
 mkdir -p "$LOG_DIR"
 
@@ -14,8 +17,8 @@ mkdir -p "$LOG_DIR"
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 
 # Count containers
-TOTAL=$(docker ps --filter "ancestor=purplex/python-sandbox:latest" --format "{{.ID}}" | wc -l)
-POOL=$(docker ps --filter "ancestor=purplex/python-sandbox:latest" --filter "label=purplex-pool=true" --format "{{.ID}}" | wc -l)
+TOTAL=$(docker ps --filter "ancestor=$SANDBOX_IMAGE" --format "{{.ID}}" | wc -l)
+POOL=$(docker ps --filter "ancestor=$SANDBOX_IMAGE" --filter "label=purplex-pool=true" --format "{{.ID}}" | wc -l)
 ORPHANS=$((TOTAL - POOL))
 
 # Memory stats (in GB)
@@ -27,7 +30,7 @@ MEM_USED=$(free -g | awk 'NR==2{print $3}')
 DISK_FREE=$(df -h / | awk 'NR==2{print $4}')
 
 # Oldest container age
-OLDEST=$(docker ps --filter "ancestor=purplex/python-sandbox:latest" --format "{{.RunningFor}}" | head -1)
+OLDEST=$(docker ps --filter "ancestor=$SANDBOX_IMAGE" --format "{{.RunningFor}}" | head -1)
 if [ -z "$OLDEST" ]; then
     OLDEST="none"
 fi
@@ -45,7 +48,7 @@ fi
 if [ $ORPHANS -gt 0 ]; then
     echo "$TIMESTAMP | WARNING: $ORPHANS orphaned containers detected" >> "$ALERT_FILE"
     # List orphaned container IDs for debugging
-    docker ps --filter "ancestor=purplex/python-sandbox:latest" --format "{{.ID}} {{.CreatedAt}}" | while read id created; do
+    docker ps --filter "ancestor=$SANDBOX_IMAGE" --format "{{.ID}} {{.CreatedAt}}" | while read id created; do
         # Check if it has the pool label
         if ! docker inspect $id --format '{{.Config.Labels}}' | grep -q "purplex-pool:true"; then
             echo "$TIMESTAMP |   Orphan: $id created $created" >> "$ALERT_FILE"
