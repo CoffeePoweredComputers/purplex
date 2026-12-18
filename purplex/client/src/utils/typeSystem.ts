@@ -78,9 +78,21 @@ export const pythonTypes: Record<string, TypeHandler> = {
   'str': {
     validate: /.*/,
     convert: (v: string): string => {
-      // Remove quotes if present
-      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      // Inverse of formatValueForInput, which displays strings with
+      // JSON.stringify: a double-quoted value is decoded as a JSON string so
+      // escapes do not compound on every load/save. Hand-typed text that is
+      // not valid JSON (e.g. "C:\path") keeps the old quote-stripping.
+      if (v.length >= 2 && v.startsWith('"') && v.endsWith('"')) {
+        try {
+          const parsed: unknown = JSON.parse(v);
+          if (typeof parsed === 'string') {return parsed;}
+        } catch {
+          // Not a JSON string literal: fall through to plain stripping
+        }
         return v.slice(1, -1);
+      }
+      if (v.length >= 2 && v.startsWith("'") && v.endsWith("'")) {
+        return v.slice(1, -1).replace(/\\(['\\])/g, '$1');
       }
       return String(v);
     },

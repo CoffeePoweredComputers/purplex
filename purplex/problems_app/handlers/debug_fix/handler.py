@@ -190,11 +190,19 @@ class DebugFixHandler(ActivityHandler):
         }
 
     def serialize_result(self, submission: "Submission") -> dict[str, Any]:
-        """Serialize Debug Fix submission result for API response."""
+        """Serialize Debug Fix submission result for API response.
+
+        ``variations`` carries the student's code as the single variation, in
+        the EiPL shape the frontend reads (``variations[0].code``) to show the
+        read-only "Your Submission" editor.
+        """
         # The language tells the client how to write the values it shows.
         result = {
             "fixed_code": submission.processed_code or "",
             "programming_language": submission.programming_language,
+            "variations": [
+                {"code": code} for code in self.extract_variations(submission)
+            ],
             "test_results": [],
         }
 

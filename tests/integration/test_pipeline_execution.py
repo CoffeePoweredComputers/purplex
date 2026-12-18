@@ -24,6 +24,7 @@ from tests.factories import (
     ProbeableCodeProblemFactory,
     ProblemSetFactory,
     ProblemSetMembershipFactory,
+    SubmissionFactory,
     TestCaseFactory,
     UserFactory,
     UserProfileFactory,
@@ -731,7 +732,9 @@ class TestDebugFixPipelineExecution:
             MockCtx.return_value.__enter__.return_value = mock_service
 
             with patch("purplex.problems_app.tasks.pipeline.publish_progress"):
-                with patch("purplex.problems_app.tasks.pipeline.publish_completion"):
+                with patch(
+                    "purplex.problems_app.tasks.pipeline.publish_completion"
+                ) as mock_publish:
                     with patch(
                         "purplex.submissions.services.ProgressService.process_submission"
                     ):
@@ -748,6 +751,44 @@ class TestDebugFixPipelineExecution:
 
         assert result["score"] == 100
         assert result["is_correct"] is True
+
+        # The SSE completion payload carries the student's code where the
+        # frontend reads it (result.variations[0].code) for the read-only
+        # "Your Submission" editor.
+        published = mock_publish.call_args.args[1]
+        code = "def add_numbers(a, b):\n    return a + b"
+        assert published["result"]["variations"] == [{"code": code}]
+        assert published["result"]["fixed_code"] == code
+
+    def test_debug_fix_idempotent_retry_carries_code(self, debug_fix_setup):
+        """A cached (idempotent retry) result also carries the student's code."""
+        from purplex.problems_app.tasks.pipeline import execute_debug_fix_pipeline
+
+        code = "def add_numbers(a, b):\n    return a + b"
+        existing = SubmissionFactory(
+            user=debug_fix_setup["user"],
+            problem=debug_fix_setup["problem"],
+            problem_set=debug_fix_setup["problem_set"],
+            submission_type="debug_fix",
+            raw_input=code,
+            processed_code=code,
+            celery_task_id="task-debug-fix-idempotent",
+        )
+
+        with patch("purplex.problems_app.tasks.pipeline.publish_progress"):
+            result = execute_debug_fix_pipeline.apply(
+                args=[
+                    debug_fix_setup["problem"].id,
+                    code,
+                    debug_fix_setup["user"].id,
+                    debug_fix_setup["problem_set"].id,
+                ],
+                task_id="task-debug-fix-idempotent",
+            ).result
+
+        assert result["idempotent_hit"] is True
+        assert result["submission_id"] == str(existing.submission_id)
+        assert result["result"]["variations"] == [{"code": code}]
 
 
 @pytest.mark.django_db

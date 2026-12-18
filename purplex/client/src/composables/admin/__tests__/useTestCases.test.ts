@@ -80,4 +80,20 @@ describe('useTestCases.convertForBackend (type-aware)', () => {
     expect(out.expected_output).toBe('123');
     expect(typeof out.expected_output).toBe('string');
   });
+
+  it('round-trips strings with quotes, backslashes and newlines without compounding escapes', () => {
+    const tc = withSetup(() => useTestCases());
+    const tricky = 'hi "q" C:\\dir\nnext\tline';
+    let stored = makeCase([tricky, tricky], tricky);
+
+    // Several load -> save cycles, as on repeated problem saves.
+    for (let i = 0; i < 3; i++) {
+      tc.testCases.value = tc.convertFromBackend([stored]);
+      const [out] = tc.convertForBackend([param('str'), param('Optional[str]')], 'Any');
+      stored = makeCase(out.inputs, out.expected_output);
+    }
+
+    expect(stored.inputs).toEqual([tricky, tricky]);
+    expect(stored.expected_output).toBe(tricky);
+  });
 });
