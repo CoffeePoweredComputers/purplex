@@ -63,6 +63,9 @@ class ActivityHandler(ABC):
     implements this interface to handle its specific logic.
     """
 
+    # Programming language keys (see ``languages.LANGUAGES``) this type supports.
+    SUPPORTED_LANGUAGES: tuple[str, ...] = ("python",)
+
     @property
     @abstractmethod
     def type_name(self) -> str:

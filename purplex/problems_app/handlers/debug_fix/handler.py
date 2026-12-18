@@ -8,6 +8,7 @@ No LLM involved - student directly edits and submits code.
 import logging
 from typing import TYPE_CHECKING, Any
 
+from ...languages import language_for
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -51,13 +52,9 @@ class DebugFixHandler(ActivityHandler):
                 error=f"Code must be under {self.MAX_CODE_LENGTH} characters",
             )
 
-        # Basic Python syntax check
-        try:
-            compile(code, "<string>", "exec")
-        except SyntaxError as e:
-            return ValidationResult(
-                is_valid=False, error=f"Syntax error: {e.msg} (line {e.lineno})"
-            )
+        syntax_error = language_for(problem).syntax_precheck(code)
+        if syntax_error:
+            return ValidationResult(is_valid=False, error=syntax_error)
 
         return ValidationResult(is_valid=True)
 
@@ -167,7 +164,7 @@ class DebugFixHandler(ActivityHandler):
             },
             "input": {
                 "type": "code",
-                "language": "python",
+                "language": language_for(problem).key,
                 "label": "Fix the code below",
                 "initial_code": getattr(problem, "buggy_code", ""),
                 "min_length": self.MIN_CODE_LENGTH,

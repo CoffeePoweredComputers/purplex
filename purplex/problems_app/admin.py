@@ -295,6 +295,7 @@ class EiplProblemAdmin(admin.ModelAdmin):
             "Code Execution",
             {
                 "fields": (
+                    "programming_language",
                     "reference_solution",
                     "function_signature",
                     "function_name",
@@ -330,7 +331,15 @@ class EiplProblemAdmin(admin.ModelAdmin):
     test_cases_count.short_description = "Test Cases"
 
     def get_readonly_fields(self, request, obj=None):
-        readonly = ["slug", "created_by", "created_at", "updated_at", "version"]
+        # programming_language is locked after submissions; change it via the API.
+        readonly = [
+            "slug",
+            "programming_language",
+            "created_by",
+            "created_at",
+            "updated_at",
+            "version",
+        ]
         return readonly
 
 
@@ -377,6 +386,7 @@ class PromptProblemAdmin(admin.ModelAdmin):
             "Code Execution",
             {
                 "fields": (
+                    "programming_language",
                     "reference_solution",
                     "function_signature",
                     "function_name",
@@ -412,7 +422,14 @@ class PromptProblemAdmin(admin.ModelAdmin):
     test_cases_count.short_description = "Test Cases"
 
     def get_readonly_fields(self, request, obj=None):
-        readonly = ["slug", "created_by", "created_at", "updated_at", "version"]
+        readonly = [
+            "slug",
+            "programming_language",
+            "created_by",
+            "created_at",
+            "updated_at",
+            "version",
+        ]
         return readonly
 
 

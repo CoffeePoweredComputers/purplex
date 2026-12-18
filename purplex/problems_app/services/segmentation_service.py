@@ -6,6 +6,8 @@ import time
 
 from django.conf import settings
 
+from ..languages import DEFAULT_LANGUAGE, get_language
+
 logger = logging.getLogger(__name__)
 
 # ISO 639-1 code → human-readable language name (used for AI prompt localisation)
@@ -255,7 +257,7 @@ Segment the student's explanation and map each segment to corresponding code lin
 5. Not all code needs to be mapped — only code the student actually described
 
 REFERENCE CODE:
-```python
+```{get_language(DEFAULT_LANGUAGE).fence}
 {reference_code}
 ```"""
         ]

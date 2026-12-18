@@ -2,6 +2,8 @@
 
 import re
 
+from ..languages import DEFAULT_LANGUAGE, LANGUAGES, get_language
+
 
 class ProblemValidationService:
     """Service for validating problem definitions and user inputs"""
@@ -132,20 +134,47 @@ class ProblemValidationService:
 
         # Extract and validate function name from reference solution if not provided
         if not data.get("function_name"):
-            function_name_match = re.match(r"def\s+(\w+)\s*\(", ref_solution)
-            if not function_name_match:
+            language = get_language(
+                data.get("programming_language") or DEFAULT_LANGUAGE
+            )
+            extracted_name = language.extract_function_name(ref_solution)
+            if extracted_name is None:
                 return (
                     False,
                     "Reference solution must contain a valid function definition with a function name",
                 )
             # Optionally validate the extracted function name
-            extracted_name = function_name_match.group(1)
             is_valid, error = ProblemValidationService.validate_function_name(
                 extracted_name
             )
             if not is_valid:
                 return False, f"Function name in reference solution is invalid: {error}"
 
+        return True, None
+
+    @staticmethod
+    def validate_programming_language(
+        problem_type: str, language: str
+    ) -> tuple[bool, str | None]:
+        """Validate that a problem type supports a programming language.
+
+        Args:
+            problem_type: Registered handler type, e.g. ``"eipl"``.
+            language: Programming language key, e.g. ``"python"``.
+
+        Returns:
+            (is_valid, error_message)
+        """
+        from ..handlers import get_handler
+
+        if language not in LANGUAGES:
+            return False, f"Unknown programming language: '{language}'"
+        if language not in get_handler(problem_type).SUPPORTED_LANGUAGES:
+            return (
+                False,
+                f"{LANGUAGES[language].label} is not supported for "
+                f"'{problem_type}' problems",
+            )
         return True, None
 
     @staticmethod

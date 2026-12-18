@@ -5,6 +5,8 @@ from typing import Any
 
 from django.conf import settings
 
+from ..languages import DEFAULT_LANGUAGE, Language, get_language, language_for
+
 logger = logging.getLogger(__name__)
 
 _NUMBER_WORDS = {
@@ -21,7 +23,9 @@ _NUMBER_WORDS = {
 }
 
 
-def _variation_system_prompt(function_name: str, count: int) -> str:
+def _variation_system_prompt(
+    function_name: str, count: int, language: Language | None = None
+) -> str:
     """Build the system prompt asking the LLM for ``count`` implementations.
 
     The mock LLM (``mock_openai.py``) recognises this prompt by its
@@ -31,6 +35,7 @@ def _variation_system_prompt(function_name: str, count: int) -> str:
     """
     if count < 1:
         raise ValueError(f"count must be at least 1, got {count}")
+    language = language or get_language(DEFAULT_LANGUAGE)
     number = _NUMBER_WORDS.get(count, str(count))
     if count == 1:
         request = (
@@ -56,7 +61,7 @@ def _variation_system_prompt(function_name: str, count: int) -> str:
         else [f"implementation {i}" for i in range(1, count + 1)]
     )
     stubs = "".join(
-        f"```python\ndef {function_name}(...):\n    # {label}\n```\n"
+        f"```{language.fence}\n{language.function_stub(function_name, label)}\n```\n"
         for label in labels
     )
     return (
@@ -145,7 +150,10 @@ class AITestGenerationService:
             }
 
         try:
-            system_prompt = _variation_system_prompt(problem.function_name, count)
+            language = language_for(problem)
+            system_prompt = _variation_system_prompt(
+                problem.function_name, count, language
+            )
 
             # Build messages for AI API call
             messages = [
@@ -171,20 +179,18 @@ class AITestGenerationService:
             # Extract code blocks
             import re
 
-            code_blocks = re.findall(r"```python\n(.*?)\n```", content, re.DOTALL)
+            code_blocks = re.findall(
+                rf"```{re.escape(language.fence)}\n(.*?)\n```", content, re.DOTALL
+            )
 
             # If no code blocks found, try splitting by function definitions
             if not code_blocks:
-                # Split by 'def' and reconstruct
-                parts = content.split("def ")
-                code_blocks = []
-                for part in parts[1:]:  # Skip first empty part
-                    code_blocks.append("def " + part.strip())
+                code_blocks = language.split_functions(content)
 
             # Validate that we have the expected function name
             valid_variations = []
             for code in code_blocks:
-                if f"def {problem.function_name}" in code:
+                if language.defines_function(code, problem.function_name):
                     valid_variations.append(code.strip())
 
             # Require exactly ``count`` variations for a successful generation

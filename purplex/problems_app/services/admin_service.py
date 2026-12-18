@@ -376,6 +376,41 @@ class AdminProblemService:
         return ProblemRepository.create(**validated_data)
 
     @staticmethod
+    def validate_programming_language(
+        problem_type: str, language: str, problem: Optional["Problem"] = None
+    ) -> str | None:
+        """Check a programming language for a new or existing problem.
+
+        The language must be supported by the problem type's handler, and an
+        existing problem's language cannot change once it has submissions.
+
+        Args:
+            problem_type: Registered handler type, e.g. ``"eipl"``.
+            language: Requested programming language key.
+            problem: The problem being updated, or ``None`` on create.
+
+        Returns:
+            An error message, or ``None`` if the language is acceptable.
+        """
+        from purplex.submissions.repositories import SubmissionRepository
+
+        from .validation_service import ProblemValidationService
+
+        is_valid, error = ProblemValidationService.validate_programming_language(
+            problem_type, language
+        )
+        if not is_valid:
+            return error
+        if problem is not None and language != problem.programming_language:
+            submission_count = SubmissionRepository.count_for_problem(problem)
+            if submission_count:
+                return (
+                    "The programming language cannot be changed because this "
+                    f"problem has {submission_count} student submission(s)."
+                )
+        return None
+
+    @staticmethod
     def update_problem(instance: "Problem", validated_data: dict) -> "Problem":
         """
         Update an existing problem.

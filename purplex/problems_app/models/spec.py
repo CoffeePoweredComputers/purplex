@@ -7,11 +7,10 @@ Hierarchy:
   - PromptProblem - student explains image
 """
 
-import re
-
 from django.core.exceptions import ValidationError
 from django.db import models
 
+from ..languages import language_for
 from .base import Problem
 
 
@@ -101,17 +100,18 @@ class SpecProblem(Problem):
             raise ValidationError(
                 {"function_signature": "Required for this problem type"}
             )
-        if self.function_name and not self.function_name.isidentifier():
+        language = language_for(self)
+        if self.function_name and not language.is_identifier(self.function_name):
             raise ValidationError(
-                {"function_name": "Must be a valid Python identifier"}
+                {"function_name": f"Must be a valid {language.label} identifier"}
             )
 
     def save(self, *args, **kwargs):
         """Auto-extract function_name from reference_solution if not provided."""
         if not self.function_name and self.reference_solution:
-            match = re.match(r"def\s+(\w+)\s*\(", self.reference_solution)
-            if match:
-                self.function_name = match.group(1)
+            name = language_for(self).extract_function_name(self.reference_solution)
+            if name is not None:
+                self.function_name = name
         super().save(*args, **kwargs)
 
 
