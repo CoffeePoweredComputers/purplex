@@ -765,9 +765,9 @@ class AdminSubmissionListView(APIView):
 
                 # Get user progress for this problem/problem_set/course context
                 user_progress = None
-                if hasattr(submission.user, "userprogress"):
+                if submission.user is not None:
                     # Find matching progress from prefetched data
-                    for prog in submission.user.userprogress.all():
+                    for prog in submission.user.userprogress_set.all():
                         if (
                             prog.problem_id == submission.problem_id
                             and prog.problem_set_id == submission.problem_set_id

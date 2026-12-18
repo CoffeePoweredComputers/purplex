@@ -12,6 +12,8 @@ from purplex.users_app.services.data_export_service import DataExportService
 from tests.factories import (
     AgeVerificationFactory,
     DataPrincipalNomineeFactory,
+    DebugFixProblemFactory,
+    SubmissionFactory,
     UserConsentFactory,
 )
 
@@ -81,3 +83,21 @@ class TestExportUserData:
         assert data["profile"]["username"] == "barebones"
         # Should not have role/language since no profile
         assert "role" not in data["profile"]
+
+
+class TestExportSubmissions:
+    """Exported submissions say which language the code is in."""
+
+    def test_submission_carries_programming_language(self, user):
+        SubmissionFactory(
+            user=user,
+            problem=DebugFixProblemFactory(java=True),
+            submission_type="debug_fix",
+            raw_input="public static int add(int a, int b) { return a + b; }",
+        )
+        SubmissionFactory(user=user)
+
+        data = DataExportService.export_user_data(user)
+
+        languages = sorted(s["programming_language"] for s in data["submissions"])
+        assert languages == ["java", "python"]

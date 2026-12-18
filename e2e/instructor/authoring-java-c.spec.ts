@@ -1,0 +1,146 @@
+/**
+ * E2E Tests: Authoring Java and C problems
+ *
+ * The language selector (BasicInfoSection, #programming_language) lists the
+ * languages the server enables for the chosen problem type, and is hidden
+ * when only Python is left. For a language other than Python the free-text
+ * def input is replaced by the structured SignatureForm, which writes the
+ * canonical def string into function_signature.
+ *
+ * Needs ENABLED_PROGRAMMING_LANGUAGES=python,java,c on the server and the
+ * sandbox image (Test All Cases compiles and runs the reference solution).
+ */
+
+import { test, expect, Page } from '@playwright/test';
+import {
+  goToNewProblem,
+  fillBasicInfo,
+  verifyProblemExists,
+  cleanupProblem,
+  uniqueTitle,
+} from '../helpers/instructor';
+
+/** Set an Ace editor's text through Ace itself (index 0 = reference, 1 = buggy). */
+async function setAce(page: Page, index: number, text: string) {
+  const editor = page.locator('.problem-form .ace_editor').nth(index);
+  await editor.waitFor({ state: 'visible' });
+  await editor.evaluate((el: any, value: string) => {
+    el.env.editor.setValue(value, -1);
+  }, text);
+  await page.waitForTimeout(300);
+}
+
+const JAVA_REFERENCE = `public static int triple(int x) {
+    return x * 3;
+}`;
+const JAVA_BUGGY = `public static int triple(int x) {
+    return x + 3;
+}`;
+
+test.describe('Java and C authoring', () => {
+  const createdSlugs: string[] = [];
+
+  test.afterEach(async ({ page }) => {
+    for (const slug of createdSlugs) {
+      await cleanupProblem(page, slug).catch(() => {});
+    }
+    createdSlugs.length = 0;
+  });
+
+  test('author a Java Debug & Fix problem through the UI', async ({ page }) => {
+    test.setTimeout(90_000);
+    const title = uniqueTitle('E2E Java DebugFix');
+
+    await goToNewProblem(page, 'debug_fix');
+    const language = page.locator('#programming_language');
+    await expect(language).toBeVisible();
+    await language.selectOption('java');
+
+    await fillBasicInfo(page, { title, description: 'Triple the number' });
+
+    // Structured signature form instead of the def text box.
+    await page.locator('#function_signature').fill('triple');
+    await page.getByRole('button', { name: '+ Add parameter' }).click();
+    await page.getByRole('textbox', { name: 'Name of parameter 1' }).fill('x');
+    await page.getByRole('combobox', { name: 'Type of parameter 1' }).selectOption('int');
+    await page.locator('#signature_return_type').selectOption('int');
+    await expect(page.locator('#signature_rendered')).toHaveValue(
+      'public static int triple(int x)',
+    );
+
+    await setAce(page, 0, JAVA_REFERENCE);
+    await setAce(page, 1, JAVA_BUGGY);
+
+    await page.getByRole('button', { name: '+ Add Test' }).click();
+    const params = page.locator('.test-case').last().locator('.param-input');
+    await expect(params).toHaveCount(2);
+    await params.nth(0).fill('4');
+    await params.nth(1).fill('12');
+
+    // The reference solution compiles and passes before the problem is saved.
+    const testAll = page.getByRole('button', { name: 'Test All Cases' });
+    await expect(testAll).toBeEnabled();
+    await testAll.click();
+    await expect(page.locator('.status-badge.status-passed')).toHaveCount(1, { timeout: 30_000 });
+    await expect(page.locator('.status-badge.status-failed')).toHaveCount(0);
+
+    const saveResponse = page.waitForResponse(
+      (resp) => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: /save/i }).click();
+    const response = await saveResponse;
+    const body = await response.json();
+    expect(response.status(), JSON.stringify(body)).toBe(201);
+    createdSlugs.push(body.slug);
+
+    const data = await verifyProblemExists(page, body.slug);
+    expect(data.programming_language).toBe('java');
+    // The form writes the def with a trailing colon, as Python authors type it.
+    expect(data.function_signature).toBe('def triple(x: int) -> int:');
+    expect(data.reference_solution).toContain('return x * 3;');
+    expect(data.buggy_code).toContain('return x + 3;');
+  });
+
+  test('C renders arrays with a length parameter', async ({ page }) => {
+    await goToNewProblem(page, 'eipl');
+    await page.locator('#programming_language').selectOption('c');
+
+    await page.locator('#function_signature').fill('total');
+    await page.getByRole('button', { name: '+ Add parameter' }).click();
+    await page.getByRole('textbox', { name: 'Name of parameter 1' }).fill('nums');
+    await page.getByRole('combobox', { name: 'Type of parameter 1' }).selectOption('list[int]');
+    await page.locator('#signature_return_type').selectOption('int');
+    await expect(page.locator('#signature_rendered')).toHaveValue(
+      'int total(const int* nums, int nums_len)',
+    );
+  });
+
+  for (const type of ['debug_fix', 'eipl', 'prompt']) {
+    test(`${type} offers Python, Java and C`, async ({ page }) => {
+      await goToNewProblem(page, type);
+      const options = page.locator('#programming_language option');
+      await expect(options).toHaveText(['Python', 'Java', 'C']);
+    });
+  }
+
+  test('switching a Java problem to Refute drops Java', async ({ page }) => {
+    await goToNewProblem(page, 'debug_fix');
+    await page.locator('#programming_language').selectOption('java');
+
+    await page.locator('#problem_type').selectOption({ label: 'Refute: Find Counterexample' });
+    await expect(page.locator('#programming_language')).toHaveCount(0);
+
+    await page.locator('#problem_type').selectOption({ label: 'Debug and Fix Code' });
+    await expect(page.locator('#programming_language')).toHaveValue('python');
+  });
+
+  for (const type of ['probeable_code', 'probeable_spec', 'refute']) {
+    test(`${type} offers no language choice (Python only)`, async ({ page }) => {
+      await goToNewProblem(page, type);
+      // The form has loaded: the title field is there, the selector is not.
+      await expect(page.locator('#title')).toBeVisible();
+      await expect(page.locator('#programming_language')).toHaveCount(0);
+      await expect(page.locator('#signature_rendered')).toHaveCount(0);
+    });
+  }
+});

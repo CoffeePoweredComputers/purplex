@@ -44,6 +44,36 @@ export async function submitCodeAndWait(
 }
 
 /**
+ * Debug-fix version of submitCodeAndWait: put `code` in the editor, submit
+ * it, and wait for the pass/fail summary bar of the graded result
+ * (CodeSubmissionFeedback's grouped layout, not the probeable ladder).
+ */
+export async function submitDebugFixAndWait(
+  page: Page,
+  code: string,
+  timeout = 60_000,
+): Promise<void> {
+  await setAceEditorValue(page, '#codeEditor', code);
+
+  const submitButton = page.locator('#submitButton');
+  await expect(submitButton).toBeEnabled();
+
+  const responsePromise = page.waitForResponse(
+    (resp) => SUBMIT_URL.test(new URL(resp.url()).pathname) && resp.request().method() === 'POST',
+    { timeout },
+  );
+  await submitButton.click();
+  const response = await responsePromise;
+  if (!response.ok()) {
+    throw new Error(
+      `submitDebugFixAndWait: POST /api/submit/ returned ${response.status()}: ${await response.text()}`,
+    );
+  }
+
+  await expect(page.locator(codeFeedback.summaryBar)).toBeVisible({ timeout });
+}
+
+/**
  * Submit code that the API rejects as invalid (e.g. a syntax error) and return
  * the message the user sees.
  *

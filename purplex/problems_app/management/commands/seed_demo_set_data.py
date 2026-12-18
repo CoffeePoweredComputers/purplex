@@ -735,6 +735,11 @@ class Command(BaseCommand):
         self._report("CourseProblemSet", "demo-problems -> problem-demo-set", created)
 
         # ==================================================================
+        # 8. Java and C problems (only when the server enables both)
+        # ==================================================================
+        self._seed_compiled_languages(course, instructor, due_date)
+
+        # ==================================================================
         # Summary
         # ==================================================================
         self.stdout.write(
@@ -750,6 +755,146 @@ class Command(BaseCommand):
                 f"  Due date: 2026-04-27 23:59:59"
             )
         )
+
+    def _seed_compiled_languages(self, course, instructor, due_date):
+        """Seed the demo-java-c problem set: one Java and one C EiPL problem.
+
+        Skipped unless ENABLED_PROGRAMMING_LANGUAGES lists java and c: the
+        release switch decides whether students see these languages.
+        """
+        from django.conf import settings
+
+        from purplex.problems_app.models import (
+            CourseProblemSet,
+            EiplProblem,
+            ProblemSet,
+            ProblemSetMembership,
+            TestCase,
+        )
+
+        enabled = set(getattr(settings, "ENABLED_PROGRAMMING_LANGUAGES", ()))
+        if not {"java", "c"} <= enabled:
+            self.stdout.write(
+                "  Skipped Java/C demo problems "
+                "(ENABLED_PROGRAMMING_LANGUAGES does not list java and c)"
+            )
+            return
+
+        specs = [
+            (
+                "demo-java-count-above",
+                {
+                    "title": "Code Reading D (Java)",
+                    "programming_language": "java",
+                    "function_signature": (
+                        "def funcD(nums: list[int], limit: int) -> int"
+                    ),
+                    "function_name": "funcD",
+                    "reference_solution": (
+                        "public static int funcD(int[] nums, int limit) {\n"
+                        "    int count = 0;\n"
+                        "    for (int n : nums) {\n"
+                        "        if (n > limit) {\n"
+                        "            count++;\n"
+                        "        }\n"
+                        "    }\n"
+                        "    return count;\n"
+                        "}"
+                    ),
+                },
+                [
+                    ([[1, 5, 9], 4], 2, True),
+                    ([[], 0], 0, True),
+                    ([[3, 3, 3], 3], 0, False),
+                    ([[-2, -1, 0], -2], 2, False),
+                ],
+            ),
+            (
+                "demo-c-last-index",
+                {
+                    "title": "Code Reading E (C)",
+                    "programming_language": "c",
+                    "function_signature": (
+                        "def funcE(nums: list[int], target: int) -> int"
+                    ),
+                    "function_name": "funcE",
+                    "reference_solution": (
+                        "int funcE(const int* nums, int nums_len, int target) {\n"
+                        "    for (int i = nums_len - 1; i >= 0; i--) {\n"
+                        "        if (nums[i] == target) {\n"
+                        "            return i;\n"
+                        "        }\n"
+                        "    }\n"
+                        "    return -1;\n"
+                        "}"
+                    ),
+                },
+                [
+                    ([[4, 2, 4], 4], 2, True),
+                    ([[1, 2], 3], -1, True),
+                    ([[], 1], -1, False),
+                    ([[7], 7], 0, False),
+                ],
+            ),
+        ]
+
+        problem_set, created = ProblemSet.objects.get_or_create(
+            slug="demo-java-c",
+            defaults={
+                "title": "Demo Problems in Java and C",
+                "description": "Explain code written in Java and C.",
+                "is_public": True,
+                "created_by": instructor,
+            },
+        )
+        self._report("ProblemSet", "demo-java-c", created)
+
+        for order, (slug, defaults, cases) in enumerate(specs):
+            problem, created = EiplProblem.objects.get_or_create(
+                slug=slug,
+                defaults={
+                    **defaults,
+                    "description": (
+                        "Read the function below and explain what it does "
+                        "in plain language."
+                    ),
+                    "difficulty": "easy",
+                    "is_active": True,
+                    "created_by": instructor,
+                },
+            )
+            self._report("EiplProblem", slug, created)
+
+            for tc_order, (inputs, expected, is_sample) in enumerate(cases):
+                _, created = TestCase.objects.get_or_create(
+                    problem=problem,
+                    inputs=inputs,
+                    expected_output=expected,
+                    defaults={
+                        "is_sample": is_sample,
+                        "is_hidden": not is_sample,
+                        "order": tc_order,
+                        "description": f"{problem.function_name}{inputs}",
+                    },
+                )
+                self._report("TestCase", f"{slug} inputs={inputs}", created)
+
+            _, created = ProblemSetMembership.objects.get_or_create(
+                problem_set=problem_set, problem=problem, defaults={"order": order}
+            )
+            self._report("ProblemSetMembership", slug, created)
+
+        _, created = CourseProblemSet.objects.update_or_create(
+            course=course,
+            problem_set=problem_set,
+            defaults={
+                "order": 2,
+                "due_date": due_date,
+                "deadline_type": "soft",
+                "is_required": False,
+            },
+        )
+        self._report("CourseProblemSet", "demo-java-c -> problem-demo-set", created)
 
     def _report(self, model_name: str, identifier: str, created: bool):
         """Print whether an object was created or already existed."""

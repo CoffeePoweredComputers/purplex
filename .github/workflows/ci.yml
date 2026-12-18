@@ -16,6 +16,7 @@ on:
       - 'requirements.txt'
       - 'requirements.in'
       - 'Dockerfile*'
+      - 'docker/sandbox/**'
       - 'pyproject.toml'
       - '.github/workflows/ci.yml'
   pull_request:
@@ -302,6 +303,106 @@ jobs:
           flags: integration-tests
           name: integration-tests
           fail_ci_if_error: false
+
+  # Runs submitted-code tests (Python, Java, C) in the real sandbox image
+  # against the runner's Docker daemon: tests/sandbox, marker docker_sandbox.
+  # Not part of test-summary, so it does not gate the summary check.
+  test-sandbox:
+    name: Sandbox Tests (real Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: purplex_test
+          POSTGRES_PASSWORD: testpass
+          POSTGRES_DB: purplex_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    env:
+      DATABASE_URL: postgresql://purplex_test:testpass@localhost:5432/purplex_test
+      REDIS_URL: redis://localhost:6379/0
+      DJANGO_SECRET_KEY: test-secret-key-ci
+      DJANGO_SETTINGS_MODULE: purplex.settings
+      PURPLEX_ENV: development
+      USE_MOCK_FIREBASE: true
+      USE_MOCK_OPENAI: true
+      DISABLE_FILE_LOGGING: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Cache Python dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Read the sandbox image tag
+        id: sandbox
+        shell: bash
+        # Settings print a configuration summary first; the tag is the last line.
+        run: |
+          image=$(python manage.py shell -c "from django.conf import settings; print(settings.CODE_EXECUTION['DOCKER_IMAGE'])" | tail -n 1)
+          test -n "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Same context and tag as `python manage.py build_sandbox_image`, with
+      # the layers cached between runs (the JDK, gcc and the javac CDS archive
+      # make an uncached build slow).
+      - name: Build sandbox image
+        uses: docker/build-push-action@v5
+        with:
+          context: docker/sandbox
+          load: true
+          push: false
+          tags: ${{ steps.sandbox.outputs.image }}
+          cache-from: type=gha,scope=sandbox
+          cache-to: type=gha,scope=sandbox,mode=max
+
+      # The tests skip themselves without Docker or the image; here a skip
+      # means the job tested nothing, so it fails.
+      - name: Run sandbox tests
+        shell: bash
+        run: |
+          pytest tests/sandbox -m docker_sandbox -rs --create-db 2>&1 | tee sandbox-tests.log
+          if grep -q "^SKIPPED" sandbox-tests.log; then
+            echo "::error::Sandbox tests were skipped (no Docker daemon or no image)"
+            exit 1
+          fi
 
   test-frontend:
     name: Test Frontend

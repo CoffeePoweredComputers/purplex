@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Purplex is an educational coding challenge platform with AI-powered problem generation, real-time Docker-based code execution, and comprehensive progress tracking. It features an EiPL (Explain in Plain Language) submission system and a multi-modal hint system (Variable Fade, Subgoal Highlighting, Suggested Trace).
+Purplex is an educational coding challenge platform with AI-powered problem generation, real-time Docker-based code execution (Python, plus Java and C for Debug-fix, EiPL and Prompt problems; see `docs/development/JAVA_C_PROBLEMS.md`), and comprehensive progress tracking. It features an EiPL (Explain in Plain Language) submission system and a multi-modal hint system (Variable Fade, Subgoal Highlighting, Suggested Trace).
 
 ## Tech Stack
 
@@ -13,7 +13,7 @@ Purplex is an educational coding challenge platform with AI-powered problem gene
 - **Database**: PostgreSQL 15
 - **Task Queue**: Celery 5.x with Redis broker + gevent workers
 - **Auth**: Firebase Authentication (mock in dev)
-- **Code Execution**: Docker containers via Docker-in-Docker
+- **Code Execution**: Docker containers via Docker-in-Docker; one sandbox image, `purplex/sandbox:2` (`python manage.py build_sandbox_image`), runs Python, Java and C
 - **AI**: OpenAI SDK (works with any OpenAI-compatible API — OpenAI, Meta Llama, VT ARC, etc.)
 
 ## Development Commands
@@ -41,6 +41,7 @@ pytest -m unit               # Unit tests only
 pytest -m integration        # Integration tests only
 pytest -m "not slow"         # Skip slow tests
 pytest -k test_name          # Run specific test by name
+pytest -m docker_sandbox tests/sandbox  # Real sandbox image (needs Docker + build_sandbox_image)
 
 # Frontend tests
 cd purplex/client && yarn test
@@ -73,6 +74,7 @@ COMPOSE_PROFILES=development docker-compose build web-dev celery-dev
 - `purplex/problems_app/` - Problems, problem sets, courses, hints, test cases, user progress tracking (`models/progress.py`)
 - `purplex/submissions/` - Code submissions, execution results, scoring
 - `purplex/users_app/` - User management, Firebase integration
+- `purplex/problems_app/languages/` - Programming language registry (Python, Java, C): signatures, literals, sandbox harnesses. Java/C are enabled by `ENABLED_PROGRAMMING_LANGUAGES`
 
 ### Key Patterns
 

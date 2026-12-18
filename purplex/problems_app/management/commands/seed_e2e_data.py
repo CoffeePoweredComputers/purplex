@@ -763,6 +763,18 @@ class Command(BaseCommand):
         self._seed_probeable_workflows(course, instructor, now)
 
         # ------------------------------------------------------------------
+        # 5c. Java and C problems (e2e-languages), soft deadline in 30 days
+        #
+        # URL: /courses/CS101-2024/problem-set/e2e-languages?p=<index>
+        #   p=0  e2e-java-debugfix-1  isSorted, >= instead of >
+        #   p=1  e2e-java-eipl-1      sumPositives
+        #   p=2  e2e-java-prompt-1    maxOf, function table
+        #   p=3  e2e-c-debugfix-1     sumArray, loop starts at 1
+        #   p=4  e2e-c-eipl-1         countZeros
+        # ------------------------------------------------------------------
+        self._seed_compiled_languages(course, admin, now)
+
+        # ------------------------------------------------------------------
         # 6. Hints for e2e-eipl-1
         # ------------------------------------------------------------------
         _, created = ProblemHint.objects.get_or_create(
@@ -1147,6 +1159,242 @@ class Command(BaseCommand):
             },
         )
         self._report("CourseProblemSet", "e2e-probeable -> CS101-2024", created)
+
+    def _seed_compiled_languages(self, course, owner, now):
+        """Seed the e2e-languages problem set: Java and C problems.
+
+        Owned by ``admin``, not ``instructor``: the instructor's problem list
+        is paginated (25 per page, newest first) and specs expect the oldest
+        seeded instructor problems on its first page.
+
+        The signatures stay canonical Python ``def`` strings; the language
+        renders them (``list[int]`` is ``int[]`` in Java and
+        ``const int* nums, int nums_len`` in C). Test values are JSON.
+        """
+        from datetime import timedelta
+
+        from purplex.problems_app.models import (
+            CourseProblemSet,
+            DebugFixProblem,
+            EiplProblem,
+            ProblemSet,
+            ProblemSetMembership,
+            PromptProblem,
+            TestCase,
+        )
+
+        java_is_sorted = (
+            "public static boolean isSorted(int[] nums) {\n"
+            "    for (int i = 0; i + 1 < nums.length; i++) {\n"
+            "        if (nums[i] > nums[i + 1]) {\n"
+            "            return false;\n"
+            "        }\n"
+            "    }\n"
+            "    return true;\n"
+            "}"
+        )
+        c_sum_array = (
+            "int sumArray(const int* nums, int nums_len) {\n"
+            "    int total = 0;\n"
+            "    for (int i = 0; i < nums_len; i++) {\n"
+            "        total += nums[i];\n"
+            "    }\n"
+            "    return total;\n"
+            "}"
+        )
+
+        # (model, slug, defaults, test cases as (inputs, expected, is_sample))
+        specs = [
+            (
+                DebugFixProblem,
+                "e2e-java-debugfix-1",
+                {
+                    "title": "E2E Java: Fix isSorted",
+                    "description": (
+                        "isSorted should return true when the numbers never "
+                        "decrease, but it rejects equal neighbours."
+                    ),
+                    "programming_language": "java",
+                    "function_signature": "def isSorted(nums: list[int]) -> bool",
+                    "function_name": "isSorted",
+                    "reference_solution": java_is_sorted,
+                    "buggy_code": java_is_sorted.replace(
+                        "nums[i] > nums[i + 1]", "nums[i] >= nums[i + 1]"
+                    ),
+                    "bug_hints": [
+                        {"level": 1, "text": "What about equal neighbours?"},
+                    ],
+                },
+                [
+                    ([[1, 2, 3]], True, True),
+                    ([[3, 1]], False, True),
+                    ([[1, 1, 2]], True, True),
+                    ([[]], True, False),
+                ],
+            ),
+            (
+                EiplProblem,
+                "e2e-java-eipl-1",
+                {
+                    "title": "E2E Java: Explain sumPositives",
+                    "description": "Explain what this method does in plain language.",
+                    "programming_language": "java",
+                    "function_signature": "def sumPositives(nums: list[int]) -> int",
+                    "function_name": "sumPositives",
+                    "reference_solution": (
+                        "public static int sumPositives(int[] nums) {\n"
+                        "    int total = 0;\n"
+                        "    for (int n : nums) {\n"
+                        "        if (n > 0) {\n"
+                        "            total += n;\n"
+                        "        }\n"
+                        "    }\n"
+                        "    return total;\n"
+                        "}"
+                    ),
+                },
+                [
+                    ([[1, -2, 3]], 4, True),
+                    ([[-5]], 0, True),
+                    ([[]], 0, False),
+                ],
+            ),
+            (
+                PromptProblem,
+                "e2e-java-prompt-1",
+                {
+                    "title": "E2E Java: Describe maxOf",
+                    "description": (
+                        "Look at the function call table and describe what "
+                        "the method does."
+                    ),
+                    "programming_language": "java",
+                    "function_signature": "def maxOf(a: int, b: int) -> int",
+                    "function_name": "maxOf",
+                    "reference_solution": (
+                        "public static int maxOf(int a, int b) {\n"
+                        "    return a > b ? a : b;\n"
+                        "}"
+                    ),
+                    "display_mode": "function_table",
+                    "display_data": {
+                        "schema_version": 1,
+                        "calls": [
+                            {"args": [2, 7], "return_value": 7},
+                            {"args": [9, 4], "return_value": 9},
+                            {"args": [-1, -3], "return_value": -1},
+                        ],
+                    },
+                },
+                [([2, 7], 7, True), ([9, 4], 9, True), ([-1, -3], -1, False)],
+            ),
+            (
+                DebugFixProblem,
+                "e2e-c-debugfix-1",
+                {
+                    "title": "E2E C: Fix sumArray",
+                    "description": (
+                        "sumArray should add up every element, but it skips one."
+                    ),
+                    "programming_language": "c",
+                    "function_signature": "def sumArray(nums: list[int]) -> int",
+                    "function_name": "sumArray",
+                    "reference_solution": c_sum_array,
+                    "buggy_code": c_sum_array.replace("int i = 0;", "int i = 1;"),
+                    "bug_hints": [
+                        {"level": 1, "text": "Where does the loop start?"},
+                    ],
+                },
+                [
+                    ([[1, 2, 3]], 6, True),
+                    ([[5]], 5, True),
+                    ([[]], 0, False),
+                ],
+            ),
+            (
+                EiplProblem,
+                "e2e-c-eipl-1",
+                {
+                    "title": "E2E C: Explain countZeros",
+                    "description": "Explain what this function does in plain language.",
+                    "programming_language": "c",
+                    "function_signature": "def countZeros(nums: list[int]) -> int",
+                    "function_name": "countZeros",
+                    "reference_solution": (
+                        "int countZeros(const int* nums, int nums_len) {\n"
+                        "    int count = 0;\n"
+                        "    for (int i = 0; i < nums_len; i++) {\n"
+                        "        if (nums[i] == 0) {\n"
+                        "            count++;\n"
+                        "        }\n"
+                        "    }\n"
+                        "    return count;\n"
+                        "}"
+                    ),
+                },
+                [
+                    ([[0, 1, 0]], 2, True),
+                    ([[4, 5]], 0, True),
+                    ([[]], 0, False),
+                ],
+            ),
+        ]
+
+        problem_set, created = ProblemSet.objects.get_or_create(
+            slug="e2e-languages",
+            defaults={
+                "title": "E2E Java and C",
+                "description": "Java and C problems for E2E tests",
+                "is_public": True,
+                "created_by": owner,
+            },
+        )
+        self._report("ProblemSet", "e2e-languages", created)
+
+        for index, (model, slug, defaults, cases) in enumerate(specs):
+            problem, created = model.objects.get_or_create(
+                slug=slug,
+                defaults={
+                    **defaults,
+                    "difficulty": "beginner",
+                    "is_active": True,
+                    "created_by": owner,
+                },
+            )
+            self._report(model.__name__, slug, created)
+
+            for order, (inputs, expected, is_sample) in enumerate(cases):
+                _, created = TestCase.objects.get_or_create(
+                    problem=problem,
+                    inputs=inputs,
+                    expected_output=expected,
+                    defaults={
+                        "is_sample": is_sample,
+                        "is_hidden": not is_sample,
+                        "order": order,
+                        "description": f"{problem.function_name}{inputs}",
+                    },
+                )
+                self._report(f"TestCase ({slug})", f"inputs={inputs}", created)
+
+            _, created = ProblemSetMembership.objects.get_or_create(
+                problem_set=problem_set,
+                problem=problem,
+                defaults={"order": index},
+            )
+            self._report("ProblemSetMembership (languages)", slug, created)
+
+        _, created = CourseProblemSet.objects.update_or_create(
+            course=course,
+            problem_set=problem_set,
+            defaults={
+                "order": 5,
+                "due_date": now + timedelta(days=30),
+                "deadline_type": "soft",
+                "is_required": True,
+            },
+        )
+        self._report("CourseProblemSet", "e2e-languages -> CS101-2024", created)
 
     def _report(self, model_name: str, identifier: str, created: bool):
         """Print whether an object was created or already existed."""
