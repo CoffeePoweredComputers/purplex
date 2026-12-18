@@ -137,6 +137,7 @@ class InstructorCourseSubmissionsView(APIView):
                         submission.problem_set.slug if submission.problem_set else None
                     ),
                     "submission_type": submission.submission_type,
+                    "programming_language": submission.programming_language,
                     "score": submission.score,
                     "status": submission.completion_status,
                     "comprehension_level": submission.comprehension_level,

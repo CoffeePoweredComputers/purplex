@@ -111,7 +111,9 @@
 
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue';
-import { type TokenizedLine, tokenizePython } from '@/utils/pythonTokenizer';
+import { tokenizeCode, type TokenizedLine } from '../../utils/codeTokenizer';
+import { ensureAceMode, isAceModeReady } from '../../utils/aceModes';
+import { aceModeFor, loadProgrammingLanguages } from '../../composables/useProgrammingLanguages';
 import { log } from '@/utils/logger';
 
 // Define types for the component
@@ -144,6 +146,11 @@ export default defineComponent({
       type: String,
       required: true,
       default: ''
+    },
+    /** Programming language of the reference code (Python when absent) */
+    language: {
+      type: String as PropType<string | null>,
+      default: null
     }
   },
   data() {
@@ -151,7 +158,8 @@ export default defineComponent({
       activeSegment: null as number | null,
       selectedSegment: null as number | null,
       canvasWidth: 200 as number,
-      canvasHeight: 400 as number
+      canvasHeight: 400 as number,
+      modeLoads: 0 as number
     };
   },
   computed: {
@@ -160,8 +168,16 @@ export default defineComponent({
       return this.referenceCode.split('\n');
     },
 
+    aceMode(): string {
+      return aceModeFor(this.language);
+    },
+
     tokenizedLines(): TokenizedLine[] {
-      return tokenizePython(this.referenceCode);
+      // Reading modeLoads makes this recompute once a mode has loaded.
+      // Until then the lines show unhighlighted; segment highlighting is
+      // per line either way.
+      void this.modeLoads;
+      return tokenizeCode(this.referenceCode, this.aceMode);
     },
 
     segmentAnnouncement(): string {
@@ -263,6 +279,24 @@ export default defineComponent({
       }
 
       return result;
+    }
+  },
+  watch: {
+    language: {
+      handler(language: string | null): void {
+        if (language) {
+          void loadProgrammingLanguages();
+        }
+      },
+      immediate: true
+    },
+    aceMode: {
+      async handler(mode: string): Promise<void> {
+        if (!isAceModeReady(mode) && await ensureAceMode(mode)) {
+          this.modeLoads += 1;
+        }
+      },
+      immediate: true
     }
   },
   mounted() {

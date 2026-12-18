@@ -193,7 +193,8 @@
                         </button>
                       </div>
                       <Editor
-                        :value="currentCodeToDisplay || '# No code available'"
+                        :value="currentCodeToDisplay || commentLine(submissionLanguage, 'No code available')"
+                        :language="submissionLanguage ?? 'python'"
                         :read-only="true"
                         :min-lines="3"
                         :max-lines="30"
@@ -259,8 +260,8 @@
                                 <div>
                                   {{ $t('admin.submissions.got') }} <code
                                     class="actual"
-                                    :class="getValueDisplayClass(test.actual_output || test.actual)"
-                                  >{{ formatTestValue(test.actual_output || test.actual) }}</code>
+                                    :class="testResultError(test) ? 'is-error' : getValueDisplayClass(test.actual_output || test.actual)"
+                                  >{{ testResultError(test) || formatTestValue(test.actual_output || test.actual, submissionLanguage) }}</code>
                                 </div>
                               </div>
                             </div>
@@ -382,7 +383,9 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import Editor from '@/features/editor/Editor.vue'
 import SubmissionDetailContent from '@/modals/submission-detail/SubmissionDetailContent.vue'
-import { formatTestValue, getValueDisplayClass } from '@/utils/testValueFormatter'
+import { formatTestValue, getValueDisplayClass, testResultError } from '@/utils/testValueFormatter'
+import { formatCall, isPythonLanguage } from '../utils/valueFormat'
+import { commentLine } from '../composables/useProgrammingLanguages'
 import { log } from '@/utils/logger'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useResizableColumns } from '@/composables/useResizableColumns'
@@ -397,6 +400,8 @@ interface TestResult {
   expected?: unknown
   actual_output?: unknown
   actual?: unknown
+  error?: string | null
+  error_message?: string | null
 }
 
 interface Variation {
@@ -429,7 +434,7 @@ interface Submission {
   id?: string
   submission_id?: string
   user?: string
-  problem?: { title?: string } | string
+  problem?: { title?: string; function_name?: string } | string
   submitted_at?: string
   score?: number
   completion_status?: string
@@ -437,6 +442,7 @@ interface Submission {
   execution_time_ms?: number
   raw_input?: string
   processed_code?: string
+  programming_language?: string | null
   test_results?: TestResult[]
   hints_activated?: HintActivated[]
   segmentation?: Segmentation
@@ -463,6 +469,15 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+/** Programming language of the submission (Python when absent) */
+const submissionLanguage = computed(() => props.submission?.programming_language ?? null)
+
+/** Name of the problem's function, for writing test calls ('' when unknown) */
+const functionName = computed(() => {
+  const problem = props.submission?.problem
+  return typeof problem === 'object' ? (problem?.function_name ?? '') : ''
+})
 
 // Focus trap composable
 const { modalContentRef } = useFocusTrap(toRef(() => props.isVisible))
@@ -746,7 +761,7 @@ function _formatTimeSpent(seconds: number | undefined): string {
 }
 
 function formatValue(value: unknown): string {
-  return formatTestValue(value)
+  return formatTestValue(value, submissionLanguage.value)
 }
 
 function prevVariation(): void {
@@ -762,6 +777,11 @@ function nextVariation(): void {
 }
 
 function formatTestCall(test: TestResult): string {
+  // Java and C: the call as the student feedback writes it, f({1, 2}).
+  // Python keeps the text below.
+  if (!isPythonLanguage(submissionLanguage.value) && functionName.value && Array.isArray(test.inputs)) {
+    return formatCall(functionName.value, test.inputs, submissionLanguage.value)
+  }
   if (test.function_call) {
     return test.function_call
   }
@@ -1375,6 +1395,14 @@ details[open] .group-icon {
   padding: 2px 6px;
   border-radius: 3px;
   font-family: monospace;
+}
+
+.actual.is-error {
+  font-style: italic;
+
+  /* Compiler errors span several lines: keep their layout */
+  white-space: pre-wrap;
+  text-align: left;
 }
 
 /* (analysis-section-static removed — content is now in the 3-col grid) */

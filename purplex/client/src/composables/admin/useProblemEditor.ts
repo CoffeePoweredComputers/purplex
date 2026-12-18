@@ -17,10 +17,18 @@
 import { computed, type ComputedRef, type Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import axios from 'axios';
-import type { ProblemDetailed, TestExecutionResult } from '@/types';
+import type { ProblemDetailed, ProblemType, TestExecutionResult } from '@/types';
 import { problemService } from '@/services/problemService';
 import type { ContentApiService } from '@/services/contentService';
 import { log } from '@/utils/logger';
+import { parseDefSignature, renderSignature } from '../../utils/signatureForm';
+import {
+  commentLine,
+  DEFAULT_PROGRAMMING_LANGUAGE,
+  getLanguageInfo,
+  languagesForProblemType,
+  resolveLanguageKey,
+} from '../useProgrammingLanguages';
 
 // Import feature composables
 import { useProblemForm, type UseProblemFormReturn } from './useProblemForm';
@@ -79,6 +87,30 @@ export interface UseProblemEditorReturn {
   // Editing state
   currentSlug: Ref<string | null>;
   isEditing: ComputedRef<boolean>;
+  /**
+   * Programming language of the problem: as the server reports it for a
+   * loaded problem, or as chosen in the language selector (null for a new
+   * problem: the default language). Change it with setProgrammingLanguage.
+   */
+  programmingLanguage: Ref<string | null>;
+  /** The problem's language key (the default language when unset) */
+  languageKey: ComputedRef<string>;
+  /** Whether the problem is in the default language (Python) */
+  isDefaultLanguage: ComputedRef<boolean>;
+  /** Choose the problem's language (null = the default language) */
+  setProgrammingLanguage: (language: string | null) => void;
+  /**
+   * Change a new problem's type; a language the new type does not support
+   * goes back to the default language.
+   */
+  changeProblemType: (problemType: string) => void;
+  /** The server's message about the language from the last failed save */
+  languageError: Ref<string | null>;
+  /**
+   * Placeholder for the code editors: a starter function with the rendered
+   * signature for a language other than Python ('' for Python).
+   */
+  codePlaceholder: ComputedRef<string>;
 
   // High-level operations
   loadProblem: (slug: string) => Promise<void>;
@@ -112,7 +144,12 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   const form = useProblemForm();
   const ui = useUIState();
   const signature = useFunctionSignature();
-  const testCases = useTestCases();
+  // Programming language of the problem (null = default language)
+  const programmingLanguage = ref<string | null>(null);
+  // Language as last loaded or saved, to tell whether it changed
+  const savedLanguage = ref<string | null>(null);
+  const languageError = ref<string | null>(null);
+  const testCases = useTestCases({ language: programmingLanguage });
   const hints = useHintsConfig();
   const mcqOptions = useMcqOptions();
   const segmentation = useSegmentation();
@@ -145,6 +182,42 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   // ===== Computed =====
 
   const isEditing = computed(() => currentSlug.value !== null);
+
+  const languageKey = computed(() => resolveLanguageKey(programmingLanguage.value));
+
+  const isDefaultLanguage = computed(
+    () => languageKey.value === DEFAULT_PROGRAMMING_LANGUAGE
+  );
+
+  const codePlaceholder = computed(() => {
+    if (isDefaultLanguage.value) {return '';}
+    const supported = getLanguageInfo(languageKey.value)?.signature_types ?? [];
+    const rendered = renderSignature(
+      parseDefSignature(form.form.function_signature),
+      languageKey.value,
+      supported,
+    );
+    if (!rendered) {return '';}
+    const comment = commentLine(languageKey.value, t('admin.editors.signatureForm.starterComment'));
+    return `${rendered} {\n    ${comment}\n}`;
+  });
+
+  const setProgrammingLanguage = (language: string | null): void => {
+    programmingLanguage.value = language;
+    languageError.value = null;
+  };
+
+  const changeProblemType = (problemType: string): void => {
+    form.updateField('problem_type', problemType as ProblemType);
+    // A type that does not support the chosen language goes back to the
+    // default language.
+    if (
+      programmingLanguage.value !== null &&
+      !languagesForProblemType(problemType).includes(languageKey.value)
+    ) {
+      setProgrammingLanguage(null);
+    }
+  };
 
   const typeConfig = computed(() => {
     const currentType = availableTypes.value.find(
@@ -197,7 +270,28 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   // ===== Extract Function Name =====
 
   const extractFunctionName = (): string => {
+    // A Python name comes from the reference solution's def line; another
+    // language's code has none, so its name comes from the signature form.
+    if (!isDefaultLanguage.value) {
+      return signature.extractFunctionName(form.form.function_signature);
+    }
     return signature.extractFunctionName(form.form.reference_solution);
+  };
+
+  /**
+   * Put the server's field messages from a failed save where the instructor
+   * edits them: the language next to the selector, test case messages next
+   * to the test case they name.
+   */
+  const applyServerErrors = (error: unknown): void => {
+    const details = (error as { details?: unknown } | null)?.details;
+    if (!details || typeof details !== 'object') {return;}
+    const fields = details as Record<string, unknown>;
+    const asMessages = (value: unknown): string[] =>
+      Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : [];
+    const languageMessages = asMessages(fields.programming_language);
+    languageError.value = languageMessages.length > 0 ? languageMessages.join(' ') : null;
+    testCases.setServerErrors(asMessages(fields.test_cases));
   };
 
   // ===== Load Problem =====
@@ -212,6 +306,9 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       // Normalize and set form data (universal metadata)
       const normalized = form.normalizeFromLoad(problemData);
       form.setForm(normalized);
+      programmingLanguage.value = problemData.programming_language ?? null;
+      savedLanguage.value = programmingLanguage.value;
+      languageError.value = null;
 
       // Load test cases via their composable (single source of truth)
       testCases.loadFromBackend(problemData.test_cases || []);
@@ -266,6 +363,13 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
         tags: form.form.tags,
       };
 
+      // The language is sent when it is not the default or when the
+      // instructor changed it, so a Python problem's payload is unchanged.
+      const language = programmingLanguage.value;
+      if (language !== null && (language !== DEFAULT_PROGRAMMING_LANGUAGE || language !== savedLanguage.value)) {
+        problemData.programming_language = language;
+      }
+
       // Test cases - use composable's conversion (single source of truth).
       // Pass the declared signature so values are converted against the author's
       // declared types, not guessed from text (see #136).
@@ -284,20 +388,29 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
       // Save - use injected API if provided
       let savedProblem: ProblemDetailed;
-      if (isEditing.value && currentSlug.value) {
-        savedProblem = api
-          ? await api.updateProblem(currentSlug.value, problemData) as ProblemDetailed
-          : await problemService.updateProblem(currentSlug.value, problemData);
-      } else {
-        savedProblem = api
-          ? await api.createProblem(problemData) as ProblemDetailed
-          : await problemService.createProblem(problemData);
-        currentSlug.value = savedProblem.slug;
+      languageError.value = null;
+      testCases.clearServerErrors();
+      try {
+        if (isEditing.value && currentSlug.value) {
+          savedProblem = api
+            ? await api.updateProblem(currentSlug.value, problemData) as ProblemDetailed
+            : await problemService.updateProblem(currentSlug.value, problemData);
+        } else {
+          savedProblem = api
+            ? await api.createProblem(problemData) as ProblemDetailed
+            : await problemService.createProblem(problemData);
+          currentSlug.value = savedProblem.slug;
+        }
+      } catch (error) {
+        applyServerErrors(error);
+        throw error;
       }
 
       // Update form with saved data
       const normalized = form.normalizeFromLoad(savedProblem);
       form.setForm(normalized);
+      programmingLanguage.value = savedProblem.programming_language ?? null;
+      savedLanguage.value = programmingLanguage.value;
 
       // Reload test cases from saved data
       testCases.loadFromBackend(savedProblem.test_cases || []);
@@ -332,6 +445,11 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
           signature.functionParameters.value,
           signature.returnType.value,
         ),
+        // Another language's code runs against its signature.
+        ...(isDefaultLanguage.value ? {} : {
+          programming_language: languageKey.value,
+          function_signature: form.form.function_signature,
+        }),
       };
 
       // Use injected API if provided
@@ -360,6 +478,9 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     probeableCodeConfig.reset();
     probeableSpecConfig.reset();
     currentSlug.value = null;
+    programmingLanguage.value = null;
+    savedLanguage.value = null;
+    languageError.value = null;
     ui.clearError();
     ui.clearTestResults();
   };
@@ -389,6 +510,13 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     // Editing state
     currentSlug,
     isEditing,
+    programmingLanguage,
+    languageKey,
+    isDefaultLanguage,
+    setProgrammingLanguage,
+    changeProblemType,
+    languageError,
+    codePlaceholder,
 
     // High-level operations
     loadProblem,

@@ -344,6 +344,14 @@ PROBE_SANDBOX = {
     "QUEUE_TIMEOUT_SECONDS": 5,
 }
 
+# Programming languages instructors may choose for new problems (registry keys
+# from purplex/problems_app/languages/). Python is always enabled. A language
+# not listed here is hidden from the language metadata endpoint and rejected
+# when a problem would switch to it; this is the release switch for Java and C.
+ENABLED_PROGRAMMING_LANGUAGES = config.get_list(
+    "ENABLED_PROGRAMMING_LANGUAGES", ["python"]
+)
+
 # Limits for the Docker sandbox that runs submitted and AI-generated code
 # (purplex/problems_app/services/docker_execution_service.py). Every key here
 # is read by DockerExecutionService.__init__; tests/unit/
@@ -357,7 +365,10 @@ CODE_EXECUTION = {
     "MAX_EXECUTION_TIME": config.code_exec_max_time,
     "MAX_MEMORY": config.code_exec_max_memory,
     "MAX_CPU_PERCENT": config.code_exec_max_cpu,
-    "DOCKER_IMAGE": config.get("DOCKER_SANDBOX_IMAGE", "purplex/python-sandbox:latest"),
+    # Java and C only: seconds the compiler may take, on top of
+    # MAX_EXECUTION_TIME for running the tests.
+    "COMPILE_TIMEOUT": config.get_int("CODE_EXEC_COMPILE_TIMEOUT", 10),
+    "DOCKER_IMAGE": config.get("DOCKER_SANDBOX_IMAGE", "purplex/sandbox:2"),
     # Graded submissions (or instructor reference-solution test runs) one user
     # may start per minute. A submission counts once however many sandbox runs
     # it needs: an EiPL submission tests five generated variations.

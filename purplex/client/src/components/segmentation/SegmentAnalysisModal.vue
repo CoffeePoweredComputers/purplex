@@ -116,6 +116,7 @@
               <SegmentMapping
                 :segments="segmentation.segments"
                 :reference-code="referenceCode"
+                :language="language ?? null"
                 :user-prompt="segmentation.user_prompt || userPrompt || ''"
                 class="segment-mapping-modal"
               />
@@ -164,6 +165,8 @@ const props = defineProps<{
   segmentation: Segmentation
   referenceCode: string
   userPrompt?: string
+  /** Programming language of the reference code (Python when absent) */
+  language?: string | null
 }>()
 
 const emit = defineEmits<{

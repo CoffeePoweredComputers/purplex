@@ -9,6 +9,7 @@ import {
   TestExecutionResult,
   TestProblemRequest
 } from '../types';
+import { getLanguageInfo, resolveLanguageKey } from '../composables/useProgrammingLanguages';
 
 class ProblemServiceImpl {
   private readonly baseURL = '/api/admin/problems';
@@ -155,7 +156,10 @@ class ProblemServiceImpl {
     if (!data.function_name?.trim()) {
       errors.push('Function name is required');
     } else if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(data.function_name)) {
-      errors.push('Function name must be a valid Python identifier');
+      // The server applies the language's own rules (e.g. its keywords).
+      const language = resolveLanguageKey(data.programming_language);
+      const label = getLanguageInfo(language)?.label ?? language;
+      errors.push(`Function name must be a valid ${label} identifier`);
     }
 
     if (!data.reference_solution?.trim()) {

@@ -146,6 +146,7 @@ class StudentService:
                     "description": problem["description"],
                     "difficulty": problem["difficulty"],
                     "problem_type": problem["problem_type"],
+                    "programming_language": problem["programming_language"],
                     "order": membership["order"],
                     "categories": problem["categories"],
                     # Test cases (all types)

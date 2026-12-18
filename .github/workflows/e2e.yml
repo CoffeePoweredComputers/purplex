@@ -14,6 +14,7 @@ on:
       - 'purplex/**'
       - 'tests/**'
       - 'e2e/**'
+      - 'docker/sandbox/**'
       - 'requirements.txt'
       - 'playwright.config.ts'
       - 'package.json'
@@ -23,6 +24,7 @@ on:
       - 'purplex/**'
       - 'tests/**'
       - 'e2e/**'
+      - 'docker/sandbox/**'
       - 'requirements.txt'
       - 'playwright.config.ts'
       - 'package.json'
@@ -89,6 +91,7 @@ jobs:
       DISABLE_FILE_LOGGING: true
       CELERY_EAGER: 'true'
       DOCKER_POOL_ENABLED: 'false'
+      ENABLED_PROGRAMMING_LANGUAGES: python,java,c
 
     steps:
       - uses: actions/checkout@v4
@@ -129,7 +132,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Build Docker sandbox image
-        run: docker build -t purplex/python-sandbox:latest docker/sandbox
+        run: python manage.py build_sandbox_image
 
       - name: Set up database
         run: |

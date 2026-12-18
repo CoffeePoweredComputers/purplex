@@ -6,6 +6,7 @@
     :is-loading="isLoading"
     :is-navigating="isNavigating"
     :title="effectiveTitle"
+    :language="programmingLanguage"
     @load-attempt="$emit('load-attempt', $event)"
   />
 </template>
@@ -71,6 +72,8 @@ interface Props {
   submissionHistory?: SubmissionHistoryItem[]
   /** Title for the feedback section */
   title?: string
+  /** Programming language of the problem (Python when absent) */
+  programmingLanguage?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -84,6 +87,7 @@ const props = withDefaults(defineProps<Props>(), {
   isNavigating: false,
   submissionHistory: () => [],
   title: '',
+  programmingLanguage: null,
 })
 
 const effectiveTitle = computed(() => props.title || t('feedback.correctnessModal.testResults'))

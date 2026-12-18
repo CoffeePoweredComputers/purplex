@@ -48,6 +48,7 @@ SUBMISSION_ITEM_FIELDS = {
     "problem_set",
     "problem_set_slug",
     "submission_type",
+    "programming_language",
     "score",
     "status",
     "comprehension_level",

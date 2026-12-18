@@ -160,6 +160,20 @@ class EiplProblemFactory(DjangoModelFactory):
     difficulty = "beginner"
     segmentation_threshold = 2
 
+    class Params:
+        # The same problem in Java (the signature stays the canonical def).
+        java = factory.Trait(
+            programming_language="java",
+            reference_solution=(
+                "public static int test_func(int x) {\n    return x * 2;\n}\n"
+            ),
+        )
+        # The same problem in C.
+        c = factory.Trait(
+            programming_language="c",
+            reference_solution="int test_func(int x) {\n    return x * 2;\n}\n",
+        )
+
 
 class McqProblemFactory(DjangoModelFactory):
     """Factory for Multiple Choice Question problems."""
@@ -197,6 +211,18 @@ class PromptProblemFactory(DjangoModelFactory):
     image_alt_text = "A test image"
 
     class Params:
+        # The same problem in Java (the signature stays the canonical def).
+        java = factory.Trait(
+            programming_language="java",
+            reference_solution=(
+                'public static String analyze() {\n    return "result";\n}\n'
+            ),
+        )
+        # The same problem in C (a returned string is malloc'd).
+        c = factory.Trait(
+            programming_language="c",
+            reference_solution='char* analyze(void) {\n    return strdup("result");\n}\n',
+        )
         terminal_mode = factory.Trait(
             display_mode="terminal",
             image_url="",
@@ -250,6 +276,30 @@ class DebugFixProblemFactory(DjangoModelFactory):
             {"level": 2, "text": "The function should add, not subtract"},
         ]
     )
+
+    class Params:
+        # The same problem in Java (the signature stays the canonical def).
+        java = factory.Trait(
+            programming_language="java",
+            reference_solution=(
+                "public static int add(int a, int b) {\n    return a + b;\n}\n"
+            ),
+            buggy_code=(
+                "public static int add(int a, int b) {\n"
+                "    return a - b; // Bug: subtraction instead of addition\n"
+                "}\n"
+            ),
+        )
+        # The same problem in C.
+        c = factory.Trait(
+            programming_language="c",
+            reference_solution="int add(int a, int b) {\n    return a + b;\n}\n",
+            buggy_code=(
+                "int add(int a, int b) {\n"
+                "    return a - b; // Bug: subtraction instead of addition\n"
+                "}\n"
+            ),
+        )
 
 
 class ProbeableCodeProblemFactory(DjangoModelFactory):
@@ -449,6 +499,9 @@ class SubmissionFactory(DjangoModelFactory):
     problem = factory.SubFactory(EiplProblemFactory)
     problem_set = factory.SubFactory(ProblemSetFactory)
     submission_type = "eipl"
+    programming_language = factory.LazyAttribute(
+        lambda o: o.problem.programming_language
+    )
     raw_input = "The function doubles the input"
 
 

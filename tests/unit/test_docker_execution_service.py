@@ -124,7 +124,7 @@ def mock_settings():
         "MAX_EXECUTION_TIME": 5,
         "MAX_MEMORY": "256m",
         "MAX_CPU_PERCENT": 50,
-        "DOCKER_IMAGE": "purplex/python-sandbox:latest",
+        "DOCKER_IMAGE": "purplex/sandbox:2",
         "FORBIDDEN_IMPORTS": ["os", "sys", "subprocess", "socket"],
         "FORBIDDEN_BUILTINS": ["open", "input"],
         "RATE_LIMIT_PER_MINUTE": 10,

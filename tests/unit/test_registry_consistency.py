@@ -223,3 +223,18 @@ class TestHandlerConfigConsistency:
                 assert isinstance(supports[key], bool), (
                     f"{type_key} admin config 'supports.{key}' should be boolean"
                 )
+
+
+class TestHandlerSupportedLanguages:
+    """Every handler's SUPPORTED_LANGUAGES must name registered languages."""
+
+    def test_supported_languages_are_registry_keys(self):
+        from purplex.problems_app.languages import LANGUAGES
+
+        for type_key in get_registered_types():
+            supported = get_handler(type_key).SUPPORTED_LANGUAGES
+            assert supported, f"{type_key} supports no programming language"
+            for language in supported:
+                assert language in LANGUAGES, (
+                    f"{type_key} lists unregistered language '{language}'"
+                )

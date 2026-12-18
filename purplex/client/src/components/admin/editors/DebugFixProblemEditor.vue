@@ -12,20 +12,26 @@
 
       <div class="form-group">
         <label for="function_signature">{{ $t('admin.editors.debugFix.functionSignatureLabel') }}</label>
-        <input
-          id="function_signature"
-          :value="editor.form.form.function_signature"
-          type="text"
-          required
-          :placeholder="$t('admin.editors.debugFix.functionSignaturePlaceholder')"
-          @input="updateField('function_signature', ($event.target as HTMLInputElement).value)"
-        >
-        <!-- eslint-disable vue/no-v-html -- trusted i18n translation with inline code examples -->
-        <p
-          class="field-hint"
-          v-html="$t('admin.editors.debugFix.functionSignatureHint', { example: '<code>def f(x: int, y: str) -&gt; bool:</code>' })"
+        <template v-if="editor.isDefaultLanguage.value">
+          <input
+            id="function_signature"
+            :value="editor.form.form.function_signature"
+            type="text"
+            required
+            :placeholder="$t('admin.editors.debugFix.functionSignaturePlaceholder')"
+            @input="updateField('function_signature', ($event.target as HTMLInputElement).value)"
+          >
+          <!-- eslint-disable vue/no-v-html -- trusted i18n translation with inline code examples -->
+          <p
+            class="field-hint"
+            v-html="$t('admin.editors.debugFix.functionSignatureHint', { example: '<code>def f(x: int, y: str) -&gt; bool:</code>' })"
+          />
+          <!-- eslint-enable vue/no-v-html -->
+        </template>
+        <SignatureForm
+          v-else
+          :editor="editor"
         />
-        <!-- eslint-enable vue/no-v-html -->
       </div>
 
       <div class="form-group">
@@ -38,8 +44,8 @@
             :height="'250px'"
             :width="'100%'"
             :show-gutter="true"
-            :mode="'python'"
-            :lang="'python'"
+            :language="editor.programmingLanguage.value ?? 'python'"
+            :placeholder="editor.codePlaceholder.value"
             @update:value="editor.form.updateReferenceSolution($event)"
           />
         </div>
@@ -85,8 +91,8 @@
             :height="'300px'"
             :width="'100%'"
             :show-gutter="true"
-            :mode="'python'"
-            :lang="'python'"
+            :language="editor.programmingLanguage.value ?? 'python'"
+            :placeholder="editor.codePlaceholder.value"
             @update:value="editor.debugFixConfig.setBuggyCode($event)"
           />
         </div>
@@ -109,8 +115,8 @@
               :height="'300px'"
               :width="'100%'"
               :show-gutter="true"
-              :mode="'python'"
-              :lang="'python'"
+              :language="editor.programmingLanguage.value ?? 'python'"
+              :placeholder="editor.codePlaceholder.value"
               @update:value="editor.debugFixConfig.setBuggyCode($event)"
             />
           </div>
@@ -127,8 +133,7 @@
               :height="'300px'"
               :width="'100%'"
               :show-gutter="true"
-              :mode="'python'"
-              :lang="'python'"
+              :language="editor.programmingLanguage.value ?? 'python'"
               :read-only="true"
             />
           </div>
@@ -319,6 +324,7 @@ import type { ProblemEditorEmits, ProblemEditorProps } from './types'
 import { log } from '@/utils/logger'
 import Editor from '@/features/editor/Editor.vue'
 import BasicInfoSection from './shared/BasicInfoSection.vue'
+import SignatureForm from './shared/SignatureForm.vue'
 import TestCasesSection from './shared/TestCasesSection.vue'
 import EditorToolbar from './shared/EditorToolbar.vue'
 

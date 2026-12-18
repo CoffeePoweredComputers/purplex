@@ -159,6 +159,7 @@
 import { problemService } from '@/services/problemService'
 import { useNotification } from '@/composables/useNotification'
 import { log } from '@/utils/logger'
+import { supportsSuggestedTrace } from '../composables/useProgrammingLanguages'
 
 export default {
   name: 'HintButton',
@@ -179,6 +180,11 @@ export default {
       type: Number,
       default: 0,
       validator: (value) => value >= 0
+    },
+    /** Programming language of the problem (null = default language) */
+    programmingLanguage: {
+      type: String,
+      default: null
     }
   },
   emits: ['hint-toggled', 'hint-used', 'show-original', 'remove-all-hints', 'clear-all-hints'],
@@ -190,7 +196,7 @@ export default {
     return {
       showMenu: false,
       loading: false,
-      availableHints: [],
+      loadedHints: [],
       hintsUsed: [],
       hintContent: {},
       expandedHint: null,
@@ -200,6 +206,21 @@ export default {
     }
   },
   computed: {
+    /**
+     * Hints the server offers, minus Suggested Trace for languages Python
+     * Tutor cannot trace.
+     */
+    availableHints() {
+      if (!Array.isArray(this.loadedHints)) {
+        return []
+      }
+      if (supportsSuggestedTrace(this.programmingLanguage)) {
+        return this.loadedHints
+      }
+      return this.loadedHints.filter(
+        (hint: { type?: string } | null) => hint?.type !== 'suggested_trace'
+      )
+    },
     hasAnyHints() {
       return this.availableHints && this.availableHints.length > 0
     },
@@ -273,7 +294,7 @@ export default {
           return
         }
 
-        this.availableHints = response.available_hints || []
+        this.loadedHints = response.available_hints || []
         this.hintsUsed = response.hints_used || []
 
         // Load content for already used hints
@@ -285,7 +306,7 @@ export default {
       } catch (error: unknown) {
         log.error('Error loading hints', error)
         // Ensure we have safe defaults even on error
-        this.availableHints = []
+        this.loadedHints = []
         this.hintsUsed = []
       }
     },

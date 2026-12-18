@@ -124,6 +124,7 @@ class ResearchExportService:
                 ),
                 "course_id": submission.course.course_id if submission.course else None,
                 "submission_type": submission.submission_type,
+                "programming_language": submission.programming_language,
                 "submitted_at": submission.submitted_at.isoformat(),
                 # Results
                 "score": submission.score,

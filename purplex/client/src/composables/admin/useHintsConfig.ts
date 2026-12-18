@@ -147,7 +147,8 @@ export const useHintsConfig = (): UseHintsConfigReturn => {
     },
 
     validateName: (name: string): boolean => {
-      // Python variable naming rules
+      // ASCII identifier: the same rule in Python, Java and C (a variable fade
+      // replaces names already in the code, so keywords never reach it)
       return /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name);
     },
 

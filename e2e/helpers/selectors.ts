@@ -86,4 +86,12 @@ export const codeFeedback = {
   attemptItem: '.attempt-item-minimal',
   /** Debug button on the failing row (not rendered for probeable_spec) */
   debugButton: '.debug-btn',
+  /** Grouped layout (debug_fix): pass/fail counts bar */
+  summaryBar: '.feedback-container .test-summary-bar',
+  /** Grouped layout: '{n} Failing' count */
+  failingCount: '.test-summary-bar .count-item.failing',
+  /** Grouped layout: one failing test (.test-call, .expected, .actual, .actual.is-error) */
+  failingTest: '.test-results .test-item.failing',
+  /** Grouped layout: attempt score badge ('100%') */
+  scoreBadge: '.feedback-container .attempt-score-badge',
 } as const;

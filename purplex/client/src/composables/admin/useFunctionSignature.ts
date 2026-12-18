@@ -97,6 +97,8 @@ export const useFunctionSignature = (): UseFunctionSignatureReturn => {
   /**
    * Parse function signature to extract parameters and return type.
    * Pattern: def func_name(param1: type1, param2: type2) -> return_type:
+   * The trailing colon is optional, as on the server: signatures stored
+   * without it must read the same.
    */
   const parse = (signature: string): void => {
     if (!signature) {
@@ -107,7 +109,7 @@ export const useFunctionSignature = (): UseFunctionSignatureReturn => {
     }
 
     // Parse function signature pattern
-    const regex = /def\s+(\w+)\s*\((.*?)\)\s*(?:->\s*(.+?))?:/;
+    const regex = /def\s+(\w+)\s*\((.*?)\)\s*(?:->\s*([^:\n]+?))?\s*(?::|$)/m;
     const match = signature.match(regex);
 
     if (!match) {

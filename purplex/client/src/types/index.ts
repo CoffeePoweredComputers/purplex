@@ -165,6 +165,30 @@ export interface McqOption {
   explanation?: string;
 }
 
+// ===== PROGRAMMING LANGUAGES =====
+/** Registry key of a programming language (e.g. 'python', 'java', 'c'). */
+export type ProgrammingLanguage = string;
+
+/** One language as served by GET /api/programming-languages/. */
+export interface ProgrammingLanguageInfo {
+  key: ProgrammingLanguage;
+  label: string;
+  ace_mode: string;
+  comment_prefix: string;
+  signature_types: string[];
+  features: {
+    suggested_trace: boolean;
+  };
+}
+
+/** Response of GET /api/programming-languages/. */
+export interface ProgrammingLanguagesResponse {
+  languages: ProgrammingLanguageInfo[];
+  /** Problem type to the language keys its handler supports. */
+  problem_types: Record<string, ProgrammingLanguage[]>;
+  default: ProgrammingLanguage;
+}
+
 // ===== PROBLEM TYPES =====
 export interface BaseProblem {
   readonly slug: string;
@@ -175,6 +199,7 @@ export interface BaseProblem {
   function_name: string;
   function_signature: string;
   reference_solution: string;
+  programming_language?: ProgrammingLanguage;
   hints?: string;
   memory_limit: number;
   tags: string[];
@@ -232,6 +257,7 @@ export interface ProblemCreateRequest {
   function_name?: string;
   function_signature?: string;
   reference_solution?: string;
+  programming_language?: ProgrammingLanguage;
   hints?: string;
   memory_limit?: number;
   tags: string[];
@@ -318,6 +344,9 @@ export interface TestProblemRequest {
   function_name: string;
   reference_solution: string;
   test_cases: TestCaseInput[];
+  /** Sent for a language other than Python, with its signature */
+  programming_language?: ProgrammingLanguage;
+  function_signature?: string;
 }
 
 // ===== PYTHON TUTOR TYPES =====
@@ -497,6 +526,7 @@ export interface BaseSubmission {
   status: 'incomplete' | 'partial' | 'complete';
   readonly submitted_at: string;
   prompt: string;
+  programming_language?: ProgrammingLanguage;
   execution_time?: number;
   time_spent?: string;
 
@@ -665,6 +695,7 @@ export interface SubmissionHistoryItem {
   completion_status: 'incomplete' | 'partial' | 'complete';
   execution_status: string;
   submission_type: 'eipl' | 'mcq' | 'prompt';
+  programming_language?: ProgrammingLanguage;
   tests_passed: number;
   total_tests: number;
   execution_time_ms: number | null;

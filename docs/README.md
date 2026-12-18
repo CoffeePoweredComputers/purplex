@@ -14,7 +14,7 @@ Start here to get productive quickly:
 
 For specific tasks, see the relevant category below.
 
-## Documentation Index (24 files)
+## Documentation Index (25 files)
 
 ### Architecture (3 files)
 
@@ -24,7 +24,7 @@ For specific tasks, see the relevant category below.
 | [POLYMORPHIC_ARCHITECTURE.md](./architecture/POLYMORPHIC_ARCHITECTURE.md) | Polymorphic model design for problem types |
 | [PROBLEM_TYPES.md](./architecture/PROBLEM_TYPES.md) | Catalog of all 7 activity types with examples |
 
-### Development (7 files)
+### Development (8 files)
 
 | Document | Description |
 |----------|-------------|
@@ -32,6 +32,7 @@ For specific tasks, see the relevant category below.
 | [STANDARDS.md](./development/STANDARDS.md) | Coding standards and conventions |
 | [PATTERNS.md](./development/PATTERNS.md) | Implementation patterns with code examples |
 | [NEW_PROBLEM_TYPE_GUIDE.md](./development/NEW_PROBLEM_TYPE_GUIDE.md) | Step-by-step guide to adding new problem types |
+| [JAVA_C_PROBLEMS.md](./development/JAVA_C_PROBLEMS.md) | Authoring Java and C problems: types, conventions, limits |
 | [ADMIN_PANEL_GUIDE.md](./development/ADMIN_PANEL_GUIDE.md) | Admin interface development and registry pattern |
 | [FIELD_NAMING_GUIDE.md](./development/FIELD_NAMING_GUIDE.md) | Database field naming conventions |
 | [TESTING_QUICK_REFERENCE.md](./development/TESTING_QUICK_REFERENCE.md) | Testing commands cheatsheet |

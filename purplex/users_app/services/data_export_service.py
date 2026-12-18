@@ -94,6 +94,7 @@ class DataExportService:
                 "submission_id": str(s.submission_id),
                 "problem": s.problem.title if s.problem else None,
                 "submission_type": s.submission_type,
+                "programming_language": s.programming_language,
                 "raw_input": s.raw_input,
                 "score": s.score,
                 "is_correct": s.is_correct,

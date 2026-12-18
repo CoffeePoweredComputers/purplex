@@ -112,6 +112,8 @@ export interface ActivityProblem {
   function_name: string
   function_signature: string
   reference_solution: string
+  /** Registry key of the problem's programming language (absent = default) */
+  programming_language?: string
   segmentation_enabled?: boolean
   segmentation_threshold?: number
   /** Type-specific display configuration from handler */

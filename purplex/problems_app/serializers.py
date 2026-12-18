@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from rest_polymorphic.serializers import PolymorphicSerializer
 
+from .languages import DEFAULT_LANGUAGE, default_function_name, get_language
 from .models import (
     Course,
     CourseEnrollment,
@@ -17,6 +18,52 @@ from .models import (
 )
 from .repositories import ProblemCategoryRepository, ProblemRepository
 from .services.admin_service import AdminProblemService
+
+
+class ProgrammingLanguageMixin:
+    """Validates ``programming_language`` writes on problem serializers.
+
+    Also checks a problem in a language other than Python against that
+    language's rules (signature types, method name, test case values).
+    """
+
+    def _problem_types(self) -> set[str]:
+        """Problem types the language must be supported by.
+
+        An existing problem's own type. On create, the type of the model this
+        serializer creates and, when the request names one, the requested
+        ``problem_type`` too: both must support the language, so a request
+        routed to a serializer of another type cannot slip a language past
+        the check.
+        """
+        from .handlers import is_registered
+
+        if self.instance is not None:
+            return {self.instance.polymorphic_type}
+        types = {self.Meta.model().polymorphic_type}
+        initial = getattr(self, "initial_data", None)
+        requested = initial.get("problem_type") if hasattr(initial, "get") else None
+        if isinstance(requested, str) and is_registered(requested):
+            types.add(requested)
+        return types
+
+    def validate_programming_language(self, value: str) -> str:
+        """Reject unsupported or disabled languages and changes after submissions."""
+        for problem_type in sorted(self._problem_types()):
+            error = AdminProblemService.validate_programming_language(
+                problem_type, value, self.instance
+            )
+            if error:
+                raise serializers.ValidationError(error)
+        return value
+
+    def validate(self, attrs):
+        """Check a non-Python problem against its language's rules."""
+        attrs = super().validate(attrs)
+        errors = AdminProblemService.validate_language_definition(attrs, self.instance)
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
 
 
 class ProblemCategorySerializer(serializers.ModelSerializer):
@@ -58,7 +105,7 @@ class TestCaseSerializer(serializers.ModelSerializer):
         ]
 
 
-class ProblemSerializer(serializers.ModelSerializer):
+class ProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
     """
     Base serializer for SpecProblem types (EiPL, Prompt).
     Note: MCQ problems should use McqProblemSerializer instead.
@@ -88,6 +135,7 @@ class ProblemSerializer(serializers.ModelSerializer):
             "description",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "category_ids",
             "function_name",
@@ -113,7 +161,7 @@ class ProblemSerializer(serializers.ModelSerializer):
         read_only_fields = ["slug", "created_by", "created_at", "updated_at", "version"]
 
 
-class McqProblemSerializer(serializers.ModelSerializer):
+class McqProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
     """Serializer for MCQ problems using the polymorphic McqProblem model."""
 
     categories = ProblemCategorySerializer(many=True, read_only=True)
@@ -134,6 +182,7 @@ class McqProblemSerializer(serializers.ModelSerializer):
             "description",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "category_ids",
             "tags",
@@ -266,7 +315,9 @@ class AdminMcqProblemSerializer(McqProblemSerializer):
             return instance
 
 
-class ProbeableCodeProblemSerializer(serializers.ModelSerializer):
+class ProbeableCodeProblemSerializer(
+    ProgrammingLanguageMixin, serializers.ModelSerializer
+):
     """Serializer for Probeable Code problems."""
 
     categories = ProblemCategorySerializer(many=True, read_only=True)
@@ -293,6 +344,7 @@ class ProbeableCodeProblemSerializer(serializers.ModelSerializer):
             "description",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "category_ids",
             "function_name",
@@ -422,6 +474,7 @@ class EiplProblemListSerializer(serializers.ModelSerializer):
             "title",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "problem_sets",
             "function_name",
@@ -446,6 +499,7 @@ class PromptProblemListSerializer(serializers.ModelSerializer):
             "title",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "problem_sets",
             "function_name",
@@ -471,6 +525,7 @@ class McqProblemListSerializer(serializers.ModelSerializer):
             "title",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "problem_sets",
             "tags",
@@ -492,6 +547,7 @@ class RefuteProblemListSerializer(serializers.ModelSerializer):
             "title",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "problem_sets",
             "tags",
@@ -500,7 +556,7 @@ class RefuteProblemListSerializer(serializers.ModelSerializer):
         ]
 
 
-class RefuteProblemSerializer(serializers.ModelSerializer):
+class RefuteProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
     """Full serializer for Refute (Counterexample) problems with all fields."""
 
     categories = ProblemCategorySerializer(many=True, read_only=True)
@@ -523,6 +579,7 @@ class RefuteProblemSerializer(serializers.ModelSerializer):
             "description",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "category_ids",
             "problem_sets",
@@ -625,7 +682,9 @@ class AdminRefuteProblemSerializer(RefuteProblemSerializer):
             return instance
 
 
-class AdminPromptProblemSerializer(serializers.ModelSerializer):
+class AdminPromptProblemSerializer(
+    ProgrammingLanguageMixin, serializers.ModelSerializer
+):
     """Admin serializer for Prompt problems with full CRUD support."""
 
     categories = ProblemCategorySerializer(many=True, read_only=True)
@@ -651,6 +710,7 @@ class AdminPromptProblemSerializer(serializers.ModelSerializer):
             "description",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "category_ids",
             "tags",
@@ -811,7 +871,9 @@ class AdminPromptProblemSerializer(serializers.ModelSerializer):
             return instance
 
 
-class AdminDebugFixProblemSerializer(serializers.ModelSerializer):
+class AdminDebugFixProblemSerializer(
+    ProgrammingLanguageMixin, serializers.ModelSerializer
+):
     """Admin serializer for Debug Fix problems with full CRUD support."""
 
     categories = ProblemCategorySerializer(many=True, read_only=True)
@@ -831,6 +893,7 @@ class AdminDebugFixProblemSerializer(serializers.ModelSerializer):
             "description",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "category_ids",
             "tags",
@@ -904,7 +967,9 @@ class AdminDebugFixProblemSerializer(serializers.ModelSerializer):
             return instance
 
 
-class AdminProbeableSpecProblemSerializer(serializers.ModelSerializer):
+class AdminProbeableSpecProblemSerializer(
+    ProgrammingLanguageMixin, serializers.ModelSerializer
+):
     """Admin serializer for Probeable Spec problems with full CRUD support."""
 
     categories = ProblemCategorySerializer(many=True, read_only=True)
@@ -924,6 +989,7 @@ class AdminProbeableSpecProblemSerializer(serializers.ModelSerializer):
             "description",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "category_ids",
             "tags",
@@ -1014,6 +1080,7 @@ class ProbeableCodeProblemListSerializer(serializers.ModelSerializer):
             "title",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "problem_sets",
             "function_name",
@@ -1038,6 +1105,7 @@ class DebugFixProblemListSerializer(serializers.ModelSerializer):
             "title",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "problem_sets",
             "function_name",
@@ -1062,6 +1130,7 @@ class ProbeableSpecProblemListSerializer(serializers.ModelSerializer):
             "title",
             "difficulty",
             "problem_type",
+            "programming_language",
             "categories",
             "problem_sets",
             "function_name",
@@ -1259,6 +1328,9 @@ class AdminProblemSerializer(ProblemSerializer):
 
         logger = logging.getLogger(__name__)
 
+        # Language rules (non-Python problems), on partial updates too.
+        attrs = super().validate(attrs)
+
         try:
             from .services.validation_service import ProblemValidationService
 
@@ -1327,8 +1399,6 @@ class AdminProblemSerializer(ProblemSerializer):
 
     def create(self, validated_data):
         """Create problem with test cases in a transaction"""
-        import re
-
         from django.db import transaction
 
         test_cases_data = validated_data.pop("test_cases", [])
@@ -1340,9 +1410,16 @@ class AdminProblemSerializer(ProblemSerializer):
         if reference_solution:
             # Extract function_name if not provided
             if not validated_data.get("function_name"):
-                func_name_match = re.match(r"def\s+(\w+)\s*\(", reference_solution)
-                if func_name_match:
-                    validated_data["function_name"] = func_name_match.group(1)
+                language = get_language(
+                    validated_data.get("programming_language") or DEFAULT_LANGUAGE
+                )
+                function_name = default_function_name(
+                    language,
+                    validated_data.get("function_signature"),
+                    reference_solution,
+                )
+                if function_name is not None:
+                    validated_data["function_name"] = function_name
 
         # Description is optional for EiPL/Prompt problems
         if "description" not in validated_data or not validated_data["description"]:
@@ -1375,8 +1452,6 @@ class AdminProblemSerializer(ProblemSerializer):
 
     def update(self, instance, validated_data):
         """Update problem with test cases in a transaction"""
-        import re
-
         from django.db import transaction
 
         test_cases_data = validated_data.pop("test_cases", None)
@@ -1392,9 +1467,20 @@ class AdminProblemSerializer(ProblemSerializer):
             if "function_name" not in validated_data or not validated_data.get(
                 "function_name"
             ):
-                func_name_match = re.match(r"def\s+(\w+)\s*\(", reference_solution)
-                if func_name_match:
-                    validated_data["function_name"] = func_name_match.group(1)
+                language = get_language(
+                    validated_data.get(
+                        "programming_language", instance.programming_language
+                    )
+                )
+                function_name = default_function_name(
+                    language,
+                    validated_data.get(
+                        "function_signature", instance.function_signature
+                    ),
+                    reference_solution,
+                )
+                if function_name is not None:
+                    validated_data["function_name"] = function_name
 
         # Automatically set requires_highlevel_comprehension for EiPL problems with segmentation
         problem_type = validated_data.get("problem_type", instance.problem_type)

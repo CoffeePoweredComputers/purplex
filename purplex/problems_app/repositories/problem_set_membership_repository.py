@@ -136,6 +136,7 @@ class ProblemSetMembershipRepository(BaseRepository):
                 "description": problem.description,
                 "difficulty": problem.difficulty,
                 "problem_type": problem.problem_type,
+                "programming_language": problem.programming_language,
                 "is_active": problem.is_active,
                 "categories": [cat.name for cat in problem.categories.all()],
                 "test_cases": visible_test_cases,

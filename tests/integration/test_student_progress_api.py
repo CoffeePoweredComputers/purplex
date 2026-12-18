@@ -48,6 +48,7 @@ HISTORY_ITEM_FIELDS = {
     "completion_status",
     "execution_status",
     "submission_type",
+    "programming_language",
     "tests_passed",
     "total_tests",
     "execution_time_ms",

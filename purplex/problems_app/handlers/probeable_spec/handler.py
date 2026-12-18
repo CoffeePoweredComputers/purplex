@@ -21,6 +21,7 @@ Grading: Test pass + comprehension level (reuses EiPL logic)
 import logging
 from typing import TYPE_CHECKING, Any
 
+from ...languages.signature import parse_function_signature
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -34,20 +35,6 @@ if TYPE_CHECKING:
     from purplex.submissions.models import Submission
 
 logger = logging.getLogger(__name__)
-
-
-def _parse_function_params(signature: str) -> list[dict[str, str]]:
-    """Parse function signature to extract parameter names and types.
-
-    Delegates to probe_service.parse_function_signature so the probe panel and
-    the probe validator agree on how parameters are split.
-    """
-    # Imported here: the services package imports the handler registry.
-    from purplex.problems_app.services.probe_service import (
-        parse_function_signature,
-    )
-
-    return parse_function_signature(signature)
 
 
 @register_handler("probeable_spec")
@@ -214,7 +201,7 @@ class ProbeableSpecHandler(ActivityHandler):
         # Parameter names are always needed to render probe inputs, but when
         # show_function_signature is off the types are hidden from the student.
         parameters = (
-            _parse_function_params(problem.function_signature)
+            parse_function_signature(problem.function_signature)
             if problem.function_signature
             else []
         )

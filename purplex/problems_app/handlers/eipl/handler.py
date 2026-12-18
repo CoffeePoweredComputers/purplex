@@ -33,6 +33,8 @@ logger = logging.getLogger(__name__)
 class EiPLHandler(ActivityHandler):
     """Handler for Explain in Plain Language (EiPL) problems."""
 
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
+
     MIN_INPUT_LENGTH = 10
     MAX_INPUT_LENGTH = 1000
 
@@ -155,6 +157,7 @@ class EiPLHandler(ActivityHandler):
     ) -> list[dict[str, Any]]:
         """Transform TestExecution objects to frontend format for EiPL."""
         results = []
+        language = self._display_language(problem)
 
         # Group test results by code variation
         variations = submission.code_variations.all().order_by("variation_index")
@@ -169,7 +172,9 @@ class EiPLHandler(ActivityHandler):
                         {
                             "isSuccessful": test_exec.passed,
                             "function_call": self._format_function_call(
-                                problem.function_name, test_exec.input_values
+                                problem.function_name,
+                                test_exec.input_values,
+                                language,
                             ),
                             "expected_output": test_exec.expected_output,
                             "actual_output": test_exec.actual_output,
@@ -253,7 +258,9 @@ class EiPLHandler(ActivityHandler):
 
     def serialize_result(self, submission: "Submission") -> dict[str, Any]:
         """Serialize EiPL submission result for API response."""
+        # The language tells the client how to write the values it shows.
         result = {
+            "programming_language": submission.programming_language,
             "variations": [],
             "test_results": [],
             "segmentation": None,

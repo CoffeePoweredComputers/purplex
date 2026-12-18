@@ -8,6 +8,7 @@ No LLM involved - student directly edits and submits code.
 import logging
 from typing import TYPE_CHECKING, Any
 
+from ...languages import language_for
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -25,6 +26,10 @@ logger = logging.getLogger(__name__)
 @register_handler("debug_fix")
 class DebugFixHandler(ActivityHandler):
     """Handler for Debug Fix problems."""
+
+    # buggy_code and reference_solution are in the problem's language; the
+    # host-side syntax pre-check is the language's own (none for Java).
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
 
     MIN_CODE_LENGTH = 10
     MAX_CODE_LENGTH = 10000
@@ -51,13 +56,9 @@ class DebugFixHandler(ActivityHandler):
                 error=f"Code must be under {self.MAX_CODE_LENGTH} characters",
             )
 
-        # Basic Python syntax check
-        try:
-            compile(code, "<string>", "exec")
-        except SyntaxError as e:
-            return ValidationResult(
-                is_valid=False, error=f"Syntax error: {e.msg} (line {e.lineno})"
-            )
+        syntax_error = language_for(problem).syntax_precheck(code)
+        if syntax_error:
+            return ValidationResult(is_valid=False, error=syntax_error)
 
         return ValidationResult(is_valid=True)
 
@@ -107,6 +108,7 @@ class DebugFixHandler(ActivityHandler):
     ) -> list[dict[str, Any]]:
         """Transform test execution to frontend format for Debug Fix."""
         results = []
+        language = self._display_language(problem)
 
         # Check if we have code variations (reusing EiPL's data structure)
         if (
@@ -124,7 +126,9 @@ class DebugFixHandler(ActivityHandler):
                             {
                                 "isSuccessful": test_exec.passed,
                                 "function_call": self._format_function_call(
-                                    problem.function_name, test_exec.input_values
+                                    problem.function_name,
+                                    test_exec.input_values,
+                                    language,
                                 ),
                                 "expected_output": test_exec.expected_output,
                                 "actual_output": test_exec.actual_output,
@@ -167,7 +171,7 @@ class DebugFixHandler(ActivityHandler):
             },
             "input": {
                 "type": "code",
-                "language": "python",
+                "language": language_for(problem).key,
                 "label": "Fix the code below",
                 "initial_code": getattr(problem, "buggy_code", ""),
                 "min_length": self.MIN_CODE_LENGTH,
@@ -192,8 +196,10 @@ class DebugFixHandler(ActivityHandler):
         the EiPL shape the frontend reads (``variations[0].code``) to show the
         read-only "Your Submission" editor.
         """
+        # The language tells the client how to write the values it shows.
         result = {
             "fixed_code": submission.processed_code or "",
+            "programming_language": submission.programming_language,
             "variations": [
                 {"code": code} for code in self.extract_variations(submission)
             ],

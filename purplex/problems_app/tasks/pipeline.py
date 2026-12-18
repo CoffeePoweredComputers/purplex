@@ -38,6 +38,7 @@ except ImportError:
     SENTRY_AVAILABLE = False
 
 # Import services and repositories
+from purplex.problems_app.languages import DEFAULT_LANGUAGE
 from purplex.problems_app.repositories import ProblemRepository
 from purplex.problems_app.services.ai_generation_service import AITestGenerationService
 from purplex.problems_app.services.course_service import CourseService
@@ -347,13 +348,24 @@ def fail_on_sandbox_error(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_code_submission(
-    code: str, function_name: str, test_cases: list[dict], user_id: int | None
+    code: str,
+    function_name: str,
+    test_cases: list[dict],
+    user_id: int | None,
+    *,
+    language: str = DEFAULT_LANGUAGE,
+    signature: str | None = None,
 ) -> dict[str, Any]:
     """Charge one submission and run it against its test cases.
 
     With no test cases there is nothing to run: the submission is not charged
     and the Docker service is not constructed. The result is what the sandbox
     reports for an empty test list as far as grading goes (0 of 0).
+
+    ``language`` and ``signature`` are the problem's programming language and
+    canonical signature; a compiled language needs the signature. A compile
+    error comes back as a run where every test failed with the compiler
+    message as its error.
 
     Raises:
         ExecutionRateLimitedError: the user is over the limit; nothing ran.
@@ -371,6 +383,8 @@ def run_code_submission(
                 test_cases,
                 user_id=user_id,
                 enforce_rate_limit=False,
+                language=language,
+                signature=signature,
             )
         )
 
@@ -382,6 +396,13 @@ def test_variation_helper(
 
     ``user_id`` is the submitting user. The caller must already have charged
     the submission with ``admit_code_execution``.
+
+    The variation runs in the problem's programming language. A compiled
+    variation that does not compile is a failed variation: every test fails
+    with the compiler message as its error, and ``error`` carries it too.
+    A compiled run gets COMPILE_TIMEOUT + MAX_EXECUTION_TIME + a 2 s margin
+    on the host (17 s with the production settings); the variations of one
+    submission run concurrently, so that is also the worst case for all five.
 
     Raises:
         SandboxExecutionError: the sandbox broke; there is nothing to grade.
@@ -408,6 +429,8 @@ def test_variation_helper(
                 test_cases,
                 user_id=user_id,
                 enforce_rate_limit=False,
+                language=problem.programming_language,
+                signature=problem.function_signature,
             )
         )
 
@@ -509,6 +532,7 @@ def segment_prompt_helper(
         reference_code=problem.reference_solution,
         problem_config=problem_config,
         language=language,
+        programming_language=problem.programming_language,
     )
 
     # Add threshold and 'passed' field to result for frontend display
@@ -1424,7 +1448,12 @@ def execute_debug_fix_pipeline(
         # Execute code in Docker. Raises ExecutionRateLimitedError when over
         # the limit: the task then fails without recording a grade.
         result = run_code_submission(
-            fixed_code, problem.function_name, test_cases, user_id
+            fixed_code,
+            problem.function_name,
+            test_cases,
+            user_id,
+            language=problem.programming_language,
+            signature=problem.function_signature,
         )
 
         publish_progress(
@@ -1772,7 +1801,12 @@ def execute_probeable_code_pipeline(
         # Execute code in Docker. Raises ExecutionRateLimitedError when over
         # the limit: the task then fails without recording a grade.
         result = run_code_submission(
-            student_code, problem.function_name, test_cases, user_id
+            student_code,
+            problem.function_name,
+            test_cases,
+            user_id,
+            language=problem.programming_language,
+            signature=problem.function_signature,
         )
 
         publish_progress(

@@ -30,7 +30,7 @@
  * Prerequisites (same as .github/workflows/e2e.yml):
  *   1. Django dev server on :8000 with USE_MOCK_FIREBASE=true,
  *      CELERY_EAGER=true, DOCKER_POOL_ENABLED=false, and the
- *      purplex/python-sandbox image available to the local Docker daemon
+ *      purplex/sandbox:2 image available to the local Docker daemon
  *   2. Vite dev server on :5173
  *   3. python manage.py create_test_users && python manage.py seed_e2e_data
  */

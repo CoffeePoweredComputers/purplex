@@ -18,6 +18,7 @@
     :submission-history="submissionHistory"
     :title="title"
     :mcq-result="mcqResult"
+    :programming-language="programmingLanguage"
     @load-attempt="$emit('load-attempt', $event)"
     @next-problem="$emit('next-problem')"
   />
@@ -71,6 +72,8 @@ interface Props {
   title?: string
   /** MCQ-specific result data */
   mcqResult?: McqResult | null
+  /** Programming language of the problem (Python when absent) */
+  programmingLanguage?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -88,6 +91,7 @@ const props = withDefaults(defineProps<Props>(), {
   submissionHistory: () => [],
   title: 'Submission & Results',
   mcqResult: null,
+  programmingLanguage: null,
 })
 
 defineEmits<{

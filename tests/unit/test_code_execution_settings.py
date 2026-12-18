@@ -27,6 +27,7 @@ KEYS_THE_SERVICE_READS = {
     "MAX_EXECUTION_TIME",
     "MAX_MEMORY",
     "MAX_CPU_PERCENT",
+    "COMPILE_TIMEOUT",
     "DOCKER_IMAGE",
     "FORBIDDEN_IMPORTS",
     "FORBIDDEN_BUILTINS",
@@ -97,6 +98,7 @@ class TestCodeExecutionSettingIsLoaded:
         assert service.max_execution_time == cfg["MAX_EXECUTION_TIME"]
         assert service.max_memory == cfg["MAX_MEMORY"]
         assert service.max_cpu_percent == cfg["MAX_CPU_PERCENT"]
+        assert service.compile_timeout == cfg["COMPILE_TIMEOUT"]
         assert service.docker_image == cfg["DOCKER_IMAGE"]
         assert service.forbidden_imports == cfg["FORBIDDEN_IMPORTS"]
         assert service.forbidden_builtins == cfg["FORBIDDEN_BUILTINS"]

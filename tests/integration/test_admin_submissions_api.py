@@ -14,6 +14,7 @@ from tests.factories import (
     SubmissionFactory,
     UserFactory,
     UserProfileFactory,
+    UserProgressFactory,
 )
 
 pytestmark = [pytest.mark.integration, pytest.mark.django_db]
@@ -42,6 +43,7 @@ ADMIN_SUBMISSION_ITEM_FIELDS = {
     "problem_set",
     "course",
     "submission_type",
+    "programming_language",
     "score",
     "status",
     "comprehension_level",
@@ -147,6 +149,58 @@ class TestAdminSubmissionList:
             status.HTTP_401_UNAUTHORIZED,
             status.HTTP_403_FORBIDDEN,
         )
+
+
+# ===========================================================================
+# TestAdminSubmissionExport
+# ===========================================================================
+class TestAdminSubmissionExport:
+    """POST /api/admin/submissions/export/ carries each submission's language."""
+
+    @pytest.fixture
+    def java_and_python_submissions(self, db):
+        ps = ProblemSetFactory()
+        java_problem = EiplProblemFactory(java=True, is_active=True)
+        java_submission = SubmissionFactory(
+            problem=java_problem, problem_set=ps, raw_input="It triples x"
+        )
+        # Progress for the same context fills the user_* columns.
+        UserProgressFactory(
+            user=java_submission.user,
+            problem=java_problem,
+            problem_set=ps,
+            course=java_submission.course,
+            attempts=3,
+        )
+        SubmissionFactory(problem=EiplProblemFactory(is_active=True), problem_set=ps)
+
+    def test_json_export_has_programming_language(
+        self, admin_client, java_and_python_submissions
+    ):
+        resp = admin_client.post(
+            "/api/admin/submissions/export/", {"format": "json"}, format="json"
+        )
+        assert resp.status_code == status.HTTP_200_OK, resp.data
+        rows = {row["programming_language"]: row for row in resp.data}
+        assert sorted(rows) == ["java", "python"]
+        assert rows["java"]["user_total_attempts"] == 3
+        assert rows["python"]["user_total_attempts"] == 0
+
+    def test_csv_export_has_programming_language(
+        self, admin_client, java_and_python_submissions
+    ):
+        import csv
+        import io
+
+        resp = admin_client.post(
+            "/api/admin/submissions/export/", {"format": "csv"}, format="json"
+        )
+        assert resp.status_code == status.HTTP_200_OK
+        rows = list(csv.DictReader(io.StringIO(resp.content.decode())))
+        assert sorted(row["programming_language"] for row in rows) == [
+            "java",
+            "python",
+        ]
 
 
 # ===========================================================================

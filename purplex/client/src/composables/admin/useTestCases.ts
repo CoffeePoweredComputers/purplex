@@ -19,6 +19,17 @@ import {
   parseTypeAnnotation,
   validateValueAgainstType,
 } from '@/utils/typeSystem';
+import {
+  groupTestCaseMessages,
+  languageValueIssue,
+  signatureTypeLabel,
+  valuePlaceholder,
+} from '../../utils/signatureForm';
+import {
+  DEFAULT_PROGRAMMING_LANGUAGE,
+  getLanguageInfo,
+  resolveLanguageKey,
+} from '../useProgrammingLanguages';
 import type { FunctionParameter, TypeSpec } from './useFunctionSignature';
 
 // ===== TYPES =====
@@ -112,13 +123,97 @@ export interface UseTestCasesReturn {
   // Utility
   /** Get CSS class for type badge */
   getTypeClass: (detectedType: string, hasError?: boolean) => string;
+  /** A declared type as the problem's language writes it */
+  getTypeLabel: (type: string) => string;
+  /**
+   * Whether value fields show the detected (Python) type badge. Only for the
+   * default language: other languages show their declared type names only.
+   */
+  showsDetectedType: () => boolean;
+
+  // Server validation errors
+  /** Messages from the last failed save, per test case index */
+  serverErrors: Ref<Record<number, string[]>>;
+  /**
+   * Record the server's test case messages from a failed save, next to the
+   * test case each names. Returns the messages that name no test case.
+   */
+  setServerErrors: (messages: readonly string[]) => string[];
+  /** Forget all server messages */
+  clearServerErrors: () => void;
+  /** Server messages for the test case at `index` */
+  getServerErrors: (index: number) => string[];
+}
+
+export interface UseTestCasesOptions {
+  /**
+   * Programming language of the problem (null = the default language). For
+   * a language other than Python, values are also checked against that
+   * language's limits, and placeholders and type labels use its types.
+   */
+  language?: Ref<string | null>;
 }
 
 // ===== COMPOSABLE =====
 
-export const useTestCases = (): UseTestCasesReturn => {
+export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesReturn => {
   const { t } = useI18n();
   const testCases = ref<TestCaseDisplay[]>([]);
+  const serverErrors = ref<Record<number, string[]>>({});
+
+  /** The problem's language when it is not the default one, else null. */
+  const typedLanguage = (): string | null => {
+    const key = resolveLanguageKey(options.language?.value);
+    return key === DEFAULT_PROGRAMMING_LANGUAGE ? null : key;
+  };
+
+  /**
+   * Message for a value in a typed language: its own limits first (no null,
+   * 32-bit ints, one-dimensional arrays), then a type mismatch in its terms.
+   */
+  const typedValueError = (
+    value: unknown,
+    declaredType: string,
+    language: string,
+    fitsType: boolean,
+  ): string | null => {
+    const label = getLanguageInfo(language)?.label ?? language;
+    const issue = languageValueIssue(value, declaredType, language, label);
+    if (issue) {
+      return t(`admin.editors.testCasesValidation.${issue.key}`, issue.params ?? {});
+    }
+    if (!fitsType) {
+      return t('admin.editors.testCasesValidation.typeMismatch', {
+        language: label,
+        type: signatureTypeLabel(declaredType, language),
+      });
+    }
+    return null;
+  };
+
+  /**
+   * Validation message for a converted value against its declared type. For
+   * the default language, typeSystem's message, unchanged. For another
+   * language, the message names that language's types and limits.
+   */
+  const valueError = (value: unknown, declaredType: string): string | null => {
+    const typeSpec = parseTypeAnnotation(declaredType);
+    const validationResult = validateValueAgainstType(value, typeSpec as TypeSpec);
+    const language = typedLanguage();
+    if (language) {
+      return typedValueError(value, declaredType, language, validationResult.valid);
+    }
+    return validationResult.valid ? null : (validationResult.error ?? null);
+  };
+
+  const forgetServerErrors = (testCase: TestCaseDisplay): void => {
+    const index = testCases.value.indexOf(testCase);
+    if (index !== -1 && serverErrors.value[index]) {
+      const next = { ...serverErrors.value };
+      delete next[index];
+      serverErrors.value = next;
+    }
+  };
 
   /**
    * Check if tests can be run
@@ -161,6 +256,8 @@ export const useTestCases = (): UseTestCasesReturn => {
    */
   const removeTestCase = (index: number): void => {
     testCases.value.splice(index, 1);
+    // Server messages name tests by position, which has now changed.
+    serverErrors.value = {};
     // Reorder remaining test cases
     testCases.value.forEach((tc, i) => {
       tc.order = i;
@@ -179,6 +276,7 @@ export const useTestCases = (): UseTestCasesReturn => {
    * Converts backend format to display format and sets the state.
    */
   const loadFromBackend = (backendCases: TestCaseDisplay[]): void => {
+    serverErrors.value = {};
     testCases.value = convertFromBackend(backendCases);
   };
 
@@ -209,6 +307,7 @@ export const useTestCases = (): UseTestCasesReturn => {
       testCase.inputs.push('');
     }
     testCase.inputs[paramIndex] = value;
+    forgetServerErrors(testCase);
   };
 
   /**
@@ -234,9 +333,7 @@ export const useTestCases = (): UseTestCasesReturn => {
       // Convert using the declared type so the value we validate matches the
       // value convertForBackend will actually send (see #136).
       const convertedValue = convertWithDeclaredType(rawString, expectedType);
-      const typeSpec = parseTypeAnnotation(expectedType);
-      const validationResult = validateValueAgainstType(convertedValue, typeSpec as TypeSpec);
-      return validationResult.valid ? null : (validationResult.error ?? null);
+      return valueError(convertedValue, expectedType);
     } catch {
       return t('admin.editors.testCasesValidation.invalidInputFormat');
     }
@@ -304,14 +401,38 @@ export const useTestCases = (): UseTestCasesReturn => {
     const error = getParameterValidationError(testCase, paramIndex, functionParameters);
 
     if (error) {return error;}
-    return `Detected: ${detectedType} | Expected: ${expectedType}`;
+    return `Detected: ${detectedType} | Expected: ${getTypeLabel(expectedType)}`;
   };
 
   /**
    * Get placeholder for parameter input
    */
   const getParameterPlaceholder = (type: string): string => {
-    return getPlaceholderForType(type);
+    return typedLanguage() ? valuePlaceholder(type) : getPlaceholderForType(type);
+  };
+
+  /**
+   * A declared type as the problem's language writes it (unchanged for the
+   * default language).
+   */
+  const getTypeLabel = (type: string): string => {
+    const language = typedLanguage();
+    return language ? signatureTypeLabel(type, language) : type;
+  };
+
+  const showsDetectedType = (): boolean => typedLanguage() === null;
+
+  /**
+   * A backend value as editable text. Python as before (True, None); other
+   * languages write booleans and null in lower case (true, null), as their
+   * own literals and JSON do.
+   */
+  const formatForInput = (value: unknown): string => {
+    if (typedLanguage()) {
+      if (value === null || value === undefined) {return 'null';}
+      if (typeof value === 'boolean') {return value ? 'true' : 'false';}
+    }
+    return formatValueForInput(value);
   };
 
   // ===== Output Methods =====
@@ -328,6 +449,7 @@ export const useTestCases = (): UseTestCasesReturn => {
    */
   const updateExpected = (testCase: TestCaseDisplay, value: string): void => {
     testCase.expected_output = value;
+    forgetServerErrors(testCase);
   };
 
   /**
@@ -347,9 +469,7 @@ export const useTestCases = (): UseTestCasesReturn => {
       // Convert using the declared return type so validation matches what
       // convertForBackend will send (see #136).
       const convertedValue = convertWithDeclaredType(rawString, returnType);
-      const typeSpec = parseTypeAnnotation(returnType);
-      const validationResult = validateValueAgainstType(convertedValue, typeSpec as TypeSpec);
-      return validationResult.valid ? null : (validationResult.error ?? null);
+      return valueError(convertedValue, returnType);
     } catch {
       return t('admin.editors.testCasesValidation.invalidInputFormat');
     }
@@ -385,14 +505,30 @@ export const useTestCases = (): UseTestCasesReturn => {
     const error = getOutputValidationError(testCase, returnType);
 
     if (error) {return error;}
-    return `Detected: ${detectedType} | Expected: ${returnType}`;
+    return `Detected: ${detectedType} | Expected: ${getTypeLabel(returnType)}`;
   };
 
   /**
    * Get placeholder for output input
    */
   const getOutputPlaceholder = (returnType: string): string => {
-    return getPlaceholderForType(returnType);
+    return typedLanguage() ? valuePlaceholder(returnType) : getPlaceholderForType(returnType);
+  };
+
+  // ===== Server Validation Errors =====
+
+  const setServerErrors = (messages: readonly string[]): string[] => {
+    const { byIndex, unmatched } = groupTestCaseMessages(messages);
+    serverErrors.value = byIndex;
+    return unmatched;
+  };
+
+  const clearServerErrors = (): void => {
+    serverErrors.value = {};
+  };
+
+  const getServerErrors = (index: number): string[] => {
+    return serverErrors.value[index] ?? [];
   };
 
   // ===== Test Result Methods =====
@@ -500,8 +636,8 @@ export const useTestCases = (): UseTestCasesReturn => {
     }
     return backendCases.map(tc => ({
       ...tc,
-      inputs: (tc.inputs || []).map(value => formatValueForInput(value)),
-      expected_output: formatValueForInput(tc.expected_output),
+      inputs: (tc.inputs || []).map(value => formatForInput(value)),
+      expected_output: formatForInput(tc.expected_output),
       error: null,
     }));
   };
@@ -535,5 +671,11 @@ export const useTestCases = (): UseTestCasesReturn => {
     convertForBackend,
     convertFromBackend,
     getTypeClass,
+    getTypeLabel,
+    showsDetectedType,
+    serverErrors,
+    setServerErrors,
+    clearServerErrors,
+    getServerErrors,
   };
 };

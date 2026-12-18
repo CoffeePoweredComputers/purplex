@@ -10,6 +10,7 @@
       <div class="form-group">
         <label for="function_signature">{{ $t('admin.editors.eipl.functionSignatureLabel') }}</label>
         <input
+          v-if="editor.isDefaultLanguage.value"
           id="function_signature"
           :value="editor.form.form.function_signature"
           type="text"
@@ -17,6 +18,10 @@
           :placeholder="$t('admin.editors.eipl.functionSignaturePlaceholder')"
           @input="updateField('function_signature', ($event.target as HTMLInputElement).value)"
         >
+        <SignatureForm
+          v-else
+          :editor="editor"
+        />
       </div>
 
       <div class="form-group">
@@ -30,8 +35,8 @@
             :height="'300px'"
             :width="'100%'"
             :show-gutter="true"
-            :mode="'python'"
-            :lang="'python'"
+            :language="editor.programmingLanguage.value ?? 'python'"
+            :placeholder="editor.codePlaceholder.value"
             @update:value="editor.form.updateReferenceSolution($event)"
           />
         </div>
@@ -66,6 +71,7 @@
           {{ $t('admin.editors.eipl.subgoalHighlighting') }}
         </button>
         <button
+          v-if="suggestedTraceAvailable"
           type="button"
           class="hint-tab-button"
           :class="{ active: editor.hints.activeTab.value === 'suggested_trace' }"
@@ -286,7 +292,7 @@
 
       <!-- Suggested Trace Configuration -->
       <div
-        v-if="editor.hints.activeTab.value === 'suggested_trace'"
+        v-if="suggestedTraceAvailable && editor.hints.activeTab.value === 'suggested_trace'"
         class="hint-config-panel"
       >
         <div class="hint-toggle">
@@ -385,8 +391,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import type { ProblemEditorEmits, ProblemEditorProps } from './types'
 import type { ProblemFormState } from '@/composables/admin/useProblemForm'
 import Editor from '@/features/editor/Editor.vue'
+import { supportsSuggestedTrace } from '../../../composables/useProgrammingLanguages'
 import PyTutorModal from '@/modals/PyTutorModal.vue'
 import BasicInfoSection from './shared/BasicInfoSection.vue'
+import SignatureForm from './shared/SignatureForm.vue'
 import TestCasesSection from './shared/TestCasesSection.vue'
 import EditorToolbar from './shared/EditorToolbar.vue'
 import SegmentationConfigSection from './shared/SegmentationConfigSection.vue'
@@ -397,6 +405,11 @@ const emit = defineEmits<ProblemEditorEmits>()
 
 // Alias for editor (convenience)
 const editor = computed(() => props.editor)
+
+// Suggested Trace runs Python Tutor: only for languages it can trace.
+const suggestedTraceAvailable = computed(() =>
+  supportsSuggestedTrace(editor.value.programmingLanguage.value)
+)
 
 // Template refs
 const codeEditor = ref<InstanceType<typeof Editor> | null>(null)

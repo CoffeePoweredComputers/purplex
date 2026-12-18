@@ -2,7 +2,7 @@
   <VAceEditor
     v-bind="$attrs"
     ref="vAceRef"
-    :lang="lang"
+    :lang="aceLang"
     :theme="editorTheme"
     :mode="mode"
     :style="editorStyle"
@@ -31,6 +31,8 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { VAceEditor } from 'vue3-ace-editor'
 import { useTheme } from '@/composables/useTheme'
+import { aceModeFor, loadProgrammingLanguages } from '../../composables/useProgrammingLanguages'
+import { ensureAceMode, isAceModeReady } from '../../utils/aceModes'
 import ace from 'ace-builds'
 import 'ace-builds/src-noconflict/mode-python'
 import 'ace-builds/src-noconflict/theme-tomorrow'
@@ -64,6 +66,12 @@ interface AceEditor {
 }
 
 const props = withDefaults(defineProps<{
+  /**
+   * Programming language key of the code shown (e.g. 'python', 'java').
+   * When set, the Ace mode comes from the language metadata and `lang` /
+   * `mode` are ignored. Leave unset to use `lang` (e.g. lang="text" for prose).
+   */
+  language?: string | null
   lang?: string
   mode?: string
   height?: string
@@ -80,6 +88,8 @@ const props = withDefaults(defineProps<{
   focusScopeSelector?: string | null
   placeholder?: string
 }>(), {
+  // Unset (undefined) means "use lang/mode".
+  language: undefined,
   lang: 'python',
   mode: 'python',
   height: '300px',
@@ -108,6 +118,33 @@ defineOptions({ inheritAttrs: false })
 const { t } = useI18n()
 const { editorTheme } = useTheme()
 const escapeHintId = `editor-escape-hint-${++escapeHintCounter}`
+
+// Ace mode for the code: from the language metadata when `language` is set,
+// otherwise the legacy `lang` prop, passed through unchanged. A language's
+// bundled mode that has not loaded yet shows as 'text' until it has, so Ace
+// never fetches a mode itself.
+const requestedMode = computed(() => props.language ? aceModeFor(props.language) : props.lang)
+const aceLang = ref(
+  props.language && !isAceModeReady(requestedMode.value) ? 'text' : requestedMode.value
+)
+
+watch(() => props.language, (language) => {
+  if (language) {
+    void loadProgrammingLanguages()
+  }
+}, { immediate: true })
+
+watch(requestedMode, async (mode) => {
+  if (!props.language || isAceModeReady(mode)) {
+    aceLang.value = mode
+    return
+  }
+  aceLang.value = 'text'
+  const loaded = await ensureAceMode(mode)
+  if (loaded && requestedMode.value === mode) {
+    aceLang.value = mode
+  }
+}, { immediate: true })
 
 const editor = ref<AceEditor | null>(null)
 const vAceRef = ref<{ _contentBackup?: string } | null>(null)

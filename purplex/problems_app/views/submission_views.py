@@ -400,6 +400,7 @@ class SubmissionHistoryView(APIView):
                 "completion_status": submission.completion_status,
                 "execution_status": submission.execution_status,
                 "submission_type": submission.submission_type,
+                "programming_language": submission.programming_language,
                 "tests_passed": passed_tests,
                 "total_tests": total_tests,
                 "execution_time_ms": submission.execution_time_ms,

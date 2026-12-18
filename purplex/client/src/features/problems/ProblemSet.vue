@@ -194,6 +194,7 @@
           <FunctionCallTable
             :function-name="getCurrentProblem()?.function_name ?? ''"
             :function-signature="getCurrentProblem()?.function_signature ?? ''"
+            :language="currentProgrammingLanguage"
             :calls="getCurrentProblem()?.display_config?.display_data?.calls ?? []"
           />
         </div>
@@ -242,6 +243,7 @@
               :course-id="courseId"
               :problem-set-slug="$route.params.slug"
               :current-attempts="getCurrentProblemAttempts()"
+              :programming-language="currentProgrammingLanguage"
               @hint-used="onHintUsed"
               @hint-toggled="onHintToggled"
               @show-original="onShowOriginal"
@@ -252,8 +254,7 @@
           <Editor
             ref="entry"
             :key="editorRenderKey"
-            lang="python"
-            mode="python"
+            :language="currentProgrammingLanguage ?? 'python'"
             height="auto"
             width="100%"
             :min-lines="10"
@@ -350,6 +351,7 @@
           :user-prompt="feedback.userPrompt"
           :segmentation="feedback.segmentationData"
           :mcq-result="feedback.mcqResult"
+          :programming-language="currentProgrammingLanguage"
           :reference-code="getCurrentProblem()?.reference_solution || ''"
           :segmentation-enabled="getCurrentProblem()?.feedback_config?.show_segmentation === true"
           :is-loading="loading"
@@ -392,6 +394,11 @@ import { useSubmissionCache } from '@/composables/useSubmissionCache'
 import { useSubmissionTracking } from '@/composables/useSubmissionTracking'
 import { parseProblemQueryParam } from './problemNavigation'
 import { reconstructFunctionCall } from './functionCall'
+import {
+    commentPrefixFor,
+    loadProgrammingLanguages,
+    supportsSuggestedTrace
+} from '../../composables/useProgrammingLanguages'
 import { submitErrorNotice } from './submitError'
 import { sseService } from '@/services/sseService'
 import { submissionService } from '@/services/submissionService'
@@ -437,6 +444,12 @@ export default {
         const entry = ref(null);
         const originalSolutionCode = ref('');
 
+        // Language of the current problem, for hint comments. The component
+        // sets the resolver in created(); setup has no access to `this`.
+        void loadProgrammingLanguages();
+        let resolveLanguage = () => null;
+        const setLanguageResolver = (resolver) => { resolveLanguage = resolver; };
+
         // Initialize hint system
         const {
             modifiedCode,
@@ -452,7 +465,9 @@ export default {
             getStatus,
             saveState,
             restoreState
-        } = useEditorHints(entry, originalSolutionCode);
+        } = useEditorHints(entry, originalSolutionCode, {
+            commentPrefix: () => commentPrefixFor(resolveLanguage())
+        });
 
         return {
             notify,
@@ -474,6 +489,7 @@ export default {
             // Hint system
             entry,
             originalSolutionCode,
+            setLanguageResolver,
             modifiedCode,
             subgoalMarkers,
             hasActiveHints,
@@ -565,7 +581,16 @@ export default {
             return this.hasActiveHints ? this.modifiedCode : this.solutionCode;
         },
 
+        /** Programming language of the current problem (null = default). */
+        currentProgrammingLanguage() {
+            return this.getCurrentProblem()?.programming_language || null;
+        },
+
         suggestedTraceOverlays() {
+            // Suggested Trace runs Python Tutor: only for languages it traces.
+            if (!supportsSuggestedTrace(this.currentProgrammingLanguage)) {
+                return [];
+            }
             return (this.activeOverlays || []).filter(
                 overlay => overlay && overlay.component === 'SuggestedTraceOverlay'
             );
@@ -614,6 +639,10 @@ export default {
             },
             immediate: true
         }
+    },
+
+    created() {
+        this.setLanguageResolver(() => this.currentProgrammingLanguage);
     },
 
     async mounted() {
@@ -1138,7 +1167,11 @@ export default {
 
         reconstructFunctionCall(testResult) {
             const functionName = this.getCurrentProblem()?.function_name || 'foo';
-            return reconstructFunctionCall(functionName, testResult.inputs);
+            return reconstructFunctionCall(
+                functionName,
+                testResult.inputs,
+                this.currentProgrammingLanguage
+            );
         },
 
         getCurrentProblem() {

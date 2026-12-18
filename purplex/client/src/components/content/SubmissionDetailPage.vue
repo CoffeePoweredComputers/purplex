@@ -121,6 +121,7 @@
             </div>
             <Editor
               :value="currentCode || t('admin.submissions.noCodeAvailable')"
+              :language="submissionLanguage ?? 'python'"
               :read-only="true"
               height="450px"
               width="100%"
@@ -145,10 +146,13 @@
                 :class="(test.passed || test.isSuccessful) ? 'passing' : 'failing'"
               >
                 <span class="test-status">{{ (test.passed || test.isSuccessful) ? '&#10003;' : '&#10007;' }}</span>
-                <code class="test-call">{{ test.description || `${$t('admin.submissions.testCase')} ${i + 1}` }}</code>
+                <code class="test-call">{{ formatTestCall(test, i) }}</code>
                 <template v-if="!(test.passed || test.isSuccessful)">
                   <span class="test-expected">{{ $t('admin.submissions.expected') }} {{ formatValue(test.expected_output || test.expected) }}</span>
-                  <span class="test-actual">{{ $t('admin.submissions.got') }} {{ formatValue(test.actual_output || test.actual) }}</span>
+                  <span
+                    class="test-actual"
+                    :class="{ 'is-error': testResultError(test) }"
+                  >{{ $t('admin.submissions.got') }} {{ testResultError(test) || formatValue(test.actual_output || test.actual) }}</span>
                 </template>
               </div>
             </div>
@@ -194,7 +198,8 @@ import ContentEditorLayout from './ContentEditorLayout.vue';
 import Editor from '@/features/editor/Editor.vue';
 import SubmissionDetailContent from '@/modals/submission-detail/SubmissionDetailContent.vue';
 import { provideContentContext } from '@/composables/useContentContext';
-import { formatTestValue } from '@/utils/testValueFormatter';
+import { formatTestValue, testResultError } from '@/utils/testValueFormatter';
+import { formatCall, isPythonLanguage } from '../../utils/valueFormat';
 import { log } from '@/utils/logger';
 
 const ctx = provideContentContext();
@@ -283,8 +288,26 @@ function formatDate(dateStr: string | undefined): string {
   });
 }
 
+/** Programming language of the submission (Python when absent) */
+const submissionLanguage = computed(() =>
+  (submission.value?.programming_language as string | undefined) ?? null
+);
+
 function formatValue(value: unknown): string {
-  return formatTestValue(value);
+  return formatTestValue(value, submissionLanguage.value);
+}
+
+/**
+ * The test's call. Java and C: written as the student feedback writes it,
+ * f({1, 2}). Python: the test's description or its number, as before.
+ */
+function formatTestCall(test: Record<string, unknown>, index: number): string {
+  const problem = submission.value?.problem as { function_name?: string } | string | undefined;
+  const functionName = typeof problem === 'object' ? (problem?.function_name ?? '') : '';
+  if (!isPythonLanguage(submissionLanguage.value) && functionName && Array.isArray(test.inputs)) {
+    return formatCall(functionName, test.inputs, submissionLanguage.value);
+  }
+  return (test.description as string) || `${t('admin.submissions.testCase')} ${index + 1}`;
 }
 
 onMounted(fetchSubmission);
@@ -473,6 +496,12 @@ onMounted(fetchSubmission);
   font-size: 12px;
   color: var(--color-text-secondary);
   font-family: monospace;
+}
+
+.test-actual.is-error {
+  /* Compiler errors span several lines: keep their layout */
+  white-space: pre-wrap;
+  text-align: left;
 }
 
 .segmentation-info {

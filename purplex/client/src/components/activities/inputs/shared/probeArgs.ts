@@ -42,7 +42,7 @@ export type ContainerType =
     }
 
 // Must stay identical to _PRIMITIVE_ALIASES in
-// purplex/problems_app/services/probe_service.py (issue #135).
+// purplex/problems_app/languages/signature.py (issue #135).
 const PRIMITIVE_ALIASES = new Map<string, PrimitiveType>([
   ['int', 'int'],
   ['integer', 'int'],
@@ -64,7 +64,7 @@ const CLOSERS = new Set([')', ']', '}'])
 
 /**
  * Split text on a separator (default a comma) that is not nested in (), [], {}
- * or inside a quoted string. Mirrors _split_top_level in probe_service.py.
+ * or inside a quoted string. Mirrors _split_top_level in languages/signature.py.
  *
  * Parts are returned untrimmed; a backslash escapes the next character inside
  * quotes, and an unbalanced closer never takes the depth below zero.
@@ -132,7 +132,7 @@ export function normalizePrimitiveType(type: string | null | undefined): Primiti
  * case-insensitively. Item types that are not primitives (Any, nested containers,
  * heterogeneous tuples) are left unchecked; only the container shape is checked.
  * Returns null for everything else, including Optional[...], unions and `= None`
- * defaults. Mirrors normalize_container_type in probe_service.py.
+ * defaults. Mirrors normalize_container_type in languages/signature.py.
  */
 export function normalizeContainerType(type: string | null | undefined): ContainerType | null {
   if (!type) {
@@ -358,7 +358,7 @@ export function parseSignatureParams(signature: string): ProbeParameter[] {
     return []
   }
   // Find the matching close paren, skipping nested brackets and quoted defaults
-  // (mirrors _extract_params_str in probe_service.py)
+  // (mirrors _extract_params_str in languages/signature.py)
   let depth = 0
   let quote: string | null = null
   let close = -1

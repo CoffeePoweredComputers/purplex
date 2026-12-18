@@ -160,6 +160,7 @@
                     >
                       <Editor
                         :value="v.code"
+                        :language="language ?? null"
                         :read-only="true"
                         height="100%"
                         width="100%"
@@ -270,6 +271,8 @@ const props = defineProps<{
   isVisible: boolean
   variants: Variant[]
   selectedVersion?: number
+  /** Programming language of the generated code (Python when absent) */
+  language?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -979,6 +982,10 @@ ul.tests-list {
 
 .value-content.is-error {
   font-style: italic;
+
+  /* Compiler errors span several lines: keep their layout */
+  white-space: pre-wrap;
+  text-align: left;
 }
 
 /* Responsive */

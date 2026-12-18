@@ -9,6 +9,7 @@
     :segmentation="segmentation"
     :reference-code="referenceCode"
     problem-type="prompt"
+    :programming-language="programmingLanguage"
     :segmentation-enabled="segmentationEnabled"
     :is-loading="isLoading"
     :is-navigating="isNavigating"
@@ -59,6 +60,8 @@ interface Props {
   submissionHistory?: SubmissionHistoryItem[]
   /** Title for the feedback section */
   title?: string
+  /** Programming language of the problem (Python when absent) */
+  programmingLanguage?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -75,6 +78,7 @@ const props = withDefaults(defineProps<Props>(), {
   isNavigating: false,
   submissionHistory: () => [],
   title: '',
+  programmingLanguage: null,
 })
 
 const effectiveTitle = computed(() => props.title || t('problems.problemSet.submissionResults'))

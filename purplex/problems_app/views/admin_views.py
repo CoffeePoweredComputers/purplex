@@ -306,6 +306,19 @@ class AdminTestProblemView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        language, signature, language_error = (
+            AdminProblemService.resolve_test_run_language(problem_data)
+        )
+        if language_error:
+            return Response(
+                {
+                    "success": False,
+                    "error": language_error,
+                    "code": ErrorCode.VALIDATION_ERROR,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         # Test the reference solution using shared Docker service
         # Admin tests use inline test data, so we use shared service directly
         try:
@@ -317,7 +330,11 @@ class AdminTestProblemView(APIView):
                     user_id=(
                         request.user.id if request.user.is_authenticated else None
                     ),
+                    language=language,
+                    signature=signature,
                 )
+                # The language tells the client how to write the values.
+                result["programming_language"] = language
                 return Response(result)
         except Exception as e:
             logger.error(f"Reference solution testing failed: {str(e)}")
@@ -351,6 +368,14 @@ class AdminTestCaseView(APIView):
 
         serializer = TestCaseSerializer(data=request.data)
         if serializer.is_valid():
+            language_errors = AdminProblemService.validate_test_case_for_language(
+                problem, serializer.validated_data
+            )
+            if language_errors:
+                return Response(
+                    {"test_cases": language_errors},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             serializer.save(problem=problem)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -367,6 +392,20 @@ class AdminTestCaseView(APIView):
 
         serializer = TestCaseSerializer(test_case, data=request.data, partial=True)
         if serializer.is_valid():
+            language_errors = AdminProblemService.validate_test_case_for_language(
+                AdminProblemService.get_problem_by_slug(problem_slug),
+                {
+                    "inputs": serializer.validated_data.get("inputs", test_case.inputs),
+                    "expected_output": serializer.validated_data.get(
+                        "expected_output", test_case.expected_output
+                    ),
+                },
+            )
+            if language_errors:
+                return Response(
+                    {"test_cases": language_errors},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             serializer.save()
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -628,6 +667,7 @@ class AdminSubmissionListView(APIView):
                     ),
                     "course": submission.course.name if submission.course else None,
                     "submission_type": submission.submission_type,
+                    "programming_language": submission.programming_language,
                     "score": submission.score,
                     "status": submission.completion_status,
                     "comprehension_level": submission.comprehension_level,
@@ -725,9 +765,9 @@ class AdminSubmissionListView(APIView):
 
                 # Get user progress for this problem/problem_set/course context
                 user_progress = None
-                if hasattr(submission.user, "userprogress"):
+                if submission.user is not None:
                     # Find matching progress from prefetched data
-                    for prog in submission.user.userprogress.all():
+                    for prog in submission.user.userprogress_set.all():
                         if (
                             prog.problem_id == submission.problem_id
                             and prog.problem_set_id == submission.problem_set_id
@@ -816,6 +856,7 @@ class AdminSubmissionListView(APIView):
                         ),
                         "course": submission.course.name if submission.course else "",
                         "submission_type": submission.submission_type,
+                        "programming_language": submission.programming_language,
                         "raw_input": submission.raw_input,  # Original user input (code or natural language)
                         "processed_code": submission.processed_code,  # Final code that was executed
                         "score": submission.score,

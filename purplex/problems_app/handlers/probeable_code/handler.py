@@ -17,6 +17,8 @@ Grading: Test pass rate
 import logging
 from typing import TYPE_CHECKING, Any
 
+from ...languages import language_for
+from ...languages.signature import parse_function_signature
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -30,20 +32,6 @@ if TYPE_CHECKING:
     from purplex.submissions.models import Submission
 
 logger = logging.getLogger(__name__)
-
-
-def _parse_function_params(signature: str) -> list[dict[str, str]]:
-    """Parse function signature to extract parameter names and types.
-
-    Delegates to probe_service.parse_function_signature so the probe panel and
-    the probe validator agree on how parameters are split.
-    """
-    # Imported here: the services package imports the handler registry.
-    from purplex.problems_app.services.probe_service import (
-        parse_function_signature,
-    )
-
-    return parse_function_signature(signature)
 
 
 @register_handler("probeable_code")
@@ -75,13 +63,9 @@ class ProbeableCodeHandler(ActivityHandler):
                 error=f"Code must be under {self.MAX_CODE_LENGTH} characters",
             )
 
-        # Basic Python syntax check
-        try:
-            compile(code, "<string>", "exec")
-        except SyntaxError as e:
-            return ValidationResult(
-                is_valid=False, error=f"Syntax error: {e.msg} (line {e.lineno})"
-            )
+        syntax_error = language_for(problem).syntax_precheck(code)
+        if syntax_error:
+            return ValidationResult(is_valid=False, error=syntax_error)
 
         return ValidationResult(is_valid=True)
 
@@ -158,7 +142,7 @@ class ProbeableCodeHandler(ActivityHandler):
         # Parameter names are always needed to render probe inputs, but when
         # show_function_signature is off the types are hidden from the student.
         parameters = (
-            _parse_function_params(problem.function_signature)
+            parse_function_signature(problem.function_signature)
             if problem.function_signature
             else []
         )
@@ -176,7 +160,7 @@ class ProbeableCodeHandler(ActivityHandler):
             },
             "input": {
                 "type": "probeable_code",
-                "language": "python",
+                "language": language_for(problem).key,
                 "label": "Write your implementation",
                 "min_length": self.MIN_CODE_LENGTH,
                 "max_length": self.MAX_CODE_LENGTH,

@@ -11,6 +11,9 @@
 
 set -euo pipefail
 
+# Sandbox image tag (CODE_EXECUTION["DOCKER_IMAGE"] in purplex/settings/base.py)
+SANDBOX_IMAGE="${DOCKER_SANDBOX_IMAGE:-purplex/sandbox:2}"
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -34,7 +37,7 @@ fi
 
 # Count containers to remove
 EXITED_COUNT=$(docker ps -a --filter "status=exited" --filter "label=purplex-pool=true" -q | wc -l)
-CREATED_COUNT=$(docker ps -a --filter "status=created" --filter "ancestor=purplex/python-sandbox:latest" -q | wc -l)
+CREATED_COUNT=$(docker ps -a --filter "status=created" --filter "ancestor=$SANDBOX_IMAGE" -q | wc -l)
 TOTAL_COUNT=$((EXITED_COUNT + CREATED_COUNT))
 
 echo ""
@@ -68,11 +71,11 @@ fi
 # Remove created but never started containers
 if [ "$CREATED_COUNT" -gt 0 ]; then
     echo -e "${YELLOW}🗑️  Removing ${CREATED_COUNT} created containers...${NC}"
-    docker ps -a --filter "status=created" --filter "ancestor=purplex/python-sandbox:latest" -q | xargs -r docker rm
+    docker ps -a --filter "status=created" --filter "ancestor=$SANDBOX_IMAGE" -q | xargs -r docker rm
 fi
 
 # Final count
-REMAINING=$(docker ps -a --filter "ancestor=purplex/python-sandbox:latest" --filter "status=exited" -q | wc -l)
+REMAINING=$(docker ps -a --filter "ancestor=$SANDBOX_IMAGE" --filter "status=exited" -q | wc -l)
 
 echo ""
 echo -e "${GREEN}✅ Cleanup complete!${NC}"
