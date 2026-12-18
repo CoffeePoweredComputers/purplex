@@ -158,10 +158,13 @@ def _extract_variations(
     Python keeps its original extraction exactly. Other languages tolerate the
     usual deviations: a fence tag in other case or with spaces, untagged
     fences, or no fences at all (the language's ``split_functions``, which
-    drops prose between methods). A version is kept when it mentions
-    ``function_name(``; a class wrapper or a missing ``static`` is left to
-    the sandbox runner's policy (unwrapped, or a compile error that counts as
-    a failed version).
+    drops prose between methods). A version is kept when it defines
+    ``function_name``: the language's own check, or a header of the shape
+    ``<type> function_name(<parameters>) {``. A block that only calls the
+    function (an "example usage") is dropped: it cannot compile, and kept it
+    would count as a failed version and push a real one out. A class wrapper
+    or a missing ``static`` is left to the sandbox runner's policy
+    (unwrapped, or a compile error that counts as a failed version).
     """
     if language.signature_stub is None:
         code_blocks = re.findall(
@@ -187,8 +190,19 @@ def _extract_variations(
         code_blocks = re.findall(r"```[ \t]*\r?\n(.*?)```", content, re.DOTALL)
     if not code_blocks:
         code_blocks = language.split_functions(content)
-    name_call = re.compile(rf"(?<![\w$]){re.escape(function_name)}\s*\(")
-    return [code.strip() for code in code_blocks if name_call.search(code)]
+    # A header: a type (or a "*" of a C pointer type) right before the name,
+    # a parameter list (never nested parentheses: no supported parameter
+    # type has any), optionally Java's "throws ...", then the body's brace.
+    # A call has none of that: "int r = f(new int[]{1});", "g(f(a));".
+    header = re.compile(
+        rf"(?:[\w$\]>]\s+|\*\s*){re.escape(function_name)}\s*\([^()]*\)"
+        rf"\s*(?:throws\s+[\w$.,\s]+)?\{{"
+    )
+    return [
+        code.strip()
+        for code in code_blocks
+        if language.defines_function(code, function_name) or header.search(code)
+    ]
 
 
 class AITestGenerationService:

@@ -55,3 +55,17 @@ export function getValueDisplayClass(value: unknown): string {
   const type = getValueTypeLabel(value);
   return `test-value-${type}`;
 }
+
+/**
+ * The error a test result carries in place of a value (a compile error, a
+ * crash, a timeout), or null. Submission details send it as `error` and/or
+ * `error_message`.
+ */
+export function testResultError(test: { error?: unknown; error_message?: unknown }): string | null {
+  for (const candidate of [test.error, test.error_message]) {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      return candidate;
+    }
+  }
+  return null;
+}

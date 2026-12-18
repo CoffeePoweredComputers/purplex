@@ -57,6 +57,17 @@ describe('signature form: def string round trip', () => {
     expect(normalizeSignatureType('dict[str, int]')).toBe('dict[str, int]')
   })
 
+  it('reads a stored signature without the trailing colon', () => {
+    // The server accepts and stores these (the seed commands write them).
+    expect(parseDefSignature('def isSorted(nums: list[int]) -> bool')).toEqual(
+      form('isSorted', [['nums', 'list[int]']], 'bool'),
+    )
+    expect(parseDefSignature('def funcD(nums: list[int], limit: int) -> int  ')).toEqual(
+      form('funcD', [['nums', 'list[int]'], ['limit', 'int']], 'int'),
+    )
+    expect(parseDefSignature('def f(a, b)')).toEqual(form('f', [['a', ''], ['b', '']], ''))
+  })
+
   it('reads a missing return type and untyped parameters as not chosen', () => {
     expect(parseDefSignature('def f(a, b):')).toEqual(form('f', [['a', ''], ['b', '']], ''))
   })

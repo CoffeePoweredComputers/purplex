@@ -98,8 +98,9 @@ while True:
 )
 
 # Exit status 0 means: PID 1 is the keep-alive, no other process is left (in
-# any state, zombies included), no System V IPC object exists and the writable
-# directories are empty.
+# any state, zombies included), no System V IPC object exists, the writable
+# directories are empty and /sandbox is back to mode 755 and owned by the
+# sandbox user.
 # Anything else means the container must be destroyed.
 POOL_CLEANUP_SCRIPT = (
     f"KEEPALIVE_MARKER = {POOL_KEEPALIVE_MARKER.encode()!r}"
@@ -107,11 +108,16 @@ POOL_CLEANUP_SCRIPT = (
 import os
 import shutil
 import signal
+import stat
 import sys
 import time
 
 # Everything outside the read-only root filesystem that a run may write to.
 WRITABLE_DIRS = ('/tmp', '/sandbox', '/dev/shm', '/dev/mqueue')
+# Writable directories owned by the sandbox user, so a run can change their
+# mode; each must be back to this mode, and still ours, after a reset. The
+# others are root's (mode 1777) and out of a run's reach.
+OWNED_DIR_MODES = {'/sandbox': 0o755}
 KILL_DEADLINE_SECONDS = 2.0
 ME = os.getpid()
 # System V IPC objects live in the container's IPC namespace, not in a file
@@ -167,7 +173,15 @@ def remove_sysv_ipc():
 
 def wipe(top):
     # A previous run may have removed its own permissions to make something
-    # undeletable; take them back before deleting.
+    # undeletable; take them back before deleting. That includes the top
+    # directory itself where it belongs to the sandbox user (/sandbox): a run
+    # that empties it and makes it read-only would otherwise break every
+    # later run that writes its sources there.
+    if top in OWNED_DIR_MODES:
+        try:
+            os.chmod(top, OWNED_DIR_MODES[top])
+        except OSError:
+            pass  # Caught by the mode check below
     for dirpath, dirnames, _ in os.walk(top):
         for name in dirnames:
             path = os.path.join(dirpath, name)
@@ -232,6 +246,12 @@ for top in WRITABLE_DIRS:
         leftover = os.listdir(top)
         if leftover:
             fail(5, 'could not empty ' + top + ': ' + repr(leftover[:5]))
+        if top in OWNED_DIR_MODES:
+            st = os.stat(top)
+            if (stat.S_IMODE(st.st_mode) != OWNED_DIR_MODES[top]
+                    or st.st_uid != os.getuid()):
+                fail(7, top + ' has mode ' + oct(stat.S_IMODE(st.st_mode))
+                     + ' and owner ' + str(st.st_uid))
 
 survivors = other_processes()
 if survivors or not pid1_is_keepalive():
@@ -401,6 +421,9 @@ _purplex_run_tests(__ALL_INPUTS__)
 # timeout and prints exactly one framed line: the result line described above,
 # or, when compilation failed or timed out,
 #     COMPILE_ERROR_MARKER + JSON string (paths stripped, truncated)
+# or, when the sources could not be written (the sandbox is broken, nothing
+# was compiled or run), SANDBOX_FAULT_MARKER + JSON string as the first line
+# of the output. The host never grades such a run.
 # The manifest carries commands, file names, timeouts, the run mode and an
 # optional address-space limit. Like the Python runner, it never carries
 # expected outputs.
@@ -428,6 +451,7 @@ _purplex_run_tests(__ALL_INPUTS__)
 # container to its memory limit, where the kernel may kill the driver. Java
 # sets none; the JVM reserves far more address space than it uses.
 COMPILE_ERROR_MARKER = "__PURPLEX_COMPILE_ERROR__:"
+SANDBOX_FAULT_MARKER = "__PURPLEX_SANDBOX_FAULT__:"
 
 # Compiler output shown to the student is cut to this many lines / characters.
 MAX_COMPILE_ERROR_LINES = 40
@@ -436,6 +460,7 @@ MAX_COMPILE_ERROR_CHARS = 4096
 SANDBOX_DRIVER_SCRIPT = (
     f"RESULT_MARKER = {RESULT_MARKER!r}\n"
     f"COMPILE_ERROR_MARKER = {COMPILE_ERROR_MARKER!r}\n"
+    f"SANDBOX_FAULT_MARKER = {SANDBOX_FAULT_MARKER!r}\n"
     f"MAX_RESULT_BYTES = {MAX_RESULT_BYTES}\n"
     f"MAX_ERROR_CHARS = {MAX_ERROR_CHARS}\n"
     f"MAX_COMPILE_ERROR_LINES = {MAX_COMPILE_ERROR_LINES}\n"
@@ -783,8 +808,16 @@ def write_source(name, source):
 def main():
     manifest = json.loads(sys.argv[1])
     count = int(manifest['test_count'])
-    write_source(manifest['student_file'], sys.argv[2])
-    write_source(manifest['harness_file'], sys.argv[3])
+    try:
+        write_source(manifest['student_file'], sys.argv[2])
+        write_source(manifest['harness_file'], sys.argv[3])
+    except OSError as error:
+        # Nothing of this run has started yet, so this is the first line of
+        # the output: the working directory is unusable, not the code wrong.
+        emit(SANDBOX_FAULT_MARKER + json.dumps(
+            'could not write sources: ' + type(error).__name__
+        ))
+        return
 
     compile_argv = manifest.get('compile')
     if compile_argv:
@@ -908,6 +941,19 @@ def parse_compile_error(output: str) -> str | None:
     # its "... (truncated)" note.
     kept = message.splitlines()[: MAX_COMPILE_ERROR_LINES + 1]
     return "\n".join(kept)[: MAX_COMPILE_ERROR_CHARS + 32].strip() or None
+
+
+def has_sandbox_fault(output: str) -> bool:
+    """True if the driver reported that it could not write the sources.
+
+    Only the first non-blank line counts: the driver prints it before any
+    code of the run was compiled or started, so nothing the run prints can
+    stand in for it.
+    """
+    for line in output.splitlines():
+        if line.strip():
+            return line.startswith(SANDBOX_FAULT_MARKER)
+    return False
 
 
 def _strip_result_lines(text: str) -> str:
@@ -2029,6 +2075,19 @@ class DockerExecutionService:
         ``format_value`` writes the arguments of each row's displayed call
         (the compiled language's ``Language.format_value``).
         """
+        if compiled and has_sandbox_fault(result.get("output") or ""):
+            logger.error(
+                "Sandbox could not write the sources of a compiled run: %s",
+                (result.get("output") or "").strip()[:300],
+            )
+            failed = test_grading.failed_run(
+                test_cases,
+                function_name,
+                error=SANDBOX_ERROR_MESSAGE,
+                row_error=SANDBOX_ERROR_MESSAGE,
+            )
+            failed["error_type"] = SANDBOX_ERROR_TYPE
+            return failed
         if result["success"]:
             records = parse_result_records(result["output"], len(test_cases))
             if records is not None:

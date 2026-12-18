@@ -260,8 +260,8 @@
                                 <div>
                                   {{ $t('admin.submissions.got') }} <code
                                     class="actual"
-                                    :class="getValueDisplayClass(test.actual_output || test.actual)"
-                                  >{{ formatTestValue(test.actual_output || test.actual, submissionLanguage) }}</code>
+                                    :class="testResultError(test) ? 'is-error' : getValueDisplayClass(test.actual_output || test.actual)"
+                                  >{{ testResultError(test) || formatTestValue(test.actual_output || test.actual, submissionLanguage) }}</code>
                                 </div>
                               </div>
                             </div>
@@ -383,7 +383,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import Editor from '@/features/editor/Editor.vue'
 import SubmissionDetailContent from '@/modals/submission-detail/SubmissionDetailContent.vue'
-import { formatTestValue, getValueDisplayClass } from '@/utils/testValueFormatter'
+import { formatTestValue, getValueDisplayClass, testResultError } from '@/utils/testValueFormatter'
 import { commentLine } from '../composables/useProgrammingLanguages'
 import { log } from '@/utils/logger'
 import { useFocusTrap } from '@/composables/useFocusTrap'
@@ -399,6 +399,8 @@ interface TestResult {
   expected?: unknown
   actual_output?: unknown
   actual?: unknown
+  error?: string | null
+  error_message?: string | null
 }
 
 interface Variation {
@@ -1381,6 +1383,14 @@ details[open] .group-icon {
   padding: 2px 6px;
   border-radius: 3px;
   font-family: monospace;
+}
+
+.actual.is-error {
+  font-style: italic;
+
+  /* Compiler errors span several lines: keep their layout */
+  white-space: pre-wrap;
+  text-align: left;
 }
 
 /* (analysis-section-static removed — content is now in the 3-col grid) */

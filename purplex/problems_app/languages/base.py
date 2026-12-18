@@ -7,6 +7,7 @@ with ``register_language``. Problems store the registry key in
 """
 
 import enum
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -258,3 +259,33 @@ def language_for(problem: object) -> Language:
     """
     key = getattr(problem, "programming_language", None)
     return get_language(key if isinstance(key, str) else DEFAULT_LANGUAGE)
+
+
+# Name of a canonical ``def`` signature.
+_SIGNATURE_NAME_RE = re.compile(r"\s*def\s+([A-Za-z_]\w*)\s*\(")
+
+
+def default_function_name(
+    language: Language, signature: str | None, reference_solution: str | None
+) -> str | None:
+    """The function name to store for a problem whose author gave none.
+
+    Python takes the name of the function the reference solution starts
+    with, as it always has. Other languages take the signature's name: it is
+    the name their checks validate and their harnesses call, while the
+    reference solution may define helpers before (Java) or after (C) it.
+
+    Args:
+        language: The problem's language.
+        signature: Canonical ``def`` signature, possibly empty.
+        reference_solution: Reference solution source, possibly empty.
+
+    Returns:
+        The name, or ``None`` when none can be found.
+    """
+    if language.key != DEFAULT_LANGUAGE:
+        match = _SIGNATURE_NAME_RE.match(signature or "")
+        return match.group(1) if match else None
+    if not reference_solution:
+        return None
+    return language.extract_function_name(reference_solution)

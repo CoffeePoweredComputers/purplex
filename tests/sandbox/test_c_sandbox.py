@@ -327,6 +327,33 @@ class TestCRuns:
         assert containers_used[0] is not None
         assert containers_used == [containers_used[0]] * 2
 
+    def test_read_only_sandbox_dir_does_not_break_the_next_run(
+        self, service, containers_used
+    ):
+        # The run empties /sandbox (owned by the sandbox user) and makes it
+        # read-only. The reset must restore it: the next student's run in
+        # the same container writes its sources there.
+        code = (
+            "#include <dirent.h>\n"
+            "#include <sys/stat.h>\n"
+            "#include <unistd.h>\n"
+            "int mystery(int n) {\n"
+            '    DIR *d = opendir("/sandbox");\n'
+            "    struct dirent *e;\n"
+            "    while (d && (e = readdir(d)) != NULL) {\n"
+            "        if (e->d_name[0] != '.') unlink(e->d_name);\n"
+            "    }\n"
+            "    if (d) closedir(d);\n"
+            '    chmod("/sandbox", 0555);\n'
+            "    return n * n + 1;\n"
+            "}\n"
+        )
+        run_c(service, code, label="read-only /sandbox")
+        victim = run_c(service, CORRECT, label="correct after read-only /sandbox")
+        assert victim["testsPassed"] == 2, victim.get("error")
+        assert containers_used[0] is not None
+        assert containers_used == [containers_used[0]] * 2
+
 
 class TestReturnedPointers:
     """Strings and arrays come back through pointers the harness checks."""

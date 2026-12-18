@@ -10,7 +10,7 @@ Hierarchy:
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from ..languages import LANGUAGES, language_for
+from ..languages import LANGUAGES, default_function_name, language_for
 from .base import Problem
 
 
@@ -109,9 +109,11 @@ class SpecProblem(Problem):
             )
 
     def save(self, *args, **kwargs):
-        """Auto-extract function_name from reference_solution if not provided."""
+        """Fill in function_name when none was given (default_function_name)."""
         if not self.function_name and self.reference_solution:
-            name = language_for(self).extract_function_name(self.reference_solution)
+            name = default_function_name(
+                language_for(self), self.function_signature, self.reference_solution
+            )
             if name is not None:
                 self.function_name = name
         super().save(*args, **kwargs)

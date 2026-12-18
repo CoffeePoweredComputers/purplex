@@ -751,6 +751,13 @@ class TestCExtraction:
         )
         assert _extract_variations(content, C, "countEvens") == [LOOP, WITH_HELPER]
 
+    def test_usage_only_block_is_dropped(self):
+        # An "example usage" block calls the function but defines nothing;
+        # kept, it would count as a failed version and push a real one out.
+        usage = 'int a[] = {1, 2, 4};\nprintf("%d\\n", countEvens(a, 3));'
+        content = fenced(usage) + "\n\n" + fenced(LOOP, WITH_HELPER)
+        assert _extract_variations(content, C, "countEvens") == [LOOP, WITH_HELPER]
+
     def test_unfenced_output_drops_the_prose(self):
         content = (
             "Version 1 uses a loop.\n\n"

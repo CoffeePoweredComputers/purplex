@@ -133,6 +133,59 @@ class TestJavaDefinitionChecks:
         assert serializer.is_valid(), serializer.errors
         assert serializer.save().function_name == "add"
 
+    def test_omitted_function_name_is_the_signatures_not_a_helpers(self, java_enabled):
+        # The checks validate the signature's name; storing the first method
+        # of the reference (a helper) would make every run call the helper.
+        with_helper = (
+            "static int twice(int x) {\n    return 2 * x;\n}\n\n"
+            "public static int add(int a, int b) {\n"
+            "    return twice(a + b) / 2;\n}\n"
+        )
+        serializer = AdminDebugFixProblemSerializer(
+            data=debug_fix_data(function_name="", reference_solution=with_helper)
+        )
+        assert serializer.is_valid(), serializer.errors
+        assert serializer.save().function_name == "add"
+
+    def test_omitted_function_name_on_eipl_create_and_update(self, java_enabled):
+        with_helper = (
+            "static boolean positive(int x) {\n    return x > 0;\n}\n\n"
+            "public static int add(int a, int b) {\n    return a + b;\n}\n"
+        )
+        data = debug_fix_data(reference_solution=with_helper)
+        del data["function_name"], data["buggy_code"]
+        serializer = AdminProblemSerializer(data=data)
+        assert serializer.is_valid(), serializer.errors
+        problem = serializer.save()
+        assert problem.function_name == "add"
+
+        update = AdminProblemSerializer(problem, data=data)
+        assert update.is_valid(), update.errors
+        assert update.save().function_name == "add"
+
+    def test_omitted_c_function_name_ignores_a_helper_defined_after(self, settings):
+        settings.ENABLED_PROGRAMMING_LANGUAGES = ["python", "c"]
+        reference = (
+            "static int twice(int x);\n"
+            "int add(int a, int b) {\n    return twice(a + b) / 2;\n}\n"
+            "static int twice(int x) {\n    return 2 * x;\n}\n"
+        )
+        problem = DebugFixProblemFactory(
+            c=True,
+            function_name="",
+            function_signature=SIG,
+            reference_solution=reference,
+        )
+        assert problem.function_name == "add"
+
+    def test_python_still_takes_the_reference_solutions_name(self):
+        problem = EiplProblemFactory(
+            function_name="",
+            function_signature="def add(a: int, b: int) -> int:",
+            reference_solution="def total(a, b):\n    return a + b\n",
+        )
+        assert problem.function_name == "total"
+
     @pytest.mark.parametrize(
         ("overrides", "field", "message"),
         [

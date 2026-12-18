@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from rest_polymorphic.serializers import PolymorphicSerializer
 
-from .languages import DEFAULT_LANGUAGE, get_language
+from .languages import DEFAULT_LANGUAGE, default_function_name, get_language
 from .models import (
     Course,
     CourseEnrollment,
@@ -1413,7 +1413,11 @@ class AdminProblemSerializer(ProblemSerializer):
                 language = get_language(
                     validated_data.get("programming_language") or DEFAULT_LANGUAGE
                 )
-                function_name = language.extract_function_name(reference_solution)
+                function_name = default_function_name(
+                    language,
+                    validated_data.get("function_signature"),
+                    reference_solution,
+                )
                 if function_name is not None:
                     validated_data["function_name"] = function_name
 
@@ -1468,7 +1472,13 @@ class AdminProblemSerializer(ProblemSerializer):
                         "programming_language", instance.programming_language
                     )
                 )
-                function_name = language.extract_function_name(reference_solution)
+                function_name = default_function_name(
+                    language,
+                    validated_data.get(
+                        "function_signature", instance.function_signature
+                    ),
+                    reference_solution,
+                )
                 if function_name is not None:
                     validated_data["function_name"] = function_name
 

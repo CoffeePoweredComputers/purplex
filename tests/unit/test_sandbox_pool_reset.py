@@ -471,6 +471,21 @@ for name, mode in (('mem', 'r+b'), ('mem', 'rb'), ('environ', 'rb')):
 print(json.dumps(result))
 """
 
+SANDBOX_DIR_READ_ONLY = """
+import os, stat
+for name in os.listdir('/sandbox'):
+    os.unlink('/sandbox/' + name)
+os.chmod('/sandbox', 0o555)
+print(oct(stat.S_IMODE(os.stat('/sandbox').st_mode)))
+"""
+
+WRITE_TO_SANDBOX = """
+import os, stat
+with open('/sandbox/solution.c', 'w') as f:
+    f.write('int x;')
+print(oct(stat.S_IMODE(os.stat('/sandbox').st_mode)), 'written')
+"""
+
 
 @requires_namespaces
 class TestPoolResetScripts:
@@ -533,6 +548,21 @@ class TestPoolResetScripts:
         # reporting success with the module still there is not.
         assert cleanup.returncode == 0, cleanup.output
         assert sandbox.files() == []
+
+    def test_read_only_sandbox_directory_is_restored(self, sandbox, pool_scripts):
+        # /sandbox belongs to the sandbox user: a run can empty it and make
+        # it read-only, which would break every later compiled run (they
+        # write their sources there) while the directory still looks clean.
+        run = sandbox.exec(SANDBOX_DIR_READ_ONLY)
+        assert run.returncode == 0, run.output
+        assert run.output.strip() == "0o555"
+
+        cleanup = sandbox.exec(pool_scripts["cleanup"])
+
+        assert cleanup.returncode == 0, cleanup.output
+        next_run = sandbox.exec(WRITE_TO_SANDBOX)
+        assert next_run.returncode == 0, next_run.output
+        assert next_run.output.strip() == "0o755 written"
 
     def test_planted_modules_cannot_hijack_the_reset(self, sandbox, pool_scripts):
         run = sandbox.exec(PLANT_MODULES)

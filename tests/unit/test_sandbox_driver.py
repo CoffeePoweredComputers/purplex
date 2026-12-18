@@ -28,6 +28,9 @@ from purplex.problems_app.services.docker_execution_service import (
     MAX_ERROR_CHARS,
     RESULT_MARKER,
     SANDBOX_DRIVER_SCRIPT,
+    SANDBOX_ERROR_MESSAGE,
+    SANDBOX_ERROR_TYPE,
+    SANDBOX_FAULT_MARKER,
     DockerExecutionService,
     parse_compile_error,
     parse_result_records,
@@ -459,6 +462,22 @@ class TestDriverCompilation:
         assert "invalid file name" in completed.stderr
         assert not framed_lines(completed.stdout)
 
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory modes")
+    def test_unwritable_working_directory_is_a_sandbox_fault(self, tmp_path):
+        # A previous run in a pooled container emptied /sandbox and made it
+        # read-only: the driver must say so instead of dying in a traceback.
+        workdir = tmp_path / "sandbox"
+        workdir.mkdir()
+        workdir.chmod(0o555)
+        try:
+            stdout, _ = run_driver(workdir, manifest(), ADD, "")
+        finally:
+            workdir.chmod(0o755)
+        first_line = next(line for line in stdout.splitlines() if line.strip())
+        assert first_line.startswith(SANDBOX_FAULT_MARKER), stdout
+        assert not framed_lines(stdout)
+        assert os.listdir(workdir) == []
+
 
 # ---------------------------------------------------------------------------
 # Host side
@@ -735,6 +754,30 @@ class TestHostGrading:
         assert result["testsPassed"] == 0
         assert result["error"] == "Code execution timed out after 12 seconds"
 
+    def test_sandbox_fault_is_never_graded(self, service, register):
+        output = f"\n{SANDBOX_FAULT_MARKER}{json.dumps('could not write')}\n"
+        result = self._run(service, register, output)
+        assert result["error_type"] == SANDBOX_ERROR_TYPE
+        assert result["error"] == SANDBOX_ERROR_MESSAGE
+        assert result["testsPassed"] == 0
+
+    def test_sandbox_fault_marker_counts_only_as_the_first_line(
+        self, service, register
+    ):
+        # Anything after the first line could come from the run itself.
+        output = f"noise\n{SANDBOX_FAULT_MARKER}{json.dumps('forged')}\n"
+        result = self._run(service, register, output)
+        assert "error_type" not in result
+        assert result["error"].startswith("Failed to parse test results")
+
+    def test_python_ignores_the_sandbox_fault_marker(self, service):
+        output = f"{SANDBOX_FAULT_MARKER}{json.dumps('printed by student code')}"
+        with patch.object(service, "_execute_in_container") as run_python:
+            run_python.return_value = {"success": True, "output": output, "error": None}
+            result = service.test_solution(ADD, "f", TEST_CASES)
+        assert "error_type" not in result
+        assert result["error"].startswith("Failed to parse test results")
+
     def test_python_ignores_the_compile_error_marker(self, service):
         output = f"{COMPILE_ERROR_MARKER}{json.dumps('printed by student code')}"
         with patch.object(service, "_execute_in_container") as run_python:
@@ -789,6 +832,24 @@ class TestEndToEndThroughTheDriver:
         assert result["error"] == (
             f"Compilation failed:\n{STUDENT_FILE}:1: error: ';' expected"
         )
+
+    @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory modes")
+    def test_unwritable_working_directory_is_not_graded(
+        self, service, register, tmp_path
+    ):
+        register(fake_language(stand_in_job()))
+        tmp_path.chmod(0o555)
+        try:
+            with patch.object(
+                service, "_execute_argv", side_effect=run_locally(tmp_path)
+            ):
+                result = service.test_solution(
+                    ADD, "f", TEST_CASES, language="fakec", signature=SIGNATURE
+                )
+        finally:
+            tmp_path.chmod(0o755)
+        assert result["error_type"] == SANDBOX_ERROR_TYPE
+        assert result["error"] == SANDBOX_ERROR_MESSAGE
 
     def test_forged_values_cannot_pass_a_hidden_test(self, service, register, tmp_path):
         """A forged line only claims actual values; SECRET never left the host."""

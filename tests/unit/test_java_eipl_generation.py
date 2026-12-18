@@ -226,6 +226,24 @@ class TestJavaExtraction:
         content = fenced(LOOP, "public static int other(int x) {\n    return x;\n}")
         assert _extract_variations(content, JAVA, "countEvens") == [LOOP]
 
+    def test_usage_only_block_is_dropped(self):
+        # An "example usage" block calls the method but cannot compile; kept,
+        # it would count as a failed version and push the fifth one out.
+        usage = "int r = countEvens(new int[]{1, 2, 4}); // 2"
+        content = (
+            "Example usage:\n"
+            + fenced(usage)
+            + "\n\nImplementations:\n"
+            + fenced(LOOP, STREAM, WITH_HELPER, INDEXED, LOOP)
+        )
+        assert _extract_variations(content, JAVA, "countEvens") == [
+            LOOP,
+            STREAM,
+            WITH_HELPER,
+            INDEXED,
+            LOOP,
+        ]
+
     def test_name_must_not_be_part_of_another_name(self):
         content = fenced("static int countEvensFast(int[] a) {\n    return 0;\n}")
         assert _extract_variations(content, JAVA, "countEvens") == []
