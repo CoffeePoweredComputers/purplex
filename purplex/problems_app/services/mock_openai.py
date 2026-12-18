@@ -25,7 +25,8 @@ logger = logging.getLogger(__name__)
 _VARIATION_REQUEST = re.compile(r"implementations? of a function called (\w+)")
 _VARIATION_STUB = re.compile(r"^\s*# implementation\b", re.MULTILINE)
 # The fence of the first stub: "python", or the language of a typed prompt
-# (``_typed_variation_prompt``), whose stubs are "// implementation" lines.
+# (``_typed_variation_prompt``: Java, C), whose stubs are "// implementation"
+# lines.
 _VARIATION_FENCE = re.compile(r"Format your response as:\n```(\w+)\n")
 _TYPED_VARIATION_STUB = re.compile(r"^\s*// implementation\b", re.MULTILINE)
 # The reference code block of a segmentation prompt, in any language.
@@ -119,7 +120,7 @@ class _MockCompletions:
     def _typed_variation_response(
         fence, func_name, system_content, reference_solution
     ) -> str:
-        """The variation response for a typed prompt (Java).
+        """The variation response for a typed prompt (Java, C).
 
         One fenced copy of the reference solution per ``// implementation``
         stub, each after the first preceded by a ``// variation N`` comment.
@@ -127,6 +128,8 @@ class _MockCompletions:
         count = len(_TYPED_VARIATION_STUB.findall(system_content)) or 1
         if reference_solution:
             code = reference_solution.strip()
+        elif fence == "c":
+            code = f"void {func_name}(void) {{\n}}"
         else:
             code = f"public static void {func_name}() {{\n}}"
         blocks = []

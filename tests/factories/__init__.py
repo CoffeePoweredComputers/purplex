@@ -168,6 +168,11 @@ class EiplProblemFactory(DjangoModelFactory):
                 "public static int test_func(int x) {\n    return x * 2;\n}\n"
             ),
         )
+        # The same problem in C.
+        c = factory.Trait(
+            programming_language="c",
+            reference_solution="int test_func(int x) {\n    return x * 2;\n}\n",
+        )
 
 
 class McqProblemFactory(DjangoModelFactory):
@@ -212,6 +217,11 @@ class PromptProblemFactory(DjangoModelFactory):
             reference_solution=(
                 'public static String analyze() {\n    return "result";\n}\n'
             ),
+        )
+        # The same problem in C (a returned string is malloc'd).
+        c = factory.Trait(
+            programming_language="c",
+            reference_solution='char* analyze(void) {\n    return strdup("result");\n}\n',
         )
         terminal_mode = factory.Trait(
             display_mode="terminal",
@@ -276,6 +286,16 @@ class DebugFixProblemFactory(DjangoModelFactory):
             ),
             buggy_code=(
                 "public static int add(int a, int b) {\n"
+                "    return a - b; // Bug: subtraction instead of addition\n"
+                "}\n"
+            ),
+        )
+        # The same problem in C.
+        c = factory.Trait(
+            programming_language="c",
+            reference_solution="int add(int a, int b) {\n    return a + b;\n}\n",
+            buggy_code=(
+                "int add(int a, int b) {\n"
                 "    return a - b; // Bug: subtraction instead of addition\n"
                 "}\n"
             ),

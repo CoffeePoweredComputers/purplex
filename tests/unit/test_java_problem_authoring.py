@@ -411,7 +411,7 @@ class TestLanguageField:
 
 class TestDebugFixInJava:
     def test_handler_supports_java(self):
-        assert get_handler("debug_fix").SUPPORTED_LANGUAGES == ("python", "java")
+        assert get_handler("debug_fix").SUPPORTED_LANGUAGES == ("python", "java", "c")
 
     def test_java_code_skips_the_python_compile_check(self):
         problem = DebugFixProblemFactory(java=True)

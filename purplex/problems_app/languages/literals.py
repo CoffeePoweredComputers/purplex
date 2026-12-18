@@ -8,8 +8,8 @@ against the declared ``ValueType`` and rejected, never coerced, when they do
 not fit.
 
 The checks are shared by every language; how a language spells a literal is
-a ``LiteralSyntax``. Java is defined here; another language adds its own
-``LiteralSyntax`` next to it. Pure module: no Django, no ORM.
+a ``LiteralSyntax``. Java and C are defined here; another language adds its
+own ``LiteralSyntax`` next to them. Pure module: no Django, no ORM.
 """
 
 import math
@@ -150,10 +150,15 @@ def _render_checked(syntax: LiteralSyntax, value_type: ValueType, value: Any) ->
     if value_type is ValueType.STR:
         return syntax.str_literal(value)
     element_type = _ELEMENT_TYPE[value_type]
-    return syntax.array_literal(
-        element_type,
-        [_render_checked(syntax, element_type, item) for item in value],
-    )
+    items = []
+    for position, item in enumerate(value):
+        # A language's spelling may refuse a value the type check allowed
+        # (C: a string with NUL); the error names the element, as above.
+        try:
+            items.append(_render_checked(syntax, element_type, item))
+        except LiteralError as error:
+            raise LiteralError(f"element {position}: {error}") from None
+    return syntax.array_literal(element_type, items)
 
 
 # --- Java ----------------------------------------------------------------------
@@ -252,4 +257,89 @@ JAVA_LITERALS = LiteralSyntax(
     bool_literal=_java_bool,
     str_literal=_java_str,
     array_literal=_java_array,
+)
+
+
+# --- C ------------------------------------------------------------------------
+
+# C spelling of each portable type as a parameter, element or variable type.
+# Array parameters are a pointer to these elements plus a length (see c.py).
+C_ELEMENT_TYPE_NAMES: dict[ValueType, str] = {
+    ValueType.INT: "int",
+    ValueType.FLOAT: "double",
+    ValueType.BOOL: "bool",
+    ValueType.STR: "const char*",
+}
+
+# Bytes written as themselves inside a C string literal: printable ASCII,
+# except the quote and the backslash (which would end or escape) and the
+# question mark (two of them start a trigraph, which -std=c11 translates
+# before anything else: "??/" is a backslash).
+_C_PLAIN_BYTES = frozenset(range(0x20, 0x7F)) - {ord('"'), ord("\\"), ord("?")}
+
+
+def _c_int(value: int) -> str:
+    # 2147483648 does not fit in an int, so "-2147483648" would be a long
+    # negated; INT_MIN is written the way <limits.h> writes it.
+    if value == INT_MIN:
+        return "(-2147483647 - 1)"
+    return str(value)
+
+
+def _c_float(value: float) -> str:
+    # NAN and INFINITY come from <math.h>; the harness includes it.
+    if math.isnan(value):
+        return "NAN"
+    if math.isinf(value):
+        return "INFINITY" if value > 0 else "-INFINITY"
+    # Hexadecimal floating constant (C99): exact. C reads Python's form,
+    # subnormals ("0x0.0000000000001p-1022") and negative zero included.
+    return value.hex()
+
+
+def _c_bool(value: bool) -> str:
+    # true and false come from <stdbool.h>.
+    return "true" if value else "false"
+
+
+def _c_str(value: str) -> str:
+    """C string literal for ``value``, in ASCII.
+
+    The string is written as its UTF-8 bytes. A byte that is not printable
+    ASCII, and the quote, backslash and question mark, is written as an
+    octal escape of exactly three digits: an octal escape ends after three
+    digits, so a digit that follows it cannot extend it (a hex escape would
+    swallow every hex digit that follows).
+
+    Raises:
+        LiteralError: The string contains NUL (a C string ends there), or a
+            lone surrogate (it has no UTF-8 encoding).
+    """
+    if "\0" in value:
+        raise LiteralError("a C string cannot contain the NUL character")
+    try:
+        data = value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise LiteralError(
+            "the string contains a lone surrogate, which has no UTF-8 encoding"
+        ) from None
+    parts = ['"']
+    for byte in data:
+        parts.append(chr(byte) if byte in _C_PLAIN_BYTES else f"\\{byte:03o}")
+    parts.append('"')
+    return "".join(parts)
+
+
+def _c_array(element_type: ValueType, items: list[str]) -> str:
+    # The initializer of a static array. C has no empty arrays: an empty one
+    # gets a single zero element and is passed with length 0.
+    return "{" + ", ".join(items) + "}" if items else "{0}"
+
+
+C_LITERALS = LiteralSyntax(
+    int_literal=_c_int,
+    float_literal=_c_float,
+    bool_literal=_c_bool,
+    str_literal=_c_str,
+    array_literal=_c_array,
 )

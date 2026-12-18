@@ -38,7 +38,7 @@ ADD_SIG = "def add(a: int, b: int) -> int"
 
 class TestRegistryEntry:
     def test_registered_after_python(self):
-        assert list(LANGUAGES) == ["python", "java"]
+        assert list(LANGUAGES) == ["python", "java", "c"]
         assert get_language("java") is JAVA
 
     def test_metadata(self):

@@ -253,7 +253,7 @@ Prompt and code length limits are constants in the code (`ProblemValidationServi
 | `CODE_EXEC_MAX_CPU` | No | Dev: `100`, Prod: `50` | Max CPU percentage |
 | `CODE_EXEC_COMPILE_TIMEOUT` | No | `10` | Java and C only: seconds the compiler may take, on top of `CODE_EXEC_MAX_TIME` |
 | `DOCKER_SANDBOX_IMAGE` | No | `purplex/sandbox:2` | Image the sandbox containers run (Python, Java, C). Built from `docker/sandbox` by `python manage.py build_sandbox_image`, which CD runs on every deploy. Bump the tag when the Dockerfile changes |
-| `ENABLED_PROGRAMMING_LANGUAGES` | No | `python` | Comma-separated languages instructors may choose for new problems (`python`, `java`). Python is always enabled. Release switch for Java and C |
+| `ENABLED_PROGRAMMING_LANGUAGES` | No | `python` | Comma-separated languages instructors may choose for new problems (`python`, `java`, `c`). Python is always enabled. Release switch for Java and C |
 | `RATE_LIMIT_SUBMIT_PER_MINUTE` | No | `20` | Graded submissions one user may start per minute. One submission counts once, however many container runs it needs |
 | `LOG_CODE_EXECUTIONS` | No | `true` | Write an audit log line (user id, SHA-256 of the code, outcome) for every run |
 | `DOCKER_POOL_ENABLED` | No | `true` | Keep a pool of warm containers. `false` creates a fresh container per run |

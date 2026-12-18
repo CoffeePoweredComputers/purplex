@@ -59,14 +59,18 @@ def _old_compile_check(code: str) -> str | None:
 
 class TestRegistry:
     def test_registered_languages(self):
-        assert list(LANGUAGES) == ["python", "java"]
+        assert list(LANGUAGES) == ["python", "java", "c"]
 
     def test_default_is_python(self):
         assert DEFAULT_LANGUAGE == "python"
         assert DEFAULT_LANGUAGE in LANGUAGES
 
     def test_choices_match_registry(self):
-        assert LANGUAGE_CHOICES == [("python", "Python"), ("java", "Java")]
+        assert LANGUAGE_CHOICES == [
+            ("python", "Python"),
+            ("java", "Java"),
+            ("c", "C"),
+        ]
 
     def test_python_attributes(self):
         assert isinstance(PY, Language)
@@ -94,10 +98,14 @@ class TestRegistry:
     def test_duplicate_registration_rejected(self):
         with pytest.raises(ValueError, match="already registered"):
             register_language(PY)
-        assert list(LANGUAGES) == ["python", "java"]
-        assert LANGUAGE_CHOICES == [("python", "Python"), ("java", "Java")]
+        assert list(LANGUAGES) == ["python", "java", "c"]
+        assert LANGUAGE_CHOICES == [
+            ("python", "Python"),
+            ("java", "Java"),
+            ("c", "C"),
+        ]
 
-    @pytest.mark.parametrize("key", ["c", "Java", "Python", "", None])
+    @pytest.mark.parametrize("key", ["rust", "C", "Java", "Python", "", None])
     def test_get_language_unknown_raises(self, key):
         with pytest.raises(ValueError, match="Unknown programming language"):
             get_language(key)

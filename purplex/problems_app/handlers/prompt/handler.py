@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 class PromptHandler(ActivityHandler):
     """Handler for Prompt (image-based EiPL) problems."""
 
-    SUPPORTED_LANGUAGES = ("python", "java")
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
 
     MIN_INPUT_LENGTH = 10
     MAX_INPUT_LENGTH = 1000

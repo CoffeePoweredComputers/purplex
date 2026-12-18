@@ -1,7 +1,7 @@
 """Language type, registry and lookup helpers.
 
 Pure module (no Django models, no ORM). Each supported programming language is
-a frozen ``Language`` entry, defined in its own module (``python.py``) and added
+a frozen ``Language`` entry, defined in its own module (``python.py``, ...) and added
 with ``register_language``. Problems store the registry key in
 ``Problem.programming_language``.
 """
@@ -83,6 +83,8 @@ class SandboxJob:
         compile_argv: Compile command, or None when nothing is compiled.
         run_argv: Command that runs the tests.
         mode: How ``run_argv`` is run (see ``RunMode``).
+        address_space_limit: Address-space limit in bytes (RLIMIT_AS) for
+            each process that runs ``run_argv``, or None for no limit.
     """
 
     student_file: str
@@ -92,6 +94,7 @@ class SandboxJob:
     compile_argv: tuple[str, ...] | None
     run_argv: tuple[str, ...]
     mode: RunMode
+    address_space_limit: int | None = None
 
 
 @dataclass(frozen=True)

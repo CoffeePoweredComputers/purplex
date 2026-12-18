@@ -642,6 +642,7 @@ class TestLanguageRouting:
             "run_timeout": 3,
             "mode": "single",
             "test_count": 2,
+            "address_space_limit": None,
         }
 
     def test_host_timeout_covers_compile_and_run(self, service, register):
@@ -899,3 +900,62 @@ class TestExecutionSeam:
             1: {"value": 7},
             2: {"value": 11},
         }
+
+
+LIMITS_PROGRAM = (
+    "import resource\n"
+    "def f():\n"
+    "    return [\n"
+    "        resource.getrlimit(resource.RLIMIT_AS)[0],\n"
+    "        resource.getrlimit(resource.RLIMIT_CORE)[0],\n"
+    "    ]\n"
+)
+
+
+class TestDriverProcessLimits:
+    """Run processes get no core dumps and the manifest's address-space limit."""
+
+    LIMIT = 2**30
+
+    @pytest.mark.parametrize("mode", ["single", "per_test"])
+    def test_address_space_and_core_limits(self, tmp_path, mode):
+        harness = single_harness if mode == "single" else per_test_harness
+        stdout, _ = run_driver(
+            tmp_path,
+            manifest(mode, count=1, address_space_limit=self.LIMIT),
+            LIMITS_PROGRAM,
+            harness([[]]),
+        )
+        assert records_of(stdout) == [{"index": 0, "value": [self.LIMIT, 0]}]
+
+    def test_no_address_space_limit_when_unset(self, tmp_path):
+        import resource
+
+        inherited = resource.getrlimit(resource.RLIMIT_AS)[0]
+        stdout, _ = run_driver(
+            tmp_path,
+            manifest("per_test", count=1),
+            LIMITS_PROGRAM,
+            per_test_harness([[]]),
+        )
+        assert records_of(stdout) == [{"index": 0, "value": [inherited, 0]}]
+
+    def test_allocation_over_the_limit_fails_in_that_test_only(self, tmp_path):
+        program = (
+            "def f(size):\n"
+            "    try:\n"
+            "        bytearray(size)\n"
+            "    except MemoryError:\n"
+            "        return 'refused'\n"
+            "    return 'allocated'\n"
+        )
+        stdout, _ = run_driver(
+            tmp_path,
+            manifest("per_test", count=2, address_space_limit=self.LIMIT),
+            program,
+            per_test_harness([[2 * self.LIMIT], [1024]]),
+        )
+        assert records_of(stdout) == [
+            {"index": 0, "value": "refused"},
+            {"index": 1, "value": "allocated"},
+        ]

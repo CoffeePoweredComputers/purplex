@@ -29,7 +29,7 @@ class DebugFixHandler(ActivityHandler):
 
     # buggy_code and reference_solution are in the problem's language; the
     # host-side syntax pre-check is the language's own (none for Java).
-    SUPPORTED_LANGUAGES = ("python", "java")
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
 
     MIN_CODE_LENGTH = 10
     MAX_CODE_LENGTH = 10000

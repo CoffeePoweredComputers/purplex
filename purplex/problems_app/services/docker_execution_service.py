@@ -401,8 +401,9 @@ _purplex_run_tests(__ALL_INPUTS__)
 # timeout and prints exactly one framed line: the result line described above,
 # or, when compilation failed or timed out,
 #     COMPILE_ERROR_MARKER + JSON string (paths stripped, truncated)
-# The manifest carries commands, file names, timeouts and the run mode. Like
-# the Python runner, it never carries expected outputs.
+# The manifest carries commands, file names, timeouts, the run mode and an
+# optional address-space limit. Like the Python runner, it never carries
+# expected outputs.
 #
 # Run modes (languages.RunMode):
 # - "single": one process runs every test and prints the result line itself.
@@ -419,6 +420,13 @@ _purplex_run_tests(__ALL_INPUTS__)
 # group when the process ends or runs out of time, so a finished run leaves
 # nothing behind for the pool reset to fight with. A process that leaves its
 # group (setsid) escapes that kill; the pool reset still removes it.
+#
+# Every process the driver starts gets a core-file size limit of 0, so a crash
+# writes no core dump. When the manifest's "address_space_limit" is set (C),
+# each run process also gets that address-space limit (RLIMIT_AS, soft and
+# hard): a memory bomb makes its own allocations fail instead of pushing the
+# container to its memory limit, where the kernel may kill the driver. Java
+# sets none; the JVM reserves far more address space than it uses.
 COMPILE_ERROR_MARKER = "__PURPLEX_COMPILE_ERROR__:"
 
 # Compiler output shown to the student is cut to this many lines / characters.
@@ -436,6 +444,7 @@ SANDBOX_DRIVER_SCRIPT = (
 import fcntl
 import json
 import os
+import resource
 import selectors
 import signal
 import subprocess
@@ -537,7 +546,16 @@ def kill_group(pgid):
         pass
 
 
-def run(argv, deadline, with_record_fd=False):
+def limiter(address_space):
+    # Runs in the child between fork and exec (the driver has one thread).
+    def apply():
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        if address_space:
+            resource.setrlimit(resource.RLIMIT_AS, (address_space, address_space))
+    return apply
+
+
+def run(argv, deadline, with_record_fd=False, address_space=None):
     # Run argv until it exits or the deadline passes, then kill its group.
     record_read = None
     pass_fds = ()
@@ -560,6 +578,7 @@ def run(argv, deadline, with_record_fd=False):
             stderr=subprocess.STDOUT,
             start_new_session=True,
             pass_fds=pass_fds,
+            preexec_fn=limiter(address_space),
         )
     except OSError as error:
         if record_read is not None:
@@ -682,7 +701,10 @@ def parse_record(data):
 
 
 def run_single(manifest, count, deadline, run_timeout):
-    finished = run(manifest['run'], deadline)
+    finished = run(
+        manifest['run'], deadline,
+        address_space=manifest.get('address_space_limit'),
+    )
     if finished.output.oversized:
         return errors_for_all(count, 'Result is too large to grade')
     payload = None
@@ -705,7 +727,10 @@ def run_per_test(manifest, count, deadline, run_timeout):
             )
             continue
         argv = list(manifest['run']) + [str(index)]
-        finished = run(argv, deadline, with_record_fd=True)
+        finished = run(
+            argv, deadline, with_record_fd=True,
+            address_space=manifest.get('address_space_limit'),
+        )
         if finished.record_overflow:
             record = {'error': 'Result is too large to grade'}
         else:
@@ -1973,6 +1998,7 @@ class DockerExecutionService:
             "run_timeout": self.max_execution_time,
             "mode": job.mode.value,
             "test_count": test_count,
+            "address_space_limit": job.address_space_limit,
         }
         return [
             "python",

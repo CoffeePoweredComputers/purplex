@@ -27,10 +27,12 @@ from .base import (
 # isort: off
 from .python import PYTHON
 from .java import JAVA
+from .c import C
 
 # isort: on
 
 __all__ = [
+    "C",
     "DEFAULT_LANGUAGE",
     "JAVA",
     "LANGUAGE_CHOICES",
