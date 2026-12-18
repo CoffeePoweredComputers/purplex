@@ -131,8 +131,10 @@ All of the configurable values live in `CODE_EXECUTION` in `purplex/settings/bas
     'security_opt': ['no-new-privileges'], # No privilege escalation
     'user': '1000:1000',                  # Non-root user
     'tmpfs': {
-        '/tmp': 'size=10M,mode=1777',     # Limited temp space
-        '/sandbox': 'size=1M,mode=755'    # Tiny working directory
+        '/tmp': 'size=10M,mode=1777',     # Limited temp space, noexec
+        # Working directory, owned by the sandbox user and executable:
+        # compiled Java/C jobs write and run their files here
+        '/sandbox': 'size=16M,mode=755,exec,uid=1000,gid=1000'
     },
     'ulimits': [{'name': 'nofile', 'soft': 64, 'hard': 64}]  # File descriptor limit
 }

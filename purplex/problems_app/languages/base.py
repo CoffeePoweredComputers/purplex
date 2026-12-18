@@ -51,6 +51,48 @@ PORTABLE_VALUE_TYPES: tuple[ValueType, ...] = (
 )
 
 
+class RunMode(enum.Enum):
+    """How the sandbox driver runs a compiled program.
+
+    ``SINGLE``: one process runs every test and prints the framed result line
+    itself (Java). ``PER_TEST``: one process per test, started with the test
+    index as its last argument, writes that test's record to file descriptor
+    3, so a crash costs only that test (C).
+    """
+
+    SINGLE = "single"
+    PER_TEST = "per_test"
+
+
+@dataclass(frozen=True)
+class SandboxJob:
+    """What a compiled language's runner hands the sandbox for one run.
+
+    Built from the submitted code and the test INPUTS only: expected outputs
+    never reach a runner, so they cannot end up in the container. Commands run
+    inside the sandbox working directory, where the driver first writes
+    ``student_source`` to ``student_file`` and ``harness_source`` to
+    ``harness_file``. Timeouts are not part of the job; the service sets them.
+
+    Attributes:
+        student_file: File name (no directory) for the submitted code.
+        student_source: The submitted code, possibly wrapped by the runner.
+        harness_file: File name (no directory) for the generated harness.
+        harness_source: Generated code that calls the function per test.
+        compile_argv: Compile command, or None when nothing is compiled.
+        run_argv: Command that runs the tests.
+        mode: How ``run_argv`` is run (see ``RunMode``).
+    """
+
+    student_file: str
+    student_source: str
+    harness_file: str
+    harness_source: str
+    compile_argv: tuple[str, ...] | None
+    run_argv: tuple[str, ...]
+    mode: RunMode
+
+
 @dataclass(frozen=True)
 class Language:
     """A programming language problems can be authored in.
@@ -76,6 +118,12 @@ class Language:
             or ``None`` when the code passes.
         value_types: Parameter and return types signatures may use.
         supports_suggested_trace: Whether the Suggested Trace hint applies.
+        build_sandbox_job: Sandbox runner for a compiled language:
+            ``(code, function_name, signature, all_inputs)`` to a
+            ``SandboxJob``, where ``signature`` is the canonical ``def``
+            string and ``all_inputs`` holds one argument list per test.
+            ``None`` for Python, which the service runs itself, and for a
+            language whose runner does not exist yet.
     """
 
     key: str
@@ -95,6 +143,9 @@ class Language:
     syntax_precheck: Callable[[str], str | None] = field(repr=False, compare=False)
     value_types: tuple[ValueType, ...] = PORTABLE_VALUE_TYPES
     supports_suggested_trace: bool = False
+    build_sandbox_job: Callable[[str, str, str, list[list]], SandboxJob] | None = field(
+        default=None, repr=False, compare=False
+    )
 
 
 _REGISTRY: dict[str, Language] = {}

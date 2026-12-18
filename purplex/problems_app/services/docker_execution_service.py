@@ -29,6 +29,12 @@ try:
 except ImportError:
     docker = None
 
+from ..languages import (
+    DEFAULT_LANGUAGE,
+    Language,
+    SandboxJob,
+    get_language,
+)
 from . import test_grading
 
 logger = logging.getLogger(__name__)
@@ -384,6 +390,425 @@ _purplex_run_tests(__ALL_INPUTS__)
 """
 
 
+# --- Compiled-language driver --------------------------------------------------
+#
+# Java and C jobs do not run as `python -c <runner>`. The container runs
+#     python -I -c SANDBOX_DRIVER_SCRIPT <manifest-json> <student-src> <harness-src>
+# The driver writes both sources into its working directory (/sandbox),
+# compiles them with the compile timeout, runs the program with the run
+# timeout and prints exactly one framed line: the result line described above,
+# or, when compilation failed or timed out,
+#     COMPILE_ERROR_MARKER + JSON string (paths stripped, truncated)
+# The manifest carries commands, file names, timeouts and the run mode. Like
+# the Python runner, it never carries expected outputs.
+#
+# Run modes (languages.RunMode):
+# - "single": one process runs every test and prints the result line itself.
+#   The driver takes the last result line the program printed and prints it
+#   again; anything else the program printed is dropped. Same trust model as
+#   the Python runner: student code can forge a line, which claims only
+#   actual values.
+# - "per_test": one process per test, started with the test index as its
+#   last argument. It writes that test's record ({"value": ...} or
+#   {"error": str}) to file descriptor 3. A crash, a timeout or a missing
+#   record becomes an error record for that test only.
+#
+# Every process starts in its own process group, and the driver kills that
+# group when the process ends or runs out of time, so a finished run leaves
+# nothing behind for the pool reset to fight with. A process that leaves its
+# group (setsid) escapes that kill; the pool reset still removes it.
+COMPILE_ERROR_MARKER = "__PURPLEX_COMPILE_ERROR__:"
+
+# Compiler output shown to the student is cut to this many lines / characters.
+MAX_COMPILE_ERROR_LINES = 40
+MAX_COMPILE_ERROR_CHARS = 4096
+
+SANDBOX_DRIVER_SCRIPT = (
+    f"RESULT_MARKER = {RESULT_MARKER!r}\n"
+    f"COMPILE_ERROR_MARKER = {COMPILE_ERROR_MARKER!r}\n"
+    f"MAX_RESULT_BYTES = {MAX_RESULT_BYTES}\n"
+    f"MAX_ERROR_CHARS = {MAX_ERROR_CHARS}\n"
+    f"MAX_COMPILE_ERROR_LINES = {MAX_COMPILE_ERROR_LINES}\n"
+    f"MAX_COMPILE_ERROR_CHARS = {MAX_COMPILE_ERROR_CHARS}\n"
+    + r"""
+import fcntl
+import json
+import os
+import selectors
+import signal
+import subprocess
+import sys
+import time
+
+RESULT_MARKER_BYTES = RESULT_MARKER.encode()
+READ_CHUNK = 65536
+# A line longer than this cannot be a usable result line and is dropped.
+LINE_CAP = MAX_RESULT_BYTES + 65536
+# Kept for messages: the start of all output (compiler errors come first) and
+# the end of the lines that are not result lines (a crash reason comes last).
+HEAD_BYTES = 16384
+TAIL_BYTES = 4096
+# Longest record a per-test process may write to fd 3.
+RECORD_CAP = MAX_RESULT_BYTES
+# How long output may stay open after the process exited: a background
+# process that left the process group can hold the pipe forever.
+EXIT_GRACE_SECONDS = 0.2
+POLL_SECONDS = 0.05
+RECORD_FD = 3
+WORKDIR = os.getcwd()
+
+
+def clean_text(data):
+    # Paths would only show where the sandbox keeps its files.
+    return data.decode('utf-8', 'replace').replace(WORKDIR + '/', '')
+
+
+class Output:
+    # Scans a process's output for the last result line without holding
+    # more than one line of it in memory.
+
+    def __init__(self):
+        self.head = bytearray()
+        self.tail = bytearray()
+        self.line = bytearray()
+        self.dropping = False
+        self.result = None
+        self.oversized = False
+
+    def feed(self, data):
+        if len(self.head) < HEAD_BYTES:
+            self.head += data[:HEAD_BYTES - len(self.head)]
+        start = 0
+        while start < len(data):
+            newline = data.find(b'\n', start)
+            end = len(data) if newline < 0 else newline
+            if not self.dropping:
+                self.line += data[start:end]
+                if len(self.line) > LINE_CAP:
+                    if self.line.startswith(RESULT_MARKER_BYTES):
+                        self.result = None
+                        self.oversized = True
+                    else:
+                        self.keep(bytes(self.line[:TAIL_BYTES]))
+                    self.line.clear()
+                    self.dropping = True
+            if newline < 0:
+                return
+            if not self.dropping:
+                self.finish(bytes(self.line))
+            self.line.clear()
+            self.dropping = False
+            start = newline + 1
+
+    def close(self):
+        if not self.dropping and self.line:
+            self.finish(bytes(self.line))
+        self.line.clear()
+
+    def finish(self, line):
+        if line.startswith(RESULT_MARKER_BYTES):
+            self.result = line[len(RESULT_MARKER_BYTES):]
+            self.oversized = False
+        else:
+            self.keep(line)
+
+    def keep(self, line):
+        self.tail += line + b'\n'
+        del self.tail[:-TAIL_BYTES]
+
+
+class Finished:
+    def __init__(self, output, status=None, timed_out=False, record=b'',
+                 record_overflow=False, spawn_error=None):
+        self.output = output
+        self.status = status
+        self.timed_out = timed_out
+        self.record = record
+        self.record_overflow = record_overflow
+        self.spawn_error = spawn_error
+
+
+def kill_group(pgid):
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def run(argv, deadline, with_record_fd=False):
+    # Run argv until it exits or the deadline passes, then kill its group.
+    record_read = None
+    pass_fds = ()
+    if with_record_fd:
+        # Both ends are moved to 10 and up first, so that fd 3 is free for
+        # the write end whatever numbers the pipe got.
+        read_end, write_end = os.pipe()
+        record_read = fcntl.fcntl(read_end, fcntl.F_DUPFD_CLOEXEC, 10)
+        moved_write = fcntl.fcntl(write_end, fcntl.F_DUPFD_CLOEXEC, 10)
+        os.close(read_end)
+        os.close(write_end)
+        os.dup2(moved_write, RECORD_FD)
+        os.close(moved_write)
+        pass_fds = (RECORD_FD,)
+    try:
+        process = subprocess.Popen(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            pass_fds=pass_fds,
+        )
+    except OSError as error:
+        if record_read is not None:
+            os.close(record_read)
+        return Finished(Output(), spawn_error=error.strerror or str(error))
+    finally:
+        if with_record_fd:
+            os.close(RECORD_FD)
+
+    output = Output()
+    record = bytearray()
+    record_overflow = False
+    timed_out = False
+    exited_at = None
+    selector = selectors.DefaultSelector()
+    stdout_fd = process.stdout.fileno()
+    os.set_blocking(stdout_fd, False)
+    selector.register(stdout_fd, selectors.EVENT_READ, 'output')
+    if record_read is not None:
+        os.set_blocking(record_read, False)
+        selector.register(record_read, selectors.EVENT_READ, 'record')
+    try:
+        while True:
+            now = time.monotonic()
+            if exited_at is None and process.poll() is not None:
+                exited_at = now
+                kill_group(process.pid)
+            if exited_at is None and now >= deadline:
+                timed_out = True
+                break
+            if not selector.get_map():
+                if exited_at is not None:
+                    break
+                try:
+                    process.wait(timeout=max(deadline - now, 0))
+                except subprocess.TimeoutExpired:
+                    timed_out = True
+                    break
+                continue
+            if exited_at is not None and (
+                now - exited_at > EXIT_GRACE_SECONDS or now >= deadline
+            ):
+                break
+            wait = min(max(deadline - now, 0), POLL_SECONDS)
+            for key, _ in selector.select(wait):
+                try:
+                    data = os.read(key.fd, READ_CHUNK)
+                except BlockingIOError:
+                    continue
+                if not data:
+                    selector.unregister(key.fd)
+                elif key.data == 'output':
+                    output.feed(data)
+                elif len(record) + len(data) <= RECORD_CAP:
+                    record += data
+                else:
+                    record_overflow = True
+    finally:
+        kill_group(process.pid)
+        if process.poll() is None:
+            process.kill()
+        status = process.wait()
+        selector.close()
+        process.stdout.close()
+        if record_read is not None:
+            os.close(record_read)
+    output.close()
+    return Finished(output, status, timed_out, bytes(record), record_overflow)
+
+
+def seconds(value):
+    return '%g' % value
+
+
+def last_line(text):
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else ''
+
+
+def describe(finished, run_timeout):
+    # Why a test has no record, in words a student can act on.
+    if finished.spawn_error is not None:
+        message = 'Could not start the program: ' + finished.spawn_error
+    elif finished.timed_out:
+        message = 'Timed out after ' + seconds(run_timeout) + ' seconds'
+    elif finished.status < 0:
+        try:
+            name = signal.Signals(-finished.status).name
+        except ValueError:
+            name = 'signal ' + str(-finished.status)
+        message = 'Crashed (' + name + ')'
+    else:
+        if finished.status != 0:
+            message = 'Exited with status ' + str(finished.status)
+        else:
+            message = 'Finished without reporting a result'
+        detail = last_line(clean_text(bytes(finished.output.tail)))
+        if detail:
+            message += ': ' + detail
+    return message[:MAX_ERROR_CHARS]
+
+
+def errors_for_all(count, message):
+    return [{'index': index, 'error': message} for index in range(count)]
+
+
+def parse_record(data):
+    try:
+        record = json.loads(data.decode('utf-8'))
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(record, dict):
+        return None
+    error = record.get('error')
+    if isinstance(error, str):
+        return {'error': error[:MAX_ERROR_CHARS]}
+    if error is None and 'value' in record:
+        return {'value': record['value']}
+    return None
+
+
+def run_single(manifest, count, deadline, run_timeout):
+    finished = run(manifest['run'], deadline)
+    if finished.output.oversized:
+        return errors_for_all(count, 'Result is too large to grade')
+    payload = None
+    if finished.output.result is not None:
+        try:
+            payload = json.loads(finished.output.result.decode('utf-8'))
+        except (ValueError, RecursionError):
+            payload = None
+    if isinstance(payload, list):
+        return [record for record in payload if isinstance(record, dict)]
+    return errors_for_all(count, describe(finished, run_timeout))
+
+
+def run_per_test(manifest, count, deadline, run_timeout):
+    records = []
+    for index in range(count):
+        if time.monotonic() >= deadline:
+            records.append(
+                {'index': index, 'error': 'Not run: the time limit was reached'}
+            )
+            continue
+        argv = list(manifest['run']) + [str(index)]
+        finished = run(argv, deadline, with_record_fd=True)
+        if finished.record_overflow:
+            record = {'error': 'Result is too large to grade'}
+        else:
+            record = parse_record(finished.record)
+        if record is None:
+            record = {'error': describe(finished, run_timeout)}
+        record['index'] = index
+        records.append(record)
+    return records
+
+
+def emit(line):
+    # Leading newline: the last output may not have ended its line.
+    sys.stdout.write('\n' + line + '\n')
+    sys.stdout.flush()
+
+
+def emit_results(records):
+    line = json.dumps(records)
+    if len(line) > MAX_RESULT_BYTES:
+        line = json.dumps([
+            record if 'error' in record
+            else {'index': record.get('index'),
+                  'error': 'Result is too large to grade'}
+            for record in records
+        ])
+    emit(RESULT_MARKER + line)
+
+
+def emit_compile_error(text):
+    lines = text.strip().splitlines()
+    truncated = len(lines) > MAX_COMPILE_ERROR_LINES
+    text = '\n'.join(lines[:MAX_COMPILE_ERROR_LINES])
+    if len(text) > MAX_COMPILE_ERROR_CHARS:
+        text = text[:MAX_COMPILE_ERROR_CHARS]
+        truncated = True
+    if truncated:
+        text += '\n... (truncated)'
+    emit(COMPILE_ERROR_MARKER + json.dumps(text))
+
+
+def write_source(name, source):
+    if (not isinstance(name, str) or name in ('', '.', '..') or '/' in name
+            or '\0' in name):
+        raise SystemExit('invalid file name in manifest: ' + repr(name))
+    with open(name, 'w', encoding='utf-8', errors='surrogateescape') as f:
+        f.write(source)
+
+
+def main():
+    manifest = json.loads(sys.argv[1])
+    count = int(manifest['test_count'])
+    write_source(manifest['student_file'], sys.argv[2])
+    write_source(manifest['harness_file'], sys.argv[3])
+
+    compile_argv = manifest.get('compile')
+    if compile_argv:
+        compile_timeout = manifest['compile_timeout']
+        finished = run(compile_argv, time.monotonic() + compile_timeout)
+        if finished.spawn_error is not None:
+            emit_compile_error(
+                'Could not start the compiler: ' + finished.spawn_error
+            )
+            return
+        if finished.timed_out:
+            emit_compile_error(
+                'Compilation timed out after ' + seconds(compile_timeout)
+                + ' seconds'
+            )
+            return
+        if finished.status != 0:
+            text = clean_text(bytes(finished.output.head))
+            emit_compile_error(
+                text if text.strip()
+                else 'Compilation failed (exit status '
+                + str(finished.status) + ')'
+            )
+            return
+
+    run_timeout = manifest['run_timeout']
+    deadline = time.monotonic() + run_timeout
+    if manifest['mode'] == 'single':
+        records = run_single(manifest, count, deadline, run_timeout)
+    elif manifest['mode'] == 'per_test':
+        records = run_per_test(manifest, count, deadline, run_timeout)
+    else:
+        raise SystemExit('unknown run mode: ' + repr(manifest['mode']))
+    emit_results(records)
+
+
+main()
+"""
+)
+
+# Time the host allows a compiled job on top of its compile and run timeouts:
+# the driver's own start-up, writing the sources and killing what ran.
+COMPILED_JOB_MARGIN_SECONDS = 2
+
+# Largest Java/C source accepted for a run.
+MAX_COMPILED_SOURCE_BYTES = 64 * 1024
+
+# runner_key of the language this service runs itself (python -c <runner>).
+PYTHON_RUNNER_KEY = "python"
+
+
 def parse_result_records(output: str, test_count: int) -> dict[int, dict] | None:
     """Read the runner's result line from sandbox output.
 
@@ -427,6 +852,35 @@ def parse_result_records(output: str, test_count: int) -> dict[int, dict] | None
         elif error is None and "value" in record:
             records[index] = {"value": record["value"]}
     return records
+
+
+def parse_compile_error(output: str) -> str | None:
+    """Read the driver's compile-error line from sandbox output.
+
+    Only consulted when the output has no result line. Like the result line
+    it is untrusted: the last line that starts with the marker must carry a
+    JSON string, and the message is cut to the same limits the driver
+    applies.
+
+    Returns:
+        The compiler's message, or None when there is no well-formed
+        compile-error line.
+    """
+    lines = [
+        line for line in output.splitlines() if line.startswith(COMPILE_ERROR_MARKER)
+    ]
+    if not lines:
+        return None
+    try:
+        message = json.loads(lines[-1][len(COMPILE_ERROR_MARKER) :])
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(message, str):
+        return None
+    # One more line and a few more characters than the driver keeps, for
+    # its "... (truncated)" note.
+    kept = message.splitlines()[: MAX_COMPILE_ERROR_LINES + 1]
+    return "\n".join(kept)[: MAX_COMPILE_ERROR_CHARS + 32].strip() or None
 
 
 def _strip_result_lines(text: str) -> str:
@@ -481,6 +935,9 @@ class DockerExecutionService:
         # fail loudly instead of silently running on the in-code defaults.
         security_config = settings.CODE_EXECUTION
         self.max_execution_time = security_config.get("MAX_EXECUTION_TIME", 5)
+        # Compiled languages only: the compile step gets its own budget, on
+        # top of MAX_EXECUTION_TIME for running the tests.
+        self.compile_timeout = security_config.get("COMPILE_TIMEOUT", 10)
         self.max_memory = security_config.get("MAX_MEMORY", "256m")
         self.max_cpu_percent = security_config.get("MAX_CPU_PERCENT", 50)
         self.docker_image = security_config.get("DOCKER_IMAGE", "purplex/sandbox:2")
@@ -699,6 +1156,45 @@ class DockerExecutionService:
             return False
         return now - metadata.get("created_at", now) > self.container_max_age
 
+    def _container_kwargs(self) -> dict:
+        """Security and resource options shared by every sandbox container.
+
+        Pool and one-off containers are started from these, so the two kinds
+        cannot drift apart. /sandbox is the working directory: the sandbox
+        user owns it and may execute files in it (a compiled C program runs
+        from there). /tmp stays noexec.
+        """
+        return {
+            "network_mode": "none",  # No network access
+            "mem_limit": self.max_memory,
+            "memswap_limit": self.max_memory,  # Prevent swap usage
+            "cpu_quota": self.max_cpu_percent * 1000,  # Percent to microseconds
+            "cpu_period": 100000,  # 100ms period
+            # Low priority (default 1024) - deprioritize under contention
+            "cpu_shares": 128,
+            "pids_limit": 50,  # Limit number of processes
+            "read_only": True,  # Read-only root filesystem
+            "privileged": False,  # Explicit non-privileged mode
+            "cap_drop": ["ALL"],  # Drop all Linux capabilities
+            "security_opt": ["no-new-privileges"],  # Prevent privilege escalation
+            "user": "1000:1000",  # Run as non-root user
+            "working_dir": "/sandbox",
+            # nosec B108: tmpfs paths are intentional for Docker sandbox isolation
+            "tmpfs": {  # nosec B108
+                # Docker mounts tmpfs noexec unless "exec" is given.
+                "/tmp": "size=10M,mode=1777",
+                "/sandbox": "size=16M,mode=755,exec,uid=1000,gid=1000",
+            },
+            "environment": {
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "PYTHONUNBUFFERED": "1",
+                "PYTHONNOUSERSITE": "1",
+            },
+            "ulimits": (
+                [docker.types.Ulimit(name="nofile", soft=64, hard=64)] if docker else []
+            ),
+        }
+
     def _create_pool_container(self):
         """Create a warm container for the pool."""
         container = None
@@ -707,40 +1203,13 @@ class DockerExecutionService:
                 self.docker_image,
                 command=["python", "-c", POOL_KEEPALIVE_SCRIPT],
                 detach=True,
-                network_mode="none",  # No network access
-                mem_limit=self.max_memory,
-                memswap_limit=self.max_memory,
-                cpu_quota=self.max_cpu_percent * 1000,
-                cpu_period=100000,
-                cpu_shares=128,  # Low priority (default 1024) - deprioritize under contention
-                pids_limit=50,
-                read_only=True,
-                privileged=False,  # Explicit non-privileged mode
-                cap_drop=["ALL"],  # Drop all Linux capabilities
-                security_opt=["no-new-privileges"],
-                user="1000:1000",
-                working_dir="/sandbox",
-                # nosec B108: tmpfs paths are intentional for Docker sandbox isolation
-                tmpfs={
-                    "/tmp": "size=10M,mode=1777",
-                    "/sandbox": "size=1M,mode=755",
-                },  # nosec B108
-                environment={
-                    "PYTHONDONTWRITEBYTECODE": "1",
-                    "PYTHONUNBUFFERED": "1",
-                    "PYTHONNOUSERSITE": "1",
-                },
-                ulimits=(
-                    [docker.types.Ulimit(name="nofile", soft=64, hard=64)]
-                    if docker
-                    else []
-                ),
                 labels={
                     POOL_LABEL: "true",
                     POOL_OWNER_LABEL: self._pool_owner,
                     POOL_OWNER_PIDNS_LABEL: self._owner_pidns,
                 },
                 auto_remove=False,  # Don't auto-remove, we'll manage lifecycle
+                **self._container_kwargs(),
             )
 
             # Wait a moment for container to stabilize
@@ -1318,6 +1787,8 @@ class DockerExecutionService:
         *,
         user_id: int | str | None = None,
         enforce_rate_limit: bool = True,
+        language: str = DEFAULT_LANGUAGE,
+        signature: str | None = None,
     ) -> dict:
         """
         Test a solution against provided test cases in a secure Docker container.
@@ -1333,14 +1804,25 @@ class DockerExecutionService:
                 limit. Pass False only when the caller already charged the
                 whole submission with ``admit_submission`` (one submission may
                 need several sandbox runs).
+            language: Registry key of the code's programming language. Python
+                runs as before; any other language goes to the sandbox runner
+                registered on its ``Language`` entry.
+            signature: The problem's canonical (``def``) function signature.
+                Required for languages other than Python, whose runner needs
+                the parameter and return types.
 
         Returns:
             Dict with test results matching the original service format. A call
             refused by the rate limit carries ``error_type == "rate_limited"``,
             a run the sandbox broke ``error_type == "sandbox_error"``. Neither
             is a verdict on the code: callers must not record them as grades.
+
+        Raises:
+            ValueError: ``language`` is not registered, has no sandbox runner
+                yet, or needs a ``signature`` that was not given. Nothing ran.
         """
         user_id = self._rate_limit_identity(user_id)
+        build_job = self._sandbox_runner(get_language(language), signature)
 
         # Validate function name first (prevent code injection)
         if not re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", function_name):
@@ -1365,7 +1847,10 @@ class DockerExecutionService:
 
         # Validate and sanitize code
         try:
-            self._validate_code(user_code)
+            if build_job is None:
+                self._validate_code(user_code)
+            else:
+                self._validate_compiled_source(user_code, function_name)
         except ValueError as e:
             return {
                 "error": str(e),
@@ -1375,33 +1860,140 @@ class DockerExecutionService:
                 "success": False,
             }
 
-        # Create test runner code
-        test_runner = self._create_test_runner(user_code, function_name, test_cases)
+        if build_job is None:
+            # Create test runner code
+            test_runner = self._create_test_runner(user_code, function_name, test_cases)
 
-        # Execute in Docker container
-        result = self._execute_in_container(test_runner)
+            # Execute in Docker container
+            result = self._execute_in_container(test_runner)
+        else:
+            # Inputs only: the runner never sees an expected output.
+            all_inputs = [test_case.get("inputs", []) for test_case in test_cases]
+            job = build_job(user_code, function_name, signature, all_inputs)
+            result = self._execute_argv(
+                self._driver_argv(job, len(test_cases)),
+                timeout=self.compile_timeout
+                + self.max_execution_time
+                + COMPILED_JOB_MARGIN_SECONDS,
+            )
 
         # Log execution if enabled
         if self.log_executions:
             self._log_execution(user_id, user_code, result)
 
-        # Grade on the host. The container only reports what each call
-        # returned; expected outputs never left this process.
+        return self._grade_run(
+            result, test_cases, function_name, compiled=build_job is not None
+        )
+
+    @staticmethod
+    def _sandbox_runner(language: Language, signature: str | None):
+        """The compiled-language runner for ``language``; None for Python.
+
+        Raises:
+            ValueError: the language has no runner registered yet, or a
+                runner is registered but no signature was given.
+        """
+        if language.runner_key == PYTHON_RUNNER_KEY:
+            return None
+        if language.build_sandbox_job is None:
+            raise ValueError(
+                f"No sandbox runner is registered for {language.label} "
+                f"({language.key!r}); its code cannot be run yet"
+            )
+        if not signature:
+            raise ValueError(
+                f"Running {language.label} code needs the problem's function signature"
+            )
+        return language.build_sandbox_job
+
+    @staticmethod
+    def _validate_compiled_source(source: str, function_name: str):
+        """Minimal pre-flight for compiled languages.
+
+        Only catches what cannot work or would be wasted effort. There is no
+        denylist: for compiled code it adds nothing, the container is the
+        boundary.
+
+        Raises:
+            ValueError: the code is empty, contains a NUL character, is
+                larger than MAX_COMPILED_SOURCE_BYTES, or never mentions the
+                function name.
+        """
+        if not source.strip():
+            raise ValueError("No code was submitted")
+        if "\0" in source:
+            raise ValueError("Code must not contain NUL characters")
+        size = len(source.encode("utf-8", errors="surrogatepass"))
+        if size > MAX_COMPILED_SOURCE_BYTES:
+            raise ValueError(
+                f"Code is too large ({size} bytes; the limit is "
+                f"{MAX_COMPILED_SOURCE_BYTES} bytes)"
+            )
+        if not re.search(rf"\b{re.escape(function_name)}\b", source):
+            raise ValueError(f"Code does not define the function {function_name}")
+
+    def _driver_argv(self, job: SandboxJob, test_count: int) -> list[str]:
+        """Container command that runs ``job`` through the driver.
+
+        The manifest holds commands, file names, timeouts and the run mode;
+        the job was built from test inputs only, so no expected output is
+        anywhere in this command.
+        """
+        manifest = {
+            "student_file": job.student_file,
+            "harness_file": job.harness_file,
+            "compile": list(job.compile_argv) if job.compile_argv else None,
+            "compile_timeout": self.compile_timeout,
+            "run": list(job.run_argv),
+            "run_timeout": self.max_execution_time,
+            "mode": job.mode.value,
+            "test_count": test_count,
+        }
+        return [
+            "python",
+            "-I",
+            "-c",
+            SANDBOX_DRIVER_SCRIPT,
+            json.dumps(manifest),
+            job.student_source,
+            job.harness_source,
+        ]
+
+    def _grade_run(
+        self,
+        result: dict,
+        test_cases: list[dict],
+        function_name: str,
+        *,
+        compiled: bool,
+    ) -> dict:
+        """Grade a sandbox run on the host.
+
+        The container only reports what each call returned; expected outputs
+        never left this process. A compiled job without a result line may
+        instead carry the driver's compile-error line.
+        """
         if result["success"]:
             records = parse_result_records(result["output"], len(test_cases))
-            if records is None:
-                logger.warning("Sandbox output did not end with a result line")
-                logger.debug(f"Raw output (first 500 chars): {result['output'][:500]}")
+            if records is not None:
+                return test_grading.grade(test_cases, records, function_name)
+            compile_error = parse_compile_error(result["output"]) if compiled else None
+            if compile_error is not None:
+                message = f"Compilation failed:\n{compile_error}"
                 return test_grading.failed_run(
-                    test_cases,
-                    function_name,
-                    error="Failed to parse test results: no result line in the output",
-                    row_error=(
-                        "Failed to parse test results - output may have been "
-                        "truncated or corrupted"
-                    ),
+                    test_cases, function_name, error=message, row_error=message
                 )
-            return test_grading.grade(test_cases, records, function_name)
+            logger.warning("Sandbox output did not end with a result line")
+            logger.debug(f"Raw output (first 500 chars): {result['output'][:500]}")
+            return test_grading.failed_run(
+                test_cases,
+                function_name,
+                error="Failed to parse test results: no result line in the output",
+                row_error=(
+                    "Failed to parse test results - output may have been "
+                    "truncated or corrupted"
+                ),
+            )
 
         # Syntax error, non-zero exit or timeout: every test fails.
         error_message = _strip_result_lines(
@@ -1577,12 +2169,41 @@ class DockerExecutionService:
         else:
             return self._execute_in_new_container(code)
 
-    def _execute_in_pooled_container(self, code: str) -> dict:
-        """Execute code in a pooled container."""
+    def _execute_argv(self, argv: list[str], timeout: float) -> dict:
+        """Run ``argv`` in a sandbox container, pooled or one-off.
+
+        The seam for jobs that are not ``python -c <runner>`` (the compiled-
+        language driver). Same containers, same limits and the same result
+        shape as ``_execute_in_container``; only the command and the host
+        timeout differ.
+        """
+        if self.pool_enabled:
+            return self._execute_in_pooled_container(argv=argv, timeout=timeout)
+        return self._execute_in_new_container(argv=argv, timeout=timeout)
+
+    @staticmethod
+    def _command(code: str | None, argv: list[str] | None) -> list[str]:
+        """The container command: ``argv`` if given, else ``python -c code``."""
+        if argv is not None:
+            return list(argv)
+        return ["python", "-c", code]
+
+    def _execute_in_pooled_container(
+        self,
+        code: str | None = None,
+        *,
+        argv: list[str] | None = None,
+        timeout: float | None = None,
+    ) -> dict:
+        """Execute code (or ``argv``) in a pooled container."""
+        command = self._command(code, argv)
+        if timeout is None:
+            timeout = self.max_execution_time
+
         # Check if Docker is available
         if not self._docker_available:
             logger.warning("Docker unavailable, attempting fallback to new container")
-            return self._execute_in_new_container(code)
+            return self._execute_in_new_container(code, argv=argv, timeout=timeout)
 
         container = None
 
@@ -1594,7 +2215,7 @@ class DockerExecutionService:
                 logger.warning(
                     "Failed to get pooled container, falling back to new container"
                 )
-                return self._execute_in_new_container(code)
+                return self._execute_in_new_container(code, argv=argv, timeout=timeout)
 
             # Execute code in the container with enforced timeout
             try:
@@ -1602,9 +2223,9 @@ class DockerExecutionService:
                 # Previously: ThreadPoolExecutor caused deadlocks with gevent workers
                 # Now: Gevent-native timeout is cooperative and deadlock-free
                 try:
-                    with GeventTimeout(self.max_execution_time):
+                    with GeventTimeout(timeout):
                         exec_result = container.exec_run(
-                            cmd=["python", "-c", code],
+                            cmd=command,
                             stdout=True,
                             stderr=True,
                             user="sandbox",
@@ -1618,9 +2239,7 @@ class DockerExecutionService:
                         )
                 except GeventTimeout:
                     # Timeout exceeded - kill the container
-                    logger.warning(
-                        f"Execution exceeded {self.max_execution_time}s timeout"
-                    )
+                    logger.warning(f"Execution exceeded {timeout}s timeout")
                     try:
                         container.kill()
                     except Exception:
@@ -1629,7 +2248,7 @@ class DockerExecutionService:
                     return {
                         "success": False,
                         "output": "",
-                        "error": f"Code execution timed out after {self.max_execution_time} seconds",
+                        "error": f"Code execution timed out after {timeout} seconds",
                     }
 
                 # Parse result with output size limit
@@ -1693,47 +2312,27 @@ class DockerExecutionService:
                 "error": "Unexpected execution error",
             }
 
-    def _execute_in_new_container(self, code: str) -> dict:
-        """Execute code in a new Docker container (original implementation)."""
-
-        # Container configuration with security restrictions
-        container_config = {
-            "image": self.docker_image,
-            "command": ["python", "-c", code],
-            "detach": True,
-            "network_mode": "none",  # No network access
-            "mem_limit": self.max_memory,
-            "memswap_limit": self.max_memory,  # Prevent swap usage
-            "cpu_quota": self.max_cpu_percent
-            * 1000,  # Convert percentage to microseconds
-            "cpu_period": 100000,  # 100ms period
-            "cpu_shares": 128,  # Low priority (default 1024) - deprioritize under contention
-            "pids_limit": 50,  # Limit number of processes
-            "read_only": True,  # Read-only root filesystem
-            "privileged": False,  # Explicit non-privileged mode
-            "cap_drop": ["ALL"],  # Drop all Linux capabilities
-            "security_opt": ["no-new-privileges"],  # Prevent privilege escalation
-            "user": "1000:1000",  # Run as non-root user
-            "working_dir": "/sandbox",
-            # nosec B108: tmpfs paths are intentional for Docker sandbox isolation
-            "tmpfs": {  # nosec B108
-                "/tmp": "size=10M,mode=1777",  # Limited temp space
-                "/sandbox": "size=1M,mode=755",  # Tiny working directory
-            },
-            "environment": {
-                "PYTHONDONTWRITEBYTECODE": "1",
-                "PYTHONUNBUFFERED": "1",
-                "PYTHONNOUSERSITE": "1",
-            },
-            "ulimits": (
-                [docker.types.Ulimit(name="nofile", soft=64, hard=64)] if docker else []
-            ),
-        }
+    def _execute_in_new_container(
+        self,
+        code: str | None = None,
+        *,
+        argv: list[str] | None = None,
+        timeout: float | None = None,
+    ) -> dict:
+        """Execute code (or ``argv``) in a new, one-off Docker container."""
+        command = self._command(code, argv)
+        if timeout is None:
+            timeout = self.max_execution_time
 
         container = None
         try:
             # Create and start container
-            container = self.docker_client.containers.create(**container_config)
+            container = self.docker_client.containers.create(
+                self.docker_image,
+                command=command,
+                detach=True,
+                **self._container_kwargs(),
+            )
             container.start()
 
             # Wait for completion with timeout. docker-py enforces it as the
@@ -1741,18 +2340,18 @@ class DockerExecutionService:
             # surfaces as a requests exception, not as a Docker APIError. The
             # finally block below removes (and thereby kills) the container.
             try:
-                exit_code = container.wait(timeout=self.max_execution_time)
+                exit_code = container.wait(timeout=timeout)
             except (
                 requests.exceptions.Timeout,
                 requests.exceptions.ConnectionError,
             ) as wait_error:
                 if not _is_read_timeout(wait_error):
                     raise
-                logger.warning(f"Execution exceeded {self.max_execution_time}s timeout")
+                logger.warning(f"Execution exceeded {timeout}s timeout")
                 return {
                     "success": False,
                     "output": "",
-                    "error": f"Code execution timed out after {self.max_execution_time} seconds",
+                    "error": f"Code execution timed out after {timeout} seconds",
                 }
 
             # Get output with size limit
