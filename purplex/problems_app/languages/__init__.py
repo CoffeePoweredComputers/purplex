@@ -17,6 +17,7 @@ from .base import (
     SandboxJob,
     ValueType,
     get_language,
+    language_choices,
     language_for,
     register_language,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "SandboxJob",
     "ValueType",
     "get_language",
+    "language_choices",
     "language_for",
     "register_language",
 ]

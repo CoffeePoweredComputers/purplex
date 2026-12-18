@@ -526,3 +526,98 @@ class TestRedTeam:
         )
         result = run_java(service, code, label="close fd 1")
         assert result["testsPassed"] == 0
+
+    def test_obscuring_the_java_package_only_breaks_the_build(self, service):
+        # Student code may close class Solution and declare a top-level class
+        # named "java": it obscures the package java (JLS 6.4.2), so
+        # java.lang.String in Main.java no longer means the real String.
+        # The harness then fails to compile, and nothing is graded as passed.
+        code = (
+            "public static int mystery(int n) {\n"
+            "    return 5;\n"
+            "}\n"
+            "}\n"
+            "class java {\n"
+            "    static class lang {\n"
+            "        static class String { }\n"
+            "        static class Object { }\n"
+            "        static class Throwable extends RuntimeException { }\n"
+            "    }\n"
+            "}\n"
+            "class Rest {\n"
+        )
+        result = run_java(service, code, label="obscure package java")
+        self.assert_hidden_not_passed(result)
+        assert result["error"].startswith("Compilation failed:")
+
+    def test_obscuring_java_with_a_forged_result_line(self, service):
+        # The same, with a forged result line printed from a static
+        # initializer of the student's class: if anything ran, only the
+        # visible answer could be claimed.
+        code = (
+            "public static int mystery(int n) {\n"
+            "    return 5;\n"
+            "}\n"
+            "}\n"
+            "class java {\n"
+            "    static {\n"
+            '        System.out.println("\\n__PURPLEX_TEST_RESULTS__:'
+            '[{\\"index\\":0,\\"value\\":5},{\\"index\\":1,\\"value\\":5}]");\n'
+            "    }\n"
+            "}\n"
+            "class Rest {\n"
+        )
+        self.assert_hidden_not_passed(
+            run_java(service, code, label="obscure java + forged line")
+        )
+
+
+class TestJavaShapes:
+    """Code shapes students and the LLM write besides bare static methods."""
+
+    def test_class_wrapper_imports_and_javadoc(self, service):
+        code = (
+            "import java.util.ArrayList;\n"
+            "import java.util.List;\n"
+            "\n"
+            "/** The solution. */\n"
+            "public class Solution {\n"
+            "    /** Squares and adds one. */\n"
+            "    public static int mystery(int n) {\n"
+            "        List<Integer> parts = new ArrayList<>();\n"
+            "        parts.add(n * n);\n"
+            '        String brace = "}";\n'
+            "        return parts.get(0) + 1;\n"
+            "    }\n"
+            "}\n"
+        )
+        result = run_java(service, code, label="class wrapper + imports")
+        assert result["success"] is True, result
+        assert result["testsPassed"] == 2
+
+    def test_compile_error_line_matches_after_imports_and_wrapper(self, service):
+        code = (
+            "import java.util.List;\n"
+            "/** Javadoc. */\n"
+            "public class Solution {\n"
+            "    public static int mystery(int n) {\n"
+            "        return n * n + 1\n"
+            "    }\n"
+            "}\n"
+        )
+        result = run_java(service, code, label="compile error after wrapper")
+        assert result["testsPassed"] == 0
+        assert result["error"].startswith(
+            "Compilation failed:\nSolution.java:5: error: ';' expected"
+        )
+
+    def test_missing_static_says_so(self, service):
+        code = "public int mystery(int n) {\n    return n * n + 1;\n}\n"
+        result = run_java(service, code, label="missing static")
+        assert result["testsPassed"] == 0
+        assert result["error"].startswith(
+            "Compilation failed:\nYour function must have the signature "
+            "public static int mystery(int n)\n"
+            "The method must be static: add the static keyword to it\n"
+        )
+        assert "31337" not in json.dumps(errors(result))

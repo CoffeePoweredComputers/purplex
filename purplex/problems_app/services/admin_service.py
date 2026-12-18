@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from django.core.exceptions import ValidationError
 
+from ..languages import DEFAULT_LANGUAGE, LANGUAGES
 from ..repositories import (
     ProblemCategoryRepository,
     ProblemRepository,
@@ -68,7 +69,10 @@ class AdminProblemService:
         Returns:
             Modified data dictionary with EiPL defaults
         """
-        if data.get("problem_type") == "eipl":
+        # The defaults are Python; a problem in another language must give
+        # its own signature (validation reports it missing).
+        language = data.get("programming_language") or DEFAULT_LANGUAGE
+        if data.get("problem_type") == "eipl" and language == DEFAULT_LANGUAGE:
             # For EiPL, we need to provide default values for required function fields
             if not data.get("function_name"):
                 data["function_name"] = "explain_code"
@@ -381,7 +385,9 @@ class AdminProblemService:
     ) -> str | None:
         """Check a programming language for a new or existing problem.
 
-        The language must be supported by the problem type's handler, and an
+        The language must be supported by the problem type's handler and
+        enabled by ``settings.ENABLED_PROGRAMMING_LANGUAGES`` (an existing
+        problem may keep a language that has since been disabled), and an
         existing problem's language cannot change once it has submissions.
 
         Args:
@@ -394,6 +400,7 @@ class AdminProblemService:
         """
         from purplex.submissions.repositories import SubmissionRepository
 
+        from .language_service import LanguageService
         from .validation_service import ProblemValidationService
 
         is_valid, error = ProblemValidationService.validate_programming_language(
@@ -401,6 +408,9 @@ class AdminProblemService:
         )
         if not is_valid:
             return error
+        changed = problem is None or language != problem.programming_language
+        if changed and not LanguageService.is_enabled(language):
+            return f"{LANGUAGES[language].label} is not enabled on this server"
         if problem is not None and language != problem.programming_language:
             submission_count = SubmissionRepository.count_for_problem(problem)
             if submission_count:
@@ -409,6 +419,110 @@ class AdminProblemService:
                     f"problem has {submission_count} student submission(s)."
                 )
         return None
+
+    @staticmethod
+    def resolve_test_run_language(data: dict) -> tuple[str, str | None, str | None]:
+        """Language and signature for testing a reference solution.
+
+        Args:
+            data: The test request: ``programming_language`` (default
+                Python) and ``function_signature``.
+
+        Returns:
+            ``(language, signature, error)``. ``error`` is a message when the
+            language is unknown, not enabled, or needs a signature that is
+            missing; nothing should run then.
+        """
+        from .language_service import LanguageService
+
+        language = data.get("programming_language") or DEFAULT_LANGUAGE
+        signature = data.get("function_signature") or None
+        if not isinstance(language, str) or language not in LANGUAGES:
+            return (
+                DEFAULT_LANGUAGE,
+                None,
+                (f"Unknown programming language: {language!r}"),
+            )
+        label = LANGUAGES[language].label
+        if not LanguageService.is_enabled(language):
+            return language, None, f"{label} is not enabled on this server"
+        if language != DEFAULT_LANGUAGE and not isinstance(signature, str):
+            return (
+                language,
+                None,
+                (f"function_signature is required to test {label} code"),
+            )
+        return language, signature, None
+
+    @staticmethod
+    def validate_language_definition(
+        attrs: dict, problem: Optional["Problem"] = None
+    ) -> dict[str, list[str]]:
+        """Check a problem being written against its language's rules.
+
+        Merges ``attrs`` (validated serializer data, possibly partial) over
+        the existing ``problem``, so a partial update is checked as the
+        problem will be saved: the stored test cases are checked when the
+        update leaves them out. Python problems get no checks here.
+
+        Args:
+            attrs: Validated fields being written.
+            problem: The problem being updated, or ``None`` on create.
+
+        Returns:
+            Field name to error messages; empty when the problem is valid.
+        """
+        from .test_case_service import TestCaseService
+        from .validation_service import ProblemValidationService
+
+        def current(field: str) -> Any:
+            if field in attrs:
+                return attrs[field]
+            return getattr(problem, field, None) if problem is not None else None
+
+        language = current("programming_language") or DEFAULT_LANGUAGE
+        if language == DEFAULT_LANGUAGE or language not in LANGUAGES:
+            return {}
+        if "test_cases" in attrs:
+            test_cases = attrs["test_cases"] or []
+        elif problem is not None:
+            test_cases = TestCaseService.get_test_cases_for_testing(problem)
+        else:
+            test_cases = []
+        errors: dict[str, list[str]] = {}
+        for field, message in ProblemValidationService.validate_language_definition(
+            language,
+            current("function_signature") or "",
+            current("function_name") or "",
+            current("reference_solution") or "",
+            test_cases,
+        ):
+            errors.setdefault(field, []).append(message)
+        return errors
+
+    @staticmethod
+    def validate_test_case_for_language(
+        problem: "Problem", test_case: dict
+    ) -> list[str]:
+        """Check one test case being added to or changed on ``problem``.
+
+        Args:
+            problem: The problem the test case belongs to.
+            test_case: Its ``inputs`` and ``expected_output``.
+
+        Returns:
+            Error messages; empty when the test case fits the problem.
+        """
+        from .validation_service import ProblemValidationService
+
+        errors = ProblemValidationService.validate_language_definition(
+            problem.programming_language,
+            getattr(problem, "function_signature", "") or "",
+            getattr(problem, "function_name", "") or "",
+            "",
+            [test_case],
+        )
+        return [message for _, message in errors]
 
     @staticmethod
     def update_problem(instance: "Problem", validated_data: dict) -> "Problem":

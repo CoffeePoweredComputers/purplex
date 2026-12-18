@@ -64,9 +64,19 @@ class TestProgrammingLanguagesEndpoint:
         assert response.data["problem_types"]["eipl"] == ["python"]
         assert response.data["problem_types"]["refute"] == ["python"]
 
-    def test_lists_newly_registered_language(
+    def test_registered_language_hidden_until_enabled(
         self, authenticated_client, java_registered
     ):
+        response = authenticated_client.get(LANGUAGES_URL)
+
+        keys = [lang["key"] for lang in response.data["languages"]]
+        assert keys == ["python"]
+        assert response.data["problem_types"]["debug_fix"] == ["python"]
+
+    def test_lists_newly_registered_language(
+        self, authenticated_client, java_registered, settings
+    ):
+        settings.ENABLED_PROGRAMMING_LANGUAGES = ["python", "java"]
         response = authenticated_client.get(LANGUAGES_URL)
 
         keys = [lang["key"] for lang in response.data["languages"]]

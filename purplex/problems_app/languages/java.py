@@ -5,6 +5,23 @@ The student writes only the method(s). The runner wraps them in
 calls the method once per test and prints the framed result line that
 ``services/test_grading.py`` grades on the host. Test inputs are written into
 ``Main.java`` as typed literals (``literals.py``); expected outputs never are.
+
+Students and the LLM often write more than bare methods. The policy, applied
+the same way to student code, reference solutions and generated code:
+
+- Comments and Javadoc anywhere, including before the first method: kept
+  (they are legal inside the class body).
+- ``import`` declarations before the first method: moved to line 1 of
+  ``Solution.java``, in front of the class header; their own lines are left
+  blank.
+- One class around all of the code (``public class Solution { ... }``, under
+  any name): the class header and its closing brace are blanked out, so the
+  methods become members of ``Solution``.
+- A method without ``static``: not changed. It fails to compile, and the
+  compiler message says the method must be static.
+
+Blanking keeps every newline, so compiler line numbers in ``Solution.java``
+are still the line numbers the student typed.
 """
 
 import re
@@ -16,6 +33,7 @@ from .literals import (
     JAVA_LITERALS,
     JAVA_TYPE_NAMES,
     LiteralError,
+    check_value,
     render_literal,
 )
 from .signature import parse_function_signature, parse_return_type, value_type
@@ -26,8 +44,11 @@ STUDENT_FILE = "Solution.java"
 HARNESS_FILE = "Main.java"
 
 # Put in front of the student's first line, on the same line, so compiler
-# line numbers in Solution.java are the student's own.
-SOLUTION_PREFIX = "import java.util.*; class Solution {"
+# line numbers in Solution.java are the student's own. The student's own
+# imports go between the two parts.
+_DEFAULT_IMPORTS = "import java.util.*; "
+_CLASS_HEADER = "class Solution {"
+SOLUTION_PREFIX = _DEFAULT_IMPORTS + _CLASS_HEADER
 
 # JVM options for both javac and the test run. They must equal
 # JAVAC_JVM_FLAGS in docker/sandbox/Dockerfile (there with a -J prefix): the
@@ -121,6 +142,8 @@ _DETAIL_RE = re.compile(r"^  \S")
 _SUMMARY_RE = re.compile(r"^(?:\d+ (?:error|warning)s?|Note: .*)$")
 # javac's messages for a class-file limit: in Main.java they mean the test
 # inputs are too large, not that the student's signature is wrong.
+# javac's message for an instance method called from the harness.
+_NON_STATIC_RE = re.compile(r"^error: non-static method ")
 _CLASS_FILE_LIMIT_RE = re.compile(
     r"^error: (?:code too large|constant string too long|too many constants"
     r"|UTF8 representation for string)"
@@ -177,6 +200,8 @@ def _render_signature(canonical_sig: str) -> str:
 def _defines_function(code: str, name: str) -> bool:
     # Each "name(" is checked against the text before it, back to the last
     # character that cannot be inside a header. Linear in the code size.
+    # Comments and literals are blanked first, so they cannot match.
+    code = _mask(code)
     for match in re.finditer(rf"(?<![\w$]){re.escape(name)}\s*\(", code):
         start = match.start()
         window_start = max(0, start - _HEADER_WINDOW)
@@ -188,7 +213,9 @@ def _defines_function(code: str, name: str) -> bool:
 
 
 def _extract_function_name(code: str) -> str | None:
-    match = _FUNCTION_NAME_RE.match(code)
+    # The first method, after comments, imports and a wrapping class header.
+    layout = _Layout(code)
+    match = _FUNCTION_NAME_RE.match(layout.masked, layout.body_start)
     return match.group(1) if match else None
 
 
@@ -207,12 +234,155 @@ def _syntax_precheck(code: str) -> str | None:
     return None
 
 
+# --- Student code layout ---------------------------------------------------------
+
+_WHITESPACE_RE = re.compile(r"\s*")
+_IMPORT_RE = re.compile(
+    r"import\s+(?:static\s+)?[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*"
+    r"(?:\s*\.\s*\*)?\s*;"
+)
+_WRAPPER_RE = re.compile(
+    r"(?:(?:public|protected|private|final|abstract|strictfp)\s+)*"
+    r"class\s+[A-Za-z_$][\w$]*\s*\{"
+)
+
+
+def _mask(code: str) -> str:
+    """``code`` with comments and the insides of literals turned into spaces.
+
+    Same length and the same newlines, so positions and line numbers carry
+    over. String, character and text-block literals keep their delimiters.
+    An unterminated comment or literal is masked to the end. Linear time.
+    Unicode escapes are not translated (javac translates them first, so code
+    that hides a quote or a comment behind one is masked differently than
+    javac reads it; that can only make it fail to compile).
+    """
+    out = list(code)
+    length = len(code)
+
+    def blank(start: int, end: int) -> None:
+        for k in range(start, end):
+            if out[k] != "\n":
+                out[k] = " "
+
+    def literal_end(start: int, closer: str, multiline: bool) -> int:
+        # Index of the closing delimiter, or the end of the line or code.
+        k = start
+        while k < length:
+            if code[k] == "\\":
+                k += 2
+            elif code.startswith(closer, k):
+                return k
+            elif code[k] == "\n" and not multiline:
+                return k
+            else:
+                k += 1
+        return length
+
+    i = 0
+    while i < length:
+        if code.startswith("//", i):
+            end = code.find("\n", i)
+            end = length if end == -1 else end
+            blank(i, end)
+            i = end
+        elif code.startswith("/*", i):
+            end = code.find("*/", i + 2)
+            end = length if end == -1 else end + 2
+            blank(i, end)
+            i = end
+        elif code.startswith('"""', i):
+            end = literal_end(i + 3, '"""', multiline=True)
+            blank(i + 3, end)
+            i = end + 3
+        elif code[i] in "\"'":
+            end = literal_end(i + 1, code[i], multiline=False)
+            blank(i + 1, end)
+            i = end + 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def _matching_brace(masked: str, open_index: int) -> int | None:
+    """Index of the ``}`` that closes the ``{`` at ``open_index``, if any."""
+    depth = 0
+    for k in range(open_index, len(masked)):
+        char = masked[k]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return k
+    return None
+
+
+class _Layout:
+    """Where the parts of submitted Java code are (see the module docstring).
+
+    Attributes:
+        masked: The code with comments and literal contents blanked.
+        imports: Leading import declarations, each normalized to one line.
+        blanked: ``(start, end)`` spans to blank out: the imports, and a
+            wrapping class's header and closing brace.
+        body_start: Index where the methods start.
+    """
+
+    def __init__(self, code: str):
+        masked = _mask(code)
+        position = 0
+        imports: list[str] = []
+        blanked: list[tuple[int, int]] = []
+        while True:
+            position = _WHITESPACE_RE.match(masked, position).end()
+            match = _IMPORT_RE.match(masked, position)
+            if match is None:
+                break
+            imports.append(" ".join(match.group(0).split()))
+            blanked.append(match.span())
+            position = match.end()
+        match = _WRAPPER_RE.match(masked, position)
+        if match is not None:
+            close = _matching_brace(masked, match.end() - 1)
+            if close is not None and not masked[close + 1 :].strip():
+                blanked.append(match.span())
+                blanked.append((close, close + 1))
+                position = match.end()
+        self.masked = masked
+        self.imports = imports
+        self.blanked = blanked
+        self.body_start = position
+
+
+def _solution_source(code: str) -> str:
+    """Solution.java for the submitted code (see the module docstring)."""
+    layout = _Layout(code)
+    chars = list(code)
+    for start, end in layout.blanked:
+        for k in range(start, end):
+            if chars[k] != "\n":
+                chars[k] = " "
+    imports = "".join(f"{line} " for line in layout.imports)
+    body = "".join(chars)
+    # The closing brace goes on its own line: a trailing line comment in the
+    # code cannot swallow it.
+    return f"{_DEFAULT_IMPORTS}{imports}{_CLASS_HEADER}{body}\n}}\n"
+
+
 # --- Harness ------------------------------------------------------------------
 
-# Main.java, before the per-test methods. Every name is fully qualified so a
-# top-level class in the student's file cannot shadow it. No comment or
-# string in it contains a backslash followed by "u": Java would read that as
-# a unicode escape before anything else.
+# Main.java, before the per-test methods. Names are fully qualified, so a
+# class the student declares with the same simple name (String, Object, ...)
+# does not replace them. That is not a security boundary: student code can
+# close class Solution and declare a top-level class named "java", which
+# obscures the package java (JLS 6.4.2) and changes what java.lang.String
+# means here. Grading does not depend on this file being intact: the host
+# grades whatever values the run reports against expected outputs that never
+# enter the container, so a subverted harness can only report wrong values
+# (tests/sandbox/test_java_sandbox.py, TestRedTeam). No comment or string in
+# it contains a backslash followed by "u": Java would read that as a unicode
+# escape before anything else.
 _HARNESS_HEAD = r"""public final class Main {
     // Captured before any student class is initialized, so System.setOut in
     // student code cannot redirect the result line.
@@ -539,6 +709,27 @@ def _harness(
     return head + "".join(methods) + "}\n"
 
 
+def _checked_harness(
+    function_name: str,
+    params: list[tuple[str, ValueType]],
+    returns: ValueType,
+    all_inputs: list[list],
+) -> str:
+    """``_harness``, also rejecting a harness too large to pass to the sandbox.
+
+    Raises:
+        LiteralError: A test input does not fit the signature, or the inputs
+            are too large.
+    """
+    harness = _harness(function_name, params, returns, all_inputs)
+    if len(harness) > MAX_HARNESS_CHARS:
+        raise LiteralError(
+            f"The test inputs are too large to run ({len(harness)} characters "
+            f"of generated Java; the limit is {MAX_HARNESS_CHARS})"
+        )
+    return harness
+
+
 def _build_sandbox_job(
     code: str, function_name: str, signature: str, all_inputs: list[list]
 ) -> SandboxJob:
@@ -551,15 +742,10 @@ def _build_sandbox_job(
     if not _is_identifier(function_name):
         raise ValueError(f"{function_name!r} cannot be used as a Java method name")
     _, params, returns = _parse(signature)
-    harness = _harness(function_name, params, returns, all_inputs)
-    if len(harness) > MAX_HARNESS_CHARS:
-        raise LiteralError(
-            f"The test inputs are too large to run ({len(harness)} characters "
-            f"of generated Java; the limit is {MAX_HARNESS_CHARS})"
-        )
+    harness = _checked_harness(function_name, params, returns, all_inputs)
     return SandboxJob(
         student_file=STUDENT_FILE,
-        student_source=f"{SOLUTION_PREFIX}{code}\n}}\n",
+        student_source=_solution_source(code),
         harness_file=HARNESS_FILE,
         harness_source=harness,
         compile_argv=COMPILE_ARGV,
@@ -616,7 +802,70 @@ def _explain_compile_error(message: str, signature: str) -> str:
         expected = _render_signature(signature)
     except ValueError:
         expected = signature
-    return f"Your function must have the signature {expected}\n" + "\n".join(kept)
+    header = f"Your function must have the signature {expected}"
+    if any(
+        in_harness and _NON_STATIC_RE.match(block[0]) for in_harness, block in blocks
+    ):
+        header += "\nThe method must be static: add the static keyword to it"
+    return header + "\n" + "\n".join(kept)
+
+
+def _check_problem(
+    signature: str,
+    function_name: str,
+    reference_solution: str,
+    test_cases: list[dict],
+) -> list[tuple[str, str]]:
+    """Authoring-time check of a Java problem (``Language.check_problem``).
+
+    The signature and test inputs go through the same parsing and literal
+    rendering as ``_build_sandbox_job`` (32-bit ints, class-file limits,
+    harness size), so a problem that passes here can be run. Expected outputs
+    must have the declared return type.
+    """
+    try:
+        signature_name, params, returns = _parse(signature)
+    except ValueError as error:
+        return [("function_signature", str(error))]
+    errors: list[tuple[str, str]] = []
+    name = function_name or signature_name
+    if not _is_identifier(name):
+        errors.append(
+            (
+                "function_name",
+                f"{name!r} cannot be used as a Java method name (it is not an "
+                "identifier, or it is a Java keyword)",
+            )
+        )
+        return errors
+    if name != signature_name:
+        errors.append(
+            (
+                "function_name",
+                f"The function name {name!r} does not match the name in the "
+                f"signature ({signature_name!r})",
+            )
+        )
+    if reference_solution and not _defines_function(reference_solution, name):
+        errors.append(
+            (
+                "reference_solution",
+                "The reference solution must define the method "
+                f"{_render_signature(signature)}",
+            )
+        )
+    try:
+        _checked_harness(
+            name, params, returns, [test.get("inputs") for test in test_cases]
+        )
+    except LiteralError as error:
+        errors.append(("test_cases", str(error)))
+    for index, test in enumerate(test_cases):
+        try:
+            check_value(returns, test.get("expected_output"))
+        except LiteralError as error:
+            errors.append(("test_cases", f"Test {index + 1}, expected output: {error}"))
+    return errors
 
 
 def _harness_diagnostic(line: str) -> bool:
@@ -641,5 +890,6 @@ JAVA = register_language(
         syntax_precheck=_syntax_precheck,
         build_sandbox_job=_build_sandbox_job,
         explain_compile_error=_explain_compile_error,
+        check_problem=_check_problem,
     )
 )

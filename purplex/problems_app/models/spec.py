@@ -10,7 +10,7 @@ Hierarchy:
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from ..languages import language_for
+from ..languages import LANGUAGES, language_for
 from .base import Problem
 
 
@@ -100,7 +100,9 @@ class SpecProblem(Problem):
             raise ValidationError(
                 {"function_signature": "Required for this problem type"}
             )
-        language = language_for(self)
+        language = LANGUAGES.get(self.programming_language)
+        if language is None:
+            return  # an unknown language is the field's own validation error
         if self.function_name and not language.is_identifier(self.function_name):
             raise ValidationError(
                 {"function_name": f"Must be a valid {language.label} identifier"}

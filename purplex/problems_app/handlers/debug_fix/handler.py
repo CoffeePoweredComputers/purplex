@@ -27,6 +27,10 @@ logger = logging.getLogger(__name__)
 class DebugFixHandler(ActivityHandler):
     """Handler for Debug Fix problems."""
 
+    # buggy_code and reference_solution are in the problem's language; the
+    # host-side syntax pre-check is the language's own (none for Java).
+    SUPPORTED_LANGUAGES = ("python", "java")
+
     MIN_CODE_LENGTH = 10
     MAX_CODE_LENGTH = 10000
 
@@ -184,8 +188,10 @@ class DebugFixHandler(ActivityHandler):
 
     def serialize_result(self, submission: "Submission") -> dict[str, Any]:
         """Serialize Debug Fix submission result for API response."""
+        # The language tells the client how to write the values it shows.
         result = {
             "fixed_code": submission.processed_code or "",
+            "programming_language": submission.programming_language,
             "test_results": [],
         }
 

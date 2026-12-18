@@ -50,9 +50,13 @@ class TestRegistryEntry:
         assert JAVA.supports_suggested_trace is False
         assert JAVA.build_sandbox_job is not None
 
-    def test_not_selectable_by_any_problem_type_yet(self):
-        for problem_type in get_registered_types():
-            assert "java" not in get_handler(problem_type).SUPPORTED_LANGUAGES
+    def test_selectable_for_debug_fix_only(self):
+        supported = [
+            problem_type
+            for problem_type in get_registered_types()
+            if "java" in get_handler(problem_type).SUPPORTED_LANGUAGES
+        ]
+        assert supported == ["debug_fix"]
 
 
 class TestIdentifiers:
@@ -116,7 +120,7 @@ class TestCodeHelpers:
             ("public static int[][] grid() {", "grid"),
             ("public int notStatic(int a) {", None),
             ("int add(int a) {", None),
-            ("// comment\npublic static int f() {", None),
+            ("// comment\npublic static int f() {", "f"),
         ],
     )
     def test_extract_function_name(self, code, name):

@@ -251,6 +251,20 @@ class DebugFixProblemFactory(DjangoModelFactory):
         ]
     )
 
+    class Params:
+        # The same problem in Java (the signature stays the canonical def).
+        java = factory.Trait(
+            programming_language="java",
+            reference_solution=(
+                "public static int add(int a, int b) {\n    return a + b;\n}\n"
+            ),
+            buggy_code=(
+                "public static int add(int a, int b) {\n"
+                "    return a - b; // Bug: subtraction instead of addition\n"
+                "}\n"
+            ),
+        )
+
 
 class ProbeableCodeProblemFactory(DjangoModelFactory):
     """Factory for Probeable Code problems."""

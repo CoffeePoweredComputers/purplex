@@ -306,6 +306,19 @@ class AdminTestProblemView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        language, signature, language_error = (
+            AdminProblemService.resolve_test_run_language(problem_data)
+        )
+        if language_error:
+            return Response(
+                {
+                    "success": False,
+                    "error": language_error,
+                    "code": ErrorCode.VALIDATION_ERROR,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         # Test the reference solution using shared Docker service
         # Admin tests use inline test data, so we use shared service directly
         try:
@@ -317,7 +330,11 @@ class AdminTestProblemView(APIView):
                     user_id=(
                         request.user.id if request.user.is_authenticated else None
                     ),
+                    language=language,
+                    signature=signature,
                 )
+                # The language tells the client how to write the values.
+                result["programming_language"] = language
                 return Response(result)
         except Exception as e:
             logger.error(f"Reference solution testing failed: {str(e)}")
@@ -351,6 +368,14 @@ class AdminTestCaseView(APIView):
 
         serializer = TestCaseSerializer(data=request.data)
         if serializer.is_valid():
+            language_errors = AdminProblemService.validate_test_case_for_language(
+                problem, serializer.validated_data
+            )
+            if language_errors:
+                return Response(
+                    {"test_cases": language_errors},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             serializer.save(problem=problem)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -367,6 +392,20 @@ class AdminTestCaseView(APIView):
 
         serializer = TestCaseSerializer(test_case, data=request.data, partial=True)
         if serializer.is_valid():
+            language_errors = AdminProblemService.validate_test_case_for_language(
+                AdminProblemService.get_problem_by_slug(problem_slug),
+                {
+                    "inputs": serializer.validated_data.get("inputs", test_case.inputs),
+                    "expected_output": serializer.validated_data.get(
+                        "expected_output", test_case.expected_output
+                    ),
+                },
+            )
+            if language_errors:
+                return Response(
+                    {"test_cases": language_errors},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             serializer.save()
             return Response(serializer.data)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

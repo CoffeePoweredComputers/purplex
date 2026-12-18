@@ -344,6 +344,14 @@ PROBE_SANDBOX = {
     "QUEUE_TIMEOUT_SECONDS": 5,
 }
 
+# Programming languages instructors may choose for new problems (registry keys
+# from purplex/problems_app/languages/). Python is always enabled. A language
+# not listed here is hidden from the language metadata endpoint and rejected
+# when a problem would switch to it; this is the release switch for Java and C.
+ENABLED_PROGRAMMING_LANGUAGES = config.get_list(
+    "ENABLED_PROGRAMMING_LANGUAGES", ["python"]
+)
+
 # Limits for the Docker sandbox that runs submitted and AI-generated code
 # (purplex/problems_app/services/docker_execution_service.py). Every key here
 # is read by DockerExecutionService.__init__; tests/unit/

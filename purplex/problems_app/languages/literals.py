@@ -171,7 +171,9 @@ JAVA_TYPE_NAMES: dict[ValueType, str] = {
 }
 
 # The same, as written in generated harness code: fully qualified, so a class
-# the student declares cannot shadow java.lang.String there.
+# the student names String does not replace java.lang.String there. Student
+# code can still obscure the package java itself (see the harness comment in
+# java.py); grading does not rely on these names.
 JAVA_HARNESS_TYPE_NAMES: dict[ValueType, str] = {
     kind: name.replace("String", "java.lang.String")
     for kind, name in JAVA_TYPE_NAMES.items()

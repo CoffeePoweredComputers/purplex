@@ -91,6 +91,7 @@ jobs:
       DISABLE_FILE_LOGGING: true
       CELERY_EAGER: 'true'
       DOCKER_POOL_ENABLED: 'false'
+      ENABLED_PROGRAMMING_LANGUAGES: python,java
 
     steps:
       - uses: actions/checkout@v4

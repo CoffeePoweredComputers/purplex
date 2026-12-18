@@ -11,7 +11,7 @@ from django.db import models
 from django.utils.text import slugify
 from polymorphic.models import PolymorphicModel
 
-from ..languages import DEFAULT_LANGUAGE, LANGUAGE_CHOICES
+from ..languages import DEFAULT_LANGUAGE, language_choices
 from .category import ProblemCategory
 
 # Constants
@@ -58,10 +58,13 @@ class Problem(PolymorphicModel):
         ProblemCategory, related_name="problems", blank=True
     )
     tags = models.JSONField(default=list, blank=True, help_text="Array of tag strings")
+    # Choices are a callable so that registering a language needs no
+    # migration; db_default keeps inserts that omit the column working.
     programming_language = models.CharField(
         max_length=20,
-        choices=LANGUAGE_CHOICES,
+        choices=language_choices,
         default=DEFAULT_LANGUAGE,
+        db_default=DEFAULT_LANGUAGE,
         help_text="Programming language of the problem's code; locked once "
         "the problem has submissions",
     )

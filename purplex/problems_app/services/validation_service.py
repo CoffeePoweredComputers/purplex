@@ -108,11 +108,14 @@ class ProblemValidationService:
                     f"Description must be at least {ProblemValidationService.MIN_DESCRIPTION_LENGTH} characters long",
                 )
 
+        language = get_language(data.get("programming_language") or DEFAULT_LANGUAGE)
+        is_python = language.key == DEFAULT_LANGUAGE
+
         # Function name validation (now optional - auto-extracted from reference solution)
         if data.get("function_name"):
             function_name = data["function_name"]
             is_valid, error = ProblemValidationService.validate_function_name(
-                function_name
+                function_name, language.key
             )
             if not is_valid:
                 return False, error
@@ -127,16 +130,14 @@ class ProblemValidationService:
                 "Function signature must include type hints (e.g., def func(x: int) -> int:)",
             )
 
-        # Reference solution validation (now required)
+        # Reference solution validation (now required). The source of other
+        # languages is checked by validate_language_definition.
         ref_solution = data["reference_solution"].strip()
-        if not ref_solution.startswith("def"):
+        if is_python and not ref_solution.startswith("def"):
             return False, "Reference solution must be a valid function definition"
 
         # Extract and validate function name from reference solution if not provided
         if not data.get("function_name"):
-            language = get_language(
-                data.get("programming_language") or DEFAULT_LANGUAGE
-            )
             extracted_name = language.extract_function_name(ref_solution)
             if extracted_name is None:
                 return (
@@ -145,7 +146,7 @@ class ProblemValidationService:
                 )
             # Optionally validate the extracted function name
             is_valid, error = ProblemValidationService.validate_function_name(
-                extracted_name
+                extracted_name, language.key
             )
             if not is_valid:
                 return False, f"Function name in reference solution is invalid: {error}"
@@ -178,18 +179,69 @@ class ProblemValidationService:
         return True, None
 
     @staticmethod
-    def validate_function_name(name: str) -> tuple[bool, str]:
+    def validate_language_definition(
+        language: str,
+        function_signature: str,
+        function_name: str,
+        reference_solution: str,
+        test_cases: list[dict],
+    ) -> list[tuple[str, str]]:
+        """Check a problem against its programming language's rules.
+
+        Applies the language's ``check_problem`` (signature types, method
+        name, reference solution, and each test case's inputs and expected
+        output against the declared types), the same rules its sandbox runner
+        applies at run time. Python has no such check, so Python problems
+        validate exactly as before.
+
+        Args:
+            language: Programming language key.
+            function_signature: Canonical ``def`` signature.
+            function_name: Function name, or ``""`` to use the signature's.
+            reference_solution: Reference solution source.
+            test_cases: Dicts with ``inputs`` and ``expected_output``.
+
+        Returns:
+            ``(field, message)`` errors; empty when the problem is valid.
         """
-        Validate Python function name
+        check = get_language(language).check_problem
+        if check is None:
+            return []
+        return check(
+            function_signature or "",
+            function_name or "",
+            reference_solution or "",
+            list(test_cases),
+        )
+
+    @staticmethod
+    def validate_function_name(
+        name: str, language: str = DEFAULT_LANGUAGE
+    ) -> tuple[bool, str]:
+        """
+        Validate a function name
 
         Args:
             name: Function name to validate
+            language: Programming language key. Python names get the checks
+                below; other languages use their registry identifier rule,
+                which rejects their keywords.
 
         Returns:
             tuple[bool, str]: (is_valid, error_message)
         """
         if not name:
             return False, "Function name cannot be empty"
+
+        if language != DEFAULT_LANGUAGE:
+            entry = get_language(language)
+            if not entry.is_identifier(name):
+                return (
+                    False,
+                    f"Function name must be a valid {entry.label} identifier "
+                    "and not a keyword",
+                )
+            return True, ""
 
         # Check Python identifier pattern
         if not re.match(r"^[a-zA-Z_][a-zA-Z0-9_]*$", name):

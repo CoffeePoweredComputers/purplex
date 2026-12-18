@@ -128,6 +128,12 @@ class Language:
         explain_compile_error: Host-side rewrite of the compiler message
             shown to the student: ``(message, signature)`` to the message.
             ``None`` shows the compiler message unchanged.
+        check_problem: Authoring-time check of a problem in this language:
+            ``(signature, function_name, reference_solution, test_cases)``
+            to a list of ``(field, message)`` errors, empty when the problem
+            can run. ``test_cases`` are dicts with ``inputs`` and
+            ``expected_output``. Applies the same rules the sandbox runner
+            applies at run time. ``None`` adds no checks (Python).
     """
 
     key: str
@@ -153,6 +159,9 @@ class Language:
     explain_compile_error: Callable[[str, str], str] | None = field(
         default=None, repr=False, compare=False
     )
+    check_problem: (
+        Callable[[str, str, str, list[dict]], list[tuple[str, str]]] | None
+    ) = field(default=None, repr=False, compare=False)
 
 
 _REGISTRY: dict[str, Language] = {}
@@ -162,6 +171,15 @@ LANGUAGES: Mapping[str, Language] = MappingProxyType(_REGISTRY)
 
 # Django field choices; filled by ``register_language`` in registration order.
 LANGUAGE_CHOICES: list[tuple[str, str]] = []
+
+
+def language_choices() -> list[tuple[str, str]]:
+    """Choices for ``Problem.programming_language``, read when used.
+
+    The model field takes this callable rather than the list, so migrations
+    record a reference to it and registering a language needs no migration.
+    """
+    return list(LANGUAGE_CHOICES)
 
 
 def register_language(language: Language) -> Language:

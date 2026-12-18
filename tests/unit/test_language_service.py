@@ -35,8 +35,9 @@ class TestPythonEntry:
         data = LanguageService.get_language_metadata()
 
         assert data["default"] == "python"
-        assert [lang["key"] for lang in data["languages"]] == ["python", "java"]
-        assert data["languages"][:1] == [
+        # Java is registered but not enabled by default.
+        assert [lang["key"] for lang in data["languages"]] == ["python"]
+        assert data["languages"] == [
             {
                 "key": "python",
                 "label": "Python",
@@ -52,16 +53,40 @@ class TestPythonEntry:
 
         assert set(problem_types) == set(get_registered_types())
         for problem_type, keys in problem_types.items():
-            assert keys == list(get_handler(problem_type).SUPPORTED_LANGUAGES)
             assert keys == ["python"]
+            assert set(keys) <= set(get_handler(problem_type).SUPPORTED_LANGUAGES)
 
-    def test_listed_languages_are_registered(self):
+    def test_listed_languages_are_registered(self, settings):
+        settings.ENABLED_PROGRAMMING_LANGUAGES = list(LANGUAGES)
         data = LanguageService.get_language_metadata()
         keys = {lang["key"] for lang in data["languages"]}
 
         assert keys == set(LANGUAGES)
         for supported in data["problem_types"].values():
             assert set(supported) <= keys
+
+
+class TestEnabledLanguages:
+    def test_default_is_python_only(self):
+        assert LanguageService.enabled_language_keys() == ["python"]
+        assert LanguageService.is_enabled("python")
+        assert not LanguageService.is_enabled("java")
+
+    def test_setting_enables_registered_languages_in_registry_order(self, settings):
+        settings.ENABLED_PROGRAMMING_LANGUAGES = ["java", "cobol"]
+
+        # Python is always enabled; unknown keys are ignored.
+        assert LanguageService.enabled_language_keys() == ["python", "java"]
+
+    def test_enabled_java_is_served_for_debug_fix_only(self, settings):
+        settings.ENABLED_PROGRAMMING_LANGUAGES = ["python", "java"]
+
+        data = LanguageService.get_language_metadata()
+
+        assert [lang["key"] for lang in data["languages"]] == ["python", "java"]
+        assert data["problem_types"]["debug_fix"] == ["python", "java"]
+        for problem_type in ("eipl", "prompt", "probeable_code", "refute"):
+            assert data["problem_types"][problem_type] == ["python"]
 
 
 class TestLanguageDefaults:
@@ -86,7 +111,8 @@ class TestLanguageDefaults:
 
 class TestSecondLanguage:
     @pytest.fixture
-    def java_registered(self, monkeypatch):
+    def java_registered(self, monkeypatch, settings):
+        settings.ENABLED_PROGRAMMING_LANGUAGES = ["python", "java"]
         monkeypatch.setitem(base._REGISTRY, "java", FAKE_JAVA)
         monkeypatch.setattr(
             type(get_handler("debug_fix")), "SUPPORTED_LANGUAGES", ("python", "java")

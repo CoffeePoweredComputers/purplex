@@ -46,11 +46,12 @@ pytestmark = [pytest.mark.unit, pytest.mark.django_db]
 
 
 @pytest.fixture
-def java_supported(monkeypatch):
-    """Let EiPL support Java (no problem type does yet)."""
+def java_supported(monkeypatch, settings):
+    """Let EiPL support Java (it does not yet), with Java enabled."""
     monkeypatch.setattr(
         type(get_handler("eipl")), "SUPPORTED_LANGUAGES", ("python", "java")
     )
+    settings.ENABLED_PROGRAMMING_LANGUAGES = ["python", "java"]
 
 
 class TestDefault:
@@ -104,9 +105,7 @@ class TestSupportedLanguageValidation:
         assert is_valid is False
         assert error == "Java is not supported for 'refute' problems"
 
-    @pytest.mark.parametrize(
-        "problem_type", ["eipl", "prompt", "debug_fix", "refute", "mcq"]
-    )
+    @pytest.mark.parametrize("problem_type", ["eipl", "prompt", "refute", "mcq"])
     def test_java_registered_but_not_selectable_yet(self, problem_type):
         assert ProblemValidationService.validate_programming_language(
             problem_type, "java"

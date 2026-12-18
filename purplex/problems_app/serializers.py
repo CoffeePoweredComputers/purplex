@@ -21,18 +21,49 @@ from .services.admin_service import AdminProblemService
 
 
 class ProgrammingLanguageMixin:
-    """Validates ``programming_language`` writes on problem serializers."""
+    """Validates ``programming_language`` writes on problem serializers.
+
+    Also checks a problem in a language other than Python against that
+    language's rules (signature types, method name, test case values).
+    """
+
+    def _problem_types(self) -> set[str]:
+        """Problem types the language must be supported by.
+
+        An existing problem's own type. On create, the type of the model this
+        serializer creates and, when the request names one, the requested
+        ``problem_type`` too: both must support the language, so a request
+        routed to a serializer of another type cannot slip a language past
+        the check.
+        """
+        from .handlers import is_registered
+
+        if self.instance is not None:
+            return {self.instance.polymorphic_type}
+        types = {self.Meta.model().polymorphic_type}
+        initial = getattr(self, "initial_data", None)
+        requested = initial.get("problem_type") if hasattr(initial, "get") else None
+        if isinstance(requested, str) and is_registered(requested):
+            types.add(requested)
+        return types
 
     def validate_programming_language(self, value: str) -> str:
-        """Reject unsupported languages and changes after submissions."""
-        problem = self.instance
-        problem_type = (problem or self.Meta.model()).polymorphic_type
-        error = AdminProblemService.validate_programming_language(
-            problem_type, value, problem
-        )
-        if error:
-            raise serializers.ValidationError(error)
+        """Reject unsupported or disabled languages and changes after submissions."""
+        for problem_type in sorted(self._problem_types()):
+            error = AdminProblemService.validate_programming_language(
+                problem_type, value, self.instance
+            )
+            if error:
+                raise serializers.ValidationError(error)
         return value
+
+    def validate(self, attrs):
+        """Check a non-Python problem against its language's rules."""
+        attrs = super().validate(attrs)
+        errors = AdminProblemService.validate_language_definition(attrs, self.instance)
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
 
 
 class ProblemCategorySerializer(serializers.ModelSerializer):
@@ -1296,6 +1327,9 @@ class AdminProblemSerializer(ProblemSerializer):
         import logging
 
         logger = logging.getLogger(__name__)
+
+        # Language rules (non-Python problems), on partial updates too.
+        attrs = super().validate(attrs)
 
         try:
             from .services.validation_service import ProblemValidationService
