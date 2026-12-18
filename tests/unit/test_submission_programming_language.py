@@ -14,6 +14,7 @@ from purplex.problems_app.services.research_export_service import (
 )
 from purplex.submissions.services import SubmissionService
 from tests.factories import (
+    DebugFixProblemFactory,
     McqProblemFactory,
     ProblemSetFactory,
     SubmissionFactory,
@@ -73,6 +74,14 @@ class TestPayloads:
         details = SubmissionService.get_submission_details(submission.submission_id)
 
         assert details["programming_language"] == "java"
+
+    def test_submission_details_name_the_function(self):
+        problem = DebugFixProblemFactory(java=True)
+        submission = SubmissionFactory(problem=problem, submission_type="debug_fix")
+
+        details = SubmissionService.get_submission_details(submission.submission_id)
+
+        assert details["problem"]["function_name"] == problem.function_name
 
     def test_research_export(self, java_registered):
         SubmissionFactory(

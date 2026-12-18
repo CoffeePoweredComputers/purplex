@@ -110,6 +110,39 @@ describe('useTestCases in a language other than Python', () => {
     )
   })
 
+  it('loads Java and C booleans and null as the languages write them', () => {
+    for (const language of ['java', 'c']) {
+      const { tc } = setup(language)
+      tc.loadFromBackend([makeCase([true, [false, true], 'True', null], false)])
+      const [loaded] = tc.testCases.value
+      expect(loaded.inputs).toEqual(['true', '[false,true]', '"True"', 'null'])
+      expect(loaded.expected_output).toBe('false')
+    }
+  })
+
+  it('round-trips a Java boolean through load and save', () => {
+    const { tc } = setup('java')
+    tc.loadFromBackend([makeCase([[1, 2]], true)])
+    const [saved] = tc.convertForBackend([param('list[int]')], 'bool')
+    expect(saved.expected_output).toBe(true)
+    expect(saved.inputs).toEqual([[1, 2]])
+  })
+
+  it('keeps Python booleans and None capitalized', () => {
+    const { tc } = setup(null)
+    tc.loadFromBackend([makeCase([true, null], false)])
+    const [loaded] = tc.testCases.value
+    expect(loaded.inputs).toEqual(['True', 'None'])
+    expect(loaded.expected_output).toBe('False')
+  })
+
+  it('shows the detected-type badge for Python only', () => {
+    expect(setup(null).tc.showsDetectedType()).toBe(true)
+    expect(setup('python').tc.showsDetectedType()).toBe(true)
+    expect(setup('java').tc.showsDetectedType()).toBe(false)
+    expect(setup('c').tc.showsDetectedType()).toBe(false)
+  })
+
   it('places server messages next to the test case they name', () => {
     const { tc } = setup('java')
     tc.setTestCases([makeCase(['1'], '1'), makeCase(['2'], '2')])

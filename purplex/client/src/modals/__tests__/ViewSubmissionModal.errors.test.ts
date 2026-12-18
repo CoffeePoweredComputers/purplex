@@ -28,14 +28,19 @@ const stubs = {
   SubmissionDetailContent: { template: '<div><slot /></div>' },
 }
 
-function mountWith(testResults: Array<Record<string, unknown>>) {
+function mountWith(
+  testResults: Array<Record<string, unknown>>,
+  language = 'java',
+  problem: Record<string, unknown> = { title: 'Fix isSorted', function_name: 'isSorted' },
+) {
   return mount(ViewSubmissionModal, {
     props: {
       isVisible: true,
       submission: {
         id: '1',
         submission_type: 'debug_fix',
-        programming_language: 'java',
+        programming_language: language,
+        problem,
         processed_code: 'public static boolean isSorted(int[] nums) { return true }',
         test_results: testResults,
       } as never,
@@ -67,6 +72,35 @@ describe('ViewSubmissionModal: failing tests', () => {
     const actual = wrapper.find('.test-item.failing code.actual')
     expect(actual.text()).toBe('5')
     expect(actual.classes()).not.toContain('is-error')
+  })
+})
+
+describe('ViewSubmissionModal: test calls', () => {
+  // Seeded and imported tests can carry a Python-style description.
+  const failing = (inputs: unknown, description = '') => ({
+    passed: false, expected: true, actual: false, error_message: '', inputs, description,
+  })
+
+  it('writes a Java call the way the student feedback does', () => {
+    const wrapper = mountWith([failing([[1, 1, 2]], 'isSorted[[1, 1, 2]]')])
+    expect(wrapper.find('.test-item.failing .test-call').text()).toBe('isSorted({1, 1, 2})')
+  })
+
+  it('writes a C call with C literals', () => {
+    const wrapper = mountWith(
+      [failing([[5], 'a', true])],
+      'c',
+      { title: 'Fix sumArray', function_name: 'sumArray' },
+    )
+    expect(wrapper.find('.test-item.failing .test-call').text()).toBe('sumArray({5}, "a", true)')
+  })
+
+  it('leaves Python as it was', () => {
+    const problem = { title: 'Sum', function_name: 'sum_list' }
+    const described = mountWith([failing([[1, 2]], 'sum_list([1, 2]) = 3')], 'python', problem)
+    expect(described.find('.test-item.failing .test-call').text()).toBe('sum_list([1, 2])')
+    const bare = mountWith([failing([5])], 'python', problem)
+    expect(bare.find('.test-item.failing .test-call').text()).toBe('test([5])')
   })
 })
 

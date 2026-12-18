@@ -69,9 +69,11 @@
                   :placeholder="editor.testCases.getParameterPlaceholder(param.type)"
                   class="param-input"
                   :class="{ 'param-error': editor.testCases.getParameterValidationError(testCase, paramIndex, editor.signature.functionParameters.value) }"
+                  :title="editor.testCases.showsDetectedType() ? undefined : (editor.testCases.getParameterValidationError(testCase, paramIndex, editor.signature.functionParameters.value) ?? undefined)"
                   @input="editor.testCases.updateParameterValue(testCase, paramIndex, ($event.target as HTMLInputElement).value)"
                 >
                 <div
+                  v-if="editor.testCases.showsDetectedType()"
                   class="param-type-badge"
                   :class="editor.testCases.getParameterTypeClass(testCase, paramIndex, editor.signature.functionParameters.value)"
                   :title="editor.testCases.getParameterTypeInfo(testCase, paramIndex, editor.signature.functionParameters.value)"
@@ -100,9 +102,11 @@
                 :placeholder="editor.testCases.getOutputPlaceholder(getReturnType())"
                 class="param-input"
                 :class="{ 'param-error': editor.testCases.getOutputValidationError(testCase, getReturnType()) }"
+                :title="editor.testCases.showsDetectedType() ? undefined : (editor.testCases.getOutputValidationError(testCase, getReturnType()) ?? undefined)"
                 @input="editor.testCases.updateExpected(testCase, ($event.target as HTMLInputElement).value)"
               >
               <div
+                v-if="editor.testCases.showsDetectedType()"
                 class="param-type-badge"
                 :class="editor.testCases.getOutputTypeClass(testCase, getReturnType())"
                 :title="editor.testCases.getOutputTypeInfo(testCase, getReturnType())"

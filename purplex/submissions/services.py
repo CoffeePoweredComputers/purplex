@@ -394,6 +394,8 @@ class SubmissionService:
                 "problem": {
                     "slug": submission.problem.slug,
                     "title": submission.problem.title,
+                    # Instructor views write each test's call with it.
+                    "function_name": getattr(submission.problem, "function_name", ""),
                 },
                 "problem_set": (
                     {

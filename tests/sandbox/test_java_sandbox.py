@@ -212,7 +212,38 @@ class TestJavaRuns:
         result = run_java(service, code, label="infinite loop")
         elapsed = time.monotonic() - started
         assert result["testsPassed"] == 0
-        assert errors(result) == ["Timed out after 5 seconds"] * 2
+        assert errors(result) == [
+            "Timed out after 5 seconds",
+            "Not run: the time limit was reached",
+        ]
+        assert elapsed < HOST_TIMEOUT
+
+    def test_timeout_keeps_the_results_of_earlier_tests(self, service):
+        """One JVM runs every test; a hang costs that test and the later ones."""
+        code = (
+            "public static int mystery(int n) {\n"
+            "    while (n == 3) {\n"
+            "    }\n"
+            "    return n * n + 1;\n"
+            "}\n"
+        )
+        tests = [
+            {"inputs": [2], "expected_output": 999},  # runs, wrong answer
+            {"inputs": [4], "expected_output": 17},  # runs, passes
+            {"inputs": [3], "expected_output": 10},  # hangs
+            {"inputs": [0], "expected_output": 1},  # never runs
+        ]
+        started = time.monotonic()
+        result = run_java(service, code, tests, label="timeout after one test")
+        elapsed = time.monotonic() - started
+        assert result["results"][0]["actual_output"] == 5
+        assert errors(result) == [
+            None,
+            None,
+            "Timed out after 5 seconds",
+            "Not run: the time limit was reached",
+        ]
+        assert passed(result) == [False, True, False, False]
         assert elapsed < HOST_TIMEOUT
 
     def test_system_exit_mid_run(self, service):

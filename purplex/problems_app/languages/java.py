@@ -3,7 +3,9 @@
 The student writes only the method(s). The runner wraps them in
 ``class Solution`` (in ``Solution.java``) and generates ``Main.java``, which
 calls the method once per test and prints the framed result line that
-``services/test_grading.py`` grades on the host. Test inputs are written into
+``services/test_grading.py`` grades on the host. It also prints each test's
+record as soon as the test finishes, so a timeout or crash later in the run
+does not lose the tests that already finished. Test inputs are written into
 ``Main.java`` as typed literals (``literals.py``); expected outputs never are.
 
 Students and the LLM often write more than bare methods. The policy, applied
@@ -85,6 +87,7 @@ RUN_ARGV: tuple[str, ...] = ("java", *JVM_FLAGS, "-cp", ".", "Main")
 # The sandbox result protocol, as defined in docker_execution_service (this
 # pure module cannot import it; a unit test keeps the copies equal).
 RESULT_MARKER = "__PURPLEX_TEST_RESULTS__:"
+RECORD_MARKER = "__PURPLEX_TEST_RECORD__:"
 MAX_RESULT_BYTES = 1024 * 1024
 MAX_ERROR_CHARS = 1000
 
@@ -131,14 +134,17 @@ PROMPT_RULES: tuple[str, ...] = (
 _IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _DEF_NAME_RE = re.compile(r"\s*def\s+(\w+)\s*\(")
 
-# A method header: modifiers with exactly one "static", optional type
-# parameters, the return type, then the name and "(". "static" is not in
-# _MODIFIERS, so a run of modifiers can be matched only one way (no
+# A method header: optional annotations (@Override, @SuppressWarnings("x")),
+# modifiers with exactly one "static", optional type parameters, the return
+# type, then the name and "(". Each annotation starts with "@" and "static"
+# is not in _MODIFIERS, so a run of either can be matched only one way (no
 # backtracking blow-up on long or malicious input).
+_ANNOTATIONS = r"(?:@[A-Za-z_$][\w$.]*(?![\w$.])\s*(?:\([^()]*\)\s*)?)*"
 _MODIFIERS = r"(?:(?:public|protected|private|final|synchronized|strictfp)\s+)*"
 _RETURN_TYPE = r"[A-Za-z_$][\w$.]*(?:\s*<[^;{}()]*>)?(?:\s*\[\s*\])*"
 _STATIC_METHOD = (
-    rf"{_MODIFIERS}static\s+{_MODIFIERS}(?:<[^;{{}}()]*>\s*)?{_RETURN_TYPE}\s+"
+    rf"{_ANNOTATIONS}{_MODIFIERS}static\s+{_MODIFIERS}"
+    rf"(?:<[^;{{}}()]*>\s*)?{_RETURN_TYPE}\s+"
 )
 # Everything of a header that comes before the method name.
 _HEADER_PREFIX_RE = re.compile(rf"\s*{_STATIC_METHOD}")
@@ -439,6 +445,7 @@ _HARNESS_HEAD = r"""public final class Main {
     private static final java.io.FileOutputStream OUT =
         new java.io.FileOutputStream(java.io.FileDescriptor.out);
     private static final java.lang.String MARKER = "__MARKER__";
+    private static final java.lang.String RECORD_MARKER = "__RECORD_MARKER__";
     private static final int MAX_RESULT = __MAX_RESULT__;
     private static final int MAX_ERROR = __MAX_ERROR__;
     private static final int COUNT = __COUNT__;
@@ -473,6 +480,19 @@ _HARNESS_HEAD = r"""public final class Main {
             OUT.flush();
         } catch (java.io.IOException e) {
             // Nothing else can carry the results.
+        }
+    }
+
+    // Writes one test's record as soon as the test finishes (called with
+    // LOCK held), so the tests that finished keep their results when a
+    // later test runs out of time and the result line is never written.
+    private static void report(java.lang.String record) {
+        java.lang.String line = "\n" + RECORD_MARKER + record + "\n";
+        try {
+            OUT.write(line.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            OUT.flush();
+        } catch (java.io.IOException e) {
+            // The result line may still carry the record.
         }
     }
 
@@ -511,6 +531,7 @@ _HARNESS_HEAD = r"""public final class Main {
                 RECORDS[index] = "{\"index\":" + index + ",\"value\":" + json + "}";
                 IS_VALUE[index] = true;
             }
+            report(RECORDS[index]);
         }
     }
 
@@ -532,6 +553,7 @@ _HARNESS_HEAD = r"""public final class Main {
             if (!emitted) {
                 RECORDS[index] = record;
                 IS_VALUE[index] = false;
+                report(record);
             }
         }
     }
@@ -751,6 +773,7 @@ def _harness(
         calls.append(_TEST_CALL.replace("__INDEX__", index_text))
     head = (
         _HARNESS_HEAD.replace("__MARKER__", RESULT_MARKER)
+        .replace("__RECORD_MARKER__", RECORD_MARKER)
         .replace("__MAX_RESULT__", str(MAX_RESULT_BYTES))
         .replace("__MAX_ERROR__", str(MAX_ERROR_CHARS))
         .replace("__COUNT__", str(len(all_inputs)))

@@ -125,6 +125,11 @@ export interface UseTestCasesReturn {
   getTypeClass: (detectedType: string, hasError?: boolean) => string;
   /** A declared type as the problem's language writes it */
   getTypeLabel: (type: string) => string;
+  /**
+   * Whether value fields show the detected (Python) type badge. Only for the
+   * default language: other languages show their declared type names only.
+   */
+  showsDetectedType: () => boolean;
 
   // Server validation errors
   /** Messages from the last failed save, per test case index */
@@ -415,6 +420,21 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     return language ? signatureTypeLabel(type, language) : type;
   };
 
+  const showsDetectedType = (): boolean => typedLanguage() === null;
+
+  /**
+   * A backend value as editable text. Python as before (True, None); other
+   * languages write booleans and null in lower case (true, null), as their
+   * own literals and JSON do.
+   */
+  const formatForInput = (value: unknown): string => {
+    if (typedLanguage()) {
+      if (value === null || value === undefined) {return 'null';}
+      if (typeof value === 'boolean') {return value ? 'true' : 'false';}
+    }
+    return formatValueForInput(value);
+  };
+
   // ===== Output Methods =====
 
   /**
@@ -616,8 +636,8 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     }
     return backendCases.map(tc => ({
       ...tc,
-      inputs: (tc.inputs || []).map(value => formatValueForInput(value)),
-      expected_output: formatValueForInput(tc.expected_output),
+      inputs: (tc.inputs || []).map(value => formatForInput(value)),
+      expected_output: formatForInput(tc.expected_output),
       error: null,
     }));
   };
@@ -652,6 +672,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     convertFromBackend,
     getTypeClass,
     getTypeLabel,
+    showsDetectedType,
     serverErrors,
     setServerErrors,
     clearServerErrors,

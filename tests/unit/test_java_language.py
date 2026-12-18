@@ -6,8 +6,13 @@ real compile-and-run tests are in tests/sandbox/test_java_sandbox.py.
 """
 
 import json
+import os
 import re
 import shlex
+import shutil
+import subprocess
+import sys
+import time
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -133,6 +138,24 @@ class TestCodeHelpers:
         assert not JAVA.defines_function("int add(int a) { return a; }", "add")
         assert not JAVA.defines_function("static int x = add(1);", "add")
 
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "@Deprecated\npublic static int add(int a) {",
+            "@Override public static int add(int a) {",
+            '@SuppressWarnings("unchecked")\nstatic int add(int a) {',
+            "@A @b.C(x = 1)\n@D\nprivate static int add(int a) {",
+        ],
+    )
+    def test_annotated_methods(self, code):
+        assert JAVA.defines_function(code, "add")
+        assert JAVA.extract_function_name(code) == "add"
+        assert JAVA.split_functions(code + "}") == [code + "}"]
+
+    def test_annotation_is_not_a_static_method(self):
+        assert not JAVA.defines_function("@Deprecated\nint add(int a) {", "add")
+        assert not JAVA.defines_function("@add(1) static int x;", "add")
+
     def test_split_functions(self):
         text = (
             "Here you go:\n"
@@ -157,6 +180,14 @@ class TestCodeHelpers:
         code = "static " * 3000 + "x"
         assert JAVA.extract_function_name(code) is None
         assert not JAVA.defines_function(code, "f")
+
+    def test_header_regex_is_not_slow_on_long_annotation_runs(self):
+        for code in ("@a " * 3000 + "x", "@" + "a" * 20000 + " f(", "@a" * 5000):
+            started = time.monotonic()
+            assert JAVA.extract_function_name(code) is None
+            assert not JAVA.defines_function(code, "f")
+            assert JAVA.split_functions(code) == []
+            assert time.monotonic() - started < 1
 
 
 def build(code=ADD, name="add", signature=ADD_SIG, inputs=None):
@@ -236,10 +267,17 @@ class TestSandboxJob:
 
     def test_protocol_constants_match_the_service(self):
         assert java.RESULT_MARKER == des.RESULT_MARKER
+        assert java.RECORD_MARKER == des.RECORD_MARKER
         assert java.MAX_RESULT_BYTES == des.MAX_RESULT_BYTES
         assert java.MAX_ERROR_CHARS == des.MAX_ERROR_CHARS
         harness = build().harness_source
         assert f'MARKER = "{des.RESULT_MARKER}";' in harness
+        assert f'RECORD_MARKER = "{des.RECORD_MARKER}";' in harness
+
+    def test_each_record_is_reported_when_its_test_finishes(self):
+        harness = build().harness_source
+        assert harness.count("report(") == 3  # definition, value(), error()
+        assert "OUT.flush();" in harness[harness.index("void report(") :]
 
     def test_jvm_flags_match_the_cds_archive_build(self):
         """The javac archive is only used when these equal the Dockerfile's."""
@@ -571,3 +609,76 @@ class TestServiceRoutesJava:
             "expected an int, got str 'two'"
         )
         assert result["results"][0]["error"] == result["error"]
+
+
+needs_jdk = pytest.mark.skipif(
+    shutil.which("javac") is None or shutil.which("java") is None,
+    reason="JDK not found",
+)
+
+
+def run_java_through_driver(tmp_path, code, tests, run_timeout):
+    """Compile and run a Java job the way the container does, on the host.
+
+    The sandbox's javac flags need the image's CDS archive, so the host
+    compiles with plain javac.
+    """
+    built = build(
+        code=code,
+        name="f",
+        signature="def f(n: int) -> int",
+        inputs=[test["inputs"] for test in tests],
+    )
+    manifest = {
+        "student_file": built.student_file,
+        "harness_file": built.harness_file,
+        "compile": ["javac", "-d", ".", built.student_file, built.harness_file],
+        "compile_timeout": 60,
+        "run": ["java", "-cp", ".", "Main"],
+        "run_timeout": run_timeout,
+        "mode": built.mode.value,
+        "test_count": len(tests),
+    }
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-c",
+            des.SANDBOX_DRIVER_SCRIPT,
+            json.dumps(manifest),
+            built.student_source,
+            built.harness_source,
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**os.environ, "LC_ALL": "C"},
+    )
+    assert completed.returncode == 0, completed.stderr
+    records = des.parse_result_records(completed.stdout, len(tests))
+    assert records is not None, completed.stdout[-2000:]
+    return records
+
+
+@needs_jdk
+class TestWithHostJdk:
+    def test_timeout_keeps_the_tests_that_ran_before_it(self, tmp_path):
+        code = (
+            "public static int f(int n) {\n"
+            "    if (n == 2) {\n"
+            '        throw new IllegalStateException("two");\n'
+            "    }\n"
+            "    while (n == 3) {\n"
+            "    }\n"
+            "    return n * 10;\n"
+            "}\n"
+        )
+        tests = [{"inputs": [n], "expected_output": n * 10} for n in (1, 2, 3, 4)]
+        records = run_java_through_driver(tmp_path, code, tests, run_timeout=4)
+        assert records == {
+            0: {"value": 10},
+            1: {"error": "java.lang.IllegalStateException: two"},
+            2: {"error": "Timed out after 4 seconds"},
+            3: {"error": "Not run: the time limit was reached"},
+        }

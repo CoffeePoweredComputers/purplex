@@ -4,6 +4,7 @@ import axios from 'axios'
 import BasicInfoSection from '../shared/BasicInfoSection.vue'
 import SignatureForm from '../shared/SignatureForm.vue'
 import DebugFixProblemEditor from '../DebugFixProblemEditor.vue'
+import PromptProblemEditor from '../PromptProblemEditor.vue'
 import { useProblemEditor } from '../../../../composables/admin/useProblemEditor'
 import {
   loadProgrammingLanguages,
@@ -191,6 +192,41 @@ describe('DebugFixProblemEditor by language', () => {
     expect(editor.codePlaceholder.value).toBe(
       'public static boolean isEven(int n) {\n    // write the solution here\n}',
     )
+  })
+})
+
+describe('PromptProblemEditor: function table preview', () => {
+  const stubs = {
+    Editor: true,
+    BasicInfoSection: true,
+    TestCasesSection: true,
+    EditorToolbar: true,
+    SignatureForm: true,
+  }
+
+  async function previewCall(language: string | null): Promise<string> {
+    const editor = makeEditor()
+    if (language) {
+      editor.setProgrammingLanguage(language)
+    }
+    editor.form.setForm({ function_signature: 'def maxOf(a: list[int], b: bool) -> int:' })
+    editor.promptConfig.setDisplayMode('function_table')
+    editor.promptConfig.setFunctionCalls([{ args: [[1, 2], true], return_value: 2 }])
+    const wrapper = mount(PromptProblemEditor, {
+      props: { editor, slug: null, isEditing: false },
+      global: { stubs },
+    })
+    await flushPromises()
+    return wrapper.find('.table-preview code').text()
+  }
+
+  it('writes the calls in the problem\'s language', async () => {
+    expect(await previewCall('java')).toBe('f({1, 2}, true)')
+    expect(await previewCall('c')).toBe('f({1, 2}, true)')
+  })
+
+  it('leaves Python as it was', async () => {
+    expect(await previewCall(null)).toBe('f(a=[1, 2], b=True)')
   })
 })
 

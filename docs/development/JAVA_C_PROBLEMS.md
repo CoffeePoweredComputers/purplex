@@ -96,7 +96,9 @@ expected outputs never enter the container. Compilation has its own time
 budget, `CODE_EXEC_COMPILE_TIMEOUT` (default 10 s), on top of
 the run time limit (`CODE_EXEC_MAX_TIME`). A compile error is shown to the student as the
 compiler's message. C runs one process per test, and a hang uses up the run's
-time budget for the tests after it.
+time budget for the tests after it. Java runs every test in one JVM: when a
+test hangs, the tests before it keep their results, that test is reported as
+timed out and the tests after it as not run.
 
 ## Not supported
 

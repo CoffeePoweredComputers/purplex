@@ -258,6 +258,23 @@ class TestJavaDefinitionChecks:
             serializer.errors
         )
 
+    @pytest.mark.parametrize(
+        "annotations",
+        [
+            "@Deprecated\n",
+            "@Override\n",
+            '@SuppressWarnings("unchecked")\n',
+            '@SuppressWarnings({"a", "b"}) @Deprecated\n',
+            '@java.lang.Deprecated(since = "9")\n  ',
+        ],
+    )
+    def test_reference_solution_with_annotations_is_accepted(
+        self, java_enabled, annotations
+    ):
+        data = debug_fix_data(reference_solution=annotations + REFERENCE)
+        serializer = AdminDebugFixProblemSerializer(data=data)
+        assert serializer.is_valid(), serializer.errors
+
     def test_class_file_limit_rejected_at_save_time(self, java_enabled):
         data = debug_fix_data(
             function_signature="def total(xs: list[int]) -> int",

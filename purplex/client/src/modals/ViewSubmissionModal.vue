@@ -384,6 +384,7 @@ import { useRouter } from 'vue-router'
 import Editor from '@/features/editor/Editor.vue'
 import SubmissionDetailContent from '@/modals/submission-detail/SubmissionDetailContent.vue'
 import { formatTestValue, getValueDisplayClass, testResultError } from '@/utils/testValueFormatter'
+import { formatCall, isPythonLanguage } from '../utils/valueFormat'
 import { commentLine } from '../composables/useProgrammingLanguages'
 import { log } from '@/utils/logger'
 import { useFocusTrap } from '@/composables/useFocusTrap'
@@ -433,7 +434,7 @@ interface Submission {
   id?: string
   submission_id?: string
   user?: string
-  problem?: { title?: string } | string
+  problem?: { title?: string; function_name?: string } | string
   submitted_at?: string
   score?: number
   completion_status?: string
@@ -471,6 +472,12 @@ const { t } = useI18n()
 
 /** Programming language of the submission (Python when absent) */
 const submissionLanguage = computed(() => props.submission?.programming_language ?? null)
+
+/** Name of the problem's function, for writing test calls ('' when unknown) */
+const functionName = computed(() => {
+  const problem = props.submission?.problem
+  return typeof problem === 'object' ? (problem?.function_name ?? '') : ''
+})
 
 // Focus trap composable
 const { modalContentRef } = useFocusTrap(toRef(() => props.isVisible))
@@ -770,6 +777,11 @@ function nextVariation(): void {
 }
 
 function formatTestCall(test: TestResult): string {
+  // Java and C: the call as the student feedback writes it, f({1, 2}).
+  // Python keeps the text below.
+  if (!isPythonLanguage(submissionLanguage.value) && functionName.value && Array.isArray(test.inputs)) {
+    return formatCall(functionName.value, test.inputs, submissionLanguage.value)
+  }
   if (test.function_call) {
     return test.function_call
   }

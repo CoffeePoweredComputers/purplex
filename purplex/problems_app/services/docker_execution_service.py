@@ -433,7 +433,13 @@ _purplex_run_tests(__ALL_INPUTS__)
 #   The driver takes the last result line the program printed and prints it
 #   again; anything else the program printed is dropped. Same trust model as
 #   the Python runner: student code can forge a line, which claims only
-#   actual values.
+#   actual values. The program also prints each test's record as soon as the
+#   test finishes, on its own line: RECORD_MARKER + {"index": int, "value"
+#   or "error"}. When the program ends without a result line (it timed out
+#   or crashed), the driver reports the records it received, and the tests
+#   without one get the reason; after a timeout, the first test without a
+#   record is the one that ran out of time and the rest are reported as not
+#   run. Such a line claims only an actual value too.
 # - "per_test": one process per test, started with the test index as its
 #   last argument. It writes that test's record ({"value": ...} or
 #   {"error": str}) to file descriptor 3. A crash, a timeout or a missing
@@ -451,6 +457,7 @@ _purplex_run_tests(__ALL_INPUTS__)
 # container to its memory limit, where the kernel may kill the driver. Java
 # sets none; the JVM reserves far more address space than it uses.
 COMPILE_ERROR_MARKER = "__PURPLEX_COMPILE_ERROR__:"
+RECORD_MARKER = "__PURPLEX_TEST_RECORD__:"
 SANDBOX_FAULT_MARKER = "__PURPLEX_SANDBOX_FAULT__:"
 
 # Compiler output shown to the student is cut to this many lines / characters.
@@ -460,6 +467,7 @@ MAX_COMPILE_ERROR_CHARS = 4096
 SANDBOX_DRIVER_SCRIPT = (
     f"RESULT_MARKER = {RESULT_MARKER!r}\n"
     f"COMPILE_ERROR_MARKER = {COMPILE_ERROR_MARKER!r}\n"
+    f"RECORD_MARKER = {RECORD_MARKER!r}\n"
     f"SANDBOX_FAULT_MARKER = {SANDBOX_FAULT_MARKER!r}\n"
     f"MAX_RESULT_BYTES = {MAX_RESULT_BYTES}\n"
     f"MAX_ERROR_CHARS = {MAX_ERROR_CHARS}\n"
@@ -477,6 +485,7 @@ import sys
 import time
 
 RESULT_MARKER_BYTES = RESULT_MARKER.encode()
+RECORD_MARKER_BYTES = RECORD_MARKER.encode()
 READ_CHUNK = 65536
 # A line longer than this cannot be a usable result line and is dropped.
 LINE_CAP = MAX_RESULT_BYTES + 65536
@@ -490,6 +499,10 @@ RECORD_CAP = MAX_RESULT_BYTES
 # process that left the process group can hold the pipe forever.
 EXIT_GRACE_SECONDS = 0.2
 POLL_SECONDS = 0.05
+# Reads of output still in the pipe when a process runs out of time; more
+# than a pipe buffer holds.
+DRAIN_READS = 16
+NOT_RUN_MESSAGE = 'Not run: the time limit was reached'
 RECORD_FD = 3
 WORKDIR = os.getcwd()
 
@@ -501,15 +514,20 @@ def clean_text(data):
 
 class Output:
     # Scans a process's output for the last result line without holding
-    # more than one line of it in memory.
+    # more than one line of it in memory, and keeps the per-test records
+    # (RECORD_MARKER lines) for test indexes below record_count, at most
+    # MAX_RESULT_BYTES of them in all.
 
-    def __init__(self):
+    def __init__(self, record_count=0):
         self.head = bytearray()
         self.tail = bytearray()
         self.line = bytearray()
         self.dropping = False
         self.result = None
         self.oversized = False
+        self.record_count = record_count
+        self.records = {}
+        self.record_bytes = 0
 
     def feed(self, data):
         if len(self.head) < HEAD_BYTES:
@@ -545,8 +563,27 @@ class Output:
         if line.startswith(RESULT_MARKER_BYTES):
             self.result = line[len(RESULT_MARKER_BYTES):]
             self.oversized = False
+        elif line.startswith(RECORD_MARKER_BYTES):
+            self.keep_record(line[len(RECORD_MARKER_BYTES):])
         else:
             self.keep(line)
+
+    def keep_record(self, data):
+        decoded = decode_json(data)
+        if not isinstance(decoded, dict):
+            return
+        index = decoded.get('index')
+        if type(index) is not int or not 0 <= index < self.record_count:
+            return
+        record = check_record(decoded)
+        if record is None:
+            return
+        if 'value' in record:
+            if self.record_bytes + len(data) > MAX_RESULT_BYTES:
+                record = {'error': 'Result is too large to grade'}
+            else:
+                self.record_bytes += len(data)
+        self.records[index] = record
 
     def keep(self, line):
         self.tail += line + b'\n'
@@ -580,7 +617,8 @@ def limiter(address_space):
     return apply
 
 
-def run(argv, deadline, with_record_fd=False, address_space=None):
+def run(argv, deadline, with_record_fd=False, address_space=None,
+        record_count=0):
     # Run argv until it exits or the deadline passes, then kill its group.
     record_read = None
     pass_fds = ()
@@ -613,7 +651,7 @@ def run(argv, deadline, with_record_fd=False, address_space=None):
         if with_record_fd:
             os.close(RECORD_FD)
 
-    output = Output()
+    output = Output(record_count)
     record = bytearray()
     record_overflow = False
     timed_out = False
@@ -667,6 +705,16 @@ def run(argv, deadline, with_record_fd=False, address_space=None):
             process.kill()
         status = process.wait()
         selector.close()
+        if timed_out:
+            # Records the process wrote just before the deadline.
+            for _ in range(DRAIN_READS):
+                try:
+                    data = os.read(stdout_fd, READ_CHUNK)
+                except OSError:
+                    break
+                if not data:
+                    break
+                output.feed(data)
         process.stdout.close()
         if record_read is not None:
             os.close(record_read)
@@ -710,11 +758,18 @@ def errors_for_all(count, message):
     return [{'index': index, 'error': message} for index in range(count)]
 
 
-def parse_record(data):
+def decode_json(data):
     try:
-        record = json.loads(data.decode('utf-8'))
+        return json.loads(data.decode('utf-8'))
     except (ValueError, RecursionError):
         return None
+
+
+def parse_record(data):
+    return check_record(decode_json(data))
+
+
+def check_record(record):
     if not isinstance(record, dict):
         return None
     error = record.get('error')
@@ -729,27 +784,33 @@ def run_single(manifest, count, deadline, run_timeout):
     finished = run(
         manifest['run'], deadline,
         address_space=manifest.get('address_space_limit'),
+        record_count=count,
     )
     if finished.output.oversized:
         return errors_for_all(count, 'Result is too large to grade')
     payload = None
     if finished.output.result is not None:
-        try:
-            payload = json.loads(finished.output.result.decode('utf-8'))
-        except (ValueError, RecursionError):
-            payload = None
+        payload = decode_json(finished.output.result)
     if isinstance(payload, list):
         return [record for record in payload if isinstance(record, dict)]
-    return errors_for_all(count, describe(finished, run_timeout))
+    # No result line: keep the records of the tests that finished.
+    records = []
+    message = describe(finished, run_timeout)
+    for index in range(count):
+        record = finished.output.records.get(index)
+        if record is None:
+            record = {'error': message}
+            if finished.timed_out:
+                message = NOT_RUN_MESSAGE
+        records.append(dict(record, index=index))
+    return records
 
 
 def run_per_test(manifest, count, deadline, run_timeout):
     records = []
     for index in range(count):
         if time.monotonic() >= deadline:
-            records.append(
-                {'index': index, 'error': 'Not run: the time limit was reached'}
-            )
+            records.append({'index': index, 'error': NOT_RUN_MESSAGE})
             continue
         argv = list(manifest['run']) + [str(index)]
         finished = run(

@@ -26,6 +26,8 @@ from purplex.problems_app.services.docker_execution_service import (
     COMPILED_JOB_MARGIN_SECONDS,
     MAX_COMPILED_SOURCE_BYTES,
     MAX_ERROR_CHARS,
+    MAX_RESULT_BYTES,
+    RECORD_MARKER,
     RESULT_MARKER,
     SANDBOX_DRIVER_SCRIPT,
     SANDBOX_ERROR_MESSAGE,
@@ -77,6 +79,22 @@ for _i, _args in enumerate({inputs!r}):
         _records.append({{"index": _i, "value": f(*_args)}})
     except Exception as _exc:
         _records.append({{"index": _i, "error": str(_exc)}})
+print("\\n" + {RESULT_MARKER!r} + _json.dumps(_records), flush=True)
+"""
+
+
+def streaming_harness(inputs):
+    """single_harness that also prints each test's record when it finishes."""
+    return f"""
+import json as _json
+_records = []
+for _i, _args in enumerate({inputs!r}):
+    try:
+        _record = {{"index": _i, "value": f(*_args)}}
+    except Exception as _exc:
+        _record = {{"index": _i, "error": str(_exc)}}
+    _records.append(_record)
+    print("\\n" + {RECORD_MARKER!r} + _json.dumps(_record), flush=True)
 print("\\n" + {RESULT_MARKER!r} + _json.dumps(_records), flush=True)
 """
 
@@ -171,6 +189,8 @@ def gone(pid, wait=3.0):
 
 ADD = "def f(a, b):\n    return a + b\n"
 INPUTS = [[1, 2], [3, 4], [5, 6]]
+NOT_RUN = "Not run: the time limit was reached"
+HANGS_ON_3 = "def f(a, b):\n    while a == 3:\n        pass\n    return a + b\n"
 
 
 class TestDriverSingleMode:
@@ -208,8 +228,12 @@ class TestDriverSingleMode:
         stdout, elapsed = run_driver(
             tmp_path, manifest(run_timeout=1), loop, single_harness(INPUTS)
         )
+        # Without per-test records, the first test is the one that ran out of
+        # time and the others never ran.
         assert records_of(stdout) == [
-            {"index": i, "error": "Timed out after 1 seconds"} for i in range(3)
+            {"index": 0, "error": "Timed out after 1 seconds"},
+            {"index": 1, "error": NOT_RUN},
+            {"index": 2, "error": NOT_RUN},
         ]
         assert elapsed < 4
 
@@ -279,7 +303,11 @@ class TestDriverSingleMode:
         stdout, elapsed = run_driver(
             tmp_path, manifest(run_timeout=1), spawner, single_harness(INPUTS)
         )
-        assert all("Timed out" in r["error"] for r in records_of(stdout))
+        assert [r["error"] for r in records_of(stdout)] == [
+            "Timed out after 1 seconds",
+            NOT_RUN,
+            NOT_RUN,
+        ]
         assert gone(int((tmp_path / "child.pid").read_text()))
         assert elapsed < 4
 
@@ -303,6 +331,114 @@ class TestDriverSingleMode:
                     os.kill(int(pid_file.read_text()), 9)
                 except ProcessLookupError:
                     pass
+
+
+class TestDriverSingleModeRecords:
+    """Per-test record lines keep finished tests when the result line is missing."""
+
+    def test_timeout_keeps_the_tests_that_finished(self, tmp_path):
+        inputs = [[1, 2], [3, 4], [5, 6], [7, 8]]
+        stdout, elapsed = run_driver(
+            tmp_path,
+            manifest(count=4, run_timeout=1),
+            HANGS_ON_3,
+            streaming_harness(inputs),
+        )
+        assert records_of(stdout) == [
+            {"index": 0, "value": 3},
+            {"index": 1, "error": "Timed out after 1 seconds"},
+            {"index": 2, "error": NOT_RUN},
+            {"index": 3, "error": NOT_RUN},
+        ]
+        assert elapsed < 4
+
+    def test_timeout_keeps_errors_of_tests_that_finished(self, tmp_path):
+        code = (
+            "def f(a, b):\n"
+            "    if a == 1:\n"
+            "        raise ValueError('bad input')\n"
+            "    while a == 5:\n"
+            "        pass\n"
+            "    return a + b\n"
+        )
+        stdout, _ = run_driver(
+            tmp_path, manifest(run_timeout=1), code, streaming_harness(INPUTS)
+        )
+        assert records_of(stdout) == [
+            {"index": 0, "error": "bad input"},
+            {"index": 1, "value": 7},
+            {"index": 2, "error": "Timed out after 1 seconds"},
+        ]
+
+    def test_crash_keeps_the_tests_that_finished(self, tmp_path):
+        code = (
+            "import os\n"
+            "def f(a, b):\n"
+            "    if a == 3:\n"
+            "        print('dying', flush=True)\n"
+            "        os._exit(9)\n"
+            "    return a + b\n"
+        )
+        stdout, _ = run_driver(tmp_path, manifest(), code, streaming_harness(INPUTS))
+        assert records_of(stdout) == [
+            {"index": 0, "value": 3},
+            {"index": 1, "error": "Exited with status 9: dying"},
+            {"index": 2, "error": "Exited with status 9: dying"},
+        ]
+
+    def test_result_line_wins_over_records(self, tmp_path):
+        """Records are only a fallback: a forged record changes nothing."""
+        forger = (
+            "import json\n"
+            f"print({RECORD_MARKER!r} + json.dumps({{'index': 1, 'value': 999}}))\n"
+            + ADD
+        )
+        stdout, _ = run_driver(tmp_path, manifest(), forger, streaming_harness(INPUTS))
+        assert [r["value"] for r in records_of(stdout)] == [3, 7, 11]
+
+    def test_malformed_and_out_of_range_records_are_ignored(self, tmp_path):
+        program = (
+            "import sys, time\n"
+            f"M = {RECORD_MARKER!r}\n"
+            "for line in [\n"
+            "    'not json',\n"
+            "    '[1, 2]',\n"
+            '    \'{"index": true, "value": 1}\',\n'
+            '    \'{"index": 3, "value": 1}\',\n'
+            '    \'{"index": -1, "value": 1}\',\n'
+            "    '{\"index\": 1}',\n"
+            "    '{\"index\": 2, \"error\": \"' + 'e' * 5000 + '\"}',\n"
+            '    \'{"index": 0, "value": [1, 2]}\',\n'
+            "]:\n"
+            "    print('\\n' + M + line, flush=True)\n"
+            "time.sleep(60)\n"
+        )
+        (tmp_path / "prog.py").write_text(program)
+        stdout, _ = run_driver(
+            tmp_path, manifest(compile_argv=None, run_timeout=1), "", ""
+        )
+        assert records_of(stdout) == [
+            {"index": 0, "value": [1, 2]},
+            {"index": 1, "error": "Timed out after 1 seconds"},
+            {"index": 2, "error": "e" * MAX_ERROR_CHARS},
+        ]
+
+    def test_records_beyond_the_size_limit_are_too_large(self, tmp_path):
+        size = MAX_RESULT_BYTES // 2 + 1
+        code = (
+            "def f(a, b):\n"
+            "    if a == 5:\n"
+            "        while True:\n"
+            "            pass\n"
+            f"    return 'y' * {size}\n"
+        )
+        stdout, _ = run_driver(
+            tmp_path, manifest(run_timeout=2), code, streaming_harness(INPUTS)
+        )
+        records = records_of(stdout)
+        assert records[0] == {"index": 0, "value": "y" * size}
+        assert records[1] == {"index": 1, "error": "Result is too large to grade"}
+        assert records[2] == {"index": 2, "error": "Timed out after 2 seconds"}
 
 
 class TestDriverPerTestMode:
@@ -351,17 +487,16 @@ class TestDriverPerTestMode:
         }
 
     def test_timeout_then_remaining_tests_not_run(self, tmp_path):
-        hangs = "def f(a, b):\n    while a == 3:\n        pass\n    return a + b\n"
         stdout, elapsed = run_driver(
             tmp_path,
             manifest("per_test", run_timeout=1),
-            hangs,
+            HANGS_ON_3,
             per_test_harness(INPUTS),
         )
         assert records_of(stdout) == [
             {"value": 3, "index": 0},
             {"error": "Timed out after 1 seconds", "index": 1},
-            {"error": "Not run: the time limit was reached", "index": 2},
+            {"error": NOT_RUN, "index": 2},
         ]
         assert elapsed < 4
 

@@ -19,6 +19,7 @@ import {
   cleanupProblem,
   uniqueTitle,
 } from '../helpers/instructor';
+import { navigateAs } from '../helpers/navigation';
 
 /** Set an Ace editor's text through Ace itself (index 0 = reference, 1 = buggy). */
 async function setAce(page: Page, index: number, text: string) {
@@ -99,6 +100,73 @@ test.describe('Java and C authoring', () => {
     expect(data.function_signature).toBe('def triple(x: int) -> int:');
     expect(data.reference_solution).toContain('return x * 3;');
     expect(data.buggy_code).toContain('return x + 3;');
+  });
+
+  test('a seeded Java problem loads with Java signature, types and booleans', async ({ page }) => {
+    // Seeded by seed_e2e_data (owned by admin): isSorted(int[] nums) -> boolean,
+    // tests [1, 2, 3] -> true, [3, 1] -> false, [1, 1, 2] -> true, [] -> true.
+    await navigateAs(page, 'admin', '/admin/problems/e2e-java-debugfix-1/edit');
+    await page.locator('.problem-form').waitFor({ state: 'visible', timeout: 15_000 });
+
+    await expect(page.locator('#programming_language')).toHaveValue('java');
+    await expect(page.locator('#function_signature')).toHaveValue('isSorted');
+    await expect(page.getByRole('textbox', { name: 'Name of parameter 1' })).toHaveValue('nums');
+    await expect(page.getByRole('combobox', { name: 'Type of parameter 1' })).toHaveValue('list[int]');
+    await expect(page.locator('#signature_return_type')).toHaveValue('bool');
+    await expect(page.locator('#signature_rendered')).toHaveValue(
+      'public static boolean isSorted(int[] nums)',
+    );
+
+    const rows = page.locator('.test-case');
+    await expect(rows).toHaveCount(4);
+    const values = async (index: number) =>
+      rows.nth(index).locator('.param-input').evaluateAll(
+        (inputs) => inputs.map((input) => (input as HTMLInputElement).value),
+      );
+    expect(await values(0)).toEqual(['[1,2,3]', 'true']);
+    expect(await values(1)).toEqual(['[3,1]', 'false']);
+    expect(await values(3)).toEqual(['[]', 'true']);
+
+    // Only Java's type names: no Python badge (List[int], bool) beside them.
+    const labels = rows.first().locator('.param-expected-type');
+    await expect(labels).toHaveText([': int[]', ': boolean']);
+    await expect(page.locator('.param-type-badge')).toHaveCount(0);
+  });
+
+  test('a Java boolean expected output still reads true after the first save', async ({ page }) => {
+    const title = uniqueTitle('E2E Java Boolean');
+    await goToNewProblem(page, 'debug_fix');
+    await page.locator('#programming_language').selectOption('java');
+    await fillBasicInfo(page, { title, description: 'Is the number even?' });
+
+    await page.locator('#function_signature').fill('isEven');
+    await page.getByRole('button', { name: '+ Add parameter' }).click();
+    await page.getByRole('textbox', { name: 'Name of parameter 1' }).fill('n');
+    await page.getByRole('combobox', { name: 'Type of parameter 1' }).selectOption('int');
+    await page.locator('#signature_return_type').selectOption('bool');
+
+    const isEven = 'public static boolean isEven(int n) {\n    return n % 2 == 0;\n}';
+    await setAce(page, 0, isEven);
+    await setAce(page, 1, isEven.replace('== 0', '== 1'));
+
+    await page.getByRole('button', { name: '+ Add Test' }).click();
+    const params = page.locator('.test-case').last().locator('.param-input');
+    await params.nth(0).fill('4');
+    await params.nth(1).fill('true');
+
+    const saveResponse = page.waitForResponse(
+      (resp) => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: /save/i }).click();
+    const response = await saveResponse;
+    const body = await response.json();
+    expect(response.status(), JSON.stringify(body)).toBe(201);
+    createdSlugs.push(body.slug);
+    const saved = await verifyProblemExists(page, body.slug);
+    expect(saved.test_cases[0].expected_output).toBe(true);
+
+    // The editor reloads the saved test cases.
+    await expect(page.locator('.test-case').last().locator('.param-input').nth(1)).toHaveValue('true');
   });
 
   test('C renders arrays with a length parameter', async ({ page }) => {

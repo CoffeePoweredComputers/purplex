@@ -146,7 +146,7 @@
                 :class="(test.passed || test.isSuccessful) ? 'passing' : 'failing'"
               >
                 <span class="test-status">{{ (test.passed || test.isSuccessful) ? '&#10003;' : '&#10007;' }}</span>
-                <code class="test-call">{{ test.description || `${$t('admin.submissions.testCase')} ${i + 1}` }}</code>
+                <code class="test-call">{{ formatTestCall(test, i) }}</code>
                 <template v-if="!(test.passed || test.isSuccessful)">
                   <span class="test-expected">{{ $t('admin.submissions.expected') }} {{ formatValue(test.expected_output || test.expected) }}</span>
                   <span
@@ -199,6 +199,7 @@ import Editor from '@/features/editor/Editor.vue';
 import SubmissionDetailContent from '@/modals/submission-detail/SubmissionDetailContent.vue';
 import { provideContentContext } from '@/composables/useContentContext';
 import { formatTestValue, testResultError } from '@/utils/testValueFormatter';
+import { formatCall, isPythonLanguage } from '../../utils/valueFormat';
 import { log } from '@/utils/logger';
 
 const ctx = provideContentContext();
@@ -294,6 +295,19 @@ const submissionLanguage = computed(() =>
 
 function formatValue(value: unknown): string {
   return formatTestValue(value, submissionLanguage.value);
+}
+
+/**
+ * The test's call. Java and C: written as the student feedback writes it,
+ * f({1, 2}). Python: the test's description or its number, as before.
+ */
+function formatTestCall(test: Record<string, unknown>, index: number): string {
+  const problem = submission.value?.problem as { function_name?: string } | string | undefined;
+  const functionName = typeof problem === 'object' ? (problem?.function_name ?? '') : '';
+  if (!isPythonLanguage(submissionLanguage.value) && functionName && Array.isArray(test.inputs)) {
+    return formatCall(functionName, test.inputs, submissionLanguage.value);
+  }
+  return (test.description as string) || `${t('admin.submissions.testCase')} ${index + 1}`;
 }
 
 onMounted(fetchSubmission);

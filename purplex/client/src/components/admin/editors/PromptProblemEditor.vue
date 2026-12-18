@@ -222,6 +222,7 @@
             :function-name="String(editor.form.form.function_name || 'f')"
             :function-signature="String(editor.form.form.function_signature || '')"
             :calls="functionTableCalls"
+            :language="editor.programmingLanguage.value"
           />
         </div>
       </template>
