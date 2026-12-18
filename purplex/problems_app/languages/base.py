@@ -10,6 +10,7 @@ import enum
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import Any
 
 DEFAULT_LANGUAGE = "python"
 
@@ -116,8 +117,17 @@ class Language:
             one string per function definition.
         syntax_precheck: Cheap host-side syntax check; returns an error message,
             or ``None`` when the code passes.
+        format_value: One test value (an argument, or an expected or actual
+            output, as decoded JSON) written the way this language writes it,
+            for the ``name(arg, ...)`` call text shown with test results.
         value_types: Parameter and return types signatures may use.
         supports_suggested_trace: Whether the Suggested Trace hint applies.
+        signature_stub: ``(signature, comment)`` to a function with the
+            rendered signature as its header and ``comment`` as its body, as
+            shown to the LLM in prompts. ``None`` (Python) keeps the original
+            prompt, which shows ``function_stub`` and no signature.
+        prompt_rules: Extra guidelines for LLM prompts that generate code in
+            this language: the code shape its sandbox runner accepts.
         build_sandbox_job: Sandbox runner for a compiled language:
             ``(code, function_name, signature, all_inputs)`` to a
             ``SandboxJob``, where ``signature`` is the canonical ``def``
@@ -151,8 +161,13 @@ class Language:
     function_stub: Callable[[str, str], str] = field(repr=False, compare=False)
     split_functions: Callable[[str], list[str]] = field(repr=False, compare=False)
     syntax_precheck: Callable[[str], str | None] = field(repr=False, compare=False)
+    format_value: Callable[[Any], str] = field(repr=False, compare=False)
     value_types: tuple[ValueType, ...] = PORTABLE_VALUE_TYPES
     supports_suggested_trace: bool = False
+    signature_stub: Callable[[str, str], str] | None = field(
+        default=None, repr=False, compare=False
+    )
+    prompt_rules: tuple[str, ...] = ()
     build_sandbox_job: Callable[[str, str, str, list[list]], SandboxJob] | None = field(
         default=None, repr=False, compare=False
     )

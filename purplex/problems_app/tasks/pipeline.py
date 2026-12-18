@@ -397,6 +397,13 @@ def test_variation_helper(
     ``user_id`` is the submitting user. The caller must already have charged
     the submission with ``admit_code_execution``.
 
+    The variation runs in the problem's programming language. A compiled
+    variation that does not compile is a failed variation: every test fails
+    with the compiler message as its error, and ``error`` carries it too.
+    A compiled run gets COMPILE_TIMEOUT + MAX_EXECUTION_TIME + a 2 s margin
+    on the host (17 s with the production settings); the variations of one
+    submission run concurrently, so that is also the worst case for all five.
+
     Raises:
         SandboxExecutionError: the sandbox broke; there is nothing to grade.
     """
@@ -422,6 +429,8 @@ def test_variation_helper(
                 test_cases,
                 user_id=user_id,
                 enforce_rate_limit=False,
+                language=problem.programming_language,
+                signature=problem.function_signature,
             )
         )
 
@@ -523,6 +532,7 @@ def segment_prompt_helper(
         reference_code=problem.reference_solution,
         problem_config=problem_config,
         language=language,
+        programming_language=problem.programming_language,
     )
 
     # Add threshold and 'passed' field to result for frontend display

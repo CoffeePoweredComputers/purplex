@@ -102,6 +102,7 @@ class SegmentationService:
         reference_code: str,
         problem_config: dict = None,
         language: str = "en",
+        programming_language: str = DEFAULT_LANGUAGE,
     ) -> dict:
         """
         Segment user prompt and map to code lines using AI.
@@ -111,6 +112,8 @@ class SegmentationService:
             reference_code: Reference solution code
             problem_config: Problem-specific segmentation configuration
             language: ISO 639-1 language code (default 'en')
+            programming_language: Registry key of the reference code's
+                language (default Python, whose prompt is unchanged)
 
         Returns:
             {
@@ -145,7 +148,10 @@ class SegmentationService:
 
             # Create segmentation prompt with few-shot examples
             system_prompt = self._create_segmentation_prompt(
-                reference_code, custom_examples, language=language
+                reference_code,
+                custom_examples,
+                language=language,
+                programming_language=programming_language,
             )
 
             # Make API call using unified wrapper (handles both Llama and OpenAI)
@@ -219,8 +225,20 @@ class SegmentationService:
         reference_code: str,
         custom_examples: dict = None,
         language: str = "en",
+        programming_language: str = DEFAULT_LANGUAGE,
     ) -> str:
-        """Build few-shot prompt with examples for consistent one-to-one segmentation"""
+        """Build few-shot prompt with examples for consistent one-to-one segmentation
+
+        ``language`` is the student's spoken language; ``programming_language``
+        the reference code's. A non-Python reference is fenced in its own
+        language and labelled with it; the Python prompt is unchanged.
+        """
+        code_language = get_language(programming_language)
+        code_heading = (
+            "REFERENCE CODE:"
+            if code_language.key == DEFAULT_LANGUAGE
+            else f"REFERENCE CODE ({code_language.label}, lines numbered from 1):"
+        )
 
         # Start with base prompt
         prompt_parts = [
@@ -256,8 +274,8 @@ Segment the student's explanation and map each segment to corresponding code lin
 4. Assign line numbers ensuring NO OVERLAPS between segments
 5. Not all code needs to be mapped — only code the student actually described
 
-REFERENCE CODE:
-```{get_language(DEFAULT_LANGUAGE).fence}
+{code_heading}
+```{code_language.fence}
 {reference_code}
 ```"""
         ]

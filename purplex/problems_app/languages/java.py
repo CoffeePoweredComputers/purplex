@@ -24,8 +24,11 @@ Blanking keeps every newline, so compiler line numbers in ``Solution.java``
 are still the line numbers the student typed.
 """
 
+import json
+import math
 import re
 from itertools import pairwise
+from typing import Any
 
 from .base import Language, RunMode, SandboxJob, ValueType, register_language
 from .literals import (
@@ -113,6 +116,16 @@ JAVA_RESERVED = frozenset(
     this throw throws transient try void volatile while _ true false null
     var yield record sealed permits
     """.split()
+)
+
+# The code shape the runner accepts (see the module docstring), as guidelines
+# for LLM prompts that generate Java.
+PROMPT_RULES: tuple[str, ...] = (
+    "Write each implementation as a bare static method: no class around it "
+    "and no main method",
+    "Do not write package or import declarations; java.util.* is already imported",
+    "Helper methods are allowed; make them static and put them in the same "
+    "code block as the method that uses them",
 )
 
 _IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -224,9 +237,46 @@ def _function_stub(name: str, comment: str) -> str:
 
 
 def _split_functions(text: str) -> list[str]:
+    # Each piece runs from a method header to the brace that closes its body,
+    # so prose after a method (LLM output without code fences) is dropped.
     bounds = [match.start() for match in _METHOD_START_RE.finditer(text)]
     bounds.append(len(text))
-    return [text[start:end].strip() for start, end in pairwise(bounds)]
+    pieces = []
+    for start, end in pairwise(bounds):
+        piece = text[start:end]
+        masked = _mask(piece)
+        open_index = masked.find("{")
+        close = _matching_brace(masked, open_index) if open_index != -1 else None
+        if close is not None:
+            piece = piece[: close + 1]
+        pieces.append(piece.strip())
+    return pieces
+
+
+def _signature_stub(signature: str, comment: str) -> str:
+    return f"{_render_signature(signature)} {{\n    {_COMMENT_PREFIX} {comment}\n}}"
+
+
+def _format_value(value: Any) -> str:
+    """A test value as Java writes it: true, "text", {1, 2}, Double.NaN."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        if math.isnan(value):
+            return "Double.NaN"
+        if math.isinf(value):
+            return (
+                "Double.POSITIVE_INFINITY" if value > 0 else "Double.NEGATIVE_INFINITY"
+            )
+        return repr(value)
+    if isinstance(value, str):
+        # JSON's escapes (\", \\, \n, \uXXXX, ...) are also Java's.
+        return json.dumps(value)
+    if isinstance(value, (list, tuple)):
+        return "{" + ", ".join(_format_value(item) for item in value) + "}"
+    return repr(value)
 
 
 def _syntax_precheck(code: str) -> str | None:
@@ -888,6 +938,9 @@ JAVA = register_language(
         function_stub=_function_stub,
         split_functions=_split_functions,
         syntax_precheck=_syntax_precheck,
+        format_value=_format_value,
+        signature_stub=_signature_stub,
+        prompt_rules=PROMPT_RULES,
         build_sandbox_job=_build_sandbox_job,
         explain_compile_error=_explain_compile_error,
         check_problem=_check_problem,

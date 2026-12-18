@@ -108,6 +108,7 @@ class DebugFixHandler(ActivityHandler):
     ) -> list[dict[str, Any]]:
         """Transform test execution to frontend format for Debug Fix."""
         results = []
+        language = self._display_language(problem)
 
         # Check if we have code variations (reusing EiPL's data structure)
         if (
@@ -125,7 +126,9 @@ class DebugFixHandler(ActivityHandler):
                             {
                                 "isSuccessful": test_exec.passed,
                                 "function_call": self._format_function_call(
-                                    problem.function_name, test_exec.input_values
+                                    problem.function_name,
+                                    test_exec.input_values,
+                                    language,
                                 ),
                                 "expected_output": test_exec.expected_output,
                                 "actual_output": test_exec.actual_output,

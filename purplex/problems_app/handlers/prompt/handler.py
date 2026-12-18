@@ -30,6 +30,8 @@ logger = logging.getLogger(__name__)
 class PromptHandler(ActivityHandler):
     """Handler for Prompt (image-based EiPL) problems."""
 
+    SUPPORTED_LANGUAGES = ("python", "java")
+
     MIN_INPUT_LENGTH = 10
     MAX_INPUT_LENGTH = 1000
 
@@ -138,6 +140,7 @@ class PromptHandler(ActivityHandler):
     ) -> list[dict[str, Any]]:
         """Transform TestExecution objects to frontend format."""
         results = []
+        language = self._display_language(problem)
 
         variations = submission.code_variations.all().order_by("variation_index")
         for variation in variations:
@@ -150,7 +153,9 @@ class PromptHandler(ActivityHandler):
                         {
                             "isSuccessful": test_exec.passed,
                             "function_call": self._format_function_call(
-                                problem.function_name, test_exec.input_values
+                                problem.function_name,
+                                test_exec.input_values,
+                                language,
                             ),
                             "expected_output": test_exec.expected_output,
                             "actual_output": test_exec.actual_output,
@@ -243,7 +248,9 @@ class PromptHandler(ActivityHandler):
 
     def serialize_result(self, submission: "Submission") -> dict[str, Any]:
         """Serialize prompt submission result for API response."""
+        # The language tells the client how to write the values it shows.
         result = {
+            "programming_language": submission.programming_language,
             "variations": [],
             "test_results": [],
             "segmentation": None,

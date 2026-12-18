@@ -1,6 +1,7 @@
 """AI-powered code generation service."""
 
 import logging
+import re
 from typing import Any
 
 from django.conf import settings
@@ -24,18 +25,30 @@ _NUMBER_WORDS = {
 
 
 def _variation_system_prompt(
-    function_name: str, count: int, language: Language | None = None
+    function_name: str,
+    count: int,
+    language: Language | None = None,
+    signature: str | None = None,
 ) -> str:
     """Build the system prompt asking the LLM for ``count`` implementations.
 
     The mock LLM (``mock_openai.py``) recognises this prompt by its
     ``implementation(s) of a function called`` wording and returns one version
-    per ``# implementation`` stub, so keep the two in step. For ``count=5``
-    the text is the original EiPL prompt, unchanged.
+    per ``implementation`` stub, so keep the two in step. For Python and
+    ``count=5`` the text is the original EiPL prompt, unchanged.
+
+    Languages with a ``signature_stub`` (Java) get ``_typed_variation_prompt``
+    instead, which needs the problem's canonical ``signature``.
+
+    Raises:
+        ValueError: ``count`` is below 1, or a typed language's prompt has no
+            usable ``signature``.
     """
     if count < 1:
         raise ValueError(f"count must be at least 1, got {count}")
     language = language or get_language(DEFAULT_LANGUAGE)
+    if language.signature_stub is not None:
+        return _typed_variation_prompt(function_name, count, language, signature)
     number = _NUMBER_WORDS.get(count, str(count))
     if count == 1:
         request = (
@@ -70,6 +83,112 @@ def _variation_system_prompt(
         f"Guidelines:\n{numbered}\n\n"
         f"Format your response as:\n{stubs}"
     )
+
+
+def _typed_variation_prompt(
+    function_name: str, count: int, language: Language, signature: str | None
+) -> str:
+    """The variation prompt for a language whose types matter (Java).
+
+    Unlike the Python prompt it names the language, gives the exact signature
+    rendered in that language, and adds the language's ``prompt_rules`` (the
+    code shape its sandbox runner accepts). Each stub shows that signature.
+
+    Raises:
+        ValueError: ``signature`` is missing or not usable in the language.
+    """
+    if not signature:
+        raise ValueError(f"A {language.label} prompt needs the function signature")
+    rendered = language.render_signature(signature)
+    number = _NUMBER_WORDS.get(count, str(count))
+    if count == 1:
+        request = (
+            f"Create exactly one implementation of a function called "
+            f"{function_name} in {language.label}"
+        )
+        guidelines = [
+            "Make the code beginner-friendly and avoid unnecessary library calls",
+            f"The function MUST be named exactly: {function_name} and MUST have "
+            "exactly the signature above. If it is not the grading mechanism "
+            "will fail.",
+            *language.prompt_rules,
+            "Return only the function implementation, no additional text",
+        ]
+    else:
+        request = (
+            f"Create {number} different implementations of a function called "
+            f"{function_name} in {language.label}"
+        )
+        guidelines = [
+            "Each implementation MUST be different",
+            "Make the code beginner-friendly and avoid unnecessary library calls",
+            f"Each function MUST be named exactly: {function_name} and MUST have "
+            "exactly the signature above. If it is not the grading mechanism "
+            "will fail.",
+            *language.prompt_rules,
+            "Put each implementation in its own code block",
+            "Return only the function implementations, no additional text",
+        ]
+    numbered = "\n".join(f"{i}. {g}" for i, g in enumerate(guidelines, start=1))
+    labels = (
+        ["implementation"]
+        if count == 1
+        else [f"implementation {i}" for i in range(1, count + 1)]
+    )
+    stubs = "".join(
+        f"```{language.fence}\n{language.signature_stub(signature, label)}\n```\n"
+        for label in labels
+    )
+    return (
+        f"\n{request} based on the user's description.\n"
+        "The function should match this problem.\n\n"
+        f"Language: {language.label}\n"
+        "Signature (use it exactly; the parameter and return types matter):\n"
+        f"{rendered}\n\n"
+        f"Guidelines:\n{numbered}\n\n"
+        f"Format your response as:\n{stubs}"
+    )
+
+
+def _extract_variations(
+    content: str, language: Language, function_name: str
+) -> list[str]:
+    """The code versions in an LLM response that define ``function_name``.
+
+    Python keeps its original extraction exactly. Other languages tolerate the
+    usual deviations: a fence tag in other case or with spaces, untagged
+    fences, or no fences at all (the language's ``split_functions``, which
+    drops prose between methods). A version is kept when it mentions
+    ``function_name(``; a class wrapper or a missing ``static`` is left to
+    the sandbox runner's policy (unwrapped, or a compile error that counts as
+    a failed version).
+    """
+    if language.signature_stub is None:
+        code_blocks = re.findall(
+            rf"```{re.escape(language.fence)}\n(.*?)\n```", content, re.DOTALL
+        )
+
+        # If no code blocks found, try splitting by function definitions
+        if not code_blocks:
+            code_blocks = language.split_functions(content)
+
+        # Validate that we have the expected function name
+        return [
+            code.strip()
+            for code in code_blocks
+            if language.defines_function(code, function_name)
+        ]
+
+    flags = re.DOTALL | re.IGNORECASE
+    code_blocks = re.findall(
+        rf"```[ \t]*{re.escape(language.fence)}[ \t]*\r?\n(.*?)```", content, flags
+    )
+    if not code_blocks:
+        code_blocks = re.findall(r"```[ \t]*\r?\n(.*?)```", content, re.DOTALL)
+    if not code_blocks:
+        code_blocks = language.split_functions(content)
+    name_call = re.compile(rf"(?<![\w$]){re.escape(function_name)}\s*\(")
+    return [code.strip() for code in code_blocks if name_call.search(code)]
 
 
 class AITestGenerationService:
@@ -152,7 +271,10 @@ class AITestGenerationService:
         try:
             language = language_for(problem)
             system_prompt = _variation_system_prompt(
-                problem.function_name, count, language
+                problem.function_name,
+                count,
+                language,
+                signature=problem.function_signature,
             )
 
             # Build messages for AI API call
@@ -176,22 +298,10 @@ class AITestGenerationService:
             # Use 4000 tokens to allow complex algorithms (~40 lines per variation)
             content = self._call_ai(messages=messages, max_tokens=4000, temperature=0)
 
-            # Extract code blocks
-            import re
-
-            code_blocks = re.findall(
-                rf"```{re.escape(language.fence)}\n(.*?)\n```", content, re.DOTALL
+            # Extract the code versions that define the expected function
+            valid_variations = _extract_variations(
+                content, language, problem.function_name
             )
-
-            # If no code blocks found, try splitting by function definitions
-            if not code_blocks:
-                code_blocks = language.split_functions(content)
-
-            # Validate that we have the expected function name
-            valid_variations = []
-            for code in code_blocks:
-                if language.defines_function(code, problem.function_name):
-                    valid_variations.append(code.strip())
 
             # Require exactly ``count`` variations for a successful generation
             if len(valid_variations) < count:

@@ -105,9 +105,9 @@ class TestProblemTypeChecked:
             serializer.validate_programming_language("java")
 
     def test_create_uses_the_model_type(self, java_enabled):
+        # AdminProblemSerializer creates EiPL problems, which support Java.
         serializer = AdminProblemSerializer(data={"programming_language": "java"})
-        with pytest.raises(Exception, match="not supported for 'eipl'"):
-            serializer.validate_programming_language("java")
+        assert serializer.validate_programming_language("java") == "java"
 
     def test_update_uses_the_instance_type(self, java_enabled):
         problem = DebugFixProblemFactory()

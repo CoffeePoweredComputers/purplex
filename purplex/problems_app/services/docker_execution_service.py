@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 # Gevent imports for greenlet-aware timeouts (prevents deadlocks with gevent workers)
 import gevent
@@ -1906,6 +1907,7 @@ class DockerExecutionService:
             function_name,
             compiled=build_job is not None,
             explain_compile_error=explain,
+            format_value=lang.format_value if build_job is not None else None,
         )
 
     @staticmethod
@@ -1990,6 +1992,7 @@ class DockerExecutionService:
         *,
         compiled: bool,
         explain_compile_error: Callable[[str], str] | None = None,
+        format_value: Callable[[Any], str] | None = None,
     ) -> dict:
         """Grade a sandbox run on the host.
 
@@ -1997,11 +2000,15 @@ class DockerExecutionService:
         never left this process. A compiled job without a result line may
         instead carry the driver's compile-error line, which
         ``explain_compile_error`` (the language's rewrite) may reword.
+        ``format_value`` writes the arguments of each row's displayed call
+        (the compiled language's ``Language.format_value``).
         """
         if result["success"]:
             records = parse_result_records(result["output"], len(test_cases))
             if records is not None:
-                return test_grading.grade(test_cases, records, function_name)
+                return test_grading.grade(
+                    test_cases, records, function_name, format_value
+                )
             compile_error = parse_compile_error(result["output"]) if compiled else None
             if compile_error is not None:
                 if explain_compile_error is not None:

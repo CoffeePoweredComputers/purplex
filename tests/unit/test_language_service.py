@@ -78,14 +78,15 @@ class TestEnabledLanguages:
         # Python is always enabled; unknown keys are ignored.
         assert LanguageService.enabled_language_keys() == ["python", "java"]
 
-    def test_enabled_java_is_served_for_debug_fix_only(self, settings):
+    def test_enabled_java_is_served_for_its_problem_types(self, settings):
         settings.ENABLED_PROGRAMMING_LANGUAGES = ["python", "java"]
 
         data = LanguageService.get_language_metadata()
 
         assert [lang["key"] for lang in data["languages"]] == ["python", "java"]
-        assert data["problem_types"]["debug_fix"] == ["python", "java"]
-        for problem_type in ("eipl", "prompt", "probeable_code", "refute"):
+        for problem_type in ("debug_fix", "eipl", "prompt"):
+            assert data["problem_types"][problem_type] == ["python", "java"]
+        for problem_type in ("probeable_code", "probeable_spec", "refute", "mcq"):
             assert data["problem_types"][problem_type] == ["python"]
 
 
@@ -131,4 +132,4 @@ class TestSecondLanguage:
             "features": {"suggested_trace": False},
         }
         assert data["problem_types"]["debug_fix"] == ["python", "java"]
-        assert data["problem_types"]["eipl"] == ["python"]
+        assert data["problem_types"]["eipl"] == ["python", "java"]

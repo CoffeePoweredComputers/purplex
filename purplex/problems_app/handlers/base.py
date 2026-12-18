@@ -11,7 +11,10 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from ..languages import DEFAULT_LANGUAGE, language_for
+
 if TYPE_CHECKING:
+    from purplex.problems_app.languages import Language
     from purplex.problems_app.models import Problem
     from purplex.submissions.models import Submission
 
@@ -284,17 +287,37 @@ class ActivityHandler(ABC):
     # ─── Shared Utilities ─────────────────────────────────────────
 
     @staticmethod
-    def _format_function_call(function_name: str, input_values: list[Any] | Any) -> str:
+    def _display_language(problem: "Problem") -> "Language | None":
+        """The language for ``_format_function_call``; None for Python.
+
+        None keeps the original Python call format byte for byte.
+        """
+        language = language_for(problem)
+        return None if language.key == DEFAULT_LANGUAGE else language
+
+    @staticmethod
+    def _format_function_call(
+        function_name: str,
+        input_values: list[Any] | Any,
+        language: "Language | None" = None,
+    ) -> str:
         """
         Format a function call string from function name and input values.
 
         Args:
             function_name: Name of the function
             input_values: Either a list of arguments or a single argument
+            language: The problem's programming language. Values are written
+                with its ``format_value`` (Java: ``f(true, {1, 2})``). None
+                keeps the Python format below.
 
         Returns:
             Formatted function call string, e.g., "my_func(1, 'hello', [1, 2])"
         """
+        if language is not None:
+            values = input_values if isinstance(input_values, list) else [input_values]
+            args = ", ".join(language.format_value(v) for v in values)
+            return f"{function_name}({args})"
         if isinstance(input_values, list):
             # Use json.dumps for strings to ensure proper quoting, repr for others
             args = ", ".join(

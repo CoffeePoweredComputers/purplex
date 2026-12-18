@@ -160,6 +160,15 @@ class EiplProblemFactory(DjangoModelFactory):
     difficulty = "beginner"
     segmentation_threshold = 2
 
+    class Params:
+        # The same problem in Java (the signature stays the canonical def).
+        java = factory.Trait(
+            programming_language="java",
+            reference_solution=(
+                "public static int test_func(int x) {\n    return x * 2;\n}\n"
+            ),
+        )
+
 
 class McqProblemFactory(DjangoModelFactory):
     """Factory for Multiple Choice Question problems."""
@@ -197,6 +206,13 @@ class PromptProblemFactory(DjangoModelFactory):
     image_alt_text = "A test image"
 
     class Params:
+        # The same problem in Java (the signature stays the canonical def).
+        java = factory.Trait(
+            programming_language="java",
+            reference_solution=(
+                'public static String analyze() {\n    return "result";\n}\n'
+            ),
+        )
         terminal_mode = factory.Trait(
             display_mode="terminal",
             image_url="",

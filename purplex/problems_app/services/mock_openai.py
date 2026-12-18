@@ -24,6 +24,12 @@ logger = logging.getLogger(__name__)
 # the prompt lists one "# implementation" stub per requested version.
 _VARIATION_REQUEST = re.compile(r"implementations? of a function called (\w+)")
 _VARIATION_STUB = re.compile(r"^\s*# implementation\b", re.MULTILINE)
+# The fence of the first stub: "python", or the language of a typed prompt
+# (``_typed_variation_prompt``), whose stubs are "// implementation" lines.
+_VARIATION_FENCE = re.compile(r"Format your response as:\n```(\w+)\n")
+_TYPED_VARIATION_STUB = re.compile(r"^\s*// implementation\b", re.MULTILINE)
+# The reference code block of a segmentation prompt, in any language.
+_SEGMENTATION_CODE = re.compile(r"```\w+\n(.*?)\n```", re.DOTALL)
 
 
 class _MockMessage:
@@ -91,6 +97,11 @@ class _MockCompletions:
 
         match = _VARIATION_REQUEST.search(system_content)
         func_name = match.group(1) if match else "unknown"
+        fence_match = _VARIATION_FENCE.search(system_content)
+        if fence_match and fence_match.group(1) != "python":
+            return self._typed_variation_response(
+                fence_match.group(1), func_name, system_content, reference_solution
+            )
         count = len(_VARIATION_STUB.findall(system_content)) or 1
 
         if reference_solution:
@@ -104,13 +115,34 @@ class _MockCompletions:
             blocks.append(f"```python\n{comment}{code}\n```")
         return "\n\n".join(blocks)
 
+    @staticmethod
+    def _typed_variation_response(
+        fence, func_name, system_content, reference_solution
+    ) -> str:
+        """The variation response for a typed prompt (Java).
+
+        One fenced copy of the reference solution per ``// implementation``
+        stub, each after the first preceded by a ``// variation N`` comment.
+        """
+        count = len(_TYPED_VARIATION_STUB.findall(system_content)) or 1
+        if reference_solution:
+            code = reference_solution.strip()
+        else:
+            code = f"public static void {func_name}() {{\n}}"
+        blocks = []
+        for i in range(count):
+            comment = f"// variation {i + 1}\n" if i > 0 else ""
+            blocks.append(f"```{fence}\n{comment}{code}\n```")
+        return "\n\n".join(blocks)
+
     def _segmentation_response(self, messages, system_content) -> str:
         """Return a 2-segment JSON response (relational comprehension level).
 
-        Parses reference code line count from the system prompt to produce
-        valid code_lines mappings.
+        Parses reference code line count from the system prompt (the first
+        fenced block, whatever its language) to produce valid code_lines
+        mappings.
         """
-        code_match = re.search(r"```python\n(.*?)\n```", system_content, re.DOTALL)
+        code_match = _SEGMENTATION_CODE.search(system_content)
         num_lines = len(code_match.group(1).strip().split("\n")) if code_match else 3
 
         user_text = ""

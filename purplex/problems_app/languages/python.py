@@ -4,7 +4,9 @@ Each function wraps behavior that used to be inlined at its call site, kept
 byte-for-byte so Python problems behave exactly as before the registry.
 """
 
+import json
 import re
+from typing import Any
 
 from .base import Language, ValueType, register_language
 
@@ -41,6 +43,12 @@ def _split_functions(text: str) -> list[str]:
     return ["def " + part.strip() for part in text.split("def ")[1:]]
 
 
+def _format_value(value: Any) -> str:
+    # Formerly inlined in test_grading.format_function_call and
+    # ActivityHandler._format_function_call: JSON for str, repr otherwise.
+    return json.dumps(value) if isinstance(value, str) else repr(value)
+
+
 def _syntax_precheck(code: str) -> str | None:
     try:
         compile(code, "<string>", "exec")
@@ -64,6 +72,7 @@ PYTHON = register_language(
         function_stub=_function_stub,
         split_functions=_split_functions,
         syntax_precheck=_syntax_precheck,
+        format_value=_format_value,
         value_types=tuple(ValueType),
         supports_suggested_trace=True,
     )

@@ -11,6 +11,7 @@ Stdlib-only, no Django imports.
 """
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 # Error for a test the sandbox reported nothing about.
@@ -84,10 +85,20 @@ def _json_normalize(value: Any) -> Any:
         return value
 
 
-def format_function_call(function_name: str, inputs: Any) -> str:
-    """Render ``name(arg, ...)`` for display: JSON for str args, repr otherwise."""
+def format_function_call(
+    function_name: str,
+    inputs: Any,
+    format_value: Callable[[Any], str] | None = None,
+) -> str:
+    """Render ``name(arg, ...)`` for display: JSON for str args, repr otherwise.
+
+    ``format_value`` writes each argument instead (a compiled language's
+    ``Language.format_value``, so a Java call reads ``f(true, {1, 2})``).
+    """
     if not isinstance(inputs, (list, tuple)):
         return f"{function_name}(...)"
+    if format_value is not None:
+        return f"{function_name}({', '.join(format_value(arg) for arg in inputs)})"
     args_str = ", ".join(
         json.dumps(arg) if isinstance(arg, str) else repr(arg) for arg in inputs
     )
@@ -119,7 +130,10 @@ def _row(index: int, test_case: dict, function_call: str) -> dict[str, Any]:
 
 
 def grade(
-    test_cases: list[dict], records: dict[int, dict], function_name: str
+    test_cases: list[dict],
+    records: dict[int, dict],
+    function_name: str,
+    format_value: Callable[[Any], str] | None = None,
 ) -> dict[str, Any]:
     """Grade one sandbox run against the host's test cases.
 
@@ -131,6 +145,8 @@ def grade(
             Untrusted, and only ever used as the actual value or error text.
             An index with no record is a failed row.
         function_name: Name of the tested function, for display.
+        format_value: Writes each argument in the displayed call (see
+            ``format_function_call``); None keeps the Python format.
 
     Returns:
         ``{"testsPassed", "totalTests", "success", "results"}``; one result
@@ -143,7 +159,9 @@ def grade(
         row = _row(
             index,
             test_case,
-            format_function_call(function_name, test_case.get("inputs", [])),
+            format_function_call(
+                function_name, test_case.get("inputs", []), format_value
+            ),
         )
         record = records.get(index)
         if record is None:

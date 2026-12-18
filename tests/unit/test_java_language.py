@@ -50,13 +50,13 @@ class TestRegistryEntry:
         assert JAVA.supports_suggested_trace is False
         assert JAVA.build_sandbox_job is not None
 
-    def test_selectable_for_debug_fix_only(self):
-        supported = [
+    def test_selectable_for_code_types_only(self):
+        supported = {
             problem_type
             for problem_type in get_registered_types()
             if "java" in get_handler(problem_type).SUPPORTED_LANGUAGES
-        ]
-        assert supported == ["debug_fix"]
+        }
+        assert supported == {"debug_fix", "eipl", "prompt"}
 
 
 class TestIdentifiers:
