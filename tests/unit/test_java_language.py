@@ -290,6 +290,81 @@ class TestSandboxJob:
                 inputs=[["x" * 70000], ["y" * 70000]],
             )
 
+    def test_harness_too_large_for_argv_with_strings_java_accepts(self):
+        with pytest.raises(LiteralError, match="characters of generated Java"):
+            build(
+                code="public static int f(String s) {}",
+                name="f",
+                signature="def f(s: str) -> int",
+                inputs=[["x" * 60000], ["y" * 60000]],
+            )
+
+
+LIST_SIG = "def f(xs: list[int], ys: list[str], b: bool) -> int"
+
+
+class TestClassFileLimits:
+    """Inputs javac cannot compile are rejected before anything runs."""
+
+    def build(self, xs, ys):
+        return build(code="", name="f", signature=LIST_SIG, inputs=[[xs, ys, True]])
+
+    def test_array_elements_up_to_the_limit(self):
+        half = java.MAX_ARRAY_ELEMENTS_PER_TEST // 2
+        self.build([1] * half, ["a"] * (java.MAX_ARRAY_ELEMENTS_PER_TEST - half))
+
+    def test_too_many_array_elements_in_one_test(self):
+        # 11000 ones made javac fail with "code too large" (40929 characters,
+        # well under the argv limit).
+        with pytest.raises(LiteralError, match="Test 1 has 11000 array elements"):
+            self.build([1] * 10000, ["a"] * 1000)
+
+    def test_limit_is_per_test(self):
+        n = java.MAX_ARRAY_ELEMENTS_PER_TEST
+        build(
+            code="",
+            name="f",
+            signature=LIST_SIG,
+            inputs=[[[1] * n, [], True], [[2] * n, [], False]],
+        )
+
+    def test_string_up_to_the_limit(self):
+        build(
+            code="",
+            name="f",
+            signature="def f(s: str) -> int",
+            inputs=[["a" * java.MAX_STRING_BYTES]],
+        )
+
+    def test_string_too_long_for_a_constant(self):
+        # javac: "constant string too long" (it rejects 65535 characters).
+        with pytest.raises(LiteralError, match="Test 1, parameter s: .*65535 bytes"):
+            build(
+                code="",
+                name="f",
+                signature="def f(s: str) -> int",
+                inputs=[["a" * 65535]],
+            )
+
+    @pytest.mark.parametrize(
+        ("text", "size"),
+        [
+            ("a", 1),
+            ("\0", 2),
+            ("\u00e9", 2),
+            ("\u0800", 3),
+            ("\ud800", 3),
+            ("\U0001f600", 6),
+        ],
+    )
+    def test_modified_utf8_length(self, text, size):
+        assert java._modified_utf8_length(text) == size
+
+    def test_string_in_an_array_counts_its_modified_utf8_bytes(self):
+        # 22000 characters of three bytes each: 66000 bytes.
+        with pytest.raises(LiteralError, match="parameter ys: .*66000 bytes"):
+            self.build([], ["ok", "\u0800" * 22000])
+
     def test_no_tests(self):
         harness = build(inputs=[]).harness_source
         assert "private static final int COUNT = 0;" in harness
@@ -355,6 +430,30 @@ class TestExplainCompileError:
         explained = self.explain(javac_output(STUDENT_ERROR, HARNESS_ERROR, "2 errors"))
         assert explained.startswith("Your function must have the signature")
         assert "Solution.java:2: error: ';' expected\n    return a + b\n" in explained
+        assert str(HIDDEN_INPUT) not in explained
+
+    @pytest.mark.parametrize(
+        "diagnostic",
+        [
+            "Main.java:421: error: code too large for try statement",
+            "Main.java:420: error: code too large",
+            "Main.java:422: error: constant string too long",
+            "Main.java:1: error: too many constants",
+        ],
+    )
+    def test_class_file_limit_blames_the_inputs_not_the_student(self, diagnostic):
+        message = javac_output(
+            diagnostic,
+            f"            int result = Solution.add({HIDDEN_INPUT}, 2);",
+            "                                     ^",
+            "1 error",
+        )
+        explained = self.explain(message)
+        assert explained == (
+            "The test inputs are too large for Java; the problem's tests must "
+            "be changed (this is not an error in your code)"
+        )
+        assert "signature" not in explained
         assert str(HIDDEN_INPUT) not in explained
 
     def test_unrenderable_signature_falls_back_to_the_canonical_one(self):

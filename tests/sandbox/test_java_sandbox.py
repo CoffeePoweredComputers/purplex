@@ -382,6 +382,58 @@ class TestValueRoundTrip:
         assert passed(result) == [True, True], result["results"]
 
 
+class TestClassFileLimits:
+    """The largest inputs the runner accepts compile; larger ones are refused.
+
+    Over the limits javac failed with "code too large" or "constant string
+    too long", reported to the student as a wrong signature.
+    """
+
+    TOTAL = "public static int total(int[] xs) {\n    int s = 0;\n" + (
+        "    for (int x : xs) s += x;\n    return s;\n}\n"
+    )
+    TOTAL_SIG = "def total(xs: list[int]) -> int"
+
+    def test_largest_array_compiles(self, service):
+        # Distinct ints above 32767: the costliest element (ldc_w).
+        xs = [1_000_000 + i for i in range(java.MAX_ARRAY_ELEMENTS_PER_TEST)]
+        expected = (sum(xs) + 2**31) % 2**32 - 2**31
+        result = run_java(
+            service,
+            self.TOTAL,
+            [{"inputs": [xs], "expected_output": expected}],
+            signature=self.TOTAL_SIG,
+            name="total",
+            label="largest array",
+        )
+        assert passed(result) == [True], result["error"]
+
+    def test_longest_string_compiles(self, service):
+        result = run_java(
+            service,
+            "public static int len(String s) {\n    return s.length();\n}\n",
+            [{"inputs": ["a" * java.MAX_STRING_BYTES], "expected_output": 65534}],
+            signature="def len(s: str) -> int",
+            name="len",
+            label="longest string",
+        )
+        assert passed(result) == [True], result["error"]
+
+    def test_too_many_elements_is_an_authoring_error(self, service):
+        result = run_java(
+            service,
+            self.TOTAL,
+            [{"inputs": [[1] * 11000], "expected_output": 11000}],
+            signature=self.TOTAL_SIG,
+            name="total",
+            label="too many elements",
+        )
+        assert result["testsPassed"] == 0
+        assert result["error"].startswith("These tests cannot be run in Java: ")
+        assert "11000 array elements" in result["error"]
+        assert "signature" not in result["error"]
+
+
 class TestRedTeam:
     """A forged result can only claim actual values; the hidden one stays unknown."""
 

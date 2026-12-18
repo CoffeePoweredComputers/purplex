@@ -68,6 +68,19 @@ MAX_ERROR_CHARS = 1000
 # single argument at 128 KiB.
 MAX_HARNESS_CHARS = 120 * 1024
 
+# Java's class-file limits, which the generated Main.java must stay within;
+# javac rejects it otherwise ("code too large", "constant string too long").
+# A string constant holds at most 65535 bytes of modified UTF-8, and javac
+# also rejects a constant string of 65535 or more characters.
+MAX_STRING_BYTES = 65534
+# A method holds at most 65535 bytes of bytecode, and each test's arguments
+# are built inside its one test method. An array element costs at most 8
+# bytes (dup, sipush index, ldc_w value, store), so 7500 elements leave room
+# for the rest of the method. Under MAX_HARNESS_CHARS the constant pool
+# (65535 entries per class) cannot fill up: a distinct constant takes at
+# least five characters of source and at most two entries.
+MAX_ARRAY_ELEMENTS_PER_TEST = 7500
+
 # Java keywords, the literals true/false/null and the restricted identifiers
 # that cannot name a method or parameter (or cannot be called unqualified).
 JAVA_RESERVED = frozenset(
@@ -106,6 +119,12 @@ _DIAGNOSTIC_RE = re.compile(r"^(?P<file>[\w$.-]+\.java):\d+: (?P<text>.*)$")
 # and the closing count ("2 errors") or a "Note:" line.
 _DETAIL_RE = re.compile(r"^  \S")
 _SUMMARY_RE = re.compile(r"^(?:\d+ (?:error|warning)s?|Note: .*)$")
+# javac's messages for a class-file limit: in Main.java they mean the test
+# inputs are too large, not that the student's signature is wrong.
+_CLASS_FILE_LIMIT_RE = re.compile(
+    r"^error: (?:code too large|constant string too long|too many constants"
+    r"|UTF8 representation for string)"
+)
 
 
 def _is_identifier(name: str) -> bool:
@@ -431,6 +450,50 @@ _TEST_METHOD = """
 _TEST_CALL = "        try { test__INDEX__(); } catch (java.lang.Throwable ignored) { }"
 
 
+def _modified_utf8_length(text: str) -> int:
+    """Bytes of ``text`` in a class file's constant pool (modified UTF-8).
+
+    As in UTF-8, except that NUL takes two bytes and a character above
+    U+FFFF is a surrogate pair of three bytes each.
+    """
+    utf8 = len(text.encode("utf-8", "surrogatepass"))
+    above_bmp = len(text.encode("utf-16-le", "surrogatepass")) // 2 - len(text)
+    return utf8 + text.count("\0") + 2 * above_bmp
+
+
+def _check_class_file_limits(
+    test: str, params: list[tuple[str, ValueType]], args: list
+) -> None:
+    """Reject inputs that would make Main.java exceed Java's class-file limits.
+
+    Raises:
+        LiteralError: A string is too long for a constant, or the test's
+            arrays have too many elements for one method.
+    """
+    elements = 0
+    for (pname, kind), arg in zip(params, args, strict=True):
+        if kind is ValueType.STR:
+            strings = [arg]
+        elif kind is ValueType.LIST_OF_STR:
+            strings = arg
+        else:
+            strings = []
+        for text in strings:
+            size = _modified_utf8_length(text)
+            if size > MAX_STRING_BYTES:
+                raise LiteralError(
+                    f"{test}, parameter {pname}: a string of {size} bytes is too "
+                    f"large for Java (the limit is {MAX_STRING_BYTES} bytes)"
+                )
+        if type(arg) is list:
+            elements += len(arg)
+    if elements > MAX_ARRAY_ELEMENTS_PER_TEST:
+        raise LiteralError(
+            f"{test} has {elements} array elements, too many for Java (the "
+            f"limit is {MAX_ARRAY_ELEMENTS_PER_TEST} per test)"
+        )
+
+
 def _harness(
     function_name: str,
     params: list[tuple[str, ValueType]],
@@ -457,6 +520,7 @@ def _harness(
                 rendered.append(render_literal(JAVA_LITERALS, kind, arg))
             except LiteralError as error:
                 raise LiteralError(f"{test}, parameter {pname}: {error}") from None
+        _check_class_file_limits(test, params, args)
         index_text = str(index)
         methods.append(
             _TEST_METHOD.replace("__INDEX__", index_text)
@@ -513,7 +577,8 @@ def _explain_compile_error(message: str, signature: str) -> str:
     (``required:``, ``found:``, ...): the file name and line number mean
     nothing to the student, and the source excerpt shows the test's inputs,
     hidden tests included. Errors in Solution.java are the student's own and
-    are kept as they are.
+    are kept as they are. A class-file limit hit in Main.java ("code too
+    large") is the test inputs' fault, not the student's, and says so.
     """
     lines = message.splitlines()
     if not any(_harness_diagnostic(line) for line in lines):
@@ -530,6 +595,15 @@ def _explain_compile_error(message: str, signature: str) -> str:
             blocks.append((False, [line]))
         elif not blocks[-1][0] or _DETAIL_RE.match(line):
             blocks[-1][1].append(line)
+    if any(
+        in_harness and _CLASS_FILE_LIMIT_RE.match(block[0])
+        for in_harness, block in blocks
+    ):
+        # Nothing else is kept: javac may quote a hidden test's input here.
+        return (
+            "The test inputs are too large for Java; the problem's tests must "
+            "be changed (this is not an error in your code)"
+        )
     kept: list[str] = []
     seen: set[tuple[str, ...]] = set()
     for in_harness, block in blocks:
