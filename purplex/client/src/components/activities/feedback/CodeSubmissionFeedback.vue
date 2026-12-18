@@ -144,6 +144,7 @@
         </div>
           <Editor
             :value="studentCode"
+            :language="language"
             :read-only="true"
             height="250px"
             width="100%"
@@ -159,7 +160,8 @@
         :tests="testResults"
         :locked-count="lockedCount"
         :total-count="totalCount"
-        :can-debug="canDebug"
+        :can-debug="debugAvailable"
+        :language="language"
         @debug="openDebugger"
       />
       <template v-else>
@@ -190,17 +192,17 @@
                 <div class="test-content">
                   <code class="test-call">{{ test.function_call }}</code>
                   <div class="test-diff">
-                    <div>{{ $t('feedback.tests.expected') }} <code class="expected">{{ formatTestValue(test.expected_output) }}</code></div>
+                    <div>{{ $t('feedback.tests.expected') }} <code class="expected">{{ formatTestValue(test.expected_output, language) }}</code></div>
                     <div>
                       {{ $t('feedback.tests.got') }} <code
                         class="actual"
                         :class="{ 'is-error': test.error }"
-                      >{{ test.error || formatTestValue(test.actual_output) }}</code>
+                      >{{ test.error || formatTestValue(test.actual_output, language) }}</code>
                     </div>
                   </div>
                 </div>
                 <button
-                  v-if="canDebug"
+                  v-if="debugAvailable"
                   class="debug-btn"
                   :aria-label="$t('feedback.codeSubmission.debugTestCase', { call: test.function_call })"
                   @click="openDebugger(test)"
@@ -232,7 +234,7 @@
                 class="test-item passing"
               >
                 <div class="test-content">
-                  <code class="test-call">{{ test.function_call }} → {{ formatTestValue(test.expected_output) }}</code>
+                  <code class="test-call">{{ test.function_call }} → {{ formatTestValue(test.expected_output, language) }}</code>
                 </div>
               </article>
             </div>
@@ -282,6 +284,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Editor from '@/features/editor/Editor.vue'
 import PyTutorModal from '@/modals/PyTutorModal.vue'
 import { PythonTutorService } from '@/services/pythonTutor.service'
+import { supportsSuggestedTrace } from '../../../composables/useProgrammingLanguages'
 import type { SubmissionHistoryItem } from '@/types'
 import TestLadder from './TestLadder.vue'
 import { type FeedbackTestRow, formatTestValue, isPassingRow } from './feedbackTests'
@@ -311,6 +314,8 @@ interface Props {
   totalCount?: number | null
   /** Show the debugger button on failing tests */
   canDebug?: boolean
+  /** Programming language of the code (Python when absent) */
+  language?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -323,6 +328,7 @@ const props = withDefaults(defineProps<Props>(), {
   lockedCount: 0,
   totalCount: null,
   canDebug: true,
+  language: null,
 })
 
 const emit = defineEmits<{
@@ -351,6 +357,9 @@ const passingTests = computed(() => props.testResults.filter(isPassingRow))
 const failingTests = computed(() => props.testResults.filter(t => !isPassingRow(t)))
 
 const scoreClass = computed(() => getScoreClass(currentScore.value))
+
+// The debugger is Python Tutor: only for languages it can trace.
+const debugAvailable = computed(() => props.canDebug && supportsSuggestedTrace(props.language))
 
 // Methods - aligned with Feedback.vue
 function getScoreClass(score: number): string {
@@ -1098,6 +1107,10 @@ details:not([open]) .group-icon {
 
 .actual.is-error {
   font-style: italic;
+
+  /* Compiler errors span several lines: keep their layout */
+  white-space: pre-wrap;
+  text-align: left;
 }
 
 .debug-btn {

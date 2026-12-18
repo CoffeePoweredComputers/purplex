@@ -254,8 +254,7 @@
             :height="'300px'"
             :width="'100%'"
             :show-gutter="true"
-            :mode="'python'"
-            :lang="'python'"
+            :language="editor.programmingLanguage.value ?? 'python'"
             @update:value="editor.form.updateReferenceSolution($event)"
           />
         </div>

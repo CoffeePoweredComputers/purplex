@@ -7,7 +7,8 @@
           <span class="panel-label">{{ $t('admin.submissions.detail.buggyCodeOriginal') }}</span>
         </div>
         <Editor
-          :value="typeData.buggy_code || '# No buggy code available'"
+          :value="typeData.buggy_code || commentLine(submission.programming_language, 'No buggy code available')"
+          :language="submission.programming_language ?? 'python'"
           :read-only="true"
           height="350px"
           width="100%"
@@ -18,7 +19,8 @@
           <span class="panel-label">{{ $t('admin.submissions.detail.studentsFix') }}</span>
         </div>
         <Editor
-          :value="submission.raw_input || submission.processed_code || '# No code submitted'"
+          :value="submission.raw_input || submission.processed_code || commentLine(submission.programming_language, 'No code submitted')"
+          :language="submission.programming_language ?? 'python'"
           :read-only="true"
           height="350px"
           width="100%"
@@ -30,11 +32,12 @@
 
 <script setup lang="ts">
 import Editor from '@/features/editor/Editor.vue';
+import { commentLine } from '../../../composables/useProgrammingLanguages';
 import type { DebugFixTypeData } from '@/types';
 
 defineProps<{
   typeData: DebugFixTypeData;
-  submission: { raw_input?: string; processed_code?: string };
+  submission: { raw_input?: string; processed_code?: string; programming_language?: string | null };
 }>();
 </script>
 

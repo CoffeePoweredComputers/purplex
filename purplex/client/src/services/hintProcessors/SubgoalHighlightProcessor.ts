@@ -14,6 +14,9 @@ import {
 
 const logger = log.createComponentLogger('SubgoalHighlightProcessor');
 
+/** Comment prefix when the language gives none (Python). */
+const DEFAULT_COMMENT_PREFIX = '#';
+
 class SubgoalHighlightProcessor implements HintProcessor<SubgoalData> {
   strategy = HintRenderStrategy.ANNOTATE_CODE;
 
@@ -21,7 +24,7 @@ class SubgoalHighlightProcessor implements HintProcessor<SubgoalData> {
     logger.debug('Processing Subgoal Highlight hint', hintData);
 
     try {
-      const { code, subgoals } = hintData;
+      const { code, subgoals, comment_prefix: commentPrefix } = hintData;
 
       if (!code || !subgoals || !Array.isArray(subgoals)) {
         logger.warn('Invalid hint data: missing code or subgoals array');
@@ -29,7 +32,7 @@ class SubgoalHighlightProcessor implements HintProcessor<SubgoalData> {
       }
 
       // Use the addSubgoalComments method to insert comments
-      const result = SubgoalHighlightProcessor.addSubgoalComments(code, subgoals);
+      const result = SubgoalHighlightProcessor.addSubgoalComments(code, subgoals, commentPrefix);
 
       if (!result.success) {
         return result;
@@ -55,7 +58,12 @@ class SubgoalHighlightProcessor implements HintProcessor<SubgoalData> {
     }
   }
 
-  static addSubgoalComments(code: string, subgoals: SubgoalData['subgoals']): HintResult {
+  static addSubgoalComments(
+    code: string,
+    subgoals: SubgoalData['subgoals'],
+    commentPrefix?: string
+  ): HintResult {
+    const prefix = commentPrefix || DEFAULT_COMMENT_PREFIX;
     logger.debug('Adding subgoal comments to code');
     logger.debug('Original code:', {
       code,
@@ -94,7 +102,7 @@ class SubgoalHighlightProcessor implements HintProcessor<SubgoalData> {
         const stepNumber = originalIndex + 1;
         // Use explanation field from backend (the actual field that exists)
         const commentContent = subgoal.explanation || 'Subgoal';
-        const commentText = indentation + (`# STEP ${stepNumber}: ${commentContent}`.replace(/[^\x20-\x7E]/g, ''));
+        const commentText = indentation + (`${prefix} STEP ${stepNumber}: ${commentContent}`.replace(/[^\x20-\x7E]/g, ''));
         const insertPosition = subgoal.line_start - 1; // Convert to 0-based
 
         // Insert comment before the target line

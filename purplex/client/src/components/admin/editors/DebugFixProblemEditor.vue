@@ -38,8 +38,7 @@
             :height="'250px'"
             :width="'100%'"
             :show-gutter="true"
-            :mode="'python'"
-            :lang="'python'"
+            :language="editor.programmingLanguage.value ?? 'python'"
             @update:value="editor.form.updateReferenceSolution($event)"
           />
         </div>
@@ -85,8 +84,7 @@
             :height="'300px'"
             :width="'100%'"
             :show-gutter="true"
-            :mode="'python'"
-            :lang="'python'"
+            :language="editor.programmingLanguage.value ?? 'python'"
             @update:value="editor.debugFixConfig.setBuggyCode($event)"
           />
         </div>
@@ -109,8 +107,7 @@
               :height="'300px'"
               :width="'100%'"
               :show-gutter="true"
-              :mode="'python'"
-              :lang="'python'"
+              :language="editor.programmingLanguage.value ?? 'python'"
               @update:value="editor.debugFixConfig.setBuggyCode($event)"
             />
           </div>
@@ -127,8 +124,7 @@
               :height="'300px'"
               :width="'100%'"
               :show-gutter="true"
-              :mode="'python'"
-              :lang="'python'"
+              :language="editor.programmingLanguage.value ?? 'python'"
               :read-only="true"
             />
           </div>

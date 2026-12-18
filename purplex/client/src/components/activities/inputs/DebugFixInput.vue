@@ -19,8 +19,7 @@
       <Editor
         ref="editorRef"
         v-model:value="inputValue"
-        lang="python"
-        mode="python"
+        :language="problem?.programming_language ?? 'python'"
         height="300px"
         width="100%"
         :show-gutter="true"

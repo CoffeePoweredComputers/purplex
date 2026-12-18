@@ -34,7 +34,25 @@ interface HintData {
  */
 // Editor ref is typically an Ace Editor instance or null
 // Using unknown since we don't access editor methods directly in this composable
-export function useEditorHints(editorRef: Ref<unknown>, originalCode: Ref<string>) {
+export interface UseEditorHintsOptions {
+  /**
+   * Line-comment prefix of the code's language, read each time a hint is
+   * applied (Subgoal Highlight writes its STEP lines with it). Absent: '#'.
+   */
+  commentPrefix?: () => string
+}
+
+export function useEditorHints(
+  editorRef: Ref<unknown>,
+  originalCode: Ref<string>,
+  options: UseEditorHintsOptions = {}
+) {
+  /** Extra processor input that depends on the code's language. */
+  const languageInput = (): { comment_prefix?: string } => {
+    const prefix = options.commentPrefix?.()
+    return prefix ? { comment_prefix: prefix } : {}
+  }
+
   // Reactive state
   const activeHints = ref<HintData[]>([])
   const modifiedCode = ref<string>(originalCode?.value || '')
@@ -118,7 +136,8 @@ export function useEditorHints(editorRef: Ref<unknown>, originalCode: Ref<string
       const rawContent = toRaw(hintData.content || {})
       const processorInput = {
         code: baseCode,
-        ...rawContent
+        ...rawContent,
+        ...languageInput()
       }
 
       // Create processor instance and call processHint method
@@ -337,7 +356,8 @@ export function useEditorHints(editorRef: Ref<unknown>, originalCode: Ref<string
         const rawContent = toRaw(hint.content || {})
         const processorInput = {
           code: finalCode,
-          ...rawContent
+          ...rawContent,
+          ...languageInput()
         }
 
         // Create processor instance and call processHint method

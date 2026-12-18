@@ -50,7 +50,7 @@
               class="arrow"
               aria-hidden="true"
             >→</span>
-            <code class="result">{{ formatTestValue(test.expected_output) }}</code>
+            <code class="result">{{ formatTestValue(test.expected_output, language) }}</code>
           </span>
           <span
             class="row-status"
@@ -74,13 +74,13 @@
               <code
                 class="actual"
                 :class="{ 'is-error': test.error }"
-              >{{ test.error || formatTestValue(test.actual_output) }}</code>
+              >{{ test.error || formatTestValue(test.actual_output, language) }}</code>
               <span
                 class="diff-sign want"
                 aria-hidden="true"
               >+</span>
               <span class="diff-label">{{ $t('feedback.tests.expectedInline') }}</span>
-              <code class="expected">{{ formatTestValue(test.expected_output) }}</code>
+              <code class="expected">{{ formatTestValue(test.expected_output, language) }}</code>
             </span>
           </span>
           <span
@@ -137,12 +137,15 @@ interface Props {
   totalCount?: number | null
   /** Show the debugger button on the failing row */
   canDebug?: boolean
+  /** Programming language of the values (Python when absent) */
+  language?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
   lockedCount: 0,
   totalCount: null,
   canDebug: true,
+  language: null,
 })
 
 defineEmits<{
@@ -304,6 +307,10 @@ const lockedText = computed(() =>
 
 .actual.is-error {
   font-style: italic;
+
+  /* Compiler errors span several lines: keep their layout */
+  white-space: pre-wrap;
+  text-align: left;
 }
 
 .ledger-row.lock {

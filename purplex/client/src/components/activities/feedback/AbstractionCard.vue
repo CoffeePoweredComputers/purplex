@@ -79,6 +79,7 @@
       :is-visible="showModal"
       :segmentation="segmentation as never"
       :reference-code="referenceCode"
+      :language="language"
       :user-prompt="userPrompt"
       @close="showModal = false"
     />
@@ -111,6 +112,8 @@ interface Props {
   referenceCode?: string
   /** The student's explanation */
   userPrompt?: string
+  /** Programming language of the reference code (Python when absent) */
+  language?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -118,6 +121,7 @@ const props = withDefaults(defineProps<Props>(), {
   locked: false,
   referenceCode: '',
   userPrompt: '',
+  language: null,
 })
 
 const { t } = useI18n()

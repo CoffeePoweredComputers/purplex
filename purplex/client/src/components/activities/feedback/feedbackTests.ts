@@ -2,6 +2,8 @@
  * Shared shapes and formatting for the per-test rows shown in code feedback.
  */
 
+import { formatValue } from '../../../utils/valueFormat'
+
 /** One graded test as the feedback components receive it (backend row, flattened). */
 export interface FeedbackTestRow {
   function_call: string
@@ -17,12 +19,9 @@ export function isPassingRow(test: FeedbackTestRow): boolean {
   return Boolean(test.isSuccessful || test.pass)
 }
 
-/** Render a test value the way Python would print a literal. */
-export function formatTestValue(value: unknown): string {
-  if (value === null) {return 'None'}
-  if (value === undefined) {return 'undefined'}
-  if (typeof value === 'string') {return `"${value}"`}
-  if (Array.isArray(value)) {return JSON.stringify(value)}
-  if (typeof value === 'object') {return JSON.stringify(value)}
-  return String(value)
+/**
+ * Render a test value as a literal of `language` (Python when absent).
+ */
+export function formatTestValue(value: unknown, language?: string | null): string {
+  return formatValue(value, language, 'compact')
 }

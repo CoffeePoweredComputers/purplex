@@ -193,7 +193,8 @@
                         </button>
                       </div>
                       <Editor
-                        :value="currentCodeToDisplay || '# No code available'"
+                        :value="currentCodeToDisplay || commentLine(submissionLanguage, 'No code available')"
+                        :language="submissionLanguage ?? 'python'"
                         :read-only="true"
                         :min-lines="3"
                         :max-lines="30"
@@ -260,7 +261,7 @@
                                   {{ $t('admin.submissions.got') }} <code
                                     class="actual"
                                     :class="getValueDisplayClass(test.actual_output || test.actual)"
-                                  >{{ formatTestValue(test.actual_output || test.actual) }}</code>
+                                  >{{ formatTestValue(test.actual_output || test.actual, submissionLanguage) }}</code>
                                 </div>
                               </div>
                             </div>
@@ -383,6 +384,7 @@ import { useRouter } from 'vue-router'
 import Editor from '@/features/editor/Editor.vue'
 import SubmissionDetailContent from '@/modals/submission-detail/SubmissionDetailContent.vue'
 import { formatTestValue, getValueDisplayClass } from '@/utils/testValueFormatter'
+import { commentLine } from '../composables/useProgrammingLanguages'
 import { log } from '@/utils/logger'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 import { useResizableColumns } from '@/composables/useResizableColumns'
@@ -437,6 +439,7 @@ interface Submission {
   execution_time_ms?: number
   raw_input?: string
   processed_code?: string
+  programming_language?: string | null
   test_results?: TestResult[]
   hints_activated?: HintActivated[]
   segmentation?: Segmentation
@@ -463,6 +466,9 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+/** Programming language of the submission (Python when absent) */
+const submissionLanguage = computed(() => props.submission?.programming_language ?? null)
 
 // Focus trap composable
 const { modalContentRef } = useFocusTrap(toRef(() => props.isVisible))
@@ -746,7 +752,7 @@ function _formatTimeSpent(seconds: number | undefined): string {
 }
 
 function formatValue(value: unknown): string {
-  return formatTestValue(value)
+  return formatTestValue(value, submissionLanguage.value)
 }
 
 function prevVariation(): void {

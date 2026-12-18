@@ -121,6 +121,7 @@
             </div>
             <Editor
               :value="currentCode || t('admin.submissions.noCodeAvailable')"
+              :language="submissionLanguage ?? 'python'"
               :read-only="true"
               height="450px"
               width="100%"
@@ -283,8 +284,13 @@ function formatDate(dateStr: string | undefined): string {
   });
 }
 
+/** Programming language of the submission (Python when absent) */
+const submissionLanguage = computed(() =>
+  (submission.value?.programming_language as string | undefined) ?? null
+);
+
 function formatValue(value: unknown): string {
-  return formatTestValue(value);
+  return formatTestValue(value, submissionLanguage.value);
 }
 
 onMounted(fetchSubmission);

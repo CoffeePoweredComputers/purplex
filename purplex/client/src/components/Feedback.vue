@@ -191,6 +191,7 @@
         :locked="isAbstractionLocked"
         :reference-code="referenceCode"
         :user-prompt="userPrompt"
+        :language="programmingLanguage"
       />
 
       <!-- Next Step Banner -->
@@ -238,6 +239,7 @@
       :is-visible="showCorrectnessModal"
       :variants="variants"
       :selected-version="selectedVariant"
+      :language="programmingLanguage"
       @close="closeCorrectnessModal"
       @update:selected-version="selectedVariant = $event"
       @debug="handleDebug"
@@ -384,6 +386,11 @@ export default defineComponent({
       type: String as PropType<string>,
       default: '',
     },
+    /** Programming language of the code shown (Python when absent) */
+    programmingLanguage: {
+      type: String as PropType<string | null>,
+      default: null,
+    },
     segmentationEnabled: {
       type: Boolean as PropType<boolean>,
       default: false,
@@ -433,8 +440,10 @@ export default defineComponent({
 
           tests = testArray.map(t => ({
             call: t.function_call || '',
-            expected: formatTestValue(t.expected_output),
-            actual: t.actual_output !== undefined ? formatTestValue(t.actual_output) : undefined,
+            expected: formatTestValue(t.expected_output, this.programmingLanguage),
+            actual: t.actual_output !== undefined
+              ? formatTestValue(t.actual_output, this.programmingLanguage)
+              : undefined,
             error: t.error || t.error_message,
             passed: t.isSuccessful ?? t.pass ?? false
           }))

@@ -30,8 +30,7 @@
             :height="'300px'"
             :width="'100%'"
             :show-gutter="true"
-            :mode="'python'"
-            :lang="'python'"
+            :language="editor.programmingLanguage.value ?? 'python'"
             @update:value="editor.form.updateReferenceSolution($event)"
           />
         </div>
@@ -66,6 +65,7 @@
           {{ $t('admin.editors.eipl.subgoalHighlighting') }}
         </button>
         <button
+          v-if="suggestedTraceAvailable"
           type="button"
           class="hint-tab-button"
           :class="{ active: editor.hints.activeTab.value === 'suggested_trace' }"
@@ -286,7 +286,7 @@
 
       <!-- Suggested Trace Configuration -->
       <div
-        v-if="editor.hints.activeTab.value === 'suggested_trace'"
+        v-if="suggestedTraceAvailable && editor.hints.activeTab.value === 'suggested_trace'"
         class="hint-config-panel"
       >
         <div class="hint-toggle">
@@ -385,6 +385,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import type { ProblemEditorEmits, ProblemEditorProps } from './types'
 import type { ProblemFormState } from '@/composables/admin/useProblemForm'
 import Editor from '@/features/editor/Editor.vue'
+import { supportsSuggestedTrace } from '../../../composables/useProgrammingLanguages'
 import PyTutorModal from '@/modals/PyTutorModal.vue'
 import BasicInfoSection from './shared/BasicInfoSection.vue'
 import TestCasesSection from './shared/TestCasesSection.vue'
@@ -397,6 +398,11 @@ const emit = defineEmits<ProblemEditorEmits>()
 
 // Alias for editor (convenience)
 const editor = computed(() => props.editor)
+
+// Suggested Trace runs Python Tutor: only for languages it can trace.
+const suggestedTraceAvailable = computed(() =>
+  supportsSuggestedTrace(editor.value.programmingLanguage.value)
+)
 
 // Template refs
 const codeEditor = ref<InstanceType<typeof Editor> | null>(null)

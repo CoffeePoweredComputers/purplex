@@ -58,6 +58,8 @@ export interface VariableFadeData {
 
 export interface SubgoalData {
   code: string;
+  /** Line-comment prefix of the code's language; '#' (Python) when absent */
+  comment_prefix?: string;
   subgoals: Array<{
     line_start: number;
     line_end: number;

@@ -79,6 +79,12 @@ export interface UseProblemEditorReturn {
   // Editing state
   currentSlug: Ref<string | null>;
   isEditing: ComputedRef<boolean>;
+  /**
+   * Programming language of the loaded problem, as the server reports it
+   * (null for a new problem: the default language). Read-only here: the
+   * editors use it for code highlighting and language-specific features.
+   */
+  programmingLanguage: Ref<string | null>;
 
   // High-level operations
   loadProblem: (slug: string) => Promise<void>;
@@ -141,6 +147,9 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
   // Current problem slug
   const currentSlug = ref<string | null>(null);
+
+  // Programming language of the loaded problem (null = default language)
+  const programmingLanguage = ref<string | null>(null);
 
   // ===== Computed =====
 
@@ -212,6 +221,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       // Normalize and set form data (universal metadata)
       const normalized = form.normalizeFromLoad(problemData);
       form.setForm(normalized);
+      programmingLanguage.value = problemData.programming_language ?? null;
 
       // Load test cases via their composable (single source of truth)
       testCases.loadFromBackend(problemData.test_cases || []);
@@ -298,6 +308,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       // Update form with saved data
       const normalized = form.normalizeFromLoad(savedProblem);
       form.setForm(normalized);
+      programmingLanguage.value = savedProblem.programming_language ?? null;
 
       // Reload test cases from saved data
       testCases.loadFromBackend(savedProblem.test_cases || []);
@@ -360,6 +371,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     probeableCodeConfig.reset();
     probeableSpecConfig.reset();
     currentSlug.value = null;
+    programmingLanguage.value = null;
     ui.clearError();
     ui.clearTestResults();
   };
@@ -389,6 +401,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     // Editing state
     currentSlug,
     isEditing,
+    programmingLanguage,
 
     // High-level operations
     loadProblem,

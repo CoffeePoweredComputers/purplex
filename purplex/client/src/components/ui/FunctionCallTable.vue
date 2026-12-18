@@ -32,27 +32,30 @@
 
 <script setup lang="ts">
 import type { FunctionCall } from '@/types'
+import { formatValue as formatLanguageValue, isPythonLanguage } from '../../utils/valueFormat'
 
 interface Props {
   functionName: string;
   functionSignature?: string;
   calls: FunctionCall[];
+  /** Programming language the values are written in (Python when absent) */
+  language?: string | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   functionSignature: '',
+  language: null,
 })
 
 function formatValue(val: unknown): string {
-  if (val === null || val === undefined) {return 'None'}
-  if (typeof val === 'string') {return `'${val}'`}
-  if (typeof val === 'boolean') {return val ? 'True' : 'False'}
-  if (Array.isArray(val)) {return `[${val.map(formatValue).join(', ')}]`}
-  return String(val)
+  return formatLanguageValue(val, props.language, 'table')
 }
 
 function formatCall(args: unknown[]): string {
-  const paramNames = parseParamNames(props.functionSignature)
+  // Python shows keyword arguments (name=value); Java and C have none.
+  const paramNames = isPythonLanguage(props.language)
+    ? parseParamNames(props.functionSignature)
+    : []
   const formattedArgs = args.map((arg, i) => {
     const name = paramNames[i]
     const val = formatValue(arg)
