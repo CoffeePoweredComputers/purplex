@@ -344,6 +344,9 @@ export interface TestProblemRequest {
   function_name: string;
   reference_solution: string;
   test_cases: TestCaseInput[];
+  /** Sent for a language other than Python, with its signature */
+  programming_language?: ProgrammingLanguage;
+  function_signature?: string;
 }
 
 // ===== PYTHON TUTOR TYPES =====

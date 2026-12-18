@@ -237,6 +237,7 @@
       <div class="form-group">
         <label for="function_signature">{{ $t('admin.editors.prompt.functionSignatureLabel') }}</label>
         <input
+          v-if="editor.isDefaultLanguage.value"
           id="function_signature"
           :value="editor.form.form.function_signature"
           type="text"
@@ -244,6 +245,10 @@
           :placeholder="$t('admin.editors.prompt.functionSignaturePlaceholder')"
           @input="updateField('function_signature', ($event.target as HTMLInputElement).value)"
         >
+        <SignatureForm
+          v-else
+          :editor="editor"
+        />
       </div>
 
       <div class="form-group">
@@ -255,6 +260,7 @@
             :width="'100%'"
             :show-gutter="true"
             :language="editor.programmingLanguage.value ?? 'python'"
+            :placeholder="editor.codePlaceholder.value"
             @update:value="editor.form.updateReferenceSolution($event)"
           />
         </div>
@@ -279,6 +285,7 @@ import Editor from '@/features/editor/Editor.vue'
 import TerminalDisplay from '@/components/ui/TerminalDisplay.vue'
 import FunctionCallTable from '@/components/ui/FunctionCallTable.vue'
 import BasicInfoSection from './shared/BasicInfoSection.vue'
+import SignatureForm from './shared/SignatureForm.vue'
 import TestCasesSection from './shared/TestCasesSection.vue'
 
 const props = defineProps<ProblemEditorProps>()

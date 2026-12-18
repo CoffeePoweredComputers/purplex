@@ -652,7 +652,11 @@
         "invalidJson": "JSON inválido: {message}"
       },
       "testCasesValidation": {
-        "invalidInputFormat": "Formato de entrada inválido"
+        "invalidInputFormat": "Formato de entrada inválido",
+        "intRange": "{value} no cabe en un {type} de {language} (-2147483648 a 2147483647).",
+        "noNull": "Los valores de prueba en {language} no pueden ser None ni null.",
+        "nestedArray": "Los arreglos en {language} son unidimensionales: no se permiten listas anidadas.",
+        "typeMismatch": "Se esperaba un valor {type} de {language}."
       },
       "categoryValidation": {
         "nameRequired": "El nombre de la categoría es obligatorio",
@@ -691,6 +695,38 @@
         "exampleGoodClaim2": "La función nunca retorna None",
         "exampleGoodClaim3": "Para todas las entradas, la salida es mayor que la entrada",
         "exampleGoodClaim4": "La función siempre terminará en tiempo O(n)"
+      },
+      "language": {
+        "label": "Lenguaje de Programación",
+        "changeHint": "El lenguaje no puede cambiarse una vez que los estudiantes han enviado soluciones."
+      },
+      "signatureForm": {
+        "functionName": "Nombre de la función",
+        "functionNamePlaceholder": "ej., countEvens",
+        "parameters": "Parámetros",
+        "parameterName": "Nombre del parámetro {index}",
+        "parameterNamePlaceholder": "Nombre del parámetro",
+        "parameterType": "Tipo del parámetro {index}",
+        "chooseType": "Elige un tipo",
+        "remove": "Quitar",
+        "removeParameter": "Quitar el parámetro {index}",
+        "addParameter": "+ Añadir parámetro",
+        "returnType": "Tipo de retorno",
+        "studentsSee": "Firma que ven los estudiantes en {language}",
+        "notRenderedYet": "Completa los campos de arriba para ver la firma",
+        "starterComment": "escribe la solución aquí",
+        "errors": {
+          "nameRequired": "Introduce un nombre de función.",
+          "invalidName": "\"{name}\" no es un nombre válido: usa letras, dígitos y guiones bajos, sin empezar por un dígito.",
+          "reservedName": "\"{name}\" es una palabra reservada en {language}.",
+          "paramNameRequired": "Introduce un nombre para el parámetro {index}.",
+          "duplicateParam": "Dos parámetros se llaman \"{name}\".",
+          "typeRequired": "Elige un tipo para el parámetro {name}.",
+          "unsupportedType": "Los problemas en {language} no admiten el tipo {type}.",
+          "returnRequired": "Elige un tipo de retorno.",
+          "unsupportedReturn": "Una función en {language} no puede devolver {type}.",
+          "lengthCollision": "El parámetro {name} coincide con el parámetro de longitud que {language} añade para un arreglo; cámbiale el nombre."
+        }
       }
     },
     "courseOverview": {

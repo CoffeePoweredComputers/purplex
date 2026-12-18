@@ -127,6 +127,34 @@ export function languagesForProblemType(problemType: string): ProgrammingLanguag
   return metadata.value.problem_types[problemType] ?? []
 }
 
+/** One choice in the authoring language selector. */
+export interface LanguageOption {
+  key: ProgrammingLanguage
+  label: string
+}
+
+/**
+ * Languages an instructor may choose for a problem of `problemType`: the
+ * enabled languages its handler supports, in server order. A problem's
+ * `current` language is kept as an option even when the server no longer
+ * lists it (disabled after the problem was written), so the selector can
+ * still show it.
+ */
+export function languageOptionsForProblemType(
+  problemType: string,
+  current?: string | null,
+): LanguageOption[] {
+  const options: LanguageOption[] = languagesForProblemType(problemType).map(key => ({
+    key,
+    label: getLanguageInfo(key)?.label ?? key,
+  }))
+  const resolved = resolveLanguageKey(current)
+  if (!options.some(option => option.key === resolved)) {
+    options.push({ key: resolved, label: getLanguageInfo(resolved)?.label ?? resolved })
+  }
+  return options
+}
+
 export interface UseProgrammingLanguagesReturn {
   /** Enabled languages, in server order (empty until loaded) */
   languages: ComputedRef<ProgrammingLanguageInfo[]>
@@ -139,6 +167,7 @@ export interface UseProgrammingLanguagesReturn {
   commentLine: typeof commentLine
   supportsSuggestedTrace: typeof supportsSuggestedTrace
   languagesForProblemType: typeof languagesForProblemType
+  languageOptionsForProblemType: typeof languageOptionsForProblemType
 }
 
 /**
@@ -158,5 +187,6 @@ export function useProgrammingLanguages(): UseProgrammingLanguagesReturn {
     commentLine,
     supportsSuggestedTrace,
     languagesForProblemType,
+    languageOptionsForProblemType,
   }
 }

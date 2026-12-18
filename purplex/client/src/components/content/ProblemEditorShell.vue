@@ -203,7 +203,7 @@ onMounted(async () => {
 // Event handlers
 function handleTypeChange(event: Event) {
   const select = event.target as HTMLSelectElement;
-  editor.form.updateField('problem_type', select.value);
+  editor.changeProblemType(select.value);
 }
 
 function handleValidationChange(isValid: boolean) {

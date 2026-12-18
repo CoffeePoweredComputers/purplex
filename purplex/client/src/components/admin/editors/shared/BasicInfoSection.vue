@@ -2,6 +2,41 @@
   <div class="form-section rounded-lg border-default">
     <h3>{{ $t('admin.editors.basicInfo') }}</h3>
 
+    <div
+      v-if="languageOptions.length > 1"
+      class="form-group"
+    >
+      <label for="programming_language">{{ t('admin.editors.language.label') }}</label>
+      <select
+        id="programming_language"
+        :value="editor.languageKey.value"
+        :aria-describedby="editor.languageError.value ? 'programming_language_error' : undefined"
+        @change="changeLanguage(($event.target as HTMLSelectElement).value)"
+      >
+        <option
+          v-for="option in languageOptions"
+          :key="option.key"
+          :value="option.key"
+        >
+          {{ option.label }}
+        </option>
+      </select>
+      <p
+        v-if="editor.languageError.value"
+        id="programming_language_error"
+        class="field-error"
+        role="alert"
+      >
+        {{ editor.languageError.value }}
+      </p>
+      <p
+        v-else-if="editor.isEditing.value"
+        class="field-hint"
+      >
+        {{ t('admin.editors.language.changeHint') }}
+      </p>
+    </div>
+
     <div class="form-group">
       <label for="title">{{ $t('admin.editors.titleLabel') }}</label>
       <input
@@ -59,7 +94,13 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { UseProblemEditorReturn } from '@/composables/admin/useProblemEditor'
+import {
+  DEFAULT_PROGRAMMING_LANGUAGE,
+  languageOptionsForProblemType,
+  loadProgrammingLanguages,
+} from '../../../../composables/useProgrammingLanguages'
 
 interface Props {
   editor: UseProblemEditorReturn
@@ -67,7 +108,27 @@ interface Props {
 
 const props = defineProps<Props>()
 
+const { t } = useI18n()
 const newTag = ref('')
+
+void loadProgrammingLanguages()
+
+// Languages this problem type may use; with one choice (Python-only types,
+// or a server with no other language enabled) the selector is not shown.
+const languageOptions = computed(() =>
+  languageOptionsForProblemType(
+    props.editor.form.form.problem_type,
+    props.editor.programmingLanguage.value
+  )
+)
+
+function changeLanguage(key: string) {
+  props.editor.setProgrammingLanguage(
+    key === DEFAULT_PROGRAMMING_LANGUAGE && props.editor.programmingLanguage.value === null
+      ? null
+      : key
+  )
+}
 
 const parsedTags = computed(() => {
   const tags = props.editor.form.form.tags
@@ -140,6 +201,7 @@ function removeTag(index: number) {
 }
 
 .form-group input[type="text"],
+.form-group select,
 .form-group textarea {
   width: 100%;
   padding: var(--spacing-md);
@@ -162,10 +224,23 @@ function removeTag(index: number) {
 }
 
 .form-group input[type="text"]:focus,
+.form-group select:focus,
 .form-group textarea:focus {
   outline: none;
   border-color: var(--color-focus-ring);
   box-shadow: 0 0 0 2px var(--color-accent-overlay);
+}
+
+.field-hint {
+  color: var(--color-text-primary);
+  font-size: var(--font-size-xs);
+  margin-top: var(--spacing-xs);
+}
+
+.field-error {
+  color: var(--color-error);
+  font-size: var(--font-size-sm);
+  margin-top: var(--spacing-xs);
 }
 
 /* Tags */

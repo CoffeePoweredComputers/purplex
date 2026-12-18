@@ -686,11 +686,47 @@
         "invalidJson": "Invalid JSON: {message}"
       },
       "testCasesValidation": {
-        "invalidInputFormat": "Invalid input format"
+        "invalidInputFormat": "Invalid input format",
+        "intRange": "{value} does not fit a {language} {type} (-2147483648 to 2147483647).",
+        "noNull": "{language} test values cannot be None or null.",
+        "nestedArray": "{language} arrays are one-dimensional: nested lists are not allowed.",
+        "typeMismatch": "Expected a {language} {type} value."
       },
       "categoryValidation": {
         "nameRequired": "Category name is required",
         "failedToCreate": "Failed to create category"
+      },
+      "language": {
+        "label": "Programming Language",
+        "changeHint": "The language cannot be changed once students have submitted."
+      },
+      "signatureForm": {
+        "functionName": "Function name",
+        "functionNamePlaceholder": "e.g., countEvens",
+        "parameters": "Parameters",
+        "parameterName": "Name of parameter {index}",
+        "parameterNamePlaceholder": "Parameter name",
+        "parameterType": "Type of parameter {index}",
+        "chooseType": "Choose a type",
+        "remove": "Remove",
+        "removeParameter": "Remove parameter {index}",
+        "addParameter": "+ Add parameter",
+        "returnType": "Return type",
+        "studentsSee": "Signature students see in {language}",
+        "notRenderedYet": "Complete the fields above to see the signature",
+        "starterComment": "write the solution here",
+        "errors": {
+          "nameRequired": "Enter a function name.",
+          "invalidName": "\"{name}\" is not a valid name: use letters, digits and underscores, not starting with a digit.",
+          "reservedName": "\"{name}\" is a reserved word in {language}.",
+          "paramNameRequired": "Enter a name for parameter {index}.",
+          "duplicateParam": "Two parameters are named \"{name}\".",
+          "typeRequired": "Choose a type for parameter {name}.",
+          "unsupportedType": "{language} problems do not support the type {type}.",
+          "returnRequired": "Choose a return type.",
+          "unsupportedReturn": "A {language} function cannot return {type}.",
+          "lengthCollision": "Parameter {name} collides with the length parameter {language} adds for an array; rename it."
+        }
       }
     },
     "courseOverview": {

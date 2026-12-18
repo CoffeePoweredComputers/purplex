@@ -81,7 +81,7 @@
               </div>
               <div class="param-label">
                 <span class="param-name">{{ param.name }}</span>
-                <span class="param-expected-type">: {{ param.type }}</span>
+                <span class="param-expected-type">: {{ editor.testCases.getTypeLabel(param.type) }}</span>
               </div>
             </div>
           </div>
@@ -112,7 +112,7 @@
             </div>
             <div class="param-label">
               <span class="param-name">{{ $t('admin.editors.output') }}</span>
-              <span class="param-expected-type">: {{ getReturnType() }}</span>
+              <span class="param-expected-type">: {{ editor.testCases.getTypeLabel(getReturnType()) }}</span>
             </div>
           </div>
 
@@ -162,6 +162,15 @@
           class="error-msg"
         >
           {{ testCase.error }}
+        </div>
+
+        <div
+          v-for="message in editor.testCases.getServerErrors(index)"
+          :key="message"
+          class="error-msg"
+          role="alert"
+        >
+          {{ message }}
         </div>
 
         <div
