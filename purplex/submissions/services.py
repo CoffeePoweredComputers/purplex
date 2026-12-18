@@ -67,6 +67,7 @@ class SubmissionService:
             course=course,
             raw_input=raw_input,
             submission_type=submission_type,
+            programming_language=problem.programming_language,
             time_spent=time_spent,
             execution_status="pending",
             # Explicitly set defaults for new grading fields
@@ -409,6 +410,7 @@ class SubmissionService:
                 ),
                 "submitted_at": submission.submitted_at.isoformat(),
                 "submission_type": submission.submission_type,
+                "programming_language": submission.programming_language,
                 "score": submission.score,
                 "passed_all_tests": submission.passed_all_tests,
                 "completion_status": submission.completion_status,

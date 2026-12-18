@@ -38,6 +38,19 @@ class ValueType(enum.Enum):
     DICT = "dict"
 
 
+# Types every language supports: scalars and one-dimensional lists of them.
+PORTABLE_VALUE_TYPES: tuple[ValueType, ...] = (
+    ValueType.INT,
+    ValueType.FLOAT,
+    ValueType.BOOL,
+    ValueType.STR,
+    ValueType.LIST_OF_INT,
+    ValueType.LIST_OF_FLOAT,
+    ValueType.LIST_OF_BOOL,
+    ValueType.LIST_OF_STR,
+)
+
+
 @dataclass(frozen=True)
 class Language:
     """A programming language problems can be authored in.
@@ -61,6 +74,8 @@ class Language:
             one string per function definition.
         syntax_precheck: Cheap host-side syntax check; returns an error message,
             or ``None`` when the code passes.
+        value_types: Parameter and return types signatures may use.
+        supports_suggested_trace: Whether the Suggested Trace hint applies.
     """
 
     key: str
@@ -78,6 +93,8 @@ class Language:
     function_stub: Callable[[str, str], str] = field(repr=False, compare=False)
     split_functions: Callable[[str], list[str]] = field(repr=False, compare=False)
     syntax_precheck: Callable[[str], str | None] = field(repr=False, compare=False)
+    value_types: tuple[ValueType, ...] = PORTABLE_VALUE_TYPES
+    supports_suggested_trace: bool = False
 
 
 _REGISTRY: dict[str, Language] = {}

@@ -8,6 +8,8 @@ import uuid
 from django.contrib.auth.models import User
 from django.db import models
 
+from purplex.problems_app.languages import DEFAULT_LANGUAGE
+
 
 class Submission(models.Model):
     """
@@ -61,6 +63,15 @@ class Submission(models.Model):
             ("function_redef", "Function Redefinition"),
         ],
         db_index=True,
+    )
+    # Copied from the problem at creation. No choices: it records history, and the
+    # value already passed Problem.programming_language validation. db_default
+    # keeps inserts that omit the column (e.g. older workers mid-deploy) valid.
+    programming_language = models.CharField(
+        max_length=20,
+        default=DEFAULT_LANGUAGE,
+        db_default=DEFAULT_LANGUAGE,
+        help_text="Programming language of the problem when this was submitted",
     )
 
     # Submission content

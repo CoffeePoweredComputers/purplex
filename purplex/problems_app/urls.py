@@ -83,6 +83,9 @@ from .views.instructor_views import (
     InstructorSubmissionDetailView,
 )
 
+# Programming language metadata
+from .views.language_views import ProgrammingLanguagesView
+
 # Probe views for Probeable Code problems
 from .views.probe_views import (
     ProbeHistoryView,
@@ -142,6 +145,11 @@ urlpatterns = [
     path(
         "activity-types/", ActivityTypesView.as_view(), name="activity_types"
     ),  # List registered types
+    path(
+        "programming-languages/",
+        ProgrammingLanguagesView.as_view(),
+        name="programming_languages",
+    ),
     path(
         "submissions/history/<slug:problem_slug>/",
         SubmissionHistoryView.as_view(),

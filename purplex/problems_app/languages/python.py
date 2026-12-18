@@ -6,7 +6,7 @@ byte-for-byte so Python problems behave exactly as before the registry.
 
 import re
 
-from .base import Language, register_language
+from .base import Language, ValueType, register_language
 
 _COMMENT_PREFIX = "#"
 
@@ -64,5 +64,7 @@ PYTHON = register_language(
         function_stub=_function_stub,
         split_functions=_split_functions,
         syntax_precheck=_syntax_precheck,
+        value_types=tuple(ValueType),
+        supports_suggested_trace=True,
     )
 )

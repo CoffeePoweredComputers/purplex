@@ -628,6 +628,7 @@ class AdminSubmissionListView(APIView):
                     ),
                     "course": submission.course.name if submission.course else None,
                     "submission_type": submission.submission_type,
+                    "programming_language": submission.programming_language,
                     "score": submission.score,
                     "status": submission.completion_status,
                     "comprehension_level": submission.comprehension_level,
@@ -816,6 +817,7 @@ class AdminSubmissionListView(APIView):
                         ),
                         "course": submission.course.name if submission.course else "",
                         "submission_type": submission.submission_type,
+                        "programming_language": submission.programming_language,
                         "raw_input": submission.raw_input,  # Original user input (code or natural language)
                         "processed_code": submission.processed_code,  # Final code that was executed
                         "score": submission.score,

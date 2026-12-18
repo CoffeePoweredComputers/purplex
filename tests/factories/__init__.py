@@ -449,6 +449,9 @@ class SubmissionFactory(DjangoModelFactory):
     problem = factory.SubFactory(EiplProblemFactory)
     problem_set = factory.SubFactory(ProblemSetFactory)
     submission_type = "eipl"
+    programming_language = factory.LazyAttribute(
+        lambda o: o.problem.programming_language
+    )
     raw_input = "The function doubles the input"
 
 
