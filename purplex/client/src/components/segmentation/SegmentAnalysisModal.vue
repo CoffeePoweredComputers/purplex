@@ -130,6 +130,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, toRef } from 'vue'
+import { readPreference, savePreference } from '@/utils/preferenceStorage'
 import { useI18n } from 'vue-i18n'
 import SegmentMapping from './SegmentMapping.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
@@ -217,7 +218,7 @@ function closeModal(): void {
 
 function setModalSize(sizeName: SizePreset): void {
   currentSize.value = sizeName
-  localStorage.setItem('segment-analysis-modal-size', sizeName)
+  savePreference('segment-analysis-modal-size', sizeName)
 
   // Handle fullscreen mode classes
   const modalContent = modalContentRef.value
@@ -267,7 +268,7 @@ function getExplanation(): string {
 
 // Load saved size preference on mount
 onMounted(() => {
-  const savedSize = localStorage.getItem('segment-analysis-modal-size') as SizePreset | null
+  const savedSize = readPreference('segment-analysis-modal-size') as SizePreset | null
   if (savedSize && sizePresets.value.find(s => s.name === savedSize)) {
     currentSize.value = savedSize
   }

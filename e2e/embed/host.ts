@@ -1,0 +1,104 @@
+import { expect, Frame, Page } from '@playwright/test';
+
+/**
+ * Cross-site embed harness.
+ *
+ * Purplex runs on APP_ORIGIN (the Vite dev server, which proxies /embed/ and
+ * /api/ to Django); the host pages in e2e/embed/host/ are served on
+ * HOST_ORIGIN by a plain static server:
+ *
+ *   python -m http.server 9000 --bind 127.0.0.1 --directory e2e/embed/host
+ *
+ * localhost and 127.0.0.1 are different sites, so the browser applies its
+ * third-party rules (cookies, storage partitioning) to the embed iframe.
+ *
+ * A host profile is one page in e2e/embed/host/ named <profile>.html that
+ * takes ?embed=<public_id>&app=<origin>, frames /embed/<public_id>/ in an
+ * iframe with id "purplex-embed", and records what it receives in
+ * window.__host. Add a profile by adding its page and its name below.
+ */
+export const APP_ORIGIN = 'http://localhost:5173';
+export const HOST_ORIGIN = 'http://127.0.0.1:9000';
+
+export type HostProfile = 'demo';
+
+/** Embeds seeded by `python manage.py seed_e2e_embeds` (public ids). */
+export const EMBEDS = {
+  eipl: 'e2e-eipl',
+  debugfix: 'e2e-debugfix',
+  cDebugfix: 'e2e-c-debugfix',
+  probeable: 'e2e-probeable',
+  inactive: 'e2e-inactive',
+} as const;
+
+/** Detail of a `purplex:score` event as embed.js dispatches it. */
+export interface HostScore {
+  score: number;
+  state: Record<string, unknown>;
+  score_token?: string;
+}
+
+export interface HostRecord {
+  scores: HostScore[];
+  subjects: string[];
+  loads: number;
+}
+
+/** URL of a host profile page framing embed `publicId`. */
+export function hostUrl(profile: HostProfile, publicId: string): string {
+  const query = new URLSearchParams({ embed: publicId, app: APP_ORIGIN });
+  return `${HOST_ORIGIN}/${profile}.html?${query}`;
+}
+
+/** The embed iframe element on the host page. */
+export function embedIframe(page: Page) {
+  return page.locator('iframe#purplex-embed');
+}
+
+/**
+ * Open host `profile` framing embed `publicId` and return the iframe's Frame
+ * once the iframe has fired its load event (as the host page sees it, which
+ * also happens when the browser refuses to frame the page).
+ */
+export async function openHost(
+  page: Page,
+  profile: HostProfile,
+  publicId: string,
+): Promise<Frame> {
+  await page.goto(hostUrl(profile, publicId));
+  expect(new URL(page.url()).origin).toBe(HOST_ORIGIN);
+  await expect.poll(async () => (await hostRecord(page)).loads, { timeout: 15_000 }).toBe(1);
+  const frame = await (await embedIframe(page).elementHandle())?.contentFrame();
+  if (!frame) {
+    throw new Error('openHost: the host page has no embed iframe');
+  }
+  return frame;
+}
+
+/** Press Start on the notice and wait for the problem's submit button. */
+export async function startEmbed(frame: Frame): Promise<void> {
+  await expect(frame.getByRole('heading', { name: 'Before you start' })).toBeVisible({
+    timeout: 15_000,
+  });
+  await frame.getByRole('button', { name: 'Start' }).click();
+  await expect(frame.locator('.embed-problem')).toBeVisible({ timeout: 15_000 });
+  await expect(frame.locator('#submitButton')).toBeVisible();
+}
+
+/** What the host page has recorded so far. */
+export async function hostRecord(page: Page): Promise<HostRecord> {
+  return page.evaluate(() => (window as unknown as { __host: HostRecord }).__host);
+}
+
+/** Wait for the n-th `purplex:score` event on the host page and return it. */
+export async function waitForScore(page: Page, count = 1, timeout = 60_000): Promise<HostScore> {
+  await expect
+    .poll(async () => (await hostRecord(page)).scores.length, { timeout })
+    .toBeGreaterThanOrEqual(count);
+  return (await hostRecord(page)).scores[count - 1];
+}
+
+/** Current pixel height of the embed iframe on the host page. */
+export async function iframeHeight(page: Page): Promise<number> {
+  return embedIframe(page).evaluate((el) => el.getBoundingClientRect().height);
+}

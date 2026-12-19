@@ -71,6 +71,39 @@ export default defineConfig({
       testDir: './e2e/permissions',
       use: chromeDesktop,
     },
+    // Cross-site embed harness (e2e/embed/host.ts): host pages on
+    // 127.0.0.1:9000 frame the app on localhost:5173. Chromium and Firefox
+    // run per PR; Firefox blocks third-party cookies (cookieBehavior 1) to
+    // prove the embed needs none. WebKit is not part of the per-PR run.
+    {
+      name: 'embed',
+      testDir: './e2e/embed',
+      use: chromeDesktop,
+    },
+    {
+      name: 'embed-firefox',
+      testDir: './e2e/embed',
+      use: {
+        ...devices['Desktop Firefox'],
+        viewport: { width: 1440, height: 900 },
+        launchOptions: {
+          firefoxUserPrefs: { 'network.cookie.cookieBehavior': 1 },
+        },
+      },
+    },
+    {
+      name: 'embed-webkit',
+      testDir: './e2e/embed',
+      use: {
+        ...devices['Desktop Safari'],
+        viewport: { width: 1440, height: 900 },
+      },
+    },
+    // Real Celery workers, not eager: the "embed real workers" CI job only.
+    {
+      name: 'embed-worker',
+      testDir: './e2e/embed-worker',
+    },
   ],
 
   // No webServer — start services manually via ./start.sh

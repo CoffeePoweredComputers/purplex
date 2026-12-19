@@ -1,0 +1,207 @@
+/**
+ * E2E: the anonymous demo embed on a foreign site (host profile "demo").
+ *
+ * The host page (e2e/embed/host/demo.html, http://127.0.0.1:9000) frames
+ * http://localhost:5173/embed/<public_id>/ and loads embed.js, so the embed
+ * runs as a third-party iframe. It authenticates with its embed token only
+ * (Authorization: Embed ...): the Firefox project blocks third-party cookies
+ * to prove no cookie is needed.
+ *
+ * Prerequisites (as in .github/workflows/e2e.yml, embed matrix entry):
+ *   1. Django on :8000 with DEMO_EMBED_ENABLED=true, CELERY_EAGER=true,
+ *      DOCKER_POOL_ENABLED=false, USE_MOCK_OPENAI=true and
+ *      DEMO_SUBMISSIONS_PER_VISITOR=2 (the tiny cap the cap test runs into;
+ *      the per-IP and hourly caps raised, every test is from 127.0.0.1)
+ *   2. Vite dev server on :5173
+ *   3. The host server on 127.0.0.1:9000 (see host.ts)
+ *   4. create_test_users, seed_e2e_data, then seed_e2e_embeds (which also
+ *      resets the demo counters, so every run starts with fresh caps)
+ *
+ * Every test opens a new browser context, so every test is a new visitor
+ * with its own token and its own per-visitor cap.
+ */
+
+import { test, expect, Frame, Page } from '@playwright/test';
+import { setAceEditorValue } from '../helpers/ace-editor';
+import { codeFeedback } from '../helpers/selectors';
+import {
+  APP_ORIGIN,
+  EMBEDS,
+  HOST_ORIGIN,
+  hostRecord,
+  iframeHeight,
+  openHost,
+  startEmbed,
+  waitForScore,
+} from './host';
+
+/** DEMO_SUBMISSIONS_PER_VISITOR in the E2E environment. */
+const VISITOR_CAP = 2;
+
+const GRADING_TIMEOUT = 60_000;
+
+const FIXED_SUM_TO_N = [
+  'def sum_to_n(n):',
+  '    total = 0',
+  '    for i in range(1, n + 1):',
+  '        total += i',
+  '    return total',
+].join('\n');
+
+const FIXED_SUM_ARRAY = [
+  'int sumArray(const int* nums, int nums_len) {',
+  '    int total = 0;',
+  '    for (int i = 0; i < nums_len; i++) {',
+  '        total += nums[i];',
+  '    }',
+  '    return total;',
+  '}',
+].join('\n');
+
+const SORTED = 'def mystery(lst):\n    return sorted(lst)';
+
+/** Put code in the problem's code editor and press Submit. */
+async function submitCode(frame: Frame, code: string): Promise<void> {
+  await setAceEditorValue(frame, '#codeEditor', code);
+  const submit = frame.locator('#submitButton');
+  await expect(submit).toBeEnabled();
+  await submit.click();
+}
+
+/** Type an explanation into the EiPL editor (keyboard input reaches the frame). */
+async function typeExplanation(page: Page, frame: Frame, text: string): Promise<void> {
+  await frame.locator('#promptEditor .ace_text-input').first().focus();
+  await page.keyboard.type(text, { delay: 5 });
+}
+
+/** The score event is in 0..1 and the embed's message stream reached the host. */
+async function expectScoreInRange(page: Page, count = 1): Promise<number> {
+  const { score } = await waitForScore(page, count, GRADING_TIMEOUT);
+  expect(typeof score).toBe('number');
+  expect(score).toBeGreaterThanOrEqual(0);
+  expect(score).toBeLessThanOrEqual(1);
+  return score;
+}
+
+test.describe('Demo embed on a foreign host', () => {
+  test('loads cross-site, shows the notice, then the problem; the iframe is resized', async ({
+    page,
+  }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.eipl);
+
+    // Two different sites: the host page and the framed Purplex page.
+    expect(new URL(page.url()).origin).toBe(HOST_ORIGIN);
+    expect(new URL(frame.url()).origin).toBe(APP_ORIGIN);
+    expect(frame.parentFrame()).toBe(page.mainFrame());
+
+    // The notice reports its height (lti.frameResize) and embed.js applies it.
+    await expect(frame.getByRole('heading', { name: 'Before you start' })).toBeVisible();
+    await expect.poll(async () => (await hostRecord(page)).subjects).toContain('lti.frameResize');
+    const noticeHeight = await iframeHeight(page);
+
+    await startEmbed(frame);
+    await expect(frame.locator('#promptEditor')).toBeVisible();
+
+    // The problem is much taller than the notice: the iframe grew with it.
+    await expect.poll(() => iframeHeight(page)).toBeGreaterThan(noticeHeight + 100);
+    expect((await hostRecord(page)).subjects).toContain('SPLICE.sendEvent');
+  });
+
+  test('EiPL: submit an explanation, see feedback, host gets a 0..1 score', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.eipl);
+    await startEmbed(frame);
+
+    await typeExplanation(
+      page,
+      frame,
+      'It adds up every number in the list and returns the total sum.',
+    );
+    const submit = frame.locator('#submitButton');
+    await expect(submit).toBeEnabled();
+    await submit.click();
+
+    await expectScoreInRange(page);
+    await expect(frame.locator('.feedback-container')).toBeVisible();
+    await expect(frame.locator('.generating-feedback-panel')).toHaveCount(0);
+    await expect(frame.getByText('CORRECTNESS')).toBeVisible();
+    // No embed error message (the feedback has alerts of its own).
+    await expect(frame.locator('.embed-message')).toHaveCount(0);
+  });
+
+  test('Debug-fix (Python): the fixed code passes every test, score 1', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.debugfix);
+    await startEmbed(frame);
+
+    await submitCode(frame, FIXED_SUM_TO_N);
+
+    expect(await expectScoreInRange(page)).toBe(1);
+    await expect(frame.locator(codeFeedback.summaryBar)).toBeVisible();
+    await expect(frame.locator(codeFeedback.failingCount)).toHaveText(/\b0 Failing/);
+  });
+
+  test('Debug-fix (C): the fixed code passes every test, score 1', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.cDebugfix);
+    await startEmbed(frame);
+
+    await submitCode(frame, FIXED_SUM_ARRAY);
+
+    expect(await expectScoreInRange(page)).toBe(1);
+    await expect(frame.locator(codeFeedback.summaryBar)).toBeVisible();
+    await expect(frame.locator(codeFeedback.failingCount)).toHaveText(/\b0 Failing/);
+  });
+
+  test('Probeable Code: probe the oracle, then submit code', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.probeable);
+    await startEmbed(frame);
+
+    const args = frame.locator('#probe-args');
+    await args.fill('[3, 1, 2]');
+    await expect(args).toHaveJSProperty('textContent', '[3, 1, 2]');
+    await frame.locator('button.probe-btn').click();
+    await expect(frame.locator('.probe-panel .fn-result')).toHaveText('[1,2,3]');
+
+    await submitCode(frame, SORTED);
+
+    expect(await expectScoreInRange(page)).toBe(1);
+    await expect(frame.locator(codeFeedback.ladder)).toBeVisible();
+    await expect(frame.locator(codeFeedback.pipFail)).toHaveCount(0);
+  });
+
+  test('the per-visitor cap shows "Demo limit reached for today."', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.debugfix);
+    await startEmbed(frame);
+
+    for (let n = 1; n <= VISITOR_CAP; n++) {
+      await submitCode(frame, FIXED_SUM_TO_N);
+      await expectScoreInRange(page, n);
+      await expect(frame.locator('#submitButton')).toBeEnabled();
+    }
+
+    await submitCode(frame, FIXED_SUM_TO_N);
+    await expect(frame.locator('.embed-message')).toHaveText('Demo limit reached for today.');
+    expect((await hostRecord(page)).scores).toHaveLength(VISITOR_CAP);
+  });
+});
+
+test.describe('Embeds that must not work', () => {
+  for (const [label, publicId] of [
+    ['an inactive embed', EMBEDS.inactive],
+    ['an unknown embed id', 'e2e-no-such-embed'],
+  ] as const) {
+    test(`${label} shows nothing usable`, async ({ page, request }) => {
+      const response = await request.get(`${APP_ORIGIN}/embed/${publicId}/`);
+      expect(response.status()).toBe(404);
+
+      const frame = await openHost(page, 'demo', publicId);
+      await expect(frame.getByRole('button', { name: 'Start' })).toHaveCount(0);
+      await expect(frame.locator('#embed-app')).toHaveCount(0);
+      await expect(frame.locator('#submitButton')).toHaveCount(0);
+
+      // Nor does the session API start a visit for it.
+      const session = await request.post(`${APP_ORIGIN}/api/embed/session/`, {
+        data: { public_id: publicId },
+      });
+      expect(session.status()).toBe(404);
+    });
+  }
+});

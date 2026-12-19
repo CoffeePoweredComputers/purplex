@@ -32,7 +32,7 @@
  * const code = await getAceEditorValue(page, '#codeEditor');
  */
 
-import { Page } from '@playwright/test';
+import { Frame, Page } from '@playwright/test';
 
 /**
  * Set the value of an Ace editor via Vue's v-model chain.
@@ -42,13 +42,13 @@ import { Page } from '@playwright/test';
  * `inputValue` triggers emit('update:modelValue') which Vue's
  * reactivity system properly tracks through the entire chain.
  *
- * @param page - Playwright page
+ * @param page - Playwright page, or the Frame of an embed iframe
  * @param containerSelector - CSS selector for the wrapper containing .ace_editor
  *   (e.g., '#codeEditor', '#promptEditor')
  * @param value - The text to set in the editor
  */
 export async function setAceEditorValue(
-  page: Page,
+  page: Page | Frame,
   containerSelector: string,
   value: string,
 ): Promise<void> {

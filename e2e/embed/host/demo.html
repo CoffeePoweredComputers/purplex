@@ -1,0 +1,59 @@
+<!doctype html>
+<!--
+  Host profile "demo": an outside page that embeds one Purplex demo problem
+  with the documented snippet (an iframe on /embed/<public_id>/ plus the
+  optional embed.js helper). Served on http://127.0.0.1:9000 while Purplex
+  runs on http://localhost:5173, so the iframe is cross-site.
+
+  Query: ?embed=<public_id>[&app=<Purplex origin>]
+
+  What the page saw is kept in window.__host for the tests:
+  - scores: detail of every `purplex:score` event (from embed.js)
+  - subjects: subject of every message the iframe posted
+  - loads: how many times the iframe fired its load event
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Embed host: demo</title>
+  <style>
+    body { margin: 16px; font-family: sans-serif; }
+    iframe { width: 100%; border: 1px solid; }
+  </style>
+</head>
+<body>
+  <h1>Host page (demo profile)</h1>
+  <div id="slot"></div>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var app = params.get('app') || 'http://localhost:5173';
+      var embed = params.get('embed') || '';
+
+      window.__host = { scores: [], subjects: [], loads: 0 };
+
+      window.addEventListener('message', function (event) {
+        if (event.origin === app && event.data && typeof event.data.subject === 'string') {
+          window.__host.subjects.push(event.data.subject);
+        }
+      });
+      document.addEventListener('purplex:score', function (event) {
+        window.__host.scores.push(event.detail);
+      });
+
+      var frame = document.createElement('iframe');
+      frame.id = 'purplex-embed';
+      frame.title = 'Purplex problem';
+      frame.style.height = '150px';
+      frame.addEventListener('load', function () { window.__host.loads += 1; });
+      frame.src = app + '/embed/' + encodeURIComponent(embed) + '/';
+      document.getElementById('slot').appendChild(frame);
+
+      var helper = document.createElement('script');
+      helper.src = app + '/embed.js';
+      helper.async = true;
+      document.body.appendChild(helper);
+    })();
+  </script>
+</body>
+</html>

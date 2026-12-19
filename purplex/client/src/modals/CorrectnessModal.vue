@@ -237,6 +237,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue'
+import { readPreference, savePreference } from '@/utils/preferenceStorage'
 import { useI18n } from 'vue-i18n'
 import Editor from '@/features/editor/Editor.vue'
 import { useFocusTrap } from '@/composables/useFocusTrap'
@@ -391,7 +392,7 @@ function closeModal(): void {
 
 function setModalSize(sizeName: SizePreset): void {
   currentSize.value = sizeName
-  localStorage.setItem('correctness-modal-size', sizeName)
+  savePreference('correctness-modal-size', sizeName)
 }
 
 function selectVersion(index: number): void {
@@ -429,7 +430,7 @@ watch(() => props.selectedVersion, (newVal) => {
 
 // Lifecycle
 onMounted(() => {
-  const savedSize = localStorage.getItem('correctness-modal-size') as SizePreset | null
+  const savedSize = readPreference('correctness-modal-size') as SizePreset | null
   if (savedSize && sizePresets.value.find(s => s.name === savedSize)) {
     currentSize.value = savedSize
   }
