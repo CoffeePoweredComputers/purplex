@@ -41,6 +41,7 @@ from purplex.submissions.models import (
     ActivityEvent,
     CodeVariation,
     HintActivation,
+    SegmentationAnalysis,
     Submission,
     TestExecution,
 )
@@ -567,6 +568,23 @@ class ActivityEventFactory(DjangoModelFactory):
     anonymous_user_id = factory.LazyAttribute(
         lambda o: AnonymizationService.anonymize_user_id(o.user) if o.user else ""
     )
+
+
+class SegmentationAnalysisFactory(DjangoModelFactory):
+    """Factory for SegmentationAnalysis model."""
+
+    class Meta:
+        model = SegmentationAnalysis
+
+    submission = factory.SubFactory(SubmissionFactory)
+    segment_count = 2
+    comprehension_level = "relational"
+    segments = factory.LazyFunction(lambda: [{"id": 1, "text": "doubles x"}])
+    code_mappings = factory.LazyFunction(lambda: {"1": [1]})
+    confidence_score = 0.9
+    processing_time_ms = 120
+    feedback_message = "Good high-level description."
+    passed = True
 
 
 class CodeVariationFactory(DjangoModelFactory):
