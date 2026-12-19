@@ -381,44 +381,60 @@ PERMISSIONS_POLICY = {
     "microphone": [],
 }
 
-# Content Security Policy (CSP)
-CSP_DEFAULT_SRC = ("'self'",)
-CSP_SCRIPT_SRC = (
-    "'self'",
-    "'unsafe-eval'",  # Needed for Ace Editor and Vue
-    "'unsafe-inline'",  # Needed for Firebase SDK inline scripts
-    "https://apis.google.com",  # Firebase/Google APIs
-    "https://accounts.google.com",  # Google Sign-In
-    "https://*.googleapis.com",  # Google services
-    "https://www.gstatic.com",  # Google static resources
-    "https://static.cloudflareinsights.com",  # Cloudflare monitoring
-)
-CSP_STYLE_SRC = (
-    "'self'",
-    "'unsafe-inline'",  # Needed for Vue dynamic styles
-    "https://fonts.googleapis.com",  # Google Fonts
-)
-CSP_IMG_SRC = ("'self'", "data:", "https:")
-CSP_CONNECT_SRC = (
-    "'self'",
-    "https://apis.google.com",  # Firebase API calls
-    "https://accounts.google.com",  # Google Auth
-    "https://*.googleapis.com",  # Google services
-    "https://identitytoolkit.googleapis.com",  # Firebase Auth
-    "https://securetoken.googleapis.com",  # Firebase tokens
-    "https://www.google.com",  # Google tracking/analytics
-    "https://*.purplex.org",  # Firebase auth subdomain
-)
-CSP_FONT_SRC = (
-    "'self'",
-    "https://fonts.gstatic.com",  # Google Fonts
-)
-CSP_FRAME_SRC = (
-    "'self'",
-    "https://accounts.google.com",  # Google Sign-In iframe
-    "https://*.purplex.org",  # Firebase auth subdomain (auth.purplex.org)
-    "https://pythontutor.com",  # Python Tutor debugger for hint visualization
-)
-CSP_OBJECT_SRC = ("'none'",)
-CSP_BASE_URI = ("'self'",)
-CSP_FORM_ACTION = ("'self'",)
+# Content Security Policy (CSP), django-csp 4 format. Report-only: the policy
+# had never been enforced (it used django-csp 3 names, which version 4 ignores),
+# so browsers only report, in the console, what it would block. Enforce it by
+# renaming the setting to CONTENT_SECURITY_POLICY once production shows no
+# violations for legitimate traffic.
+CONTENT_SECURITY_POLICY_REPORT_ONLY = {
+    "DIRECTIVES": {
+        "default-src": ["'self'"],
+        "script-src": [
+            "'self'",
+            "'unsafe-eval'",  # Needed for Ace Editor and Vue
+            "'unsafe-inline'",  # Needed for Firebase SDK inline scripts
+            "https://apis.google.com",  # Firebase/Google APIs
+            "https://accounts.google.com",  # Google Sign-In
+            "https://*.googleapis.com",  # Google services
+            "https://www.gstatic.com",  # Google static resources
+            "https://static.cloudflareinsights.com",  # Cloudflare monitoring
+            "https://cdn.jsdelivr.net",  # Ace basePath in the admin editors
+        ],
+        "worker-src": [
+            "'self'",
+            "blob:",  # Ace starts its syntax-check workers from blob URLs
+            "https://cdn.jsdelivr.net",  # Ace basePath in the admin editors
+        ],
+        "style-src": [
+            "'self'",
+            "'unsafe-inline'",  # Needed for Vue dynamic styles
+            "https://fonts.googleapis.com",  # Google Fonts
+        ],
+        "img-src": ["'self'", "data:", "https:"],
+        "connect-src": [
+            "'self'",
+            "https://apis.google.com",  # Firebase API calls
+            "https://accounts.google.com",  # Google Auth
+            "https://*.googleapis.com",  # Google services
+            "https://identitytoolkit.googleapis.com",  # Firebase Auth
+            "https://securetoken.googleapis.com",  # Firebase tokens
+            "https://www.google.com",  # Google tracking/analytics
+            "https://*.purplex.org",  # Firebase auth subdomain
+            "https://cloudflareinsights.com",  # Cloudflare beacon reports
+        ],
+        "font-src": [
+            "'self'",
+            "https://fonts.gstatic.com",  # Google Fonts
+        ],
+        "frame-src": [
+            "'self'",
+            "https://accounts.google.com",  # Google Sign-In iframe
+            "https://*.purplex.org",  # Firebase auth subdomain (auth.purplex.org)
+            "https://*.firebaseapp.com",  # Firebase authDomain (default)
+            "https://pythontutor.com",  # Python Tutor debugger for hints
+        ],
+        "object-src": ["'none'"],
+        "base-uri": ["'self'"],
+        "form-action": ["'self'"],
+    },
+}
