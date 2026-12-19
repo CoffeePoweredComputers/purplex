@@ -222,11 +222,13 @@ const modalStyle = computed(() => {
   if (!preset) {
     return {}
   }
+  // A preset never makes the modal larger than the window (a short laptop
+  // screen, an embed frame): its header and close button stay on screen.
   return {
     '--modal-width': preset.width,
     '--modal-height': preset.height,
-    '--modal-max-width': preset.name === 'fullscreen' ? '100%' : preset.width,
-    '--modal-max-height': preset.name === 'fullscreen' ? '100%' : preset.height,
+    '--modal-max-width': preset.name === 'fullscreen' ? '100%' : `min(${preset.width}, 95vw)`,
+    '--modal-max-height': preset.name === 'fullscreen' ? '100%' : `min(${preset.height}, 90vh)`,
   }
 })
 

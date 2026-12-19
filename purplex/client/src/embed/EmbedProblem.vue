@@ -362,6 +362,15 @@ onBeforeUnmount(() => {
   overscroll-behavior: contain;
 }
 
+/*
+ * Nothing in a pane shrinks to the pane's height: the pane scrolls instead.
+ * The feedback components' roots clip their overflow, so a shrunk root would
+ * hide every test result below the fold with no way to reach it.
+ */
+.embed-pane > * {
+  flex-shrink: 0;
+}
+
 /* Tabs (narrow frame), styled like the version pills of CorrectnessModal */
 .embed-tabs {
   display: flex;
@@ -400,8 +409,10 @@ onBeforeUnmount(() => {
 /*
  * The answer input takes the rest of the pane, and its editor grows to fill
  * it instead of keeping the input's fixed height (300px code, 100px prose).
- * With a zero basis the editor's own height no longer counts; it never gets
- * smaller than 6rem, and the pane scrolls when even that does not fit.
+ * With a zero basis the editor's own height no longer counts. It never gets
+ * smaller than 6rem, and a code editor never smaller than half the frame, so
+ * a long description above cannot squeeze the code into a few lines; the
+ * pane scrolls instead.
  * Ace re-measures itself when its element resizes (vue3-ace-editor).
  */
 .embed-input {
@@ -423,6 +434,10 @@ onBeforeUnmount(() => {
 .embed-input :deep(.prompt-editor-wrapper) > .ace_editor {
   flex: 1 0 0;
   min-height: 6rem;
+}
+
+.embed-input :deep(.code-editor-wrapper) > .ace_editor {
+  min-height: max(6rem, 50vh);
 }
 
 .section-header {

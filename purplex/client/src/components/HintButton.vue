@@ -704,10 +704,14 @@ export default {
   background: var(--color-bg-panel);
   border-radius: 8px;
   box-shadow: var(--shadow-base);
-  min-width: 350px;
-  max-width: 450px;
+
+  /* Never wider or taller than a small window (an embed frame): the menu
+     keeps a 20px margin, as calculateMenuPosition does, and scrolls. */
+  min-width: min(350px, calc(100vw - 40px));
+  max-width: min(450px, calc(100vw - 40px));
+  max-height: calc(100vh - 40px);
   z-index: 1000;
-  overflow: hidden;
+  overflow: hidden auto;
 }
 
 .hint-menu-header {

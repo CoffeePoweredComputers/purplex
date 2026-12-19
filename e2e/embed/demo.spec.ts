@@ -271,6 +271,33 @@ test.describe('Embed layout on the host page', () => {
     ).toBe(true);
   });
 
+  test('results taller than the frame scroll inside the Results pane', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.cDebugfix, { frameWidth: 360 });
+    await startEmbed(frame);
+
+    // A compile error fails every test with the compiler's output: far
+    // more than one frame of results.
+    await submitCode(frame, 'int sumArray(const int* nums, int nums_len) {\n    return nums_len +;\n}');
+    await expectScoreInRange(page);
+    const pane = frame.locator('#embed-pane-results');
+    await expect(pane).toBeVisible();
+    await expect(frame.locator(codeFeedback.summaryBar)).toBeVisible();
+
+    // The pane scrolls, and scrolled to its end it shows the end of the
+    // feedback: nothing is cut off out of reach.
+    const reach = await pane.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+      const feedback = el.firstElementChild as HTMLElement;
+      return {
+        scrolls: el.scrollHeight > el.clientHeight,
+        hiddenBelow: feedback.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+      };
+    });
+    expect(reach.scrolls).toBe(true);
+    expect(reach.hiddenBelow).toBeLessThanOrEqual(1);
+    expect(await iframeHeight(page)).toBe(DEFAULT_FRAME_HEIGHT);
+  });
+
   for (const [query, system, expected] of [
     ['theme=light', 'dark', 'light'],
     ['theme=dark', 'light', 'dark'],
