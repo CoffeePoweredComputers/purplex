@@ -156,8 +156,9 @@ urlpatterns = [
         name="submission_history",
     ),
     # SSE endpoints for real-time updates
-    path("tasks/<str:task_id>/stream/", CleanTaskSSEView.as_view(), name="task_stream"),
+    # The batch route must come first: <str:task_id> would also match "batch".
     path("tasks/batch/stream/", CleanBatchSSEView.as_view(), name="task_batch_stream"),
+    path("tasks/<str:task_id>/stream/", CleanTaskSSEView.as_view(), name="task_stream"),
     # Progress endpoints
     path("progress/", UserProgressView.as_view(), name="user_progress_all"),
     path(

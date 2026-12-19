@@ -28,8 +28,8 @@ class TestResearchExportEndpointActivityEvents:
 
     def test_export_endpoint_includes_activity_events(self, admin_client):
         """Research export response includes activity_events key."""
-        ActivityEventFactory(event_type="probe.execute")
-        ActivityEventFactory(event_type="hint.view")
+        ActivityEventFactory(user__research_consent=True, event_type="probe.execute")
+        ActivityEventFactory(user__research_consent=True, event_type="hint.view")
 
         url = reverse("research_export")
         response = admin_client.get(url)
@@ -41,9 +41,9 @@ class TestResearchExportEndpointActivityEvents:
 
     def test_export_endpoint_event_type_filter(self, admin_client):
         """event_types query param filters activity events."""
-        ActivityEventFactory(event_type="probe.execute")
-        ActivityEventFactory(event_type="hint.view")
-        ActivityEventFactory(event_type="refute.attempt")
+        ActivityEventFactory(user__research_consent=True, event_type="probe.execute")
+        ActivityEventFactory(user__research_consent=True, event_type="hint.view")
+        ActivityEventFactory(user__research_consent=True, event_type="refute.attempt")
 
         url = reverse("research_export")
         response = admin_client.get(url, {"event_types": "probe.execute"})
@@ -54,9 +54,9 @@ class TestResearchExportEndpointActivityEvents:
 
     def test_export_endpoint_multiple_event_types(self, admin_client):
         """Comma-separated event_types filters multiple types."""
-        ActivityEventFactory(event_type="probe.execute")
-        ActivityEventFactory(event_type="hint.view")
-        ActivityEventFactory(event_type="refute.attempt")
+        ActivityEventFactory(user__research_consent=True, event_type="probe.execute")
+        ActivityEventFactory(user__research_consent=True, event_type="hint.view")
+        ActivityEventFactory(user__research_consent=True, event_type="refute.attempt")
 
         url = reverse("research_export")
         response = admin_client.get(url, {"event_types": "probe.execute,hint.view"})

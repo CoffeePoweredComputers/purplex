@@ -11,6 +11,11 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html', 'lcov'],
+      // Only app source. Without this, v8 also reports Vite virtual modules
+      // such as "\0vite/dynamic-import-helper.js" (pulled in by the locale
+      // loader's import() in src/i18n), and the html reporter cannot write a
+      // path containing a null byte. It also kept dist/ and configs out.
+      include: ['src/**/*.{ts,vue}'],
       exclude: [
         'node_modules/',
         'src/**/*.d.ts',

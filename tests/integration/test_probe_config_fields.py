@@ -41,9 +41,9 @@ class TestProbeableCodeProblemFields:
     def test_probe_config_defaults(self):
         problem = ProbeableCodeProblemFactory()
         for field, expected in PROBE_DEFAULTS.items():
-            assert (
-                getattr(problem, field) == expected
-            ), f"{field}: expected {expected}, got {getattr(problem, field)}"
+            assert getattr(problem, field) == expected, (
+                f"{field}: expected {expected}, got {getattr(problem, field)}"
+            )
 
     def test_probe_config_custom_values(self):
         problem = ProbeableCodeProblemFactory(
@@ -87,9 +87,9 @@ class TestProbeableSpecProblemFields:
 
         for field, expected in PROBE_DEFAULTS.items():
             model_field = ProbeableSpecProblem._meta.get_field(field)
-            assert (
-                model_field.default == expected
-            ), f"{field}: model default {model_field.default}, expected {expected}"
+            assert model_field.default == expected, (
+                f"{field}: model default {model_field.default}, expected {expected}"
+            )
 
     def test_probe_config_custom_values(self):
         problem = ProbeableSpecProblemFactory(
@@ -139,6 +139,6 @@ class TestProbeFieldsParity:
         for field in PROBE_FIELDS:
             code_default = ProbeableCodeProblem._meta.get_field(field).default
             spec_default = ProbeableSpecProblem._meta.get_field(field).default
-            assert (
-                code_default == spec_default
-            ), f"{field}: Code default={code_default}, Spec default={spec_default}"
+            assert code_default == spec_default, (
+                f"{field}: Code default={code_default}, Spec default={spec_default}"
+            )

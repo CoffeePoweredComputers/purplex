@@ -2,9 +2,11 @@
 Repository for User model data access.
 """
 
+import uuid
 from typing import Any
 
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.db.models import Q, QuerySet
 
 from purplex.problems_app.repositories.base_repository import BaseRepository
@@ -144,6 +146,32 @@ class UserRepository(BaseRepository):
         return User.objects.create_user(
             username=username, email=email, password=password, **kwargs
         )
+
+    @classmethod
+    @transaction.atomic
+    def create_demo_user(cls) -> User:
+        """Create a throwaway account for one anonymous demo-embed visitor.
+
+        No usable password, no Firebase account (``firebase_uid`` is
+        ``demo:<uuid>``), and a unique non-routable email (``.invalid``,
+        RFC 2606): auth_user.email is unique (migration 0006), so an empty
+        email would collide from the second visitor on.
+
+        Returns:
+            The new User, with ``profile.account_kind == "demo"``.
+        """
+        from purplex.users_app.models import AccountKind, UserProfile
+
+        uid = str(uuid.uuid4())
+        user = User(
+            username=f"demo_{uid.replace('-', '')}", email=f"{uid}@demo.invalid"
+        )
+        user.set_unusable_password()
+        user.save()
+        UserProfile.objects.create(
+            user=user, firebase_uid=f"demo:{uid}", account_kind=AccountKind.DEMO
+        )
+        return user
 
     @classmethod
     def get_by_role(cls, role: str) -> QuerySet:

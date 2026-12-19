@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "purplex.problems_app",
     "purplex.users_app",
     "purplex.submissions",  # New clean submission system
+    "purplex.embed",  # Embeddable problems (anonymous demo)
 ]
 
 MIDDLEWARE = [
@@ -56,6 +57,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "purplex.users_app.middleware.audit_middleware.AuditMiddleware",
+    # Deny by default for embed credentials: an "Authorization: Embed" request
+    # reaches only the views in purplex/embed/scope.py, for its own problem.
+    "purplex.embed.middleware.EmbedScopeMiddleware",
 ]
 
 ROOT_URLCONF = "purplex.urls"
@@ -186,6 +190,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # REST Framework configuration
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
+        # Only answers "Authorization: Embed ..."; returns None for anything
+        # else, so Bearer/Token/SSE/service-account auth is unchanged.
+        "purplex.embed.authentication.EmbedAuthentication",
         "purplex.users_app.authentication.PurplexAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
@@ -282,8 +289,74 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = config.celery_task_time_limit
 CELERY_TASK_SOFT_TIME_LIMIT = config.celery_task_soft_time_limit
 
-# No CELERY_TASK_ROUTES: workers are started without -Q and consume only the
-# default queue, so a task routed to any other queue is never run.
+# No CELERY_TASK_ROUTES: every task goes to the default queue ("celery"),
+# which the main worker consumes (it runs without -Q). The one exception is
+# per call: handlers/base.py::enqueue sends a submission pipeline to
+# context["celery_queue"] when set, which is DEMO_CELERY_QUEUE for demo
+# visitors. Only the celery-demo worker (-Q demo, config/docker/production.yml)
+# consumes that queue; without it running, demo tasks wait in Redis forever.
+
+# Embeddable demo (docs/deployment/CONFIGURATION.md). Off by default: with the
+# flag off every embed endpoint refuses and nothing is sent to the demo queue.
+DEMO_EMBED_ENABLED = config.get_bool("DEMO_EMBED_ENABLED", False)
+# Celery queue for demo visitors' submissions, consumed only by celery-demo.
+DEMO_CELERY_QUEUE = config.get("DEMO_CELERY_QUEUE", "demo")
+# Demo submissions are refused (503) while more than this many tasks wait in
+# the demo queue, so a stopped or swamped demo worker does not strand them.
+DEMO_QUEUE_MAX_DEPTH = config.get_int("DEMO_QUEUE_MAX_DEPTH", 50)
+# Demo accounts (UserProfile.account_kind="demo") and their data are
+# hard-deleted this many days after the account was created (beat task
+# cleanup.purge_demo_users, daily).
+DEMO_RETENTION_DAYS = config.get_int("DEMO_RETENTION_DAYS", 30)
+
+# Embed visitor tokens ("Authorization: Embed <token>", purplex/embed/): HS256,
+# signed with a key derived from EMBED_TOKEN_SECRET, or from SECRET_KEY when
+# that is unset, so a token signed for anything else never verifies.
+EMBED_TOKEN_SECRET = config.get("EMBED_TOKEN_SECRET", "")
+EMBED_TOKEN_TTL_SECONDS = 2 * 60 * 60
+
+# Demo caps, counted in Redis (rate-limit client, db 2). A cap that is hit
+# answers 429 with code "demo_limit_reached"; if Redis cannot be reached the
+# demo refuses (503) instead of running uncounted. Normal users are unaffected.
+# The per-IP defaults leave room for one classroom behind a shared address.
+DEMO_SESSIONS_PER_IP_PER_HOUR = config.get_int("DEMO_SESSIONS_PER_IP_PER_HOUR", 60)
+# All new demo sessions per hour. Each creates a user row, so this bounds row
+# growth even when the per-IP cap is evaded.
+DEMO_SESSIONS_PER_HOUR = config.get_int("DEMO_SESSIONS_PER_HOUR", 200)
+DEMO_SUBMISSIONS_PER_VISITOR = config.get_int("DEMO_SUBMISSIONS_PER_VISITOR", 30)
+DEMO_SUBMISSIONS_PER_IP_PER_DAY = config.get_int("DEMO_SUBMISSIONS_PER_IP_PER_DAY", 300)
+# All demo submissions per UTC day. Each one may cost real LLM calls, so the
+# value cannot be raised above DEMO_DAILY_SUBMISSION_CAP_MAX by configuration.
+DEMO_DAILY_SUBMISSION_CAP_MAX = 2000
+DEMO_DAILY_SUBMISSION_CAP = config.get_int("DEMO_DAILY_SUBMISSION_CAP", 500)
+if not 0 <= DEMO_DAILY_SUBMISSION_CAP <= DEMO_DAILY_SUBMISSION_CAP_MAX:
+    raise ValueError(
+        f"DEMO_DAILY_SUBMISSION_CAP must be between 0 and "
+        f"{DEMO_DAILY_SUBMISSION_CAP_MAX}, not {DEMO_DAILY_SUBMISSION_CAP}"
+    )
+DEMO_PROBES_PER_VISITOR = config.get_int("DEMO_PROBES_PER_VISITOR", 200)
+DEMO_PROBES_PER_IP_PER_DAY = config.get_int("DEMO_PROBES_PER_IP_PER_DAY", 600)
+DEMO_DAILY_PROBE_CAP = config.get_int("DEMO_DAILY_PROBE_CAP", 5000)
+# Largest answer (raw_input, UTF-8 bytes) a demo visitor may submit.
+DEMO_MAX_INPUT_BYTES = config.get_int("DEMO_MAX_INPUT_BYTES", 4096)
+
+# Longest a task's SSE stream stays open (purplex/problems_app/views/sse.py).
+# The normal limit matches nginx's proxy_read_timeout for the stream location;
+# demo visitors' streams are closed much sooner.
+SSE_MAX_STREAM_SECONDS = 3600
+DEMO_SSE_MAX_STREAM_SECONDS = config.get_int("DEMO_SSE_MAX_STREAM_SECONDS", 600)
+
+# Which proxy headers get_client_ip trusts (users_app/utils/request_helpers.py,
+# docs/deployment/CONFIGURATION.md "Client IP"). "x-forwarded-for" is the
+# behaviour before this setting existed (first X-Forwarded-For entry, which a
+# client can forge); "none" trusts no header (REMOTE_ADDR only); "cloudflare"
+# trusts CF-Connecting-IP only when nginx's real_ip module accepted it.
+TRUSTED_PROXY_MODE = config.get("TRUSTED_PROXY_MODE", "x-forwarded-for").strip()
+if TRUSTED_PROXY_MODE not in ("x-forwarded-for", "none", "cloudflare"):
+    raise ValueError(
+        "TRUSTED_PROXY_MODE must be x-forwarded-for, none or cloudflare, "
+        f"not {TRUSTED_PROXY_MODE!r}"
+    )
 
 # AI Configuration (OpenAI SDK — works with any OpenAI-compatible API)
 OPENAI_API_KEY = config.openai_api_key
@@ -336,8 +409,10 @@ PRIVACY_ENABLE_AI_CONSENT_GATE = True  # Block AI calls without consent
 # Limits for the in-request oracle subprocess used by probeable-code probes and
 # refute counterexamples (purplex/problems_app/services/oracle_sandbox.py).
 # MAX_CONCURRENT is per worker process: with 4 gunicorn workers the worst case
-# is 4 * MAX_CONCURRENT * MEMORY_MB of address space, which must fit inside the
-# app container's memory limit (3584M in config/docker/production.yml).
+# is 4 * (MAX_CONCURRENT + 1) * MEMORY_MB of address space (the + 1 is the
+# separate slot for demo visitors' probes, DEMO_MAX_CONCURRENT in
+# probe_service.py), which must fit inside the app container's memory limit
+# (3584M in config/docker/production.yml).
 PROBE_SANDBOX = {
     "TIMEOUT_SECONDS": 3,
     "CPU_SECONDS": 2,

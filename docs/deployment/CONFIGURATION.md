@@ -140,6 +140,30 @@ Connection reuse is not configurable from the environment: `purplex/settings/bas
 
 **Worker Count**: Set via Docker Compose `CELERY_WORKERS` environment variable
 
+#### Demo queue (embedded demo)
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DEMO_EMBED_ENABLED` | No | `false` | Feature flag for the anonymous embedded demo. While off, every embed endpoint refuses and nothing is sent to the demo queue |
+| `DEMO_CELERY_QUEUE` | No | `demo` | Celery queue for demo visitors' submissions. Must match the `-Q` of the `celery-demo` worker |
+| `DEMO_QUEUE_MAX_DEPTH` | No | `50` | Demo submissions are refused (503) while more than this many tasks wait in the demo queue (`LLEN` of the queue's Redis list), or when Redis is unreachable |
+| `DEMO_RETENTION_DAYS` | No | `30` | Demo accounts (`account_kind="demo"`) are hard-deleted with their submissions and progress this many days after they were created, by the daily beat task `cleanup.purge_demo_users`. Demo accounts are never in research exports, admin submission lists or instructor analytics |
+| `EMBED_TOKEN_SECRET` | No | (derived from `DJANGO_SECRET_KEY`) | Signs embed visitor tokens (HS256, 2 h). Changing it ends every visitor session |
+| `DEMO_SESSIONS_PER_IP_PER_HOUR` | No | `60` | New demo visitor sessions per client IP per hour |
+| `DEMO_SESSIONS_PER_HOUR` | No | `200` | All new demo visitor sessions per hour. Each session creates a user row, so this bounds row growth whatever the client IP |
+| `DEMO_SUBMISSIONS_PER_VISITOR` | No | `30` | Submissions per demo visitor |
+| `DEMO_SUBMISSIONS_PER_IP_PER_DAY` | No | `300` | Demo submissions per client IP per UTC day |
+| `DEMO_DAILY_SUBMISSION_CAP` | No | `500` | All demo submissions per UTC day (Redis key `demo:subs:<date>`, counted before the submission row is created). Values above 2,000 stop the app from starting |
+| `DEMO_PROBES_PER_VISITOR` | No | `200` | Probes per demo visitor |
+| `DEMO_PROBES_PER_IP_PER_DAY` | No | `600` | Demo probes per client IP per UTC day |
+| `DEMO_DAILY_PROBE_CAP` | No | `5000` | All demo probes (Probeable problems) per UTC day |
+| `DEMO_MAX_INPUT_BYTES` | No | `4096` | Largest answer a demo visitor may submit |
+| `DEMO_SSE_MAX_STREAM_SECONDS` | No | `600` | A demo visitor's result stream closes after this long (other users: 3,600 s) |
+
+The caps are counted in Redis (the rate-limit database, db 2) whatever `RATE_LIMIT_ENABLED` says. A cap that is hit answers 429 with code `demo_limit_reached`; if Redis cannot be reached, demo requests are refused with 503 (`demo_unavailable`). A refused request counts against no cap, so a visitor or address over its own cap cannot use up the shared daily caps. Per-IP caps rely on the client IP (`TRUSTED_PROXY_MODE`, below) and count IPv6 addresses per /64. Production refuses to start with `DEMO_EMBED_ENABLED` on and `TRUSTED_PROXY_MODE=x-forwarded-for`. Demo probes run the oracle in the app container in their own pool of one slot per gunicorn worker, never in the slots enrolled students use. Embeds are created and switched off in the Django admin (`/django-admin/embed/embed/`); a demo embed needs a problem set containing its problem, because every submission row is recorded under a problem set.
+
+Every task goes to the default queue `celery`, which the main `celery` worker consumes (it runs without `-Q`). Only demo submissions go elsewhere: the submission handlers send them to `DEMO_CELERY_QUEUE`, consumed only by the `celery-demo` worker (`-Q demo -n demo@%h`) in `config/docker/production.yml`. That worker uses its own Docker daemon `dind-demo` and sets tighter sandbox limits through the same variables as the main worker: `DOCKER_POOL_SIZE=2`, `CODE_EXEC_MAX_TIME=3`, `CODE_EXEC_MAX_MEMORY=128m`, `CODE_EXEC_MAX_CPU=25`, `RATE_LIMIT_SUBMIT_PER_MINUTE=6`, and task limits of 300 s / 240 s. If the demo worker is not running, demo tasks wait in Redis until the depth guard starts refusing new ones. The sandbox image must exist in `dind-demo` too: after the main site is up, CD starts `dind-demo`, runs `build_sandbox_image` with `DOCKER_HOST=tcp://dind-demo:2375`, then starts `celery-demo`, in a step that is allowed to fail so the demo can never keep the main site down.
+
 ---
 
 ### External Services
@@ -226,6 +250,60 @@ CSRF_TRUSTED_ORIGINS=https://purplex.example.com,https://api.purplex.example.com
 CORS_ALLOWED_ORIGINS=http://purplex.example.com
 CSRF_TRUSTED_ORIGINS=http://purplex.example.com
 ```
+
+#### Client IP
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `TRUSTED_PROXY_MODE` | No | `x-forwarded-for` | Which proxy headers decide a request's client IP (auth-failure lockout, service-account rate limit, audit and consent records, and the embed's per-IP caps). `x-forwarded-for`: first `X-Forwarded-For` entry, as before this setting existed; any client can forge it. `none`: `REMOTE_ADDR` only; behind nginx that is nginx's address, so every client shares one IP and one client's failed logins lock everyone out. `cloudflare`: the `X-Real-IP` nginx sets, which is `CF-Connecting-IP` only when nginx's real_ip module accepted it |
+
+The client IP is only as good as the proxy chain. Before setting
+`TRUSTED_PROXY_MODE=cloudflare`, the owner must confirm, on the server and in the
+Cloudflare dashboard (the repository cannot show these):
+
+1. `purplex.org` is proxied by Cloudflare (orange cloud). The repository only
+   suggests it: nginx uses a Cloudflare Origin Certificate (`nginx/nginx.conf`)
+   and the CSP settings allowed the Cloudflare beacon (`static.cloudflareinsights.com`).
+2. What forwards traffic to the nginx container. It is published on
+   `127.0.0.1:8080` and `127.0.0.1:8443` only (`config/docker/production.yml`),
+   so a host-level proxy or a `cloudflared` tunnel sits in front of it, and
+   nginx sees that forwarder (as the Docker network gateway), not Cloudflare.
+3. That forwarder accepts connections from Cloudflare only (firewall or
+   `cloudflared`) and passes `CF-Connecting-IP` through unchanged.
+
+Then, in one reviewed change:
+
+1. Uncomment `include /etc/nginx/sites-available/cloudflare-real-ip.conf;` in
+   `nginx/nginx.conf`. Re-check the ranges in that file against
+   https://www.cloudflare.com/ips/. If a forwarder sits in front (point 2), add a
+   `set_real_ip_from` line for the address nginx sees for it; without that the
+   include changes nothing.
+2. Set `TRUSTED_PROXY_MODE=cloudflare`.
+3. Verify: the nginx access log's first field shows visitors' addresses, not
+   Cloudflare's or the gateway's, and Django logs no
+   `CF-Connecting-IP differs from X-Real-IP` warning for ordinary traffic.
+
+The include also changes nginx's own per-IP `limit_req`/`limit_conn` zones,
+which today count the forwarder's address. Do not enable the embedded demo
+(`DEMO_EMBED_ENABLED`) before this is done: its per-IP caps depend on it.
+Production refuses to start with the demo on and `TRUSTED_PROXY_MODE=x-forwarded-for`.
+
+#### Framing
+
+Every response forbids framing (`X-Frame-Options: DENY` from Django, `SAMEORIGIN`
+from nginx), except `/embed/<public_id>/`: Django sends no `X-Frame-Options` and a
+`Content-Security-Policy` with `frame-ancestors https:` (plus
+`http://localhost:*` and `http://127.0.0.1:*` when `DEBUG`), and nginx serves it
+from `location /embed/` without `X-Frame-Options`. No site-wide CSP is sent
+(`CONTENT_SECURITY_POLICY` is unset; see the comment in
+`purplex/settings/production.py`).
+
+The page itself is the Vite embed entry (`purplex/client/embed.html`), built by
+`yarn build` into `dist/embed.html` and `dist/assets/embed-*` (a separate build,
+`vite.embed.config.ts`, sharing no chunk with the app). Django answers 503 if
+`dist/embed.html` is missing. In development Django serves the source
+`embed.html` and the Vite dev server proxies `/embed/` to Django, so open
+`http://localhost:5173/embed/<public_id>/`.
 
 ---
 

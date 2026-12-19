@@ -286,6 +286,65 @@ class DataDeletionService:
         return True
 
     @classmethod
+    def get_demo_user_ids_to_purge(cls, older_than_days: int) -> list[int]:
+        """Ids of demo accounts created more than ``older_than_days`` ago."""
+        from ..models import AccountKind, UserProfile
+
+        cutoff = timezone.now() - timedelta(days=older_than_days)
+        return list(
+            UserProfile.objects.filter(
+                account_kind=AccountKind.DEMO, user__date_joined__lt=cutoff
+            ).values_list("user_id", flat=True)
+        )
+
+    @classmethod
+    def purge_demo_user(cls, user_id: int) -> dict:
+        """
+        Hard-delete one anonymous demo account and everything it produced.
+
+        Unlike execute_hard_deletion(), nothing is kept for research: demo
+        accounts are never exported, so their submissions (with test runs,
+        hint activations, variations, segmentation and feedback, all CASCADE)
+        and progress rows are deleted, not anonymized. A demo account has no
+        Firebase account, so Firebase is never called.
+
+        Two rows outlive the user by design, de-identified by SET_NULL: the
+        append-only UserConsent trail (GDPR Art. 7) and ActivityEvent rows,
+        whose database trigger blocks DELETE. Research exports leave out both
+        (no user, so no verifiable consent).
+
+        Refuses any account that is not a demo account.
+        """
+        from purplex.problems_app.models import UserProgress
+        from purplex.submissions.models import Submission
+
+        from ..models import AccountKind, UserProfile
+
+        with transaction.atomic():
+            profile = (
+                UserProfile.objects.select_for_update()
+                .select_related("user")
+                .filter(user_id=user_id)
+                .first()
+            )
+            if profile is None:
+                return {"status": "not_found", "user_id": user_id}
+            if profile.account_kind != AccountKind.DEMO:
+                raise ValueError(f"User {user_id} is not a demo account")
+
+            user = profile.user
+            stats = {
+                "submissions_deleted": Submission.objects.filter(user=user).delete()[0],
+                "progress_deleted": UserProgress.objects.filter(user=user).delete()[0],
+            }
+            # Profile, problem-set progress, snapshots, enrollments, age
+            # verification and nominee go with the user (CASCADE).
+            user.delete()
+
+        logger.info(f"Purged demo user id={user_id}: {stats}")
+        return {"status": "deleted", "user_id": user_id, "stats": stats}
+
+    @classmethod
     def get_accounts_pending_deletion(cls):
         """
         Get all accounts whose grace period has expired and are ready

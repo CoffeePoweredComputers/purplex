@@ -47,6 +47,18 @@ function setTheme(preference: ThemePreference): void {
   applyTheme(effectiveTheme.value)
 }
 
+/**
+ * Use `preference` on this page without saving it. For the embed page, which
+ * follows its host (a `?theme=` override or the system setting) and must not
+ * change the theme the visitor chose in the app.
+ */
+export function setPageTheme(preference: ThemePreference): void {
+  theme.value = preference
+  effectiveTheme.value = resolveTheme(preference)
+  applyTheme(effectiveTheme.value)
+  initialize()
+}
+
 function initialize(): void {
   if (initialized) {
     return

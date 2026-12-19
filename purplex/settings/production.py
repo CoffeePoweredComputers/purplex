@@ -438,3 +438,17 @@ CONTENT_SECURITY_POLICY_REPORT_ONLY = {
         "form-action": ["'self'"],
     },
 }
+
+# /embed/ additionally sets its own enforced frame-ancestors header
+# (purplex/embed/views.py); the report-only policy above does not replace it.
+
+# The embedded demo's per-IP caps (purplex/embed/services/demo_limits.py) are
+# only as good as the client IP. Under TRUSTED_PROXY_MODE=x-forwarded-for any
+# client can forge it, so refuse to start the demo that way
+# (docs/deployment/CONFIGURATION.md, "Client IP").
+if DEMO_EMBED_ENABLED and TRUSTED_PROXY_MODE == "x-forwarded-for":
+    raise ValueError(
+        "DEMO_EMBED_ENABLED requires TRUSTED_PROXY_MODE=cloudflare (or none): "
+        "under x-forwarded-for any client can forge its IP and evade the "
+        "demo's per-IP caps"
+    )

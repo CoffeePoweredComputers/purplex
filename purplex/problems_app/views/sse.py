@@ -3,6 +3,10 @@ Clean SSE implementation for real-time task updates.
 
 Simple, maintainable Server-Sent Events streaming.
 No authentication code - uses standard Django authentication.
+
+A user may only stream their own tasks (task_ownership_service). Streams end
+after SSE_MAX_STREAM_SECONDS, or DEMO_SSE_MAX_STREAM_SECONDS for embed
+visitors.
 """
 
 import json
@@ -18,9 +22,34 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.cache import never_cache
 
+from purplex.embed.services.session_service import is_embed_account
+from purplex.problems_app.services.task_ownership_service import user_owns_task
 from purplex.users_app.authentication import PurplexAuthentication
 
 logger = logging.getLogger(__name__)
+
+# Longest wait for one pub/sub message before checking the stream deadline.
+POLL_SECONDS = 15
+
+
+def max_stream_seconds(user) -> int:
+    """How long a stream for ``user`` may stay open."""
+    if is_embed_account(user):
+        return settings.DEMO_SSE_MAX_STREAM_SECONDS
+    return settings.SSE_MAX_STREAM_SECONDS
+
+
+def pubsub_messages(pubsub, max_seconds: float):
+    """Pub/sub messages until ``max_seconds`` have passed, then None once."""
+    deadline = time.monotonic() + max_seconds
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            yield None
+            return
+        message = pubsub.get_message(timeout=min(remaining, POLL_SECONDS))
+        if message is not None:
+            yield message
 
 
 class CleanTaskSSEView(View):
@@ -76,10 +105,16 @@ class CleanTaskSSEView(View):
         """
         # Authentication already handled in dispatch()
         # User is available in request.user
+        if not user_owns_task(request.user, task_id):
+            logger.warning(
+                f"SSE refused: user {request.user.id} does not own task {task_id}"
+            )
+            return HttpResponseForbidden("Not allowed to stream this task")
 
         # Create SSE response
         response = StreamingHttpResponse(
-            self._event_stream(task_id), content_type="text/event-stream"
+            self._event_stream(task_id, max_stream_seconds(request.user)),
+            content_type="text/event-stream",
         )
 
         # Disable buffering for real-time streaming
@@ -88,12 +123,15 @@ class CleanTaskSSEView(View):
 
         return response
 
-    def _event_stream(self, task_id: str) -> Generator[str, None, None]:
+    def _event_stream(
+        self, task_id: str, max_seconds: float
+    ) -> Generator[str, None, None]:
         """
         Generate SSE events for the task.
 
         Args:
             task_id: Task ID to monitor
+            max_seconds: Close the stream (event "timeout") after this long
 
         Yields:
             SSE-formatted event strings
@@ -138,7 +176,13 @@ class CleanTaskSSEView(View):
                 return
 
             # Stream events from Redis pub/sub
-            for message in pubsub.listen():
+            for message in pubsub_messages(pubsub, max_seconds):
+                if message is None:
+                    yield self._format_sse_event(
+                        "timeout",
+                        {"task_id": task_id, "message": "Stream time limit reached"},
+                    )
+                    break
                 # Handle different message types
                 if message["type"] == "message":
                     try:
@@ -237,10 +281,13 @@ class CleanBatchSSEView(View):
         task_ids = [tid.strip() for tid in task_ids_param.split(",") if tid.strip()]
         if not task_ids:
             return HttpResponseForbidden("Invalid task IDs")
+        if not all(user_owns_task(request.user, task_id) for task_id in task_ids):
+            return HttpResponseForbidden("Not allowed to stream these tasks")
 
         # Create SSE response
         response = StreamingHttpResponse(
-            self._batch_event_stream(task_ids), content_type="text/event-stream"
+            self._batch_event_stream(task_ids, max_stream_seconds(request.user)),
+            content_type="text/event-stream",
         )
 
         response["Cache-Control"] = "no-cache"
@@ -248,12 +295,15 @@ class CleanBatchSSEView(View):
 
         return response
 
-    def _batch_event_stream(self, task_ids: list) -> Generator[str, None, None]:
+    def _batch_event_stream(
+        self, task_ids: list, max_seconds: float
+    ) -> Generator[str, None, None]:
         """
         Generate SSE events for multiple tasks.
 
         Args:
             task_ids: List of task IDs to monitor
+            max_seconds: Close the stream (event "timeout") after this long
 
         Yields:
             SSE-formatted event strings
@@ -299,7 +349,12 @@ class CleanBatchSSEView(View):
             # Stream events from Redis pub/sub
             completed_tasks = set()
 
-            for message in pubsub.listen():
+            for message in pubsub_messages(pubsub, max_seconds):
+                if message is None:
+                    yield self._format_sse_event(
+                        "timeout", {"message": "Stream time limit reached"}
+                    )
+                    break
                 if message["type"] == "message":
                     try:
                         event_data = json.loads(message["data"])

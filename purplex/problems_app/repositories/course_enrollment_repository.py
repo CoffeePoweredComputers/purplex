@@ -11,6 +11,7 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from purplex.problems_app.models import Course, CourseEnrollment
+from purplex.users_app.models import AccountKind
 
 from .base_repository import BaseRepository
 
@@ -385,6 +386,8 @@ class CourseEnrollmentRepository(BaseRepository):
         """
         Get list of active student user IDs for a course.
 
+        Anonymous demo accounts are left out (instructor analytics).
+
         Args:
             course: Course instance
 
@@ -392,9 +395,9 @@ class CourseEnrollmentRepository(BaseRepository):
             List of user IDs
         """
         return list(
-            CourseEnrollment.objects.filter(course=course, is_active=True).values_list(
-                "user_id", flat=True
-            )
+            CourseEnrollment.objects.filter(course=course, is_active=True)
+            .exclude(user__profile__account_kind=AccountKind.DEMO)
+            .values_list("user_id", flat=True)
         )
 
     @classmethod
@@ -402,7 +405,8 @@ class CourseEnrollmentRepository(BaseRepository):
         """
         Get enrollments with aggregated progress statistics.
 
-        Used for instructor analytics student list view.
+        Used for instructor analytics student list view. Anonymous demo
+        accounts are left out.
 
         Args:
             course: Course instance
@@ -414,6 +418,7 @@ class CourseEnrollmentRepository(BaseRepository):
 
         return (
             CourseEnrollment.objects.filter(course=course, is_active=True)
+            .exclude(user__profile__account_kind=AccountKind.DEMO)
             .select_related("user")
             .annotate(
                 # Aggregate progress stats for each student

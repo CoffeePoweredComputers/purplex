@@ -229,6 +229,39 @@ class TestConcurrencyAndCore:
         assert outcome["error_type"] == "Busy"
         popen.assert_not_called()
 
+    def test_demo_pool_never_takes_or_waits_on_default_slots(self):
+        """Demo runs have their own slots: a busy demo pool leaves the
+        default pool free, and a busy default pool leaves the demo free."""
+        from purplex.problems_app.services import oracle_sandbox
+
+        code = "def f():\n    return 1"
+        demo = oracle_sandbox._get_slots(1, "demo")
+        assert demo is not oracle_sandbox._get_slots(2)
+        assert demo.acquire(blocking=False)
+        try:
+            assert (
+                _run(code, pool="demo", max_concurrent=1, queue_timeout_s=0.05)[
+                    "error_type"
+                ]
+                == "Busy"
+            )
+            assert _run(code, queue_timeout_s=0.05) == {"ok": True, "result": 1}
+        finally:
+            demo.release()
+
+        default = oracle_sandbox._get_slots(2)
+        held = 0
+        while default.acquire(blocking=False):
+            held += 1
+        try:
+            assert _run(code, pool="demo", max_concurrent=1) == {
+                "ok": True,
+                "result": 1,
+            }
+        finally:
+            for _ in range(held):
+                default.release()
+
     def test_slot_is_released_after_a_run(self):
         from purplex.problems_app.services import oracle_sandbox
 

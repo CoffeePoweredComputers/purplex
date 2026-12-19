@@ -14,6 +14,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from purplex.embed.services import demo_limits
+from purplex.embed.services.session_service import embed_scope_of
 from purplex.problems_app.handlers import get_handler
 from purplex.problems_app.repositories.problem_repository import ProblemRepository
 from purplex.problems_app.services.course_service import CourseService
@@ -22,6 +24,7 @@ from purplex.problems_app.services.probe_service import (
     parse_function_signature,
     validate_probe_input,
 )
+from purplex.users_app.utils.request_helpers import get_client_ip
 from purplex.utils.error_codes import ErrorCode, error_response
 
 logger = logging.getLogger(__name__)
@@ -149,6 +152,25 @@ class ProbeOracleView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Demo visitors' probes are capped (per visitor, per IP, daily) and
+        # run in the oracle's separate demo pool.
+        demo = embed_scope_of(request) is not None
+        if demo:
+            try:
+                demo_limits.count_probe(request.user.id, get_client_ip(request))
+            except demo_limits.EmbedRefusal as refusal:
+                return Response(
+                    {
+                        "error": refusal.message,
+                        "code": refusal.code,
+                        **refusal.extra,
+                        "success": False,
+                        "result": None,
+                        "probe_status": None,
+                    },
+                    status=refusal.status,
+                )
+
         # Execute probe
         logger.info(
             f"Probe request: problem={slug}, user={request.user.username}, "
@@ -156,7 +178,10 @@ class ProbeOracleView(APIView):
         )
 
         result = ProbeService.execute_probe(
-            problem=problem, user_id=request.user.id, probe_input=probe_input
+            problem=problem,
+            user_id=request.user.id,
+            probe_input=probe_input,
+            demo=demo,
         )
 
         # Record durable activity event (fire-and-forget)
@@ -400,9 +425,28 @@ class RefuteTestView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Demo visitors' tests count against the demo probe caps and run in
+        # the oracle's separate demo pool, like their probes.
+        demo = embed_scope_of(request) is not None
+        if demo:
+            try:
+                demo_limits.count_probe(request.user.id, get_client_ip(request))
+            except demo_limits.EmbedRefusal as refusal:
+                return Response(
+                    {
+                        "error": refusal.message,
+                        "code": refusal.code,
+                        **refusal.extra,
+                        "success": False,
+                        "result": None,
+                        "claim_disproven": False,
+                    },
+                    status=refusal.status,
+                )
+
         # Get handler and execute test
         handler = get_handler(problem.problem_type)
-        result = handler.test_counterexample(problem, test_input)
+        result = handler.test_counterexample(problem, test_input, demo=demo)
 
         logger.info(
             f"Refute test: problem={slug}, user={request.user.username}, "

@@ -67,6 +67,15 @@ class ErrorCode:
     # --- Submissions ---
     SUBMISSION_NOT_FOUND = "submission_not_found"
 
+    # --- Embeds (anonymous demo) ---
+    # A demo cap was hit: the embed shows "Demo limit reached for today".
+    DEMO_LIMIT_REACHED = "demo_limit_reached"
+    # The demo cannot take work now (caps unreadable, demo queue backed up).
+    DEMO_UNAVAILABLE = "demo_unavailable"
+    # The embed token may not reach this endpoint or this problem.
+    EMBED_SCOPE = "embed_scope"
+    INPUT_TOO_LARGE = "input_too_large"
+
 
 def error_response(
     message: str,

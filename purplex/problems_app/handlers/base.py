@@ -19,6 +19,30 @@ if TYPE_CHECKING:
     from purplex.submissions.models import Submission
 
 
+def enqueue(task: Any, args: list[Any], task_id: str, context: dict[str, Any]) -> Any:
+    """Queue a submission pipeline task; every async handler goes through here.
+
+    ``context["celery_queue"]``, when set, names the Celery queue to send the
+    task to (the demo queue for demo visitors). Without it the task goes to
+    the default queue exactly as a plain ``apply_async`` would: no ``queue``
+    option is passed at all.
+
+    Args:
+        task: The Celery task (e.g. ``execute_eipl_pipeline``).
+        args: Positional arguments for the task.
+        task_id: The task id; the views pass the request id so SSE can track it.
+        context: The handler's submission context.
+
+    Returns:
+        The ``AsyncResult`` from ``apply_async``.
+    """
+    options: dict[str, Any] = {}
+    queue = context.get("celery_queue")
+    if queue:
+        options["queue"] = queue
+    return task.apply_async(args=args, task_id=task_id, **options)
+
+
 @dataclass
 class ValidationResult:
     """Result of input validation."""

@@ -9,6 +9,11 @@ import { log } from './utils/logger';
 import { environment } from './services/environment';
 import { ensureFirebaseInitialized, firebaseAuth } from './firebaseConfig';
 import { handleConsentRequired, isConsentRequiredError } from './utils/consentInterceptor';
+import { setSSETokenSource } from './services/sseTokenSource';
+import { firebaseSSETokenSource } from './services/firebaseSseTokenSource';
+
+// SSE streams authenticate with the signed-in Firebase user
+setSSETokenSource(firebaseSSETokenSource);
 
 // Configure axios with environment-aware settings
 axios.defaults.withCredentials = true;

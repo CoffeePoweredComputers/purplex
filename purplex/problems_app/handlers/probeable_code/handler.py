@@ -24,6 +24,7 @@ from ..base import (
     ActivityHandler,
     SubmissionOutcome,
     ValidationResult,
+    enqueue,
 )
 from ..ladder import build_test_ladder
 
@@ -249,8 +250,9 @@ class ProbeableCodeHandler(ActivityHandler):
         from purplex.problems_app.tasks.pipeline import execute_probeable_code_pipeline
 
         # Queue the Celery task with submission_id to prevent duplicates
-        task = execute_probeable_code_pipeline.apply_async(
-            args=[
+        task = enqueue(
+            execute_probeable_code_pipeline,
+            [
                 problem.id,
                 raw_input,  # The student's code
                 context["user_id"],
@@ -258,7 +260,8 @@ class ProbeableCodeHandler(ActivityHandler):
                 context.get("course_id"),
                 str(submission.submission_id),  # CRITICAL: Pass existing submission ID
             ],
-            task_id=context["request_id"],
+            context["request_id"],
+            context,
         )
 
         logger.info(

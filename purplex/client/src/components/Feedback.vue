@@ -207,6 +207,7 @@
         >{{ nextStepUrgency === 'urgency-success' ? '🎉' : '💡' }}</span>
         <span class="banner-text">{{ nextStepBannerText }}</span>
         <button
+          v-if="showNextProblem || !nextStepGoesToNextProblem"
           class="banner-button"
           @click="handleNextStepAction"
         >
@@ -407,6 +408,11 @@ export default defineComponent({
       type: Array as PropType<SubmissionHistoryItem[]>,
       default: () => [],
     },
+    /** Offer "Next Problem" when the attempt is done (off where there is none, e.g. the embed) */
+    showNextProblem: {
+      type: Boolean as PropType<boolean>,
+      default: true,
+    },
   },
   emits: ['load-attempt', 'solution-changed', 'next-problem'],
   data(): ComponentData {
@@ -534,6 +540,12 @@ export default defineComponent({
         return this.$t('feedback.nextStep.nextProblem')
       }
       return null
+    },
+
+    /** The next-step button would go to the next problem (handleNextStepAction's last branch). */
+    nextStepGoesToNextProblem(): boolean {
+      return this.passingVariants >= this.totalVariants &&
+        !(!this.isAbstractionLocked && this.segmentCount > this.segmentThreshold)
     },
 
     nextStepBannerText(): string {

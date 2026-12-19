@@ -1,0 +1,28 @@
+{
+  "embed": {
+    "notice": {
+      "title": "Before you start",
+      "body": "Your answers are sent to an AI service to be graded. They are not used for research and are deleted after 30 days.",
+      "start": "Start"
+    },
+    "loading": "Loading problem...",
+    "codeLabel": "Code",
+    "tabs": {
+      "label": "Problem and results",
+      "problem": "Problem",
+      "results": "Results"
+    },
+    "results": {
+      "empty": "Results appear here."
+    },
+    "unsupported": "This problem type cannot be shown here yet.",
+    "errors": {
+      "limit": "Demo limit reached for today.",
+      "unavailable": "The demo is busy right now. Please try again later.",
+      "notFound": "This problem is not available.",
+      "generic": "Something went wrong. Please try again.",
+      "failed": "Grading failed. Please try again.",
+      "timeout": "Grading is taking too long. Please try again later."
+    }
+  }
+}

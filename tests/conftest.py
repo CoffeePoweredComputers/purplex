@@ -10,6 +10,8 @@ Usage:
         assert user.username.startswith('user_')
 """
 
+import uuid
+
 import pytest
 from django.db import connection
 from rest_framework.test import APIClient
@@ -442,3 +444,42 @@ def enrolled_course_with_submission(db, instructor, user):
         "submission": submission,
         "course_problem_set": cps,
     }
+
+
+# =============================================================================
+# Embed (demo) fixtures
+# =============================================================================
+
+
+@pytest.fixture(autouse=True)
+def _demo_counter_namespace(monkeypatch):
+    """Give every test its own demo cap keys in Redis.
+
+    Tests never read or delete keys of a live demo, or of another test run
+    sharing the same Redis.
+    """
+    from purplex.embed.services import demo_limits
+
+    monkeypatch.setattr(
+        demo_limits, "KEY_PREFIX", f"test-{uuid.uuid4().hex[:12]}:demo:"
+    )
+
+
+def _clear_demo_counters() -> None:
+    from purplex.embed.services import demo_limits
+    from purplex.utils.redis_client import get_rate_limit_client
+
+    client = get_rate_limit_client()
+    keys = list(client.scan_iter(match=f"{demo_limits.KEY_PREFIX}*"))
+    if keys:
+        client.delete(*keys)
+
+
+@pytest.fixture
+def demo_counters():
+    """The real Redis (db 2) client; this test's demo cap counters
+    (``demo_limits._key(...)``) are deleted afterwards."""
+    from purplex.utils.redis_client import get_rate_limit_client
+
+    yield get_rate_limit_client()
+    _clear_demo_counters()

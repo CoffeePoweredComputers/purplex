@@ -23,9 +23,20 @@ class SubmissionRepository(BaseRepository[Submission]):
 
     model_class = Submission
 
+    @staticmethod
+    def _exclude_demo(queryset):
+        """Drop submissions by anonymous demo accounts (keeps user-less rows)."""
+        from purplex.users_app.models import AccountKind
+
+        return queryset.exclude(user__profile__account_kind=AccountKind.DEMO)
+
     @classmethod
     def get_paginated_submissions(
-        cls, page: int = 1, page_size: int = 25, **filter_kwargs
+        cls,
+        page: int = 1,
+        page_size: int = 25,
+        include_demo: bool = False,
+        **filter_kwargs,
     ) -> dict[str, Any]:
         """
         Get paginated submissions with filters.
@@ -33,6 +44,7 @@ class SubmissionRepository(BaseRepository[Submission]):
         Args:
             page: Page number (1-indexed)
             page_size: Number of items per page
+            include_demo: Include submissions by anonymous demo accounts
             **filter_kwargs: Additional filter arguments
 
         Returns:
@@ -42,6 +54,8 @@ class SubmissionRepository(BaseRepository[Submission]):
         queryset = Submission.objects.select_related(
             "user", "problem", "problem_set", "course"
         ).prefetch_related("test_executions", "code_variations", "segmentation")
+        if not include_demo:
+            queryset = cls._exclude_demo(queryset)
 
         # Apply filters (same as get_filtered_submissions)
         search = filter_kwargs.get("search")
@@ -92,12 +106,15 @@ class SubmissionRepository(BaseRepository[Submission]):
         }
 
     @classmethod
-    def export_submissions(cls, filters: dict[str, Any]) -> list[Submission]:
+    def export_submissions(
+        cls, filters: dict[str, Any], include_demo: bool = False
+    ) -> list[Submission]:
         """
         Export submissions based on filters with optimized queries.
 
         Args:
             filters: Dictionary of filter criteria
+            include_demo: Include submissions by anonymous demo accounts
 
         Returns:
             List of Submission objects for export
@@ -124,6 +141,9 @@ class SubmissionRepository(BaseRepository[Submission]):
                 ),
             ),
         )
+
+        if not include_demo:
+            queryset = cls._exclude_demo(queryset)
 
         # Apply filters
         # Search filter - matches frontend 'search' parameter
@@ -203,6 +223,19 @@ class SubmissionRepository(BaseRepository[Submission]):
             )
         except Submission.DoesNotExist:
             return None
+
+    @classmethod
+    def get_user_id_by_celery_task_id(cls, task_id: str) -> int | None:
+        """Owner of the submission a pipeline task wrote, or None.
+
+        The pipeline stores the task id (the submit view's request id) in
+        ``celery_task_id`` when it starts.
+        """
+        return (
+            Submission.objects.filter(celery_task_id=task_id)
+            .values_list("user_id", flat=True)
+            .first()
+        )
 
     @classmethod
     def create_hint_activation(
@@ -289,12 +322,15 @@ class SubmissionRepository(BaseRepository[Submission]):
         """
         from django.db.models import Count
 
+        from purplex.users_app.models import AccountKind
+
         from ..models import TestExecution
 
         return list(
             TestExecution.objects.filter(
                 submission__course=course, submission__problem=problem, passed=False
             )
+            .exclude(submission__user__profile__account_kind=AccountKind.DEMO)
             .values("error_type")
             .annotate(count=Count("id"))
             .order_by("-count")[:limit]
@@ -333,14 +369,23 @@ class SubmissionRepository(BaseRepository[Submission]):
             end_date: Optional end date filter
 
         Returns:
-            QuerySet of Submission with related data
+            QuerySet of Submission with related data, limited to users whose
+            latest RESEARCH_USE consent is a grant (never demo accounts)
         """
-        queryset = Submission.objects.select_related(
-            "user", "problem", "problem_set", "course", "segmentation"
-        ).prefetch_related(
-            "test_executions__test_case",
-            "hint_activations__hint",
-            "code_variations",
+        from purplex.users_app.repositories.consent_repository import (
+            ConsentRepository,
+        )
+
+        queryset = (
+            Submission.objects.filter(
+                user_id__in=ConsentRepository.research_exportable_user_ids()
+            )
+            .select_related("user", "problem", "problem_set", "course", "segmentation")
+            .prefetch_related(
+                "test_executions__test_case",
+                "hint_activations__hint",
+                "code_variations",
+            )
         )
 
         if course:

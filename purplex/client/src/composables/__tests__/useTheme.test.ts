@@ -158,6 +158,43 @@ describe('useTheme', () => {
     })
   })
 
+  describe('setPageTheme', () => {
+    async function loadModule() {
+      vi.resetModules()
+      const mod = await import('../useTheme')
+      return mod
+    }
+
+    it.each([
+      ['light', false, 'light'],
+      ['dark', true, 'dark'],
+      ['auto', true, 'light'],
+      ['auto', false, 'dark'],
+    ] as const)('%s with system light=%s applies %s and saves nothing', async (pref, light, expected) => {
+      store.set(STORAGE_KEY, light ? 'dark' : 'light')
+      systemLight = light
+      const { setPageTheme, useTheme } = await loadModule()
+
+      setPageTheme(pref)
+
+      expect(dataTheme()).toBe(expected)
+      expect(useTheme().effectiveTheme.value).toBe(expected)
+      expect(localStorageStub.setItem).not.toHaveBeenCalled()
+    })
+
+    it('follows the system under auto', async () => {
+      store.set(STORAGE_KEY, 'dark')
+      const { setPageTheme } = await loadModule()
+      setPageTheme('auto')
+      expect(dataTheme()).toBe('dark')
+
+      systemLight = true
+      mediaListeners.forEach((handler) => handler())
+
+      expect(dataTheme()).toBe('light')
+    })
+  })
+
   describe('editorTheme', () => {
     it.each([
       ['light', 'tomorrow'],

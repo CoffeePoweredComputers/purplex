@@ -23,6 +23,7 @@ from django.contrib import admin
 from django.http import HttpResponse
 from django.urls import include, path, re_path
 
+from purplex.embed.views import embed_page
 from purplex.problems_app.views.health_views import (
     HealthCheckView,
     LivenessCheckView,
@@ -66,6 +67,8 @@ urlpatterns = [
     path("nginx-health", simple_health_check, name="nginx_health_check"),
     path("health/", simple_health_check, name="simple_health_check"),
     path("django-admin/", admin.site.urls),  # Moved to avoid conflict with Vue admin
+    # Page framed by outside sites; the only route that allows framing.
+    path("embed/<slug:public_id>/", embed_page, name="embed_page"),
     path(
         "api/",
         include(
@@ -82,6 +85,7 @@ urlpatterns = [
                 ),
                 # Other API endpoints
                 path("csrf/", csrf_token, name="csrf_token"),
+                path("embed/", include("purplex.embed.urls")),
                 path("", include("purplex.problems_app.urls")),
                 path("", include("purplex.users_app.urls")),
             ]
@@ -165,6 +169,8 @@ if settings.DEBUG is False:  # Only in production
     urlpatterns += [
         re_path(r"^(js|css|assets)/(.*)$", serve_folder_file),
         re_path(r"^favicon\.ico$", serve_by_path),
+        # Host helper for embeds (public/embed.js); nginx sends it here.
+        re_path(r"^embed\.js$", serve_by_path),
         re_path(r"^.*\.(jpg|jpeg|png|gif|ico|svg)$", serve_by_path),
     ]
 

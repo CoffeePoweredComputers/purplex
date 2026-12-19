@@ -29,6 +29,22 @@ class LanguageChoice(models.TextChoices):
     MAORI = "mi", "Māori"
 
 
+class AccountKind(models.TextChoices):
+    """How an account came to exist.
+
+    Only "firebase" accounts sign in through Firebase. "demo" accounts are
+    throwaway users created per visitor of an anonymous embed: they are never
+    exported for research, are left out of admin lists and instructor
+    analytics, and are purged after DEMO_RETENTION_DAYS.
+    """
+
+    FIREBASE = "firebase", "Firebase"
+    DEMO = "demo", "Anonymous demo embed"
+    SPLICE = "splice", "SPLICE embed"
+    PL = "pl", "PrairieLearn embed"
+    LTI = "lti", "LTI launch"
+
+
 # Extend the User model if needed
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
@@ -43,6 +59,15 @@ class UserProfile(models.Model):
         choices=LanguageChoice.choices,
         default=LanguageChoice.ENGLISH,
         help_text="User's preferred language for UI and AI feedback",
+    )
+    # db_default keeps inserts from code that predates this column working
+    # during a rolling deploy.
+    account_kind = models.CharField(
+        max_length=16,
+        choices=AccountKind.choices,
+        default=AccountKind.FIREBASE,
+        db_default=AccountKind.FIREBASE,
+        db_index=True,
     )
 
     def __str__(self):

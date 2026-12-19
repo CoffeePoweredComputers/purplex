@@ -79,7 +79,7 @@ def _parse_function_args(signature: str) -> list[dict[str, str]]:
 
 
 def _safe_execute(
-    code: str, function_name: str, args: dict[str, Any]
+    code: str, function_name: str, args: dict[str, Any], *, demo: bool = False
 ) -> dict[str, Any]:
     """
     Execute function code safely with provided arguments.
@@ -91,6 +91,8 @@ def _safe_execute(
         code: The function code to execute
         function_name: Name of the function to call
         args: Arguments to pass to the function
+        demo: An anonymous demo visitor's run: it uses the oracle's separate
+            demo pool (get_sandbox_limits), never the slots students use.
 
     Returns:
         Dict with 'success', 'result', 'error' keys.
@@ -99,7 +101,9 @@ def _safe_execute(
     from purplex.problems_app.services.oracle_sandbox import run_oracle_sandboxed
     from purplex.problems_app.services.probe_service import get_sandbox_limits
 
-    outcome = run_oracle_sandboxed(code, function_name, args, **get_sandbox_limits())
+    outcome = run_oracle_sandboxed(
+        code, function_name, args, **get_sandbox_limits(demo=demo)
+    )
     if outcome["ok"]:
         return {"success": True, "result": outcome["result"], "error": None}
 
@@ -604,7 +608,11 @@ class RefuteHandler(ActivityHandler):
         }
 
     def test_counterexample(
-        self, problem: "RefuteProblem", input_args: dict[str, Any]
+        self,
+        problem: "RefuteProblem",
+        input_args: dict[str, Any],
+        *,
+        demo: bool = False,
     ) -> dict[str, Any]:
         """
         Test if input values disprove the claim (for interactive frontend).
@@ -615,6 +623,7 @@ class RefuteHandler(ActivityHandler):
         Args:
             problem: The RefuteProblem instance
             input_args: Dictionary of input parameter values
+            demo: An anonymous demo visitor's test: runs in the demo pool.
 
         Returns:
             Dict with result, claim_disproven, and error fields
@@ -625,7 +634,9 @@ class RefuteHandler(ActivityHandler):
         func_name = _extract_function_name(refute.function_signature)
 
         # Execute the function
-        exec_result = _safe_execute(refute.reference_solution, func_name, input_args)
+        exec_result = _safe_execute(
+            refute.reference_solution, func_name, input_args, demo=demo
+        )
 
         if not exec_result["success"]:
             return {
@@ -686,6 +697,8 @@ class RefuteHandler(ActivityHandler):
         Execute refute submission synchronously.
 
         No Celery needed - we execute code in-process with restrictions.
+        An embed visitor's submission (``context["demo"]``) runs in the
+        oracle's demo pool, never in the slots students use.
         """
         refute = _ensure_refute_problem(problem)
 
@@ -701,7 +714,12 @@ class RefuteHandler(ActivityHandler):
         func_name = _extract_function_name(refute.function_signature)
 
         # Execute the function
-        exec_result = _safe_execute(refute.reference_solution, func_name, args)
+        exec_result = _safe_execute(
+            refute.reference_solution,
+            func_name,
+            args,
+            demo=bool(context.get("demo")),
+        )
 
         # A failure of the sandbox itself (not of the function) says nothing
         # about the counterexample, so do not grade or persist the attempt.

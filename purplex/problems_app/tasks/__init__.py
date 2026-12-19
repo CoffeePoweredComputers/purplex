@@ -7,7 +7,7 @@ that defines a task must be imported here. A task that is only named in
 """
 
 # Periodic maintenance tasks (scheduled in purplex/celery_simple.py)
-from .cleanup import log_pool_metrics, prune_orphaned_containers
+from .cleanup import log_pool_metrics, prune_orphaned_containers, purge_demo_users
 
 # Import the main pipeline task
 from .pipeline import execute_eipl_pipeline
@@ -16,4 +16,5 @@ __all__ = [
     "execute_eipl_pipeline",
     "log_pool_metrics",
     "prune_orphaned_containers",
+    "purge_demo_users",
 ]

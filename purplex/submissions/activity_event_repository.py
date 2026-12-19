@@ -56,8 +56,19 @@ class ActivityEventRepository:
         end_date: datetime | None = None,
         event_types: list[str] | None = None,
     ) -> QuerySet:
-        """Get events for research export with optional filters."""
-        queryset = ActivityEvent.objects.select_related("user", "problem", "course")
+        """Get events for research export with optional filters.
+
+        Limited to users whose latest RESEARCH_USE consent is a grant (never
+        demo accounts). Events whose user was deleted (user NULL) carry no
+        verifiable consent and are left out.
+        """
+        from purplex.users_app.repositories.consent_repository import (
+            ConsentRepository,
+        )
+
+        queryset = ActivityEvent.objects.filter(
+            user_id__in=ConsentRepository.research_exportable_user_ids()
+        ).select_related("user", "problem", "course")
 
         if course:
             queryset = queryset.filter(course=course)

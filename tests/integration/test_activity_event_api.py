@@ -114,6 +114,8 @@ class TestActivityEventEndpointIntegration:
     def test_event_appears_in_research_export(self, admin_client):
         """Frontend-recorded events appear in the research export."""
         client, user = admin_client
+        # Research export only includes users with RESEARCH_USE consent.
+        UserConsentFactory(user=user, consent_type=ConsentType.RESEARCH_USE)
 
         # Record an event via the API
         url = reverse("activity_event_create")
