@@ -279,8 +279,21 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = config.celery_task_time_limit
 CELERY_TASK_SOFT_TIME_LIMIT = config.celery_task_soft_time_limit
 
-# No CELERY_TASK_ROUTES: workers are started without -Q and consume only the
-# default queue, so a task routed to any other queue is never run.
+# No CELERY_TASK_ROUTES: every task goes to the default queue ("celery"),
+# which the main worker consumes (it runs without -Q). The one exception is
+# per call: handlers/base.py::enqueue sends a submission pipeline to
+# context["celery_queue"] when set, which is DEMO_CELERY_QUEUE for demo
+# visitors. Only the celery-demo worker (-Q demo, config/docker/production.yml)
+# consumes that queue; without it running, demo tasks wait in Redis forever.
+
+# Embeddable demo (docs/deployment/CONFIGURATION.md). Off by default: with the
+# flag off every embed endpoint refuses and nothing is sent to the demo queue.
+DEMO_EMBED_ENABLED = config.get_bool("DEMO_EMBED_ENABLED", False)
+# Celery queue for demo visitors' submissions, consumed only by celery-demo.
+DEMO_CELERY_QUEUE = config.get("DEMO_CELERY_QUEUE", "demo")
+# Demo submissions are refused (503) while more than this many tasks wait in
+# the demo queue, so a stopped or swamped demo worker does not strand them.
+DEMO_QUEUE_MAX_DEPTH = config.get_int("DEMO_QUEUE_MAX_DEPTH", 50)
 
 # AI Configuration (OpenAI SDK — works with any OpenAI-compatible API)
 OPENAI_API_KEY = config.openai_api_key

@@ -189,9 +189,11 @@ class TestEveryEnvironmentLoads:
 
 class TestCeleryConfiguration:
     def test_every_task_goes_to_the_queue_the_workers_consume(self):
-        """Workers are started without -Q, so they consume the default queue only.
+        """The main worker runs without -Q, so it consumes the default queue only.
 
         A task routed anywhere else is accepted by the broker and never run.
+        (Demo submissions go to the demo queue per call, not by a route; see
+        tests/unit/test_demo_queue.py.)
         """
         from purplex.celery_simple import app
 

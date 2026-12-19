@@ -155,6 +155,37 @@ class TestAsyncHandlerSubmitContract:
         call_kwargs = mock_apply.call_args.kwargs or mock_apply.call_args[1]
         assert call_kwargs["task_id"] == context["request_id"]
 
+    def test_submit_without_celery_queue_uses_the_default_queue(self, async_setup):
+        """No ``queue`` option at all, so Celery's default routing applies."""
+        handler_type, handler = async_setup
+        with self._patch_task(handler_type) as mock_apply:
+            handler.submit(
+                _make_mock_submission(),
+                "test input " * 5,
+                MagicMock(id=1, slug="test"),
+                _make_handler_context(),
+            )
+
+        assert "queue" not in mock_apply.call_args.kwargs
+
+    def test_submit_sends_to_the_celery_queue_in_the_context(self, async_setup):
+        handler_type, handler = async_setup
+        context = {**_make_handler_context(), "celery_queue": "demo"}
+        submission = _make_mock_submission()
+        with self._patch_task(handler_type) as mock_apply:
+            handler.submit(
+                submission,
+                "test input " * 5,
+                MagicMock(id=1, slug="test"),
+                context,
+            )
+
+        mock_apply.assert_called_once()
+        call_kwargs = mock_apply.call_args.kwargs
+        assert call_kwargs["queue"] == "demo"
+        assert call_kwargs["task_id"] == context["request_id"]
+        assert str(submission.submission_id) in call_kwargs["args"]
+
 
 # ─── Sync handler contracts ───────────────────────────────────
 

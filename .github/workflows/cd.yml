@@ -133,10 +133,14 @@ jobs:
           git pull origin master
           docker compose -f config/docker/production.yml pull
           docker compose -f config/docker/production.yml down
+          # Build CODE_EXECUTION['DOCKER_IMAGE'] in both Docker daemons (dind for
+          # the main worker, dind-demo for celery-demo) BEFORE any worker starts,
+          # so no worker meets a missing image. A no-op when cached.
+          docker compose -f config/docker/production.yml up -d --wait dind dind-demo
+          docker compose -f config/docker/production.yml run --rm --no-deps app python manage.py build_sandbox_image
+          docker compose -f config/docker/production.yml run --rm --no-deps -e DOCKER_HOST=tcp://dind-demo:2375 app python manage.py build_sandbox_image
           docker compose -f config/docker/production.yml up -d
           docker compose -f config/docker/production.yml exec -T app python manage.py migrate
-          # Builds CODE_EXECUTION['DOCKER_IMAGE'] in the dind daemon; a no-op when cached
-          docker compose -f config/docker/production.yml exec -T app python manage.py build_sandbox_image
           docker compose -f config/docker/production.yml exec -T app python manage.py collectstatic --noinput
 
       - name: Run smoke tests
