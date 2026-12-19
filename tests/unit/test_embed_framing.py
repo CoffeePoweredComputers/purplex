@@ -1,4 +1,5 @@
-"""Framing headers: /embed/ may be framed by any HTTPS site, nothing else may.
+"""Framing headers: /embed/ may be framed by any HTTPS site (a SPLICE embed by
+any HTTP site too), nothing else may.
 
 Django: the embed view drops X-Frame-Options and adds Content-Security-Policy
 frame-ancestors to the site policy (none in production); every other response
@@ -136,8 +137,37 @@ class TestEmbedView:
         assert client.get("/embed/abc123/").status_code == 404
 
     @override_settings(DEMO_EMBED_ENABLED=True)
-    def test_only_get(self, client):
+    def test_only_get_and_head(self, client):
         assert client.post("/embed/abc123/").status_code == 405
+        assert client.put("/embed/abc123/").status_code == 405
+
+    @override_settings(DEMO_EMBED_ENABLED=True, DEBUG=False)
+    def test_head_answers_200_with_the_same_headers(self, client):
+        """The SPLICE catalog checks an entry's address with HEAD."""
+        response = client.head("/embed/abc123/")
+        assert response.status_code == 200
+        assert "X-Frame-Options" not in response
+        csp = _directives(response["Content-Security-Policy"])
+        assert csp["frame-ancestors"] == ["https:"]
+
+    @pytest.mark.parametrize("debug", [False, True])
+    def test_splice_embed_may_also_be_framed_over_http(self, client, debug):
+        """The SPLICE catalog's validator frames the page from an http://
+        page; a demo embed stays HTTPS-only (above)."""
+        EmbedFactory(public_id="splice1", mode="splice")
+        with override_settings(DEMO_EMBED_ENABLED=True, DEBUG=debug):
+            response = client.get("/embed/splice1/")
+        assert response.status_code == 200
+        assert "X-Frame-Options" not in response
+        csp = _directives(response["Content-Security-Policy"])
+        assert csp["frame-ancestors"] == ["https:", "http:"]
+
+    @override_settings(DEMO_EMBED_ENABLED=True)
+    def test_embed_of_a_later_phase_mode_is_https_only(self, client):
+        EmbedFactory(public_id="lti1", mode="lti")
+        response = client.get("/embed/lti1/")
+        csp = _directives(response["Content-Security-Policy"])
+        assert "http:" not in csp["frame-ancestors"]
 
     @override_settings(DEMO_EMBED_ENABLED=True, X_FRAME_OPTIONS="DENY")
     def test_malformed_id_is_not_the_embed_page(self, client):
@@ -182,9 +212,12 @@ from django.test import Client
 
 # No database in this process: /embed/abc123/ is an active embed. No
 # frontend build either (CI): the built page is a stand-in.
+from types import SimpleNamespace
 patch(
     "purplex.embed.views.EmbedRepository.get_active_by_public_id",
-    return_value=object(),
+    side_effect=lambda public_id: SimpleNamespace(
+        mode="splice" if public_id == "splice1" else "demo"
+    ),
 ).start()
 patch(
     "purplex.embed.views.read_page", return_value="<!doctype html>"
@@ -197,7 +230,9 @@ result = {
         e.id for e in checks.run_checks(tags=["security"]) if e.id.startswith("csp")
     ],
 }
-for path in ["/health/", "/api/csrf/", "/some/vue/route", "/embed/abc123/"]:
+for path in [
+    "/health/", "/api/csrf/", "/some/vue/route", "/embed/abc123/", "/embed/splice1/"
+]:
     response = client.get(path, secure=True, HTTP_HOST="purplex.example.org")
     result[path] = {
         "status": response.status_code,
@@ -245,6 +280,11 @@ class TestProductionSettings:
         assert embed["status"] == 200
         assert embed["x_frame_options"] is None
         assert _directives(embed["csp"]) == {"frame-ancestors": ["https:"]}
+
+        splice = headers["/embed/splice1/"]
+        assert splice["status"] == 200
+        assert splice["x_frame_options"] is None
+        assert _directives(splice["csp"]) == {"frame-ancestors": ["https:", "http:"]}
 
     def test_embed_is_404_and_denied_when_the_flag_is_off(self, tmp_path):
         embed = _production_headers(tmp_path, embed_enabled=False)["/embed/abc123/"]

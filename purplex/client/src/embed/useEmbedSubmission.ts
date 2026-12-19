@@ -4,7 +4,8 @@
  * POST /api/submit/ (the token's problem only, no course or problem set:
  * the API records demo submissions under the embed's problem set), then the
  * task's SSE stream. The graded result becomes feedback props and a score
- * reported to the host page through the bridge.
+ * reported to the host page through the bridge, with the state a SPLICE host
+ * keeps (embedState.ts).
  */
 import axios, { type AxiosInstance } from 'axios'
 import { ref } from 'vue'
@@ -15,6 +16,7 @@ import type { UnifiedSubmissionResult } from '@/types'
 import { log } from '@/utils/logger'
 import { embedProblemKind, type EmbedProblemKind } from './embedErrors'
 import { type EmbedFeedback, feedbackFor, scoreOf } from './embedResults'
+import { buildEmbedState } from './embedState'
 
 export const SUBMIT_URL = '/api/submit/'
 
@@ -63,13 +65,7 @@ export function useEmbedSubmission(options: EmbedSubmissionOptions) {
     }
     feedback.value = mapped
     const score = scoreOf(result)
-    bridge.reportScore(score, 100, {
-      state: {
-        problem_type: target.problem_type,
-        is_correct: Boolean(result.is_correct),
-        completion_status: result.completion_status ?? null,
-      },
-    })
+    bridge.reportScore(score, 100, { state: buildEmbedState(target, result, rawInput) })
     bridge.sendEvent('graded', { score })
     finish(null)
   }

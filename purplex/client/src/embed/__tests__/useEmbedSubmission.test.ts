@@ -79,7 +79,14 @@ describe('useEmbedSubmission', () => {
       segmentation: { segment_count: 1, passed: true },
     })
     expect(bridge.reportScore).toHaveBeenCalledWith(67, 100, {
-      state: { problem_type: 'eipl', is_correct: false, completion_status: 'partial' },
+      state: {
+        v: 1,
+        problem: 'explain-me',
+        problem_type: 'eipl',
+        is_correct: false,
+        completion_status: 'partial',
+        answer: 'adds two numbers',
+      },
     })
     expect(bridge.sendEvent).toHaveBeenCalledWith('graded', { score: 67 })
     expect(disconnect).toHaveBeenCalled()

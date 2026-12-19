@@ -74,10 +74,11 @@ def all_url_samples():
     return samples
 
 
-@pytest.fixture
-def token(settings):
+@pytest.fixture(params=["demo", "splice"])
+def token(settings, request):
+    """A valid visitor token of a demo, then of a SPLICE embed."""
     settings.DEMO_EMBED_ENABLED = True
-    embed = EmbedFactory()
+    embed = EmbedFactory(mode=request.param)
     _, token = visitor(embed)
     # The token is valid: it reaches its own problem.
     response = embed_client(token).get("/api/embed/problem/")
