@@ -3,6 +3,20 @@
 from django.db import migrations, models
 
 
+def mark_demo_profiles(apps, schema_editor):
+    """Mark demo visitors' profiles (firebase_uid "demo:<uuid>") as demo.
+
+    A no-op on the first run (no demo account exists before this migration).
+    After a rollback past this migration and a re-run, the column comes back
+    as "firebase" for everyone; this restores demo accounts, so they stay
+    excluded from exports and analytics and are still purged.
+    """
+    UserProfile = apps.get_model("users_app", "UserProfile")
+    UserProfile.objects.filter(firebase_uid__startswith="demo:").update(
+        account_kind="demo"
+    )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -27,4 +41,5 @@ class Migration(migrations.Migration):
                 max_length=16,
             ),
         ),
+        migrations.RunPython(mark_demo_profiles, migrations.RunPython.noop),
     ]

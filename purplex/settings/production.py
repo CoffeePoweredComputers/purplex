@@ -381,53 +381,23 @@ PERMISSIONS_POLICY = {
     "microphone": [],
 }
 
-# Content Security Policy (CSP), django-csp 4 format. django-csp 4 ignores
-# the 3.x CSP_* setting names, so with them no CSP header was sent at all;
-# "csp" in INSTALLED_APPS makes `manage.py check` fail (csp.E001) if they
-# return. The /embed/ view adds frame-ancestors to this policy
-# (purplex/embed/views.py); no other response sets frame-ancestors, so
-# X-Frame-Options DENY governs framing everywhere else.
-CONTENT_SECURITY_POLICY = {
-    "DIRECTIVES": {
-        "default-src": ["'self'"],
-        "script-src": [
-            "'self'",
-            "'unsafe-eval'",  # Needed for Ace Editor and Vue
-            "'unsafe-inline'",  # Needed for Firebase SDK inline scripts
-            "https://apis.google.com",  # Firebase/Google APIs
-            "https://accounts.google.com",  # Google Sign-In
-            "https://*.googleapis.com",  # Google services
-            "https://www.gstatic.com",  # Google static resources
-            "https://static.cloudflareinsights.com",  # Cloudflare monitoring
-        ],
-        "style-src": [
-            "'self'",
-            "'unsafe-inline'",  # Needed for Vue dynamic styles
-            "https://fonts.googleapis.com",  # Google Fonts
-        ],
-        "img-src": ["'self'", "data:", "https:"],
-        "connect-src": [
-            "'self'",
-            "https://apis.google.com",  # Firebase API calls
-            "https://accounts.google.com",  # Google Auth
-            "https://*.googleapis.com",  # Google services
-            "https://identitytoolkit.googleapis.com",  # Firebase Auth
-            "https://securetoken.googleapis.com",  # Firebase tokens
-            "https://www.google.com",  # Google tracking/analytics
-            "https://*.purplex.org",  # Firebase auth subdomain
-        ],
-        "font-src": [
-            "'self'",
-            "https://fonts.gstatic.com",  # Google Fonts
-        ],
-        "frame-src": [
-            "'self'",
-            "https://accounts.google.com",  # Google Sign-In iframe
-            "https://*.purplex.org",  # Firebase auth subdomain (auth.purplex.org)
-            "https://pythontutor.com",  # Python Tutor debugger for hint visualization
-        ],
-        "object-src": ["'none'"],
-        "base-uri": ["'self'"],
-        "form-action": ["'self'"],
-    }
-}
+# Content Security Policy (CSP). No site-wide policy is set, so, as before
+# this setting was looked at, Django sends no CSP header except on /embed/
+# (purplex/embed/views.py sets frame-ancestors there itself). The pre-4.0
+# CSP_* names the settings used were ignored by django-csp 4, so no policy was
+# ever enforced; "csp" in INSTALLED_APPS makes `manage.py check` fail
+# (csp.E001) if they return. A site-wide policy needs its own change, shipped
+# report-only first: it must allow every origin the frontend loads (the
+# editors' Ace basePath on cdn.jsdelivr.net, the Cloudflare beacon's
+# cloudflareinsights.com, the Firebase authDomain).
+
+# The embedded demo's per-IP caps (purplex/embed/services/demo_limits.py) are
+# only as good as the client IP. Under TRUSTED_PROXY_MODE=x-forwarded-for any
+# client can forge it, so refuse to start the demo that way
+# (docs/deployment/CONFIGURATION.md, "Client IP").
+if DEMO_EMBED_ENABLED and TRUSTED_PROXY_MODE == "x-forwarded-for":
+    raise ValueError(
+        "DEMO_EMBED_ENABLED requires TRUSTED_PROXY_MODE=cloudflare (or none): "
+        "under x-forwarded-for any client can forge its IP and evade the "
+        "demo's per-IP caps"
+    )

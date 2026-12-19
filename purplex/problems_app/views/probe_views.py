@@ -24,6 +24,7 @@ from purplex.problems_app.services.probe_service import (
     parse_function_signature,
     validate_probe_input,
 )
+from purplex.users_app.utils.request_helpers import get_client_ip
 from purplex.utils.error_codes import ErrorCode, error_response
 
 logger = logging.getLogger(__name__)
@@ -151,10 +152,12 @@ class ProbeOracleView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Demo visitors' probes count against DEMO_DAILY_PROBE_CAP.
-        if embed_scope_of(request) is not None:
+        # Demo visitors' probes are capped (per visitor, per IP, daily) and
+        # run in the oracle's separate demo pool.
+        demo = embed_scope_of(request) is not None
+        if demo:
             try:
-                demo_limits.count_probe()
+                demo_limits.count_probe(request.user.id, get_client_ip(request))
             except demo_limits.EmbedRefusal as refusal:
                 return Response(
                     {
@@ -175,7 +178,10 @@ class ProbeOracleView(APIView):
         )
 
         result = ProbeService.execute_probe(
-            problem=problem, user_id=request.user.id, probe_input=probe_input
+            problem=problem,
+            user_id=request.user.id,
+            probe_input=probe_input,
+            demo=demo,
         )
 
         # Record durable activity event (fire-and-forget)

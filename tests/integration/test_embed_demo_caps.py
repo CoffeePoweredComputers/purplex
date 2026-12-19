@@ -1,7 +1,9 @@
-"""Demo caps against real Redis (db 2): per visitor, per IP, daily, probes.
+"""Demo caps against real Redis (db 2): sessions, submissions and probes,
+each per visitor or per IP and in total.
 
-Each cap answers 429 with code "demo_limit_reached"; an unreachable Redis
-refuses the demo (503) and leaves normal users alone.
+Each cap answers 429 with code "demo_limit_reached"; a refused request counts
+against no cap; an unreachable Redis refuses the demo (503) and leaves normal
+users alone.
 """
 
 import threading
@@ -86,6 +88,53 @@ class TestSubmissionCaps:
         ]
         assert statuses == [202, 202, 429]
 
+    def test_refused_requests_do_not_use_up_the_daily_cap(self, settings):
+        """A visitor over their own cap cannot exhaust everyone's daily cap."""
+        settings.DEMO_SUBMISSIONS_PER_VISITOR = 3
+        settings.DEMO_SUBMISSIONS_PER_IP_PER_DAY = 10_000
+        settings.DEMO_DAILY_SUBMISSION_CAP = 20
+        embed = EmbedFactory()
+        _, attacker = visitor(embed)
+        statuses = [submit(attacker, embed).status_code for _ in range(25)]
+        assert statuses == [202] * 3 + [429] * 22
+        _, other = visitor(embed)
+        assert submit(other, embed, ip="192.0.2.55").status_code == 202
+
+    def test_refused_by_ip_cap_does_not_use_up_the_daily_cap(self, settings):
+        settings.DEMO_SUBMISSIONS_PER_IP_PER_DAY = 2
+        settings.DEMO_DAILY_SUBMISSION_CAP = 5
+        embed = EmbedFactory()
+        statuses = [submit(visitor(embed)[1], embed).status_code for _ in range(10)]
+        assert statuses == [202] * 2 + [429] * 8
+        others = [
+            submit(visitor(embed)[1], embed, ip=f"192.0.2.{i}").status_code
+            for i in range(3)
+        ]
+        assert others == [202, 202, 202]
+
+    def test_ipv6_addresses_count_per_64(self, settings):
+        settings.TRUSTED_PROXY_MODE = "cloudflare"
+        settings.DEMO_SUBMISSIONS_PER_IP_PER_DAY = 2
+        embed = EmbedFactory()
+
+        def from_ip(ip):
+            return (
+                embed_client(visitor(embed)[1])
+                .post(
+                    SUBMIT_URL,
+                    {"problem_slug": embed.problem.slug, "raw_input": FIXED_CODE},
+                    format="json",
+                    REMOTE_ADDR="172.18.0.1",
+                    HTTP_X_REAL_IP=ip,
+                    HTTP_CF_CONNECTING_IP=ip,
+                )
+                .status_code
+            )
+
+        statuses = [from_ip(f"2001:db8:1:2::{i:x}") for i in range(1, 4)]
+        assert statuses == [202, 202, 429]
+        assert from_ip("2001:db8:1:3::1") == 202
+
     def test_cap_response_and_no_row(self, settings):
         settings.DEMO_DAILY_SUBMISSION_CAP = 0
         embed = EmbedFactory()
@@ -99,13 +148,14 @@ class TestSubmissionCaps:
         assert Submission.objects.count() == 0
 
     def test_daily_counter_is_counted_before_the_row_exists(self, demo_counters):
+        today = demo_limits._today()
         embed = EmbedFactory()
         _, token = visitor(embed)
         seen = []
         original = SubmissionService.create_submission
 
         def spy(*args, **kwargs):
-            seen.append(int(demo_counters.get(f"demo:subs:{demo_limits._today()}")))
+            seen.append(int(demo_counters.get(demo_limits._key("subs", today))))
             return original(*args, **kwargs)
 
         with patch.object(SubmissionService, "create_submission", side_effect=spy):
@@ -118,16 +168,17 @@ class TestSubmissionCaps:
         submit(token, embed)
         today = demo_limits._today()
         for key in (
-            f"demo:subs:{today}",
-            f"demo:subs:ip:203.0.113.1:{today}",
-            f"demo:subs:user:{user.id}",
+            demo_limits._key("subs", today),
+            demo_limits._key("subs", "ip", "203.0.113.1", today),
+            demo_limits._key("subs", "user", user.id),
         ):
             assert 0 < demo_counters.ttl(key) <= 2 * 24 * 60 * 60, key
 
 
 class TestConcurrency:
-    def test_daily_counter_never_undercounts(self, settings, demo_counters):
-        """Parallel requests: exactly ``cap`` admitted, every one counted.
+    def test_daily_counter_counts_exactly_the_admitted(self, settings, demo_counters):
+        """Parallel requests: exactly ``cap`` admitted and counted; the
+        refused ones count nothing.
 
         12 threads (inside the rate-limit client's pool of 20 connections),
         5 attempts each, all released at once.
@@ -164,7 +215,8 @@ class TestConcurrency:
         assert errors == []
         assert len(admitted) == 25
         assert len(refused) == attempts - 25
-        assert int(demo_counters.get(f"demo:subs:{demo_limits._today()}")) == attempts
+        daily = demo_counters.get(demo_limits._key("subs", demo_limits._today()))
+        assert int(daily) == 25
 
 
 class TestRedisDown:
@@ -234,6 +286,75 @@ class TestProbeCap:
         assert statuses == [200, 200, 429]
         assert probe.call_count == 2
 
+    def test_per_visitor_probe_cap_does_not_use_up_shared_caps(self, settings):
+        settings.DEMO_PROBES_PER_VISITOR = 2
+        settings.DEMO_PROBES_PER_IP_PER_DAY = 3
+        settings.DEMO_DAILY_PROBE_CAP = 3
+        embed = EmbedFactory(problem=ProbeableCodeProblemFactory())
+        _, token = visitor(embed)
+        _, other = visitor(embed)
+        with patch.object(
+            ProbeService,
+            "execute_probe",
+            return_value={"success": True, "result": 4, "probe_status": {}},
+        ):
+            mine = [
+                self._probe(embed_client(token), embed.problem).status_code
+                for _ in range(10)
+            ]
+            response = self._probe(embed_client(token), embed.problem)
+            assert response.data["limit"] == "visitor_probes"
+            # Same IP, another visitor: only the IP's third probe is left.
+            theirs = [
+                self._probe(embed_client(other), embed.problem).status_code
+                for _ in range(2)
+            ]
+        assert mine == [200, 200] + [429] * 8
+        assert theirs == [200, 429]
+
+    def test_per_ip_probe_cap(self, settings):
+        settings.DEMO_PROBES_PER_IP_PER_DAY = 2
+        embed = EmbedFactory(problem=ProbeableCodeProblemFactory())
+        with patch.object(
+            ProbeService,
+            "execute_probe",
+            return_value={"success": True, "result": 4, "probe_status": {}},
+        ):
+            statuses = [
+                self._probe(embed_client(visitor(embed)[1]), embed.problem).status_code
+                for _ in range(3)
+            ]
+            response = self._probe(embed_client(visitor(embed)[1]), embed.problem)
+        assert statuses == [200, 200, 429]
+        assert response.data["limit"] == "ip_probes"
+
+    def test_demo_probes_use_the_demo_oracle_pool(self):
+        embed = EmbedFactory(problem=ProbeableCodeProblemFactory())
+        _, token = visitor(embed)
+        with patch(
+            "purplex.problems_app.services.probe_service.run_oracle_sandboxed",
+            return_value={"ok": True, "result": 4},
+        ) as run:
+            response = self._probe(embed_client(token), embed.problem)
+        assert response.status_code == 200
+        assert run.call_args.kwargs["pool"] == "demo"
+        assert run.call_args.kwargs["max_concurrent"] == 1
+
+    def test_normal_probes_use_the_default_oracle_pool(self, settings):
+        problem = ProbeableCodeProblemFactory()
+        client = APIClient()
+        client.force_authenticate(UserProfileFactory().user)
+        with patch(
+            "purplex.problems_app.services.probe_service.run_oracle_sandboxed",
+            return_value={"ok": True, "result": 4},
+        ) as run:
+            assert self._probe(client, problem).status_code == 200
+        assert run.call_args.kwargs["pool"] == "default"
+        assert (
+            run.call_args.kwargs["max_concurrent"]
+            == settings.PROBE_SANDBOX["MAX_CONCURRENT"]
+        )
+
     def test_normal_probes_are_not_counted(self, settings, demo_counters):
         settings.DEMO_DAILY_PROBE_CAP = 0
         problem = ProbeableCodeProblemFactory()
@@ -245,4 +366,67 @@ class TestProbeCap:
             return_value={"success": True, "result": 4, "probe_status": {}},
         ):
             assert self._probe(client, problem).status_code == 200
-        assert demo_counters.get(f"demo:probes:{demo_limits._today()}") is None
+        assert (
+            demo_counters.get(demo_limits._key("probes", demo_limits._today())) is None
+        )
+
+
+class TestSessionCaps:
+    SESSION_URL = "/api/embed/session/"
+
+    def _start(self, embed, **meta):
+        return (
+            APIClient()
+            .post(
+                self.SESSION_URL, {"public_id": embed.public_id}, format="json", **meta
+            )
+            .status_code
+        )
+
+    def test_hourly_session_cap_across_addresses(self, settings):
+        """Bounds user-row growth whatever the client IP handling does."""
+        settings.DEMO_SESSIONS_PER_HOUR = 3
+        embed = EmbedFactory()
+        statuses = [self._start(embed, REMOTE_ADDR=f"198.51.100.{i}") for i in range(5)]
+        assert statuses == [201, 201, 201, 429, 429]
+
+    def test_refused_per_ip_sessions_do_not_use_up_the_hourly_cap(self, settings):
+        settings.DEMO_SESSIONS_PER_IP_PER_HOUR = 1
+        settings.DEMO_SESSIONS_PER_HOUR = 3
+        embed = EmbedFactory()
+        same = [self._start(embed, REMOTE_ADDR="198.51.100.9") for _ in range(10)]
+        assert same == [201] + [429] * 9
+        others = [self._start(embed, REMOTE_ADDR=f"192.0.2.{i}") for i in range(2)]
+        assert others == [201, 201]
+
+    def test_ipv6_rotation_within_a_64_is_one_address(self, settings):
+        settings.TRUSTED_PROXY_MODE = "cloudflare"
+        settings.DEMO_SESSIONS_PER_IP_PER_HOUR = 3
+
+        def from_ip(ip):
+            return self._start(
+                embed,
+                REMOTE_ADDR="172.18.0.1",
+                HTTP_X_REAL_IP=ip,
+                HTTP_CF_CONNECTING_IP=ip,
+            )
+
+        embed = EmbedFactory()
+        statuses = [from_ip(f"2001:db8:1:2::{i:x}") for i in range(1, 11)]
+        assert statuses == [201] * 3 + [429] * 7
+        assert from_ip("2001:db8:1:3::1") == 201
+
+
+class TestIpBucket:
+    @pytest.mark.parametrize(
+        ("client_ip", "bucket"),
+        [
+            ("203.0.113.7", "203.0.113.7"),
+            ("2001:db8:1:2::1", "2001:db8:1:2::/64"),
+            ("2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"),
+            ("::ffff:203.0.113.7", "203.0.113.7"),
+            ("not-an-ip", "not-an-ip"),
+        ],
+    )
+    def test_bucket(self, client_ip, bucket):
+        assert demo_limits.ip_bucket(client_ip) == bucket

@@ -319,6 +319,9 @@ EMBED_TOKEN_TTL_SECONDS = 2 * 60 * 60
 # answers 429 with code "demo_limit_reached"; if Redis cannot be reached the
 # demo refuses (503) instead of running uncounted. Normal users are unaffected.
 DEMO_SESSIONS_PER_IP_PER_HOUR = config.get_int("DEMO_SESSIONS_PER_IP_PER_HOUR", 20)
+# All new demo sessions per hour. Each creates a user row, so this bounds row
+# growth even when the per-IP cap is evaded.
+DEMO_SESSIONS_PER_HOUR = config.get_int("DEMO_SESSIONS_PER_HOUR", 200)
 DEMO_SUBMISSIONS_PER_VISITOR = config.get_int("DEMO_SUBMISSIONS_PER_VISITOR", 30)
 DEMO_SUBMISSIONS_PER_IP_PER_DAY = config.get_int("DEMO_SUBMISSIONS_PER_IP_PER_DAY", 100)
 # All demo submissions per UTC day. Each one may cost real LLM calls, so the
@@ -330,6 +333,8 @@ if not 0 <= DEMO_DAILY_SUBMISSION_CAP <= DEMO_DAILY_SUBMISSION_CAP_MAX:
         f"DEMO_DAILY_SUBMISSION_CAP must be between 0 and "
         f"{DEMO_DAILY_SUBMISSION_CAP_MAX}, not {DEMO_DAILY_SUBMISSION_CAP}"
     )
+DEMO_PROBES_PER_VISITOR = config.get_int("DEMO_PROBES_PER_VISITOR", 200)
+DEMO_PROBES_PER_IP_PER_DAY = config.get_int("DEMO_PROBES_PER_IP_PER_DAY", 600)
 DEMO_DAILY_PROBE_CAP = config.get_int("DEMO_DAILY_PROBE_CAP", 5000)
 # Largest answer (raw_input, UTF-8 bytes) a demo visitor may submit.
 DEMO_MAX_INPUT_BYTES = config.get_int("DEMO_MAX_INPUT_BYTES", 4096)
@@ -403,8 +408,10 @@ PRIVACY_ENABLE_AI_CONSENT_GATE = True  # Block AI calls without consent
 # Limits for the in-request oracle subprocess used by probeable-code probes and
 # refute counterexamples (purplex/problems_app/services/oracle_sandbox.py).
 # MAX_CONCURRENT is per worker process: with 4 gunicorn workers the worst case
-# is 4 * MAX_CONCURRENT * MEMORY_MB of address space, which must fit inside the
-# app container's memory limit (3584M in config/docker/production.yml).
+# is 4 * (MAX_CONCURRENT + 1) * MEMORY_MB of address space (the + 1 is the
+# separate slot for demo visitors' probes, DEMO_MAX_CONCURRENT in
+# probe_service.py), which must fit inside the app container's memory limit
+# (3584M in config/docker/production.yml).
 PROBE_SANDBOX = {
     "TIMEOUT_SECONDS": 3,
     "CPU_SECONDS": 2,

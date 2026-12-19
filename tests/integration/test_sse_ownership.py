@@ -8,7 +8,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.core.cache import cache
-from django.test import Client, RequestFactory
+from django.test import Client
+from django.urls import resolve
 
 from purplex.problems_app.services.task_ownership_service import (
     submission_context_key,
@@ -103,22 +104,34 @@ class TestOwnership:
         assert Client().get(stream_url("task-e", visitor)).status_code == 403
 
     def test_batch_stream_requires_owning_every_task(self):
-        """Called directly: /api/tasks/batch/stream/ is shadowed by the
-        single-task route (task id "batch"), so no URL reaches this view."""
+        """Through the URL: the batch route is not shadowed by the
+        single-task route (which would read task id "batch")."""
         user, other = UserProfileFactory().user, UserProfileFactory().user
         own_task(user, "mine")
         own_task(other, "theirs")
         token = AuthenticationService.create_sse_session(user)
-        view = sse.CleanBatchSSEView.as_view()
 
         def get(task_ids):
-            request = RequestFactory().get(
-                "/", {"sse_token": token, "task_ids": task_ids}
+            return Client().get(
+                "/api/tasks/batch/stream/", {"sse_token": token, "task_ids": task_ids}
             )
-            return view(request)
 
+        assert resolve("/api/tasks/batch/stream/").url_name == "task_batch_stream"
         assert get("mine,theirs").status_code == 403
-        assert get("mine").status_code == 200
+        response = get("mine")
+        assert response.status_code == 200
+        assert response["Content-Type"].startswith("text/event-stream")
+
+    def test_embed_visitor_cannot_open_the_batch_stream(self, settings):
+        """Embed visitors' SSE tokens reach the single-task stream only."""
+        settings.DEMO_EMBED_ENABLED = True
+        visitor = UserProfileFactory(demo=True).user
+        own_task(visitor, "task-v")
+        token = AuthenticationService.create_sse_session(visitor)
+        response = Client().get(
+            "/api/tasks/batch/stream/", {"sse_token": token, "task_ids": "task-v"}
+        )
+        assert response.status_code == 403
 
     def test_embed_token_header_cannot_open_streams(self, settings):
         """Streams take SSE tokens only; an Embed header is denied."""

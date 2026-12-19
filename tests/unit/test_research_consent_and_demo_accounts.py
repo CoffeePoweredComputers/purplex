@@ -4,6 +4,7 @@ research exports, admin submission lists and instructor analytics, and are
 purged after DEMO_RETENTION_DAYS.
 """
 
+import importlib
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -103,6 +104,27 @@ class TestAccountKind:
                 [user.id, f"old-code-{user.id}"],
             )
         assert UserProfile.objects.get(user=user).account_kind == "firebase"
+
+    def test_migration_restores_demo_accounts_after_a_rollback(self):
+        """Unapplying 0007 drops the column; re-applying it must not turn
+        demo visitors into "firebase" accounts (exported, never purged)."""
+        from django.apps import apps
+
+        migration = importlib.import_module(
+            "purplex.users_app.migrations.0007_userprofile_account_kind"
+        )
+        # The state right after re-adding the column: everyone "firebase".
+        demo = UserProfileFactory(
+            firebase_uid="demo:0b7c", account_kind=AccountKind.FIREBASE
+        )
+        normal = UserProfileFactory(firebase_uid="firebase-demo:lookalike")
+
+        migration.mark_demo_profiles(apps, None)
+
+        demo.refresh_from_db()
+        normal.refresh_from_db()
+        assert demo.account_kind == AccountKind.DEMO
+        assert normal.account_kind == AccountKind.FIREBASE
 
 
 # ─────────────────────────────────────────────────────────────────────────────

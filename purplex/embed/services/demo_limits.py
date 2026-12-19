@@ -1,14 +1,20 @@
 """Caps on anonymous demo usage, counted in Redis (rate-limit client, db 2).
 
-Every counter is bumped with INCR (atomic, so concurrent requests can never
-undercount) together with its EXPIRE in one MULTI transaction, then compared
-with its cap. A refused request still counts, which can only overcount.
+Each request checks a list of counters, narrowest first (visitor, IP, then
+all demo traffic). One Lua script checks every counter against its cap and
+only then INCRs them all, with their EXPIRE, atomically. A refused request
+counts nothing, so a visitor or address over its own cap cannot use up the
+global caps that every other visitor shares.
+
+IPv6 addresses are counted per /64, the smallest block a client is usually
+given: a client can pick any address inside it.
 
 Fail closed: if Redis cannot be reached the demo is refused (503) rather than
 run uncounted. These caps apply to demo visitors only; nothing here runs for
 normal users.
 """
 
+import ipaddress
 import logging
 from datetime import UTC, datetime
 
@@ -22,6 +28,27 @@ logger = logging.getLogger(__name__)
 
 DAY_SECONDS = 24 * 60 * 60
 HOUR_SECONDS = 60 * 60
+
+# Every counter key starts with this (tests give each test its own prefix).
+KEY_PREFIX = "demo:"
+
+IPV6_PREFIX_LENGTH = 64
+
+# KEYS: counters, narrowest first. ARGV: cap, ttl for each key in turn.
+# Returns 0 when admitted (every counter INCRed), else the 1-based index of
+# the first counter already at its cap (nothing INCRed).
+_ADMIT_SCRIPT = """
+for i, key in ipairs(KEYS) do
+  if tonumber(redis.call('GET', key) or '0') >= tonumber(ARGV[2 * i - 1]) then
+    return i
+  end
+end
+for i, key in ipairs(KEYS) do
+  redis.call('INCR', key)
+  redis.call('EXPIRE', key, ARGV[2 * i])
+end
+return 0
+"""
 
 
 class EmbedRefusal(Exception):
@@ -58,42 +85,80 @@ def _hour() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H")
 
 
-def _count(keys: list[tuple[str, int]]) -> list[int]:
-    """INCR each key (setting its TTL) atomically; return the new values.
+def _key(*parts: object) -> str:
+    return KEY_PREFIX + ":".join(str(part) for part in parts)
 
-    Raises:
-        DemoUnavailable: Redis cannot be reached.
+
+def ip_bucket(client_ip: str) -> str:
+    """The address the per-IP caps count: IPv6 per /64, IPv4 as is.
+
+    A value that is not an IP address is returned unchanged.
     """
     try:
-        pipe = get_rate_limit_client().pipeline(transaction=True)
-        for key, ttl in keys:
-            pipe.incr(key)
-            pipe.expire(key, ttl)
-        results = pipe.execute()
+        address = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return client_ip
+    if address.version == 6:
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        network = ipaddress.ip_network(f"{address}/{IPV6_PREFIX_LENGTH}", strict=False)
+        return str(network)
+    return str(address)
+
+
+def _admit(counters: list[tuple[str, int, int, str]]) -> None:
+    """Count one request against ``(key, cap, ttl, limit)`` counters.
+
+    Raises:
+        DemoLimitReached: A counter is at its cap; nothing was counted.
+        DemoUnavailable: Redis cannot be reached.
+    """
+    keys = [key for key, _, _, _ in counters]
+    args: list[int] = []
+    for _, cap, ttl, _ in counters:
+        args.extend((cap, ttl))
+    try:
+        refused = int(
+            get_rate_limit_client().eval(_ADMIT_SCRIPT, len(keys), *keys, *args)
+        )
     except redis.RedisError as error:
         logger.error("Demo caps unavailable, refusing demo request: %s", error)
         raise DemoUnavailable(
             "The demo is unavailable right now. Please try again later."
         ) from error
-    return [int(value) for value in results[0::2]]
-
-
-def _refuse_if_over(counts: list[int], caps: list[tuple[int, str]]) -> None:
-    for count, (cap, limit) in zip(counts, caps, strict=True):
-        if count > cap:
-            logger.warning("Demo cap %s reached (%d > %d)", limit, count, cap)
-            raise DemoLimitReached("Demo limit reached for today.", limit=limit)
+    if refused:
+        _, cap, _, limit = counters[refused - 1]
+        logger.warning("Demo cap %s reached (cap %d)", limit, cap)
+        raise DemoLimitReached("Demo limit reached for today.", limit=limit)
 
 
 def count_session(client_ip: str) -> None:
-    """Count a new visitor session from ``client_ip`` (per IP per hour).
+    """Count a new visitor session: per IP per hour, and all sessions per hour.
+
+    Each session creates a user row, so the hourly total
+    (DEMO_SESSIONS_PER_HOUR) bounds row growth whatever the client IP is.
 
     Raises:
-        DemoLimitReached: Too many sessions from this IP this hour.
+        DemoLimitReached: A session cap is reached.
         DemoUnavailable: Redis cannot be reached.
     """
-    counts = _count([(f"demo:sessions:ip:{client_ip}:{_hour()}", 2 * HOUR_SECONDS)])
-    _refuse_if_over(counts, [(settings.DEMO_SESSIONS_PER_IP_PER_HOUR, "ip_sessions")])
+    hour = _hour()
+    _admit(
+        [
+            (
+                _key("sessions", "ip", ip_bucket(client_ip), hour),
+                settings.DEMO_SESSIONS_PER_IP_PER_HOUR,
+                2 * HOUR_SECONDS,
+                "ip_sessions",
+            ),
+            (
+                _key("sessions", hour),
+                settings.DEMO_SESSIONS_PER_HOUR,
+                2 * HOUR_SECONDS,
+                "sessions",
+            ),
+        ]
+    )
 
 
 def count_submission(user_id: int, client_ip: str) -> None:
@@ -103,33 +168,62 @@ def count_submission(user_id: int, client_ip: str) -> None:
     day (``demo:subs:<date>``, DEMO_DAILY_SUBMISSION_CAP).
 
     Raises:
-        DemoLimitReached: Any of the three caps is exceeded.
+        DemoLimitReached: One of the three caps is reached.
         DemoUnavailable: Redis cannot be reached.
     """
     today = _today()
-    counts = _count(
+    _admit(
         [
-            (f"demo:subs:user:{user_id}", DAY_SECONDS),
-            (f"demo:subs:ip:{client_ip}:{today}", 2 * DAY_SECONDS),
-            (f"demo:subs:{today}", 2 * DAY_SECONDS),
+            (
+                _key("subs", "user", user_id),
+                settings.DEMO_SUBMISSIONS_PER_VISITOR,
+                DAY_SECONDS,
+                "visitor_submissions",
+            ),
+            (
+                _key("subs", "ip", ip_bucket(client_ip), today),
+                settings.DEMO_SUBMISSIONS_PER_IP_PER_DAY,
+                2 * DAY_SECONDS,
+                "ip_submissions",
+            ),
+            (
+                _key("subs", today),
+                settings.DEMO_DAILY_SUBMISSION_CAP,
+                2 * DAY_SECONDS,
+                "daily_submissions",
+            ),
         ]
     )
-    _refuse_if_over(
-        counts,
-        [
-            (settings.DEMO_SUBMISSIONS_PER_VISITOR, "visitor_submissions"),
-            (settings.DEMO_SUBMISSIONS_PER_IP_PER_DAY, "ip_submissions"),
-            (settings.DEMO_DAILY_SUBMISSION_CAP, "daily_submissions"),
-        ],
-    )
 
 
-def count_probe() -> None:
-    """Count one demo probe against DEMO_DAILY_PROBE_CAP (per UTC day).
+def count_probe(user_id: int, client_ip: str) -> None:
+    """Count one demo probe: per visitor, per IP per UTC day, and all demo
+    probes per UTC day (DEMO_DAILY_PROBE_CAP).
 
     Raises:
-        DemoLimitReached: The daily probe cap is exceeded.
+        DemoLimitReached: One of the three caps is reached.
         DemoUnavailable: Redis cannot be reached.
     """
-    counts = _count([(f"demo:probes:{_today()}", 2 * DAY_SECONDS)])
-    _refuse_if_over(counts, [(settings.DEMO_DAILY_PROBE_CAP, "daily_probes")])
+    today = _today()
+    _admit(
+        [
+            (
+                _key("probes", "user", user_id),
+                settings.DEMO_PROBES_PER_VISITOR,
+                DAY_SECONDS,
+                "visitor_probes",
+            ),
+            (
+                _key("probes", "ip", ip_bucket(client_ip), today),
+                settings.DEMO_PROBES_PER_IP_PER_DAY,
+                2 * DAY_SECONDS,
+                "ip_probes",
+            ),
+            (
+                _key("probes", today),
+                settings.DEMO_DAILY_PROBE_CAP,
+                2 * DAY_SECONDS,
+                "daily_probes",
+            ),
+        ]
+    )

@@ -172,6 +172,61 @@ class TestComposeWorkers:
         assert int(demo_env["RATE_LIMIT_SUBMIT_PER_MINUTE"]) < 20
 
 
+CD_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "cd.yml"
+
+
+def _step_commands(name: str) -> list[str]:
+    """The non-comment lines of a cd.yml step's ``run: |`` block."""
+    lines = CD_WORKFLOW.read_text().splitlines()
+    start = lines.index(f"      - name: {name}")
+    commands = []
+    for line in lines[start + 1 :]:
+        if line.startswith("      - name:"):
+            break
+        text = line.strip()
+        if text and not text.startswith("#") and text not in ("run: |",):
+            commands.append(text)
+    return commands
+
+
+class TestCdDeploy:
+    """The demo daemon must never keep the main site down (GitHub ``run``
+    steps are ``bash -e``: any failing command aborts the deploy)."""
+
+    def test_main_deploy_never_touches_the_demo_services(self):
+        commands = _step_commands("Deploy to production")
+        assert commands, "Deploy step not found"
+        for command in commands:
+            if "--scale" in command:
+                continue
+            assert "dind-demo" not in command, command
+            assert "celery-demo" not in command, command
+        starts = [
+            c for c in commands if re.search(r"compose .* up -d\s*(--scale|$)", c)
+        ]
+        assert starts == [
+            "docker compose -f config/docker/production.yml up -d "
+            "--scale dind-demo=0 --scale celery-demo=0"
+        ]
+
+    def test_migrations_run_before_the_new_code_starts(self):
+        commands = _step_commands("Deploy to production")
+        migrate = next(i for i, c in enumerate(commands) if "manage.py migrate" in c)
+        start = next(i for i, c in enumerate(commands) if "--scale" in c)
+        assert migrate < start
+        assert "run --rm --no-deps app" in commands[migrate]
+
+    def test_demo_worker_step_cannot_fail_the_deploy(self):
+        commands = _step_commands("Start demo worker (allowed to fail)")
+        script = "\n".join(commands)
+        assert commands[0] == "cd /opt/purplex"
+        assert commands[1].startswith("if docker compose")
+        assert "DOCKER_HOST=tcp://dind-demo:2375" in script
+        assert "up -d celery-demo; then" in script
+        assert commands[-1] == "fi"
+        assert "else" in commands
+
+
 # ─── queue-depth guard ─────────────────────────────────────────
 
 

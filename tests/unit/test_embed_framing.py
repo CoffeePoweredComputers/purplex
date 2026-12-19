@@ -1,8 +1,8 @@
 """Framing headers: /embed/ may be framed by any HTTPS site, nothing else may.
 
 Django: the embed view drops X-Frame-Options and adds Content-Security-Policy
-frame-ancestors to the site policy; every other response keeps X-Frame-Options
-and a policy without frame-ancestors. nginx: ``location /embed/`` drops the
+frame-ancestors to the site policy (none in production); every other response
+keeps X-Frame-Options and a policy, if any, without frame-ancestors. nginx: ``location /embed/`` drops the
 server-level X-Frame-Options and repeats every other security header.
 """
 
@@ -173,6 +173,8 @@ print(json.dumps(result))
 def _production_headers(tmp_path: Path, embed_enabled: bool) -> dict:
     env = _environment_for("production", tmp_path)
     env["DEMO_EMBED_ENABLED"] = "true" if embed_enabled else "false"
+    # Production refuses the demo under the forgeable default mode.
+    env["TRUSTED_PROXY_MODE"] = "cloudflare"
     result = subprocess.run(
         [sys.executable, "-c", _PRODUCTION_PROBE],
         env=env,
@@ -186,8 +188,10 @@ def _production_headers(tmp_path: Path, embed_enabled: bool) -> dict:
 
 
 class TestProductionSettings:
-    def test_the_configured_policy_is_sent_and_only_embed_may_be_framed(self, tmp_path):
-        """django-csp 4 ignored the CSP_* names: no CSP header was sent at all."""
+    def test_no_site_policy_and_only_embed_may_be_framed(self, tmp_path):
+        """No site-wide CSP is sent, as before this branch (django-csp 4
+        ignored the old CSP_* names): enforcing one is a separate change.
+        Only /embed/ sends a policy, and only frame-ancestors."""
         headers = _production_headers(tmp_path, embed_enabled=True)
         assert headers["old_csp_settings"] == []
         assert headers["csp_check_errors"] == []
@@ -197,19 +201,12 @@ class TestProductionSettings:
         for path in ["/health/", "/api/csrf/", "/some/vue/route"]:
             assert headers[path]["status"] in (200, 404), path
             assert headers[path]["x_frame_options"] == "DENY", path
-            csp = _directives(headers[path]["csp"])
-            assert csp["default-src"] == ["'self'"], path
-            assert csp["object-src"] == ["'none'"], path
-            assert "https://www.gstatic.com" in csp["script-src"], path
-            assert "frame-ancestors" not in csp, path
+            assert headers[path]["csp"] is None, path
 
         embed = headers["/embed/abc123/"]
         assert embed["status"] == 200
         assert embed["x_frame_options"] is None
-        csp = _directives(embed["csp"])
-        assert csp["frame-ancestors"] == ["https:"]
-        assert csp["default-src"] == ["'self'"]
-        assert csp["object-src"] == ["'none'"]
+        assert _directives(embed["csp"]) == {"frame-ancestors": ["https:"]}
 
     def test_embed_is_404_and_denied_when_the_flag_is_off(self, tmp_path):
         embed = _production_headers(tmp_path, embed_enabled=False)["/embed/abc123/"]

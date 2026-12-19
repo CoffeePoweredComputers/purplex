@@ -48,11 +48,17 @@ ORACLE_INPUT_TOO_LARGE_ERROR = "Probe inputs are too large."
 ORACLE_BUSY_ERROR = "The oracle is busy right now. Try again in a moment."
 
 
-def get_sandbox_limits() -> dict[str, Any]:
+# Oracle children demo visitors' probes may run at once per worker process,
+# in their own pool: demo traffic never waits on, or holds, students' slots.
+DEMO_MAX_CONCURRENT = 1
+
+
+def get_sandbox_limits(*, demo: bool = False) -> dict[str, Any]:
     """Return run_oracle_sandboxed limit kwargs from settings.PROBE_SANDBOX.
 
     The settings dict (purplex/settings/base.py) is the single source of the
-    values; every key is required.
+    values; every key is required. With ``demo``, the run uses the separate
+    "demo" pool of DEMO_MAX_CONCURRENT slots.
     """
     config = settings.PROBE_SANDBOX
     return {
@@ -60,8 +66,9 @@ def get_sandbox_limits() -> dict[str, Any]:
         "cpu_s": config["CPU_SECONDS"],
         "memory_mb": config["MEMORY_MB"],
         "max_input_bytes": config["MAX_INPUT_BYTES"],
-        "max_concurrent": config["MAX_CONCURRENT"],
+        "max_concurrent": DEMO_MAX_CONCURRENT if demo else config["MAX_CONCURRENT"],
         "queue_timeout_s": config["QUEUE_TIMEOUT_SECONDS"],
+        "pool": "demo" if demo else "default",
     }
 
 
@@ -79,7 +86,12 @@ class ProbeService:
 
     @classmethod
     def execute_probe(
-        cls, problem: "ProbeableCodeProblem", user_id: int, probe_input: dict[str, Any]
+        cls,
+        problem: "ProbeableCodeProblem",
+        user_id: int,
+        probe_input: dict[str, Any],
+        *,
+        demo: bool = False,
     ) -> dict[str, Any]:
         """
         Execute a probe query against the oracle (reference_solution).
@@ -88,6 +100,8 @@ class ProbeService:
             problem: The ProbeableCodeProblem instance
             user_id: ID of the user making the probe
             probe_input: Dictionary of input parameter values
+            demo: An anonymous demo visitor's probe: the oracle runs in the
+                separate demo pool (get_sandbox_limits).
 
         Returns:
             Dict with success, result, error, and probe_status fields
@@ -108,6 +122,7 @@ class ProbeService:
             problem.function_name,
             probe_input,
             reveal_types=getattr(problem, "show_function_signature", True),
+            demo=demo,
         )
 
         if result["success"]:
@@ -315,6 +330,7 @@ class ProbeService:
         args: dict[str, Any],
         *,
         reveal_types: bool = True,
+        demo: bool = False,
     ) -> dict[str, Any]:
         """
         Execute the oracle (reference_solution) with provided arguments.
@@ -329,12 +345,13 @@ class ProbeService:
             reveal_types: When False (signature hidden), oracle exceptions are
                 replaced by HIDDEN_ORACLE_ERROR so their text cannot leak
                 parameter types.
+            demo: Run in the demo pool (get_sandbox_limits).
 
         Returns:
             Dict with 'success', 'result', 'error' keys.
         """
         outcome = run_oracle_sandboxed(
-            reference_code, function_name, args, **get_sandbox_limits()
+            reference_code, function_name, args, **get_sandbox_limits(demo=demo)
         )
         if outcome["ok"]:
             return {"success": True, "result": outcome["result"], "error": None}

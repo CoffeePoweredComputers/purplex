@@ -153,3 +153,39 @@ class TestSettingValidation:
         )
         assert result.returncode != 0
         assert "TRUSTED_PROXY_MODE must be" in result.stderr
+
+    @pytest.mark.parametrize(
+        ("mode", "starts"),
+        [("x-forwarded-for", False), ("cloudflare", True), ("none", True)],
+    )
+    def test_production_demo_refuses_a_forgeable_client_ip(
+        self, tmp_path, mode, starts
+    ):
+        """The demo's per-IP caps cannot hold when any client can forge its IP."""
+        env = _environment_for("production", tmp_path)
+        env["DEMO_EMBED_ENABLED"] = "true"
+        env["TRUSTED_PROXY_MODE"] = mode
+        result = subprocess.run(
+            [sys.executable, "-c", "import purplex.settings"],
+            env=env,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert (result.returncode == 0) is starts, result.stderr
+        if not starts:
+            assert "DEMO_EMBED_ENABLED requires TRUSTED_PROXY_MODE" in result.stderr
+
+    def test_production_without_the_demo_keeps_the_default_mode(self, tmp_path):
+        env = _environment_for("production", tmp_path)
+        env["DEMO_EMBED_ENABLED"] = "false"
+        result = subprocess.run(
+            [sys.executable, "-c", "import purplex.settings"],
+            env=env,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stderr

@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from rest_framework.test import APIClient
 
+from purplex.embed.services import demo_limits
 from purplex.problems_app.handlers import get_handler
 from purplex.submissions.models import Submission
 from purplex.users_app.models import ConsentType
@@ -136,7 +137,7 @@ def test_embed_visitor_without_consent_is_refused_and_not_counted(
         assert response.status_code == 403
         assert response.data["code"] == "consent_required"
         assert Submission.objects.count() == 0
-        assert list(demo_counters.scan_iter(match="demo:subs:*")) == []
+        assert list(demo_counters.scan_iter(match=demo_limits._key("subs", "*"))) == []
 
         # After Start on the notice (the consent endpoint) it goes through.
         assert embed_client(token).post("/api/embed/consent/").status_code == 201
