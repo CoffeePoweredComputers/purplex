@@ -406,3 +406,55 @@ class TestSubmissionViewErrors:
     def test_nonexistent_problem_returns_400(self, auth_client):
         response = _submit(auth_client, "nonexistent-slug", "some input")
         assert response.status_code == 400
+
+
+class TestSubmissionWithoutProblemSet:
+    """Every submission belongs to a problem set (the column is NOT NULL).
+
+    The only client, ProblemSet.vue, always sends ``problem_set_slug``. A
+    request without one used to reach the insert and fail with a 500; it must
+    be refused as a validation error before anything is stored or queued.
+    """
+
+    CASES = {
+        "mcq": (McqProblemFactory, "b"),
+        "refute": (RefuteProblemFactory, json.dumps({"x": -5})),
+        **{
+            name: (factory_cls, ASYNC_VALID_INPUTS[name])
+            for name, (factory_cls, _) in ASYNC_PROBLEM_FACTORIES.items()
+        },
+    }
+
+    @pytest.mark.parametrize("problem_type", list(CASES))
+    def test_returns_400_and_creates_nothing(
+        self, auth_client, enrolled_user, problem_type
+    ):
+        factory_cls, raw_input = self.CASES[problem_type]
+        problem = factory_cls()
+        _add_to_problem_set(problem, enrolled_user["problem_set"])
+        TestCaseFactory(problem=problem, inputs=[1], expected_output=2)
+
+        pipelines = {EIPL_PIPELINE, DEBUG_FIX_PIPELINE, PROBEABLE_CODE_PIPELINE}
+        patches = {p: patch(f"{p}.apply_async") for p in pipelines}
+        mocks = {p: patcher.start() for p, patcher in patches.items()}
+        try:
+            with patch(PROGRESS_SERVICE) as progress:
+                response = _submit(
+                    auth_client,
+                    problem.slug,
+                    raw_input,
+                    course_id=enrolled_user["course"].course_id,
+                )
+        finally:
+            for patcher in patches.values():
+                patcher.stop()
+
+        assert response.status_code == 400, response.data
+        assert response.data == {
+            "error": "problem_set_slug is required",
+            "code": "validation_error",
+        }
+        assert not Submission.objects.filter(problem=problem).exists()
+        for mock in mocks.values():
+            mock.assert_not_called()
+        progress.process_submission.assert_not_called()

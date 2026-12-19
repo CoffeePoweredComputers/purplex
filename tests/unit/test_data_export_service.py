@@ -5,16 +5,26 @@ Covers: profile export, consent history inclusion, age verification,
 nominee data, and overall export structure.
 """
 
+from datetime import timedelta
+
 import pytest
 
 from purplex.users_app.models import ConsentType
 from purplex.users_app.services.data_export_service import DataExportService
 from tests.factories import (
+    ActivityEventFactory,
     AgeVerificationFactory,
+    CourseEnrollmentFactory,
+    CourseFactory,
     DataPrincipalNomineeFactory,
     DebugFixProblemFactory,
+    EiplProblemFactory,
+    HintActivationFactory,
+    ProblemHintFactory,
+    SegmentationAnalysisFactory,
     SubmissionFactory,
     UserConsentFactory,
+    UserProgressFactory,
 )
 
 pytestmark = [pytest.mark.unit, pytest.mark.django_db]
@@ -101,3 +111,68 @@ class TestExportSubmissions:
 
         languages = sorted(s["programming_language"] for s in data["submissions"])
         assert languages == ["java", "python"]
+
+
+class TestExportEveryRecordKind:
+    """One row of each kind a user can own goes through the real export."""
+
+    def test_progress_row_is_exported(self, user):
+        problem = EiplProblemFactory(title="Double it")
+        UserProgressFactory(
+            user=user,
+            problem=problem,
+            attempts=3,
+            best_score=80,
+            average_score=60.0,
+            is_completed=True,
+            status="completed",
+            hints_used=1,
+            total_time_spent=timedelta(minutes=5),
+        )
+
+        progress = DataExportService.export_user_data(user)["progress"]
+
+        assert len(progress) == 1
+        row = progress[0]
+        assert row["problem"] == "Double it"
+        assert row["attempts"] == 3
+        assert row["best_score"] == 80
+        assert row["average_score"] == 60.0
+        assert row["is_completed"] is True
+        assert row["status"] == "completed"
+        assert row["hints_used"] == 1
+        assert row["total_time_spent"] == "0:05:00"
+
+    def test_enrollment_row_is_exported(self, user):
+        course = CourseFactory(name="Intro to Python")
+        CourseEnrollmentFactory(user=user, course=course)
+
+        enrollments = DataExportService.export_user_data(user)["enrollments"]
+
+        assert len(enrollments) == 1
+        assert enrollments[0]["course"] == "Intro to Python"
+        assert enrollments[0]["course_id"] == course.course_id
+        assert enrollments[0]["is_active"] is True
+
+    def test_submission_hint_analysis_and_event_rows_are_exported(self, user):
+        problem = EiplProblemFactory(title="Double it")
+        submission = SubmissionFactory(user=user, problem=problem)
+        HintActivationFactory(
+            submission=submission,
+            hint=ProblemHintFactory(problem=problem, hint_type="subgoal_highlight"),
+        )
+        SegmentationAnalysisFactory(submission=submission, segment_count=2)
+        ActivityEventFactory(
+            user=user, problem=problem, course=CourseFactory(name="Intro")
+        )
+
+        data = DataExportService.export_user_data(user)
+
+        assert [s["problem"] for s in data["submissions"]] == ["Double it"]
+        assert [h["hint_type"] for h in data["hint_activations"]] == [
+            "subgoal_highlight"
+        ]
+        assert [a["segment_count"] for a in data["ai_analyses"]] == [2]
+        assert [(e["problem"], e["course"]) for e in data["activity_events"]] == [
+            ("Double it", "Intro")
+        ]

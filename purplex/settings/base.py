@@ -36,6 +36,9 @@ INSTALLED_APPS = [
     "corsheaders",
     "django_celery_beat",  # Celery periodic tasks
     "polymorphic",  # Django polymorphic models
+    # django-csp's system checks (csp.E001 fails `manage.py check` if the
+    # pre-4.0 CSP_* setting names come back; django-csp 4 ignores them).
+    "csp",
     # Our apps
     "purplex.problems_app",
     "purplex.users_app",
