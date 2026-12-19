@@ -314,7 +314,7 @@ The Redis password is read inside the container (`REDISCLI_AUTH` from its
 | Demo submissions today (cap 500) | `$DC exec -T redis-prod sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -n 2 get demo:subs:$(date -u +%F)'` | well under the cap |
 | Demo probes today (cap 5000) | same with `demo:probes:$(date -u +%F)` | |
 | New sessions this hour (cap 200) | same with `demo:sessions:$(date -u +%Y-%m-%dT%H)` | |
-| Busiest addresses today | `$DC exec -T redis-prod sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -n 2 --scan --pattern "demo:subs:ip:*:$(date -u +%F)"'` then `get` each | none near 100 unless it is a classroom |
+| Busiest addresses today | `$DC exec -T redis-prod sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli -n 2 --scan --pattern "demo:subs:ip:*:$(date -u +%F)"'` then `get` each | none near 300 (`DEMO_SUBMISSIONS_PER_IP_PER_DAY`) unless it is a classroom |
 | Demo user count | `$DC exec -T app python manage.py shell -c "from purplex.users_app.models import UserProfile as P; print(P.objects.filter(account_kind='demo').count())"` | grows by at most 200/hour; drops after each daily purge |
 | Containers on `dind-demo` | `$DC exec -T dind-demo docker ps -a --format '{{.Names}} {{.Status}}'` | 2 (the pool) while `celery-demo` runs; more means leftovers |
 | Demo worker alive | `$DC ps celery-demo` (healthcheck pings `demo@<host>`) | `healthy` |

@@ -180,6 +180,31 @@ class TestCodeValidation:
         with pytest.raises(ValueError, match="Forbidden import detected"):
             docker_service._validate_code(malicious_code)
 
+    def test_refused_code_fails_every_test_with_the_reason(self, docker_service):
+        """test_solution reports a refusal on every test row, never as 0 of 0.
+
+        The feedback shows only the rows' errors, so with no rows the student
+        saw "0 passing, 0 failing" and never learned why.
+        """
+        forbidden_module = "os"
+        code = f"import {forbidden_module}\ndef foo(x):\n    return x"
+        test_cases = [
+            {"inputs": [1], "expected_output": 1},
+            {"inputs": [2], "expected_output": 2},
+        ]
+        with patch.object(docker_service, "_execute_in_container") as run:
+            result = docker_service.test_solution(
+                code, "foo", test_cases, enforce_rate_limit=False
+            )
+        run.assert_not_called()
+        assert "Forbidden import detected" in result["error"]
+        assert result["testsPassed"] == 0
+        assert result["totalTests"] == 2
+        assert [row["isSuccessful"] for row in result["results"]] == [False, False]
+        assert all(
+            "Forbidden import detected" in row["error"] for row in result["results"]
+        )
+
     def test_forbidden_import_subprocess_detected(self, docker_service):
         """Code importing subprocess should be rejected."""
         forbidden_module = "subprocess"
