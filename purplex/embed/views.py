@@ -7,13 +7,18 @@ Content-Security-Policy frame-ancestors directive instead. nginx serves it
 from its own ``location /embed/`` without the server-level X-Frame-Options
 (nginx/sites-available/app.conf).
 
-For now the body is a placeholder; the Vite embed entry replaces it later.
+The body is the Vite embed entry (purplex/client/embed.html): the built
+page from dist/ in production, the source page in development, which the
+Vite dev server proxies /embed/ to (its module script is then served by
+Vite).
 
-Also here: the visitor-session endpoint (POST /api/embed/session/) and the
-in-embed consent endpoint (POST /api/embed/consent/).
+Also here: the visitor-session endpoint (POST /api/embed/session/), the
+in-embed consent endpoint (POST /api/embed/consent/) and the embed's problem
+(GET /api/embed/problem/).
 """
 
 import logging
+from pathlib import Path
 
 from csp.constants import HEADER
 from csp.utils import build_policy
@@ -47,18 +52,21 @@ SESSION_MAX_BODY_BYTES = 1024
 # allowed when DEBUG is on.
 DEBUG_FRAME_ANCESTORS = ("http://localhost:*", "http://127.0.0.1:*")
 
-PLACEHOLDER_HTML = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Purplex</title>
-</head>
-<body>
-<p>Purplex embed</p>
-</body>
-</html>
-"""
+CLIENT_DIR = Path(settings.BASE_DIR) / "purplex" / "client"
+# The page Vite builds from embed.html (production).
+BUILT_PAGE = CLIENT_DIR / "dist" / "embed.html"
+# The source page, for the Vite dev server (development).
+SOURCE_PAGE = CLIENT_DIR / "embed.html"
+
+
+def read_page() -> str | None:
+    """The embed page's HTML, or None when it has not been built."""
+    path = SOURCE_PAGE if settings.DEBUG else BUILT_PAGE
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        logger.error("Embed page missing: %s (run yarn build)", path)
+        return None
 
 
 def embed_frame_ancestors() -> list[str]:
@@ -90,7 +98,13 @@ def embed_page(request, public_id: str) -> HttpResponse:
         raise Http404("Not found")
     if EmbedRepository.get_active_by_public_id(public_id) is None:
         raise Http404("Not found")
-    response = HttpResponse(PLACEHOLDER_HTML, content_type="text/html")
+    html = read_page()
+    if html is None:
+        response = HttpResponse(
+            "Embed page not built", content_type="text/plain", status=503
+        )
+    else:
+        response = HttpResponse(html, content_type="text/html")
     response[HEADER] = embed_content_security_policy()
     return response
 
@@ -137,6 +151,29 @@ class EmbedSessionView(APIView):
         except EmbedRefusal as refusal:
             return _refusal_response(refusal)
         return Response(session, status=status.HTTP_201_CREATED)
+
+
+class EmbedProblemView(APIView):
+    """GET /api/embed/problem/: the one problem this embed shows.
+
+    The same payload the student problem-set view sends for this problem
+    (handler configs included, hidden test cases, a hidden signature and an
+    unshown reference solution left out). Embed tokens only; 404 while
+    DEMO_EMBED_ENABLED is off.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not settings.DEMO_EMBED_ENABLED:
+            return error_response("Not found", ErrorCode.NOT_FOUND, 404)
+        scope = session_service.embed_scope_of(request)
+        if scope is None:
+            return error_response("Only for embed visitors", ErrorCode.FORBIDDEN, 403)
+        problem = session_service.embed_problem(scope)
+        if problem is None:
+            return error_response("Not found", ErrorCode.NOT_FOUND, 404)
+        return Response(problem)
 
 
 class EmbedConsentView(APIView):

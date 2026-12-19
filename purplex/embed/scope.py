@@ -18,6 +18,9 @@ EMBED_ALLOWED_VIEWS: dict[str, str | None] = {
     "submit_activity": None,
     "sse_token": None,
     "embed_consent": None,
+    "embed_problem": None,
+    # Language metadata (labels, editor modes); no user data.
+    "programming_languages": None,
 }
 
 # Ignores credentials entirely (mints them); an Embed header is not checked.

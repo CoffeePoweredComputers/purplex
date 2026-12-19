@@ -1,0 +1,122 @@
+/**
+ * Submit the visitor's answer and follow the task to its result.
+ *
+ * POST /api/submit/ (the token's problem only, no course or problem set:
+ * the API records demo submissions under the embed's problem set), then the
+ * task's SSE stream. The graded result becomes feedback props and a score
+ * reported to the host page through the bridge.
+ */
+import axios, { type AxiosInstance } from 'axios'
+import { ref } from 'vue'
+import type { ActivityProblem } from '@/components/activities/types'
+import type { EmbedBridge } from '@/composables/useEmbedBridge'
+import { type SSEErrorPayload, sseService } from '@/services/sseService'
+import type { UnifiedSubmissionResult } from '@/types'
+import { log } from '@/utils/logger'
+import { embedProblemKind, type EmbedProblemKind } from './embedErrors'
+import { type EmbedFeedback, feedbackFor, scoreOf } from './embedResults'
+
+export const SUBMIT_URL = '/api/submit/'
+
+/** Why a submission produced no feedback. */
+export type SubmissionProblem = EmbedProblemKind | 'failed' | 'timeout'
+
+interface SubmitResponse {
+  status: 'processing' | 'complete'
+  task_id?: string
+}
+
+type StreamService = Pick<typeof sseService, 'connectToSubmission'>
+
+export interface EmbedSubmissionOptions {
+  bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent'>
+  http?: AxiosInstance
+  stream?: StreamService
+}
+
+export function useEmbedSubmission(options: EmbedSubmissionOptions) {
+  const http = options.http ?? axios
+  const stream = options.stream ?? sseService
+  const { bridge } = options
+
+  const submitting = ref(false)
+  const feedback = ref<EmbedFeedback | null>(null)
+  const problem = ref<SubmissionProblem | null>(null)
+  let disconnect: (() => void) | null = null
+
+  function close(): void {
+    disconnect?.()
+    disconnect = null
+  }
+
+  function finish(outcome: SubmissionProblem | null): void {
+    problem.value = outcome
+    submitting.value = false
+    close()
+  }
+
+  function graded(target: ActivityProblem, result: UnifiedSubmissionResult, rawInput: string): void {
+    const mapped = feedbackFor(target, result, rawInput)
+    if (!mapped) {
+      finish('generic')
+      return
+    }
+    feedback.value = mapped
+    const score = scoreOf(result)
+    bridge.reportScore(score, 100, {
+      state: {
+        problem_type: target.problem_type,
+        is_correct: Boolean(result.is_correct),
+        completion_status: result.completion_status ?? null,
+      },
+    })
+    bridge.sendEvent('graded', { score })
+    finish(null)
+  }
+
+  async function submit(target: ActivityProblem, rawInput: string): Promise<void> {
+    if (submitting.value) {
+      return
+    }
+    submitting.value = true
+    problem.value = null
+    feedback.value = null
+    close()
+    bridge.sendEvent('submitted', { problem_type: target.problem_type })
+
+    try {
+      const { data } = await http.post<SubmitResponse>(SUBMIT_URL, {
+        problem_slug: target.slug,
+        raw_input: rawInput,
+      })
+      if (data.status === 'complete') {
+        graded(target, data as unknown as UnifiedSubmissionResult, rawInput)
+        return
+      }
+      if (!data.task_id) {
+        finish('generic')
+        return
+      }
+      disconnect = await stream.connectToSubmission(
+        data.task_id,
+        (result: UnifiedSubmissionResult) => graded(target, result, rawInput),
+        {
+          onError: (error: SSEErrorPayload) => {
+            log.warn('Embed submission failed', error)
+            finish(error.timeout ? 'timeout' : 'failed')
+          },
+          onTimeout: () => finish('timeout'),
+        }
+      )
+      // The stream may have finished before connectToSubmission returned.
+      if (!submitting.value) {
+        close()
+      }
+    } catch (error) {
+      log.warn('Embed submission refused', error)
+      finish(embedProblemKind(error))
+    }
+  }
+
+  return { submitting, feedback, problem, submit, dispose: close }
+}

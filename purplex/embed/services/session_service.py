@@ -12,7 +12,9 @@ from django.conf import settings
 
 from purplex.embed.models import EmbedMode
 from purplex.embed.repositories import EmbedRepository
+from purplex.problems_app.repositories import ProblemRepository
 from purplex.problems_app.services.demo_queue_service import demo_queue_is_healthy
+from purplex.problems_app.services.student_service import StudentService
 from purplex.users_app.repositories import UserRepository
 from purplex.utils.error_codes import ErrorCode
 
@@ -132,6 +134,22 @@ def embed_scope_of(request) -> EmbedScope | None:
     """``request.auth`` when the request came with an embed token."""
     auth = getattr(request, "auth", None)
     return auth if isinstance(auth, EmbedScope) else None
+
+
+def embed_problem(scope: EmbedScope) -> dict[str, Any] | None:
+    """The embed's problem as the student problem-set view sends it.
+
+    Taken from the embed's problem set, so it carries the handler configs
+    the problem components need and the same redactions students get.
+    None when the problem is inactive or no longer in that problem set.
+    """
+    problem_set = ProblemRepository.get_problem_set_by_slug(scope.problem_set_slug)
+    if problem_set is None:
+        return None
+    for problem in StudentService.get_problem_set_problems(problem_set):
+        if problem["slug"] == scope.problem_slug:
+            return problem
+    return None
 
 
 # Submission fields that name a course or problem set. A visitor sets

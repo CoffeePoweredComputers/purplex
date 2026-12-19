@@ -15,9 +15,11 @@ from purplex.users_app.services.authentication_service import AuthenticationServ
 from tests.embed_helpers import embed_client, visitor
 from tests.factories import (
     DebugFixProblemFactory,
+    EiplProblemFactory,
     EmbedFactory,
     ProbeableCodeProblemFactory,
     ProblemSetMembershipFactory,
+    TestCaseFactory,
     UserProfileFactory,
 )
 
@@ -25,6 +27,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.django_db]
 
 SESSION_URL = "/api/embed/session/"
 CONSENT_URL = "/api/embed/consent/"
+PROBLEM_URL = "/api/embed/problem/"
 SUBMIT_URL = "/api/submit/"
 FIXED_CODE = "def add(a, b):\n    return a + b"
 
@@ -521,3 +524,55 @@ class TestConsentEndpoint:
             format="json",
         )
         assert response.status_code == 403
+
+
+# ─── GET /api/embed/problem/ ───────────────────────────────────────
+
+
+class TestProblemEndpoint:
+    def test_sends_the_problem_with_its_handler_configs(self, enabled):
+        embed = EmbedFactory(problem=EiplProblemFactory())
+        TestCaseFactory(problem=embed.problem, expected_output=11)
+        TestCaseFactory(problem=embed.problem, expected_output=99, is_hidden=True)
+        _, token = visitor(embed)
+        response = embed_client(token).get(PROBLEM_URL)
+        assert response.status_code == 200
+        data = response.json()
+        assert data["slug"] == embed.problem.slug
+        assert data["problem_type"] == "eipl"
+        for config in ("display_config", "input_config", "feedback_config"):
+            assert isinstance(data[config], dict), config
+        assert data["reference_solution"] == embed.problem.reference_solution
+        assert [tc["expected_output"] for tc in data["test_cases"]] == [11]
+
+    def test_redacts_like_the_problem_set_view(self, enabled):
+        """A Debug-fix fix is the answer: not sent, as for students."""
+        embed = EmbedFactory()
+        _, token = visitor(embed)
+        data = embed_client(token).get(PROBLEM_URL).json()
+        assert data["slug"] == embed.problem.slug
+        assert data["reference_solution"] is None
+
+    def test_inactive_problem_is_404(self, enabled):
+        embed = EmbedFactory(problem=EiplProblemFactory())
+        _, token = visitor(embed)
+        embed.problem.is_active = False
+        embed.problem.save()
+        assert embed_client(token).get(PROBLEM_URL).status_code == 404
+
+    def test_normal_users_are_refused(self, enabled):
+        client = APIClient()
+        client.force_authenticate(UserProfileFactory().user)
+        assert client.get(PROBLEM_URL).status_code == 403
+
+    def test_flag_off_is_404(self, settings):
+        settings.DEMO_EMBED_ENABLED = False
+        client = APIClient()
+        client.force_authenticate(UserProfileFactory().user)
+        assert client.get(PROBLEM_URL).status_code == 404
+
+    def test_programming_language_metadata_is_reachable(self, enabled):
+        _, token = visitor(EmbedFactory())
+        response = embed_client(token).get("/api/programming-languages/")
+        assert response.status_code == 200
+        assert "languages" in response.json()

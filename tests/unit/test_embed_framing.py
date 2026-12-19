@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from django.test import Client, override_settings
 
+from purplex.embed import views
 from tests.factories import EmbedFactory
 from tests.unit.test_settings_hygiene import REPO_ROOT, _environment_for
 
@@ -46,10 +47,22 @@ def client():
     return Client()
 
 
+BUILT_HTML = "<!doctype html><title>Purplex</title><p>built embed page</p>"
+
+
 @pytest.fixture
 def embed(db):
     """The active demo embed the page tests load, /embed/abc123/."""
     return EmbedFactory(public_id="abc123")
+
+
+@pytest.fixture(autouse=True)
+def built_page(tmp_path, monkeypatch):
+    """A built embed page (CI does not build the frontend)."""
+    page = tmp_path / "embed.html"
+    page.write_text(BUILT_HTML)
+    monkeypatch.setattr(views, "BUILT_PAGE", page)
+    return page
 
 
 @pytest.mark.usefixtures("embed")
@@ -91,6 +104,27 @@ class TestEmbedView:
             "frame-ancestors": ["https:"],
         }
 
+    @override_settings(DEMO_EMBED_ENABLED=True, DEBUG=False)
+    def test_production_serves_the_built_page(self, client):
+        response = client.get("/embed/abc123/")
+        assert response.content.decode() == BUILT_HTML
+
+    @override_settings(DEMO_EMBED_ENABLED=True, X_FRAME_OPTIONS="DENY", DEBUG=False)
+    def test_missing_build_is_503_with_the_same_headers(self, client, built_page):
+        built_page.unlink()
+        response = client.get("/embed/abc123/")
+        assert response.status_code == 503
+        assert "X-Frame-Options" not in response
+        csp = _directives(response["Content-Security-Policy"])
+        assert csp["frame-ancestors"] == ["https:"]
+
+    @override_settings(DEMO_EMBED_ENABLED=True, DEBUG=True)
+    def test_development_serves_the_source_page_for_vite(self, client):
+        """Vite proxies /embed/ here and serves the module script itself."""
+        response = client.get("/embed/abc123/")
+        assert response.status_code == 200
+        assert b'src="/src/embed-main.ts"' in response.content
+
     @override_settings(DEMO_EMBED_ENABLED=True)
     def test_unknown_id_is_404(self, client):
         assert client.get("/embed/unknown123/").status_code == 404
@@ -110,7 +144,7 @@ class TestEmbedView:
         """Not a slug: the embed view does not match (production's SPA
         catch-all may), and the response still forbids framing."""
         response = client.get("/embed/a.b/")
-        assert b"Purplex embed" not in response.content
+        assert b"built embed page" not in response.content
         assert response["X-Frame-Options"] == "DENY"
 
 
@@ -146,10 +180,14 @@ from django.conf import settings
 from django.core import checks
 from django.test import Client
 
-# No database in this process: /embed/abc123/ is an active embed.
+# No database in this process: /embed/abc123/ is an active embed. No
+# frontend build either (CI): the built page is a stand-in.
 patch(
     "purplex.embed.views.EmbedRepository.get_active_by_public_id",
     return_value=object(),
+).start()
+patch(
+    "purplex.embed.views.read_page", return_value="<!doctype html>"
 ).start()
 
 client = Client()

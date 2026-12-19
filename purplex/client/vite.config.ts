@@ -107,6 +107,16 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      // The embed page comes from Django (it checks the embed and sends the
+      // framing headers); its scripts are then served by this dev server.
+      // Its production build has its own config (vite.embed.config.ts).
+      '^/embed/': {
+        target: process.env.DOCKER_CONTAINER ? 'http://purplex_web_dev:8000' : 'http://localhost:8000',
+        changeOrigin: true,
+        headers: {
+          'Host': 'localhost:8000'
+        }
+      },
       '/api': {
         // Use Docker service name when running in container, localhost otherwise
         target: process.env.DOCKER_CONTAINER ? 'http://purplex_web_dev:8000' : 'http://localhost:8000',

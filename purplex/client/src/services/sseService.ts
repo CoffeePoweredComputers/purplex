@@ -3,10 +3,15 @@
  *
  * Service pattern - no Vue dependencies. Can be called from anywhere.
  * Caller is responsible for cleanup via returned disconnect function.
+ *
+ * The stream URL carries a short-lived SSE session token. Where it comes from
+ * depends on the entry point, so this module imports no auth code: the main
+ * app registers its Firebase source (main.ts), the embed page its own
+ * (embed-main.ts), with setSSETokenSource() from ./sseTokenSource.
  */
 
 import { log } from '../utils/logger';
-import { firebaseAuth } from '../firebaseConfig';
+import { getSSETokenSource } from './sseTokenSource';
 import { i18n } from '@/i18n';
 import type { UnifiedSubmissionResult } from '../types';
 
@@ -59,27 +64,12 @@ class SSEService {
    * Get SSE session token from backend
    */
   private async getSSEToken(): Promise<string | null> {
-    if (!firebaseAuth.currentUser) {
+    const source = getSSETokenSource();
+    if (!source) {
       return null;
     }
-
     try {
-      const firebaseToken = await firebaseAuth.currentUser.getIdToken();
-      const response = await fetch('/api/auth/sse-token/', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${firebaseToken}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        return data.sse_token;
-      } else {
-        log.error('Failed to get SSE session token', response.status);
-        return null;
-      }
+      return await source();
     } catch (err) {
       log.error('Failed to get SSE session token', err);
       return null;
@@ -292,6 +282,22 @@ class SSEService {
         } catch (err) {
           log.error('Error parsing SSE error event', { taskId, error: getErrorMessage(err) });
         }
+      });
+
+      // The server closes the stream at its deadline with a final "timeout"
+      // event: report it once instead of reconnecting.
+      eventSource.addEventListener('timeout', () => {
+        const timeoutMsg = i18n.global.t('feedback.sse.taskTimeout');
+        log.warn('SSE stream deadline reached', { taskId });
+        this.completedTasks.add(taskId);
+        _lastError = timeoutMsg;
+
+        if (onTimeout) {
+          onTimeout();
+        } else if (onError) {
+          onError({ error: timeoutMsg, timeout: true });
+        }
+        disconnect();
       });
 
       // Handle connection errors

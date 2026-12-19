@@ -1,0 +1,20 @@
+{
+  "embed": {
+    "notice": {
+      "title": "Antes de empezar",
+      "body": "Tus respuestas se envían a un servicio de IA para calificarlas. No se usan para investigación y se eliminan después de 30 días.",
+      "start": "Empezar"
+    },
+    "loading": "Cargando el problema...",
+    "codeLabel": "Código",
+    "unsupported": "Este tipo de problema todavía no se puede mostrar aquí.",
+    "errors": {
+      "limit": "Se alcanzó el límite de la demo por hoy.",
+      "unavailable": "La demo está ocupada en este momento. Inténtalo de nuevo más tarde.",
+      "notFound": "Este problema no está disponible.",
+      "generic": "Algo salió mal. Inténtalo de nuevo.",
+      "failed": "La calificación falló. Inténtalo de nuevo.",
+      "timeout": "La calificación está tardando demasiado. Inténtalo de nuevo más tarde."
+    }
+  }
+}

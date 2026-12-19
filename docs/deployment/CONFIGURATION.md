@@ -298,6 +298,13 @@ from `location /embed/` without `X-Frame-Options`. No site-wide CSP is sent
 (`CONTENT_SECURITY_POLICY` is unset; see the comment in
 `purplex/settings/production.py`).
 
+The page itself is the Vite embed entry (`purplex/client/embed.html`), built by
+`yarn build` into `dist/embed.html` and `dist/assets/embed-*` (a separate build,
+`vite.embed.config.ts`, sharing no chunk with the app). Django answers 503 if
+`dist/embed.html` is missing. In development Django serves the source
+`embed.html` and the Vite dev server proxies `/embed/` to Django, so open
+`http://localhost:5173/embed/<public_id>/`.
+
 ---
 
 ### Resource Limits
