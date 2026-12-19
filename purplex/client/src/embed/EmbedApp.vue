@@ -307,7 +307,18 @@ body,
   overflow: hidden;
 }
 
+/*
+ * No gray text in the embed. The shared components it shows write hints,
+ * labels and descriptions in the theme's secondary, tertiary and muted
+ * colours; on this page (which never shows the main app) those are the
+ * primary text colour, in either theme. Set on <body>, so they follow the
+ * theme set on <html>, and modals teleported to <body> follow too.
+ */
 body {
+  --color-text-secondary: var(--color-text-primary);
+  --color-text-tertiary: var(--color-text-primary);
+  --color-text-muted: var(--color-text-primary);
+
   min-height: 0;
 }
 </style>

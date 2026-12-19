@@ -178,6 +178,20 @@ test.describe('Demo embed on a foreign host', () => {
     await expect(frame.locator(codeFeedback.failingCount)).toHaveText(/\b0 Failing/);
   });
 
+  test('Debug-fix (C): a renamed function fails every test and says why', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.cDebugfix);
+    await startEmbed(frame);
+
+    // Refused before it compiles: the whole answer fails, not one test.
+    await submitCode(frame, FIXED_SUM_ARRAY.replace('sumArray', 'sumAll'));
+
+    expect(await expectScoreInRange(page)).toBe(0);
+    await expect(frame.locator(codeFeedback.failingCount)).not.toHaveText(/\b0 Failing/);
+    await expect(frame.locator(`${codeFeedback.failingTest} .actual.is-error`).first()).toHaveText(
+      'Code does not define the function sumArray',
+    );
+  });
+
   test('Probeable Code: probe the oracle, then submit code', async ({ page }) => {
     const frame = await openHost(page, 'demo', EMBEDS.probeable);
     await startEmbed(frame);
@@ -317,6 +331,66 @@ test.describe('Embed layout on the host page', () => {
       await expect(frame.locator('#codeEditor .ace_editor')).toHaveClass(new RegExp(`(^|\\s)${aceTheme}(\\s|$)`));
     });
   }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`no gray text in the ${theme} theme: hints and labels use the primary text colour`, async ({
+      page,
+    }) => {
+      const frame = await openHost(page, 'demo', EMBEDS.debugfix, { query: `theme=${theme}` });
+      await startEmbed(frame);
+
+      // The gray tokens resolve to the primary text colour on this page,
+      // including in <body> itself, where the modals are teleported. Hint
+      // descriptions, "Unlocks when ...", "View version:" and "Size" use
+      // them.
+      const colours = await frame.evaluate(() => {
+        const probe = (token: string) => {
+          const el = document.createElement('span');
+          el.style.color = `var(${token})`;
+          document.body.appendChild(el);
+          const colour = getComputedStyle(el).color;
+          el.remove();
+          return colour;
+        };
+        return {
+          primary: probe('--color-text-primary'),
+          secondary: probe('--color-text-secondary'),
+          tertiary: probe('--color-text-tertiary'),
+          muted: probe('--color-text-muted'),
+        };
+      });
+      expect(colours.secondary).toBe(colours.primary);
+      expect(colours.tertiary).toBe(colours.primary);
+      expect(colours.muted).toBe(colours.primary);
+
+      // "Press Escape to leave the editor", under the code editor.
+      const hint = frame.locator('.editor-escape-hint').first();
+      await expect(hint).toBeVisible();
+      await expect(hint).toHaveCSS('color', colours.primary);
+    });
+  }
+
+  test('a locked feedback card keeps its text at full strength', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.eipl);
+    await startEmbed(frame);
+    await typeExplanation(page, frame, 'It adds up every number in the list and returns the total.');
+    await frame.locator('#submitButton').click();
+    await expectScoreInRange(page);
+
+    // The mock LLM passes every version, so the abstraction card is never
+    // locked here: lock the rendered card (its scoped styles apply) to see
+    // what a student whose versions fail would see.
+    const card = frame.locator('.abstraction-card .metric-card');
+    await expect(card).toBeVisible();
+    // Read the opacity the card settles on, past any transition.
+    const opacity = await card.evaluate((el) => {
+      el.classList.add('status-locked');
+      getComputedStyle(el).opacity;
+      el.getAnimations().forEach((animation) => animation.finish());
+      return getComputedStyle(el).opacity;
+    });
+    expect(opacity).toBe('1');
+  });
 
   test('a height the host sets on the iframe is kept, and the embed fills it', async ({ page }) => {
     const frame = await openHost(page, 'demo', EMBEDS.debugfix, { frameHeight: 420 });

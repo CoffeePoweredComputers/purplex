@@ -151,3 +151,17 @@ class TestCDebugFixPipeline:
         assert [row["isSuccessful"] for row in rows(result)] == [True, False]
         assert rows(result)[1]["error"] == "Crashed (SIGSEGV)"
         assert submission.passed_all_tests is False
+
+    def test_misnamed_function_tells_the_student_why(self, submit):
+        """A fix that renames the function is refused before it compiles.
+
+        The reason has to reach the feedback rows: with none, the student saw
+        "0 passing, 0 failing" and no explanation.
+        """
+        result, submission = submit(CORRECT_FIX.replace("add", "sum"))
+
+        assert result["score"] == 0
+        assert result["is_correct"] is False
+        errors = [row["error"] for row in rows(result)]
+        assert errors == ["Code does not define the function add"] * 2
+        assert submission.passed_all_tests is False
