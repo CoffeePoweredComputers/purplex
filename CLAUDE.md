@@ -74,6 +74,7 @@ COMPOSE_PROFILES=development docker-compose build web-dev celery-dev
 - `purplex/problems_app/` - Problems, problem sets, courses, hints, test cases, user progress tracking (`models/progress.py`)
 - `purplex/submissions/` - Code submissions, execution results, scoring
 - `purplex/users_app/` - User management, Firebase integration
+- `purplex/embed/` - Embeddable problems (anonymous demo, `DEMO_EMBED_ENABLED`, off by default): `Embed` model, visitor sessions and `Authorization: Embed` tokens, deny-by-default scope middleware, demo caps; runbook in `docs/integrations/EMBED.md`
 - `purplex/problems_app/languages/` - Programming language registry (Python, Java, C): signatures, literals, sandbox harnesses. Java/C are enabled by `ENABLED_PROGRAMMING_LANGUAGES`
 
 ### Key Patterns

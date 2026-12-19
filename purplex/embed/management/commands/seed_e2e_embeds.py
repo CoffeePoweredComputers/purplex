@@ -20,6 +20,8 @@ E2E_EMBEDS = {
     "e2e-eipl": ("e2e-eipl-1", True),
     "e2e-debugfix": ("e2e-debugfix-1", True),
     "e2e-c-debugfix": ("e2e-c-debugfix-1", True),
+    # Used by the burst test (scripts/embed_burst.py), not by Playwright.
+    "e2e-java-debugfix": ("e2e-java-debugfix-1", True),
     "e2e-probeable": ("e2e-probeable-code-1", True),
     "e2e-inactive": ("e2e-eipl-1", False),
 }
