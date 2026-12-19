@@ -24,6 +24,7 @@ from tests.factories import (
     EmbedFactory,
     ProbeableCodeProblemFactory,
     ProblemSetMembershipFactory,
+    RefuteProblemFactory,
     UserProfileFactory,
 )
 
@@ -366,6 +367,87 @@ class TestProbeCap:
             return_value={"success": True, "result": 4, "probe_status": {}},
         ):
             assert self._probe(client, problem).status_code == 200
+        assert (
+            demo_counters.get(demo_limits._key("probes", demo_limits._today())) is None
+        )
+
+
+ORACLE_SOURCE = "purplex.problems_app.services.oracle_sandbox.run_oracle_sandboxed"
+
+
+class TestRefuteDemoPool:
+    """Refute runs the instructor's function in-process (oracle sandbox) for
+    both its test step and its submission: demo visitors' runs use the demo
+    pool, and their tests count against the demo probe caps."""
+
+    def _test(self, client, problem):
+        return client.post(
+            f"/api/problems/{problem.slug}/test-counterexample/",
+            {"input": {"x": -1}},
+            format="json",
+        )
+
+    def test_demo_submission_uses_the_demo_oracle_pool(self):
+        embed = EmbedFactory(problem=RefuteProblemFactory())
+        _, token = visitor(embed)
+        with patch(ORACLE_SOURCE, return_value={"ok": True, "result": -2}) as run:
+            response = embed_client(token).post(
+                SUBMIT_URL,
+                {"problem_slug": embed.problem.slug, "raw_input": '{"x": -1}'},
+                format="json",
+            )
+        assert response.status_code == 200, response.data
+        assert response.data["claim_disproven"] is True
+        assert run.call_args.kwargs["pool"] == "demo"
+        assert run.call_args.kwargs["max_concurrent"] == 1
+
+    def test_normal_submission_uses_the_default_oracle_pool(self, settings):
+        membership = ProblemSetMembershipFactory(problem=RefuteProblemFactory())
+        client = APIClient()
+        client.force_authenticate(UserProfileFactory().user)
+        with patch(ORACLE_SOURCE, return_value={"ok": True, "result": -2}) as run:
+            response = client.post(
+                SUBMIT_URL,
+                {
+                    "problem_slug": membership.problem.slug,
+                    "problem_set_slug": membership.problem_set.slug,
+                    "raw_input": '{"x": -1}',
+                },
+                format="json",
+            )
+        assert response.status_code == 200, response.data
+        assert run.call_args.kwargs["pool"] == "default"
+        assert (
+            run.call_args.kwargs["max_concurrent"]
+            == settings.PROBE_SANDBOX["MAX_CONCURRENT"]
+        )
+
+    def test_demo_test_uses_the_demo_pool_and_is_capped(self, settings):
+        settings.DEMO_PROBES_PER_VISITOR = 1
+        embed = EmbedFactory(problem=RefuteProblemFactory())
+        _, token = visitor(embed)
+        with patch(ORACLE_SOURCE, return_value={"ok": True, "result": -2}) as run:
+            first = self._test(embed_client(token), embed.problem)
+            second = self._test(embed_client(token), embed.problem)
+        assert first.status_code == 200
+        assert first.data["claim_disproven"] is True
+        assert run.call_count == 1
+        assert run.call_args.kwargs["pool"] == "demo"
+        assert second.status_code == 429
+        assert second.data["code"] == "demo_limit_reached"
+        assert second.data["error"] == "Demo limit reached for today."
+        assert second.data["limit"] == "visitor_probes"
+
+    def test_normal_tests_use_the_default_pool_and_are_not_counted(
+        self, settings, demo_counters
+    ):
+        settings.DEMO_DAILY_PROBE_CAP = 0
+        problem = RefuteProblemFactory()
+        client = APIClient()
+        client.force_authenticate(UserProfileFactory().user)
+        with patch(ORACLE_SOURCE, return_value={"ok": True, "result": -2}) as run:
+            assert self._test(client, problem).status_code == 200
+        assert run.call_args.kwargs["pool"] == "default"
         assert (
             demo_counters.get(demo_limits._key("probes", demo_limits._today())) is None
         )

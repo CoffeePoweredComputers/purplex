@@ -425,9 +425,28 @@ class RefuteTestView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Demo visitors' tests count against the demo probe caps and run in
+        # the oracle's separate demo pool, like their probes.
+        demo = embed_scope_of(request) is not None
+        if demo:
+            try:
+                demo_limits.count_probe(request.user.id, get_client_ip(request))
+            except demo_limits.EmbedRefusal as refusal:
+                return Response(
+                    {
+                        "error": refusal.message,
+                        "code": refusal.code,
+                        **refusal.extra,
+                        "success": False,
+                        "result": None,
+                        "claim_disproven": False,
+                    },
+                    status=refusal.status,
+                )
+
         # Get handler and execute test
         handler = get_handler(problem.problem_type)
-        result = handler.test_counterexample(problem, test_input)
+        result = handler.test_counterexample(problem, test_input, demo=demo)
 
         logger.info(
             f"Refute test: problem={slug}, user={request.user.username}, "

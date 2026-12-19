@@ -1,23 +1,89 @@
 <template>
   <div class="embed-problem">
-    <!-- The code to explain (EiPL), as in ProblemSet.vue's editor section -->
-    <section class="embed-panel">
+    <!-- What to look at, as in ProblemSet.vue's left panel -->
+    <section
+      v-if="display.show_image"
+      class="embed-panel"
+    >
       <div class="section-header">
         <div class="section-label">
-          {{ problem.title || $t('embed.codeLabel') }}
+          {{ $t('problems.problemSet.problemImage') }}
         </div>
       </div>
-      <Editor
-        :value="problem.reference_solution || ''"
-        :language="problem.programming_language ?? 'python'"
-        height="auto"
-        width="100%"
-        :min-lines="4"
-        :max-lines="30"
-        :extra-lines="1"
-        :read-only="true"
+      <div class="problem-image-wrapper">
+        <img
+          v-if="display.image_url"
+          :src="display.image_url"
+          :alt="display.image_alt_text || $t('problems.problemSet.problemImageAlt')"
+          class="problem-image"
+        >
+        <p v-else>
+          {{ $t('problems.problemSet.noImageConfigured') }}
+        </p>
+      </div>
+    </section>
+
+    <section
+      v-else-if="display.show_terminal"
+      class="embed-panel"
+    >
+      <div class="section-header">
+        <div class="section-label">
+          {{ $t('problems.problemSet.terminalInteraction') }}
+        </div>
+      </div>
+      <TerminalDisplay :runs="display.display_data?.runs ?? []" />
+    </section>
+
+    <section
+      v-else-if="display.show_function_table"
+      class="embed-panel"
+    >
+      <div class="section-header">
+        <div class="section-label">
+          {{ $t('problems.problemSet.functionCallTable') }}
+        </div>
+      </div>
+      <FunctionCallTable
+        :function-name="problem.function_name ?? ''"
+        :function-signature="problem.function_signature ?? ''"
+        :language="problem.programming_language ?? null"
+        :calls="display.display_data?.calls ?? []"
       />
     </section>
+
+    <!-- MCQ shows its question in its input -->
+    <section
+      v-else-if="display.show_reference_code === false && problem.problem_type !== 'mcq'"
+      class="embed-panel"
+    >
+      <div class="section-header">
+        <div class="section-label">
+          {{ problem.title || $t('problems.problemSet.question') }}
+        </div>
+      </div>
+      <!-- eslint-disable vue/no-v-html -- admin-authored markdown rendered via marked(), as in ProblemSet.vue -->
+      <div
+        v-if="problem.description"
+        class="problem-description"
+        v-html="descriptionHtml"
+      />
+      <!-- eslint-enable vue/no-v-html -->
+      <p
+        v-else
+        class="problem-description"
+      >
+        {{ $t('problems.problemSet.noQuestionText') }}
+      </p>
+    </section>
+
+    <!-- The code to explain (EiPL) or to refute, with the code hints -->
+    <EmbedCodePanel
+      v-else-if="problem.reference_solution"
+      :problem="problem"
+      :attempts="attempts"
+      @hint-used="onHintUsed"
+    />
 
     <section class="embed-panel">
       <InputSelector
@@ -42,6 +108,7 @@
       v-if="submitting || feedback"
       class="embed-feedback"
     >
+      <!-- refute-result falls through to RefuteFeedback (FeedbackSelector's root) -->
       <FeedbackSelector
         :activity-type="problem.problem_type"
         v-bind="feedbackProps"
@@ -59,20 +126,25 @@
 <script setup lang="ts">
 /**
  * One problem in the embed: what to look at, the answer input and the
- * feedback, with the same components ProblemSet.vue uses. No hints, history
- * or navigation in the embed.
+ * feedback, with the same components ProblemSet.vue uses for each problem
+ * type. No history or navigation in the embed.
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
-import Editor from '@/features/editor/Editor.vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { marked } from 'marked'
+import FunctionCallTable from '@/components/ui/FunctionCallTable.vue'
+import TerminalDisplay from '@/components/ui/TerminalDisplay.vue'
 import InputSelector from '@/components/activities/InputSelector.vue'
 import FeedbackSelector from '@/components/activities/FeedbackSelector.vue'
 import type {
   ActivityProblem,
   CodeResult,
+  DisplayConfig,
   SegmentationData,
   TestResultDisplay,
 } from '@/components/activities/types'
 import type { EmbedBridge } from '@/composables/useEmbedBridge'
+import type { FunctionTableDisplayData, TerminalDisplayData } from '@/types'
+import EmbedCodePanel from './EmbedCodePanel.vue'
 import { EMBED_MESSAGE_KEYS } from './embedErrors'
 import { useEmbedSubmission } from './useEmbedSubmission'
 
@@ -81,7 +153,21 @@ const props = defineProps<{
   bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent'>
 }>()
 
+/** Prompt's display data: terminal runs or a function-call table. */
+type EmbedDisplay = Omit<DisplayConfig, 'display_data'> & {
+  display_data?: Partial<TerminalDisplayData & FunctionTableDisplayData>
+}
+
+const display = computed(() => (props.problem.display_config ?? {}) as EmbedDisplay)
+const descriptionHtml = computed(() =>
+  marked(props.problem.description || '', { breaks: true, async: false })
+)
+
 const answer = ref('')
+const attempts = ref(0)
+// Hints opened since the last submission, sent with the next one.
+const attemptHints = ref<Set<string>>(new Set())
+
 const {
   submitting,
   feedback,
@@ -89,6 +175,13 @@ const {
   submit,
   dispose,
 } = useEmbedSubmission({ bridge: props.bridge })
+
+// A graded attempt may unlock hints.
+watch(feedback, (graded) => {
+  if (graded) {
+    attempts.value += 1
+  }
+})
 
 const messageKey = computed(() => {
   const kind = submissionProblem.value
@@ -106,10 +199,18 @@ const feedbackProps = computed(() => ({
   testResults: (feedback.value?.testResults ?? []) as unknown as TestResultDisplay[],
   userPrompt: feedback.value?.userPrompt ?? '',
   segmentation: (feedback.value?.segmentation ?? null) as SegmentationData | null,
+  mcqResult: feedback.value?.mcqResult ?? null,
+  refuteResult: feedback.value?.refuteResult ?? null,
 }))
 
+function onHintUsed(hintType: string): void {
+  attemptHints.value = new Set([...attemptHints.value, hintType])
+}
+
 function onSubmit(): void {
-  void submit(props.problem, answer.value.trim())
+  const hints = [...attemptHints.value]
+  attemptHints.value = new Set()
+  void submit(props.problem, answer.value.trim(), hints)
 }
 
 onBeforeUnmount(dispose)
@@ -144,6 +245,25 @@ onBeforeUnmount(dispose)
   font-size: var(--font-size-base);
   font-weight: 600;
   color: var(--color-text-primary);
+}
+
+.problem-image-wrapper {
+  display: flex;
+  justify-content: center;
+  padding: var(--spacing-lg);
+}
+
+.problem-image {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-base);
+}
+
+.problem-description {
+  margin: 0;
+  padding: var(--spacing-lg);
+  color: var(--color-text-primary);
+  line-height: 1.6;
 }
 
 .embed-message {

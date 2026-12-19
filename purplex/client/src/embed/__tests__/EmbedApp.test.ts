@@ -94,8 +94,9 @@ describe('EmbedApp', () => {
     )
   })
 
-  it('says so when the problem type is not available in the embed yet', async () => {
-    vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p', problem_type: 'mcq' } })
+  it('says so when the problem type is not available in the embed', async () => {
+    // Every type there is today is embeddable; a future one is not until added.
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p', problem_type: 'some_new_type' } })
     const wrapper = mountApp(vi.fn().mockResolvedValue(undefined))
     await wrapper.find('button').trigger('click')
     await flushPromises()

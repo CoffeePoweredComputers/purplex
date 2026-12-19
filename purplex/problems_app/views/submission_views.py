@@ -198,8 +198,10 @@ class ActivitySubmissionView(APIView):
                 "activated_hints": activated_hints,
             }
             if embed_scope is not None:
-                # Demo work runs only on the celery-demo worker.
+                # Demo work runs only on the celery-demo worker, and in-process
+                # oracle runs (Refute) only in the oracle's demo pool.
                 handler_context["celery_queue"] = settings.DEMO_CELERY_QUEUE
+                handler_context["demo"] = True
 
             # Delegate to handler - handler owns sync/async decision
             outcome = handler.submit(submission, raw_input, problem, handler_context)

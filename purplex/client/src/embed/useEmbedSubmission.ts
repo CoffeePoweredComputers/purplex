@@ -74,7 +74,15 @@ export function useEmbedSubmission(options: EmbedSubmissionOptions) {
     finish(null)
   }
 
-  async function submit(target: ActivityProblem, rawInput: string): Promise<void> {
+  /**
+   * @param hintTypes Hints the visitor turned on for this attempt, sent as
+   *   `activated_hints` the way ProblemSet.vue sends them (omitted when none).
+   */
+  async function submit(
+    target: ActivityProblem,
+    rawInput: string,
+    hintTypes: readonly string[] = []
+  ): Promise<void> {
     if (submitting.value) {
       return
     }
@@ -85,10 +93,11 @@ export function useEmbedSubmission(options: EmbedSubmissionOptions) {
     bridge.sendEvent('submitted', { problem_type: target.problem_type })
 
     try {
-      const { data } = await http.post<SubmitResponse>(SUBMIT_URL, {
-        problem_slug: target.slug,
-        raw_input: rawInput,
-      })
+      const body: Record<string, unknown> = { problem_slug: target.slug, raw_input: rawInput }
+      if (hintTypes.length > 0) {
+        body.activated_hints = hintTypes.map(hint_type => ({ hint_type, trigger_type: 'manual' }))
+      }
+      const { data } = await http.post<SubmitResponse>(SUBMIT_URL, body)
       if (data.status === 'complete') {
         graded(target, data as unknown as UnifiedSubmissionResult, rawInput)
         return

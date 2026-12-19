@@ -14,6 +14,8 @@ EMBED_ALLOWED_VIEWS: dict[str, str | None] = {
     "probe_oracle": "slug",
     "probe_status": "slug",
     "probe_history": "slug",
+    # Refute: the input finds its counterexample here before submitting.
+    "refute_test": "slug",
     "last_submission": "problem_slug",
     "submit_activity": None,
     "sse_token": None,

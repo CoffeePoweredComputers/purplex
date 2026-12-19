@@ -333,6 +333,7 @@ SCOPED_ENDPOINTS = [
     ("post", "/api/problems/{slug}/probe/"),
     ("get", "/api/problems/{slug}/probe/status/"),
     ("get", "/api/problems/{slug}/probe/history/"),
+    ("post", "/api/problems/{slug}/test-counterexample/"),
     ("get", "/api/last-submission/{slug}/"),
 ]
 

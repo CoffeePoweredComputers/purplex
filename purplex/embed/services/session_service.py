@@ -140,7 +140,9 @@ def embed_problem(scope: EmbedScope) -> dict[str, Any] | None:
     """The embed's problem as the student problem-set view sends it.
 
     Taken from the embed's problem set, so it carries the handler configs
-    the problem components need and the same redactions students get.
+    the problem components need and the same redactions students get, plus
+    one more: an MCQ's options keep only id and text (the input reads them
+    from ``input_config``; the raw options name the correct answer).
     None when the problem is inactive or no longer in that problem set.
     """
     problem_set = ProblemRepository.get_problem_set_by_slug(scope.problem_set_slug)
@@ -148,6 +150,11 @@ def embed_problem(scope: EmbedScope) -> dict[str, Any] | None:
         return None
     for problem in StudentService.get_problem_set_problems(problem_set):
         if problem["slug"] == scope.problem_slug:
+            if problem.get("options"):
+                problem["options"] = [
+                    {"id": str(option.get("id", "")), "text": option.get("text", "")}
+                    for option in problem["options"]
+                ]
             return problem
     return None
 

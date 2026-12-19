@@ -39,6 +39,20 @@ const FeedbackStub = {
   },
 }
 
+/** Opens a hint when clicked, like HintButton inside the real panel. */
+const CodePanelStub = {
+  name: 'EmbedCodePanel',
+  props: { problem: { type: Object, required: true }, attempts: { type: Number, default: 0 } },
+  emits: ['hint-used'],
+  render(this: { attempts: number; $emit: (event: string, ...args: unknown[]) => void }) {
+    return h('button', {
+      class: 'code-panel-stub',
+      'data-attempts': String(this.attempts),
+      onClick: () => this.$emit('hint-used', 'variable_fade'),
+    })
+  },
+}
+
 const PROBLEM = {
   slug: 'explain-me',
   title: 'Explain me',
@@ -47,12 +61,18 @@ const PROBLEM = {
   feedback_config: {},
 }
 
-function mountProblem() {
+function mountProblem(problem: object = PROBLEM, feedbackStub: object = FeedbackStub) {
   const bridge = { reportScore: vi.fn(), sendEvent: vi.fn() }
   const wrapper = mount(EmbedProblem, {
-    props: { problem: PROBLEM as never, bridge },
+    props: { problem: problem as never, bridge },
     global: {
-      stubs: { Editor: true, InputSelector: InputStub, FeedbackSelector: FeedbackStub },
+      stubs: {
+        EmbedCodePanel: CodePanelStub,
+        TerminalDisplay: true,
+        FunctionCallTable: true,
+        InputSelector: InputStub,
+        FeedbackSelector: feedbackStub,
+      },
     },
   })
   return { wrapper, bridge }
@@ -123,5 +143,102 @@ describe('EmbedProblem', () => {
     await wrapper.find('.submit-stub').trigger('click')
     await flushPromises()
     expect(wrapper.find('[role="alert"]').text()).toBe('Grading is taking too long. Please try again later.')
+  })
+
+  it('shows the code with its hints for EiPL, and sends the hints opened with the next answer', async () => {
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { status: 'processing', task_id: 't1' } })
+    connectToSubmission.mockImplementation((_id: string, onSuccess: (r: unknown) => void) => {
+      onSuccess({ score: 0, user_input: 'x', result: { variations: [], test_results: [] } })
+      return Promise.resolve(() => {})
+    })
+    const { wrapper } = mountProblem()
+    expect(wrapper.find('.code-panel-stub').attributes('data-attempts')).toBe('0')
+
+    await wrapper.find('.code-panel-stub').trigger('click')
+    await wrapper.find('.submit-stub').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('/api/submit/', {
+      problem_slug: 'explain-me',
+      raw_input: 'adds two numbers',
+      activated_hints: [{ hint_type: 'variable_fade', trigger_type: 'manual' }],
+    })
+    // The graded attempt counts (it may unlock hints); the hints were for that one.
+    expect(wrapper.find('.code-panel-stub').attributes('data-attempts')).toBe('1')
+
+    await wrapper.find('.submit-stub').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('/api/submit/', {
+      problem_slug: 'explain-me',
+      raw_input: 'adds two numbers',
+    })
+  })
+
+  it.each([
+    ['an image (Prompt)', { problem_type: 'prompt', display_config: { show_reference_code: false, show_image: true, image_url: 'https://x/i.png', image_alt_text: 'A chart' } }, 'img[alt="A chart"]'],
+    ['a terminal run (Prompt)', { problem_type: 'prompt', display_config: { show_reference_code: false, show_terminal: true, display_data: { runs: [] } } }, 'terminal-display-stub'],
+    ['a function table (Prompt)', { problem_type: 'prompt', display_config: { show_reference_code: false, show_function_table: true, display_data: { calls: [] } } }, 'function-call-table-stub'],
+  ])('shows %s instead of code', (_label, fields, selector) => {
+    const { wrapper } = mountProblem({ ...PROBLEM, reference_solution: null, ...fields })
+    expect(wrapper.find(selector).exists()).toBe(true)
+    expect(wrapper.find('.code-panel-stub').exists()).toBe(false)
+  })
+
+  it.each(['debug_fix', 'probeable_code', 'probeable_spec'])(
+    'shows the description, never code, for %s',
+    (problemType) => {
+      const { wrapper } = mountProblem({
+        ...PROBLEM,
+        problem_type: problemType,
+        reference_solution: null,
+        description: 'Fix **the** bug.',
+        display_config: { show_reference_code: false },
+      })
+      expect(wrapper.find('.problem-description strong').text()).toBe('the')
+      expect(wrapper.find('.code-panel-stub').exists()).toBe(false)
+    }
+  )
+
+  it('shows only the input for MCQ (its question is in the input)', () => {
+    const { wrapper } = mountProblem({
+      ...PROBLEM,
+      problem_type: 'mcq',
+      reference_solution: null,
+      description: 'Pick one',
+      display_config: { show_reference_code: false },
+    })
+    expect(wrapper.findAll('section')).toHaveLength(1)
+    expect(wrapper.find('.submit-stub').exists()).toBe(true)
+  })
+
+  it('shows a synchronous Refute result in the Refute feedback', async () => {
+    vi.spyOn(axios, 'post').mockResolvedValue({
+      data: {
+        status: 'complete',
+        score: 100,
+        is_correct: true,
+        input_args: { x: -5 },
+        result_value: -10,
+        claim_disproven: true,
+        execution_success: true,
+        claim_text: 'Always positive',
+      },
+    })
+    // FeedbackSelector forwards refute-result to RefuteFeedback (its root).
+    const RefuteStub = {
+      name: 'FeedbackSelector',
+      inheritAttrs: false,
+      render(this: { $attrs: { refuteResult?: { claim_disproven: boolean } } }) {
+        return h('div', { class: 'refute-stub' }, String(this.$attrs.refuteResult?.claim_disproven))
+      },
+    }
+    const { wrapper, bridge } = mountProblem(
+      { ...PROBLEM, problem_type: 'refute', display_config: { show_reference_code: true } },
+      RefuteStub
+    )
+    await wrapper.find('.submit-stub').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.refute-stub').text()).toBe('true')
+    expect(connectToSubmission).not.toHaveBeenCalled()
+    expect(bridge.reportScore).toHaveBeenCalledWith(100, 100, expect.any(Object))
   })
 })
