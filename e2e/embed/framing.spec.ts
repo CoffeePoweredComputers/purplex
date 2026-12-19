@@ -13,7 +13,7 @@
  */
 
 import { test, expect, Frame, Page } from '@playwright/test';
-import { APP_ORIGIN, EMBEDS, HOST_ORIGIN } from './host';
+import { APP_ORIGIN, EMBEDS, expectFrameBlocked, frameIsBlocked, HOST_ORIGIN } from './host';
 
 const DJANGO_ORIGIN = 'http://localhost:8000';
 
@@ -52,9 +52,10 @@ test.describe('Framing by another site', () => {
       expect(await response.text()).toContain(marker);
       expect(response.headers()['x-frame-options']).toMatch(/^(DENY|SAMEORIGIN)$/i);
 
-      // ... and the browser does not render it inside the foreign page.
+      // ... and the browser refuses to show it inside the foreign page. The
+      // refused frame is only looked at from outside (see frameIsBlocked).
       const frame = await frameOnHost(page, url);
-      await expect(frame.getByText(marker)).toHaveCount(0);
+      await expectFrameBlocked(frame);
     });
   }
 
@@ -67,6 +68,7 @@ test.describe('Framing by another site', () => {
     expect(response.headers()['content-security-policy']).toContain('frame-ancestors');
 
     const frame = await frameOnHost(page, url);
+    expect(frameIsBlocked(frame)).toBe(false);
     await expect(frame.getByRole('button', { name: 'Start' })).toBeVisible({ timeout: 15_000 });
   });
 });

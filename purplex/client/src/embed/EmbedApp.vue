@@ -1,85 +1,99 @@
 <template>
-  <main
-    ref="root"
-    class="embed-app"
-  >
-    <section
-      v-if="screen === 'notice'"
-      class="embed-notice"
+  <main class="embed-app">
+    <div
+      v-if="screen !== 'problem'"
+      class="embed-centre"
     >
-      <h1 class="embed-notice-title">
-        {{ $t('embed.notice.title') }}
-      </h1>
-      <p class="embed-notice-body">
-        {{ $t('embed.notice.body') }}
-      </p>
-      <button
-        class="embed-start"
-        type="button"
-        @click="start"
+      <section
+        v-if="screen === 'notice'"
+        class="embed-notice"
       >
-        {{ $t('embed.notice.start') }}
-      </button>
-    </section>
+        <h1 class="embed-notice-title">
+          {{ $t('embed.notice.title') }}
+        </h1>
+        <p class="embed-notice-body">
+          {{ $t('embed.notice.body') }}
+        </p>
+        <button
+          class="embed-start"
+          type="button"
+          @click="start"
+        >
+          {{ $t('embed.notice.start') }}
+        </button>
+      </section>
 
-    <p
-      v-else-if="screen === 'loading'"
-      class="embed-status"
-      role="status"
-      aria-live="polite"
-    >
-      {{ $t('embed.loading') }}
-    </p>
+      <p
+        v-else-if="screen === 'loading'"
+        class="embed-status"
+        role="status"
+        aria-live="polite"
+      >
+        {{ $t('embed.loading') }}
+      </p>
 
-    <p
-      v-else-if="screen === 'error'"
-      class="embed-message"
-      :class="errorKind === 'limit' ? 'is-error' : 'is-warning'"
-      role="alert"
-    >
-      {{ $t(EMBED_MESSAGE_KEYS[errorKind]) }}
-    </p>
+      <p
+        v-else-if="screen === 'error'"
+        class="embed-message"
+        :class="errorKind === 'limit' ? 'is-error' : 'is-warning'"
+        role="alert"
+      >
+        {{ $t(EMBED_MESSAGE_KEYS[errorKind]) }}
+      </p>
 
-    <p
-      v-else-if="screen === 'unsupported'"
-      class="embed-message is-warning"
-      role="alert"
-    >
-      {{ $t('embed.unsupported') }}
-    </p>
+      <p
+        v-else-if="screen === 'unsupported'"
+        class="embed-message is-warning"
+        role="alert"
+      >
+        {{ $t('embed.unsupported') }}
+      </p>
+    </div>
 
     <EmbedProblem
       v-else-if="problem"
       :problem="problem"
       :bridge="bridge"
     />
+
+    <!-- Hint messages (HintButton reports through useNotification) -->
+    <NotificationToast />
   </main>
 </template>
 
 <script setup lang="ts">
 /**
  * The embed page: a notice the visitor accepts with Start, then the embed's
- * one problem. No router, store, Firebase, header or footer; the page reports
- * its content height to the host (lti.frameResize) and the score of every
- * graded submission (SPLICE.reportScoreAndState).
+ * one problem. No router, store, Firebase, header or footer.
+ *
+ * The page has a fixed height: it asks the host for `frameHeight` once, at
+ * load (lti.frameResize), then fills whatever height the frame has; nothing
+ * in it changes the frame's size. It reports the score of every graded
+ * submission (SPLICE.reportScoreAndState).
  */
 import axios from 'axios'
 import { onMounted, ref } from 'vue'
 import type { ActivityProblem } from '@/components/activities/types'
+import NotificationToast from '@/components/NotificationToast.vue'
 import { useEmbedBridge } from '@/composables/useEmbedBridge'
 import { log } from '@/utils/logger'
 import EmbedProblem from './EmbedProblem.vue'
 import { EMBED_MESSAGE_KEYS, embedProblemKind, type EmbedProblemKind } from './embedErrors'
+import { DEFAULT_FRAME_HEIGHT } from './embedLayout'
 import { isEmbeddableType } from './embedResults'
 import { type EmbedSession, PROBLEM_URL } from './embedSession'
 
-const props = defineProps<{
-  session: Pick<EmbedSession, 'grantConsent'>
-}>()
+const props = withDefaults(
+  defineProps<{
+    session: Pick<EmbedSession, 'grantConsent'>
+    /** Height in px the page asks the host for (embedLayout.ts). */
+    frameHeight?: number
+  }>(),
+  { frameHeight: DEFAULT_FRAME_HEIGHT }
+)
 
 type Screen = 'notice' | 'loading' | 'error' | 'unsupported' | 'problem'
 
-const root = ref<HTMLElement | null>(null)
 const screen = ref<Screen>('notice')
 const errorKind = ref<EmbedProblemKind>('generic')
 const problem = ref<ActivityProblem | null>(null)
@@ -101,21 +115,46 @@ async function start(): Promise<void> {
 }
 
 onMounted(() => {
-  if (root.value) {
-    bridge.observeResize(root.value)
-  }
+  bridge.requestFrameHeight(props.frameHeight)
 })
 </script>
+
+<style>
+/* The embed page never scrolls: its panes do. */
+html,
+body,
+#embed-app {
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  min-height: 0;
+}
+</style>
 
 <style scoped>
 .embed-app {
   box-sizing: border-box;
-  width: 100%;
-  max-width: 960px;
-  margin: 0 auto;
-  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: var(--spacing-sm);
   color: var(--color-text-primary);
   text-align: left;
+}
+
+.embed-centre {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.embed-centre > * {
+  /* Centred, and still reachable by scrolling in a very short frame. */
+  margin: auto;
+  max-width: 40rem;
 }
 
 .embed-notice {
@@ -149,12 +188,10 @@ onMounted(() => {
 }
 
 .embed-status {
-  margin: 0;
   padding: var(--spacing-lg);
 }
 
 .embed-message {
-  margin: 0;
   padding: var(--spacing-md) var(--spacing-lg);
   border-radius: var(--radius-base);
 }

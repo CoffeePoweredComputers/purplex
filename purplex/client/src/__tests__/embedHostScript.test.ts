@@ -113,6 +113,30 @@ describe('embed.js', () => {
     expect(frame.style.height).toBe('')
   })
 
+  it('keeps a height the host set on the iframe itself', () => {
+    const styled = addFrame(`${PURPLEX}/embed/a/`)
+    styled.frame.style.height = '480px'
+    const attributed = addFrame(`${PURPLEX}/embed/b/`)
+    attributed.frame.setAttribute('height', '400')
+    post({ subject: 'lti.frameResize', message_id: '1', height: 560 }, styled.source, PURPLEX)
+    post({ subject: 'lti.frameResize', message_id: '2', height: 560 }, attributed.source, PURPLEX)
+    expect(styled.frame.style.height).toBe('480px')
+    expect(attributed.frame.style.height).toBe('')
+  })
+
+  it('applies a later height to a frame it sized itself (the embed reloaded)', () => {
+    const { frame, source } = addFrame(`${PURPLEX}/embed/abc/`)
+    post({ subject: 'lti.frameResize', message_id: '1', height: 560 }, source, PURPLEX)
+    post({ subject: 'lti.frameResize', message_id: '2', height: 700 }, source, PURPLEX)
+    expect(frame.style.height).toBe('700px')
+  })
+
+  it('caps the height at 2000 px', () => {
+    const { frame, source } = addFrame(`${PURPLEX}/embed/abc/`)
+    post({ subject: 'lti.frameResize', message_id: '1', height: 99999 }, source, PURPLEX)
+    expect(frame.style.height).toBe('2000px')
+  })
+
   it('re-dispatches a score as a bubbling purplex:score event on the iframe', () => {
     const { frame, source } = addFrame(`${PURPLEX}/embed/abc/`)
     const seen: Array<{ target: EventTarget | null; detail: unknown }> = []

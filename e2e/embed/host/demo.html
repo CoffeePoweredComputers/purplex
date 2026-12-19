@@ -5,7 +5,13 @@
   optional embed.js helper). Served on http://127.0.0.1:9000 while Purplex
   runs on http://localhost:5173, so the iframe is cross-site.
 
-  Query: ?embed=<public_id>[&app=<Purplex origin>]
+  Query: ?embed=<public_id>[&app=<Purplex origin>][&query=<embed query>]
+         [&frameHeight=<px>][&frameWidth=<px>]
+  - query: appended to the embed address (e.g. "theme=light&height=700")
+  - frameHeight: a height the host sets on the iframe itself (style), which
+    embed.js must keep; without it the iframe has no height of its own and
+    embed.js applies the embed's lti.frameResize
+  - frameWidth: the iframe's width (default: the page width)
 
   What the page saw is kept in window.__host for the tests:
   - scores: detail of every `purplex:score` event (from embed.js)
@@ -18,12 +24,13 @@
   <title>Embed host: demo</title>
   <style>
     body { margin: 16px; font-family: sans-serif; }
-    iframe { width: 100%; border: 1px solid; }
+    iframe { display: block; width: 100%; border: 0; outline: 1px solid; }
   </style>
 </head>
 <body>
   <h1>Host page (demo profile)</h1>
   <div id="slot"></div>
+  <p id="below">Text below the embed.</p>
   <script>
     (function () {
       var params = new URLSearchParams(location.search);
@@ -41,12 +48,17 @@
         window.__host.scores.push(event.detail);
       });
 
+      var query = params.get('query');
+      var frameHeight = params.get('frameHeight');
+      var frameWidth = params.get('frameWidth');
+
       var frame = document.createElement('iframe');
       frame.id = 'purplex-embed';
       frame.title = 'Purplex problem';
-      frame.style.height = '150px';
+      if (frameHeight) { frame.style.height = frameHeight + 'px'; }
+      if (frameWidth) { frame.style.width = frameWidth + 'px'; }
       frame.addEventListener('load', function () { window.__host.loads += 1; });
-      frame.src = app + '/embed/' + encodeURIComponent(embed) + '/';
+      frame.src = app + '/embed/' + encodeURIComponent(embed) + '/' + (query ? '?' + query : '');
       document.getElementById('slot').appendChild(frame);
 
       var helper = document.createElement('script');

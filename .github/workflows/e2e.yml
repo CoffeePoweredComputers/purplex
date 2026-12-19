@@ -163,10 +163,12 @@ jobs:
           python manage.py runserver 0.0.0.0:8000 &
           for i in $(seq 1 30); do curl -sf http://localhost:8000/api/health/ && break || sleep 1; done
 
+      # Vite only: `yarn dev` would also start a second Django (on the port
+      # the step above uses) and never passes --host to Vite.
       - name: Start Vite dev server
         working-directory: purplex/client
         run: |
-          yarn dev --host &
+          npx vite --mode development --host &
           for i in $(seq 1 30); do curl -sf http://localhost:5173/ && break || sleep 1; done
 
       - name: Start embed host server

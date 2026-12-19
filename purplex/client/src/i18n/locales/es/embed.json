@@ -7,6 +7,14 @@
     },
     "loading": "Cargando el problema...",
     "codeLabel": "Código",
+    "tabs": {
+      "label": "Problema y resultados",
+      "problem": "Problema",
+      "results": "Resultados"
+    },
+    "results": {
+      "empty": "Los resultados aparecen aquí."
+    },
     "unsupported": "Este tipo de problema todavía no se puede mostrar aquí.",
     "errors": {
       "limit": "Se alcanzó el límite de la demo por hoy.",

@@ -26,7 +26,9 @@ import { setAceEditorValue } from '../helpers/ace-editor';
 import { codeFeedback } from '../helpers/selectors';
 import {
   APP_ORIGIN,
+  DEFAULT_FRAME_HEIGHT,
   EMBEDS,
+  frameIsBlocked,
   HOST_ORIGIN,
   hostRecord,
   iframeHeight,
@@ -84,27 +86,53 @@ async function expectScoreInRange(page: Page, count = 1): Promise<number> {
 }
 
 test.describe('Demo embed on a foreign host', () => {
-  test('loads cross-site, shows the notice, then the problem; the iframe is resized', async ({
+  test('loads cross-site and keeps one fixed height from the notice to the results', async ({
     page,
   }) => {
-    const frame = await openHost(page, 'demo', EMBEDS.eipl);
+    const frame = await openHost(page, 'demo', EMBEDS.debugfix);
 
     // Two different sites: the host page and the framed Purplex page.
     expect(new URL(page.url()).origin).toBe(HOST_ORIGIN);
     expect(new URL(frame.url()).origin).toBe(APP_ORIGIN);
     expect(frame.parentFrame()).toBe(page.mainFrame());
 
-    // The notice reports its height (lti.frameResize) and embed.js applies it.
+    // The notice asks once for the fixed height (lti.frameResize) and
+    // embed.js applies it.
     await expect(frame.getByRole('heading', { name: 'Before you start' })).toBeVisible();
-    await expect.poll(async () => (await hostRecord(page)).subjects).toContain('lti.frameResize');
-    const noticeHeight = await iframeHeight(page);
+    await expect.poll(() => iframeHeight(page)).toBe(DEFAULT_FRAME_HEIGHT);
+    const below = page.locator('#below');
+    const belowTop = await below.evaluate((el) => el.getBoundingClientRect().top);
 
     await startEmbed(frame);
-    await expect(frame.locator('#promptEditor')).toBeVisible();
+    expect(await iframeHeight(page)).toBe(DEFAULT_FRAME_HEIGHT);
+    // Results are in place from the start, beside the problem.
+    await expect(frame.locator('.embed-pane--results')).toContainText('Results appear here.');
+    await expect(frame.getByRole('tab')).toHaveCount(0);
 
-    // The problem is much taller than the notice: the iframe grew with it.
-    await expect.poll(() => iframeHeight(page)).toBeGreaterThan(noticeHeight + 100);
-    expect((await hostRecord(page)).subjects).toContain('SPLICE.sendEvent');
+    await submitCode(frame, FIXED_SUM_TO_N);
+    expect(await iframeHeight(page)).toBe(DEFAULT_FRAME_HEIGHT);
+    expect(await expectScoreInRange(page)).toBe(1);
+    await expect(frame.locator(codeFeedback.summaryBar)).toBeVisible();
+
+    // Nothing on the host page moved, the frame was never resized again, and
+    // the page in the frame does not scroll (its panes do).
+    expect(await iframeHeight(page)).toBe(DEFAULT_FRAME_HEIGHT);
+    expect(await below.evaluate((el) => el.getBoundingClientRect().top)).toBe(belowTop);
+    const subjects = (await hostRecord(page)).subjects;
+    expect(subjects.filter((s) => s === 'lti.frameResize')).toHaveLength(1);
+    expect(subjects).toContain('SPLICE.sendEvent');
+    expect(
+      await frame.evaluate(() => {
+        const doc = document.scrollingElement as HTMLElement;
+        return doc.scrollHeight <= window.innerHeight && doc.scrollWidth <= window.innerWidth;
+      }),
+    ).toBe(true);
+    // The results are inside the frame, not below its fold.
+    expect(
+      await frame
+        .locator('.embed-pane--results')
+        .evaluate((el) => el.getBoundingClientRect().bottom <= window.innerHeight),
+    ).toBe(true);
   });
 
   test('EiPL: submit an explanation, see feedback, host gets a 0..1 score', async ({ page }) => {
@@ -192,10 +220,15 @@ test.describe('Embeds that must not work', () => {
       const response = await request.get(`${APP_ORIGIN}/embed/${publicId}/`);
       expect(response.status()).toBe(404);
 
+      // The browser refuses the 404 page (it may not be framed). A refused
+      // frame is never scripted (see frameIsBlocked); a document that did
+      // load must offer nothing to use.
       const frame = await openHost(page, 'demo', publicId);
-      await expect(frame.getByRole('button', { name: 'Start' })).toHaveCount(0);
-      await expect(frame.locator('#embed-app')).toHaveCount(0);
-      await expect(frame.locator('#submitButton')).toHaveCount(0);
+      if (!frameIsBlocked(frame)) {
+        await expect(frame.getByRole('button', { name: 'Start' })).toHaveCount(0);
+        await expect(frame.locator('#embed-app')).toHaveCount(0);
+        await expect(frame.locator('#submitButton')).toHaveCount(0);
+      }
 
       // Nor does the session API start a visit for it.
       const session = await request.post(`${APP_ORIGIN}/api/embed/session/`, {
@@ -204,4 +237,73 @@ test.describe('Embeds that must not work', () => {
       expect(session.status()).toBe(404);
     });
   }
+});
+
+test.describe('Embed layout on the host page', () => {
+  test('a narrow frame shows Problem and Results tabs and opens Results when graded', async ({
+    page,
+  }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.debugfix, { frameWidth: 360 });
+    await startEmbed(frame);
+
+    const problemTab = frame.getByRole('tab', { name: 'Problem' });
+    const resultsTab = frame.getByRole('tab', { name: 'Results' });
+    await expect(problemTab).toHaveAttribute('aria-selected', 'true');
+    await expect(frame.locator('#embed-pane-results')).toBeHidden();
+
+    // The results tab is there before any submission, empty.
+    await resultsTab.click();
+    await expect(frame.locator('#embed-pane-results')).toContainText('Results appear here.');
+    await problemTab.click();
+
+    await submitCode(frame, FIXED_SUM_TO_N);
+    expect(await expectScoreInRange(page)).toBe(1);
+    await expect(resultsTab).toHaveAttribute('aria-selected', 'true');
+    await expect(frame.locator('#embed-pane-problem')).toBeHidden();
+    await expect(frame.locator(codeFeedback.summaryBar)).toBeVisible();
+
+    expect(await iframeHeight(page)).toBe(DEFAULT_FRAME_HEIGHT);
+    expect(
+      await frame.evaluate(() => {
+        const doc = document.scrollingElement as HTMLElement;
+        return doc.scrollWidth <= window.innerWidth;
+      }),
+    ).toBe(true);
+  });
+
+  for (const [query, system, expected] of [
+    ['theme=light', 'dark', 'light'],
+    ['theme=dark', 'light', 'dark'],
+    ['', 'light', 'light'],
+    ['', 'dark', 'dark'],
+  ] as const) {
+    test(`${query || 'no theme'} on a ${system} system is ${expected}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: system });
+      const frame = await openHost(page, 'demo', EMBEDS.debugfix, { query });
+      const theme = frame.locator('html');
+      await expect(theme).toHaveAttribute('data-theme', expected);
+
+      // Still so once the problem (and its code editor) is on screen.
+      await startEmbed(frame);
+      await expect(theme).toHaveAttribute('data-theme', expected);
+      const aceTheme = expected === 'light' ? 'ace-tomorrow' : 'ace-tomorrow-night-eighties';
+      await expect(frame.locator('#codeEditor .ace_editor')).toHaveClass(new RegExp(`(^|\\s)${aceTheme}(\\s|$)`));
+    });
+  }
+
+  test('a height the host sets on the iframe is kept, and the embed fills it', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.debugfix, { frameHeight: 420 });
+    await expect.poll(async () => (await hostRecord(page)).subjects).toContain('lti.frameResize');
+    expect(await iframeHeight(page)).toBe(420);
+
+    await startEmbed(frame);
+    expect(await iframeHeight(page)).toBe(420);
+    const app = await frame.locator('.embed-app').boundingBox();
+    expect(Math.round(app!.height)).toBe(420);
+  });
+
+  test('?height= in the embed address sets the frame height', async ({ page }) => {
+    await openHost(page, 'demo', EMBEDS.debugfix, { query: 'height=700' });
+    await expect.poll(() => iframeHeight(page)).toBe(700);
+  });
 });

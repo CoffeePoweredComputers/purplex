@@ -6,7 +6,9 @@
  * protocol specification:
  *   https://cssplice.org/slcp/iframe-protocol-specification.html
  * and the LTI `lti.frameResize` message that SPLICE reuses (we send `height`
- * only; the host keeps control of the width).
+ * only; the host keeps control of the width). The embed has a fixed height:
+ * it sends `lti.frameResize` once, at load, and lays itself out inside
+ * whatever height the frame then has.
  *
  * Rules:
  * - Nothing here is ever waited on. `SPLICE.getState` is sent once on start;
@@ -53,8 +55,6 @@ export interface ReportScoreOptions {
 export interface EmbedBridgeOptions {
   /** The iframe's window; defaults to the global `window`. For tests. */
   win?: Window
-  /** Minimum gap between two `lti.frameResize` messages, in ms. */
-  resizeThrottleMs?: number
 }
 
 export interface EmbedBridge {
@@ -64,12 +64,10 @@ export interface EmbedBridge {
   readonly hostState: Readonly<Ref<unknown>>
   reportScore: (earned: number, possible: number, options?: ReportScoreOptions) => void
   sendEvent: (name: EmbedLifecycleEvent, data?: EmbedBridgeState) => void
-  /** Report the element's height on every size change. Returns a stop function. */
-  observeResize: (el: Element) => () => void
+  /** Ask the host for this frame height (lti.frameResize). Sent at most once. */
+  requestFrameHeight: (height: number) => void
   dispose: () => void
 }
-
-const DEFAULT_RESIZE_THROTTLE_MS = 100
 
 let messageCounter = 0
 
@@ -100,10 +98,9 @@ function isFramed(win: Window): boolean {
 
 export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
   const win = options.win ?? window
-  const throttleMs = options.resizeThrottleMs ?? DEFAULT_RESIZE_THROTTLE_MS
   const framed = isFramed(win)
   const hostState = ref<unknown>(null)
-  const stoppers = new Set<() => void>()
+  let heightRequested = false
   let pendingGetStateId: string | null = null
   let disposed = false
 
@@ -153,62 +150,18 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
     post({ subject: SPLICE_SEND_EVENT, message_id: newMessageId(win), name, data: { ...data } })
   }
 
-  function observeResize(el: Element): () => void {
-    const Observer = (win as Window & { ResizeObserver?: typeof ResizeObserver }).ResizeObserver
-    if (!framed || disposed || !Observer) {
-      return () => {}
+  function requestFrameHeight(height: number): void {
+    const px = Math.ceil(height)
+    if (heightRequested || !Number.isFinite(px) || px <= 0) {
+      return
     }
-    let lastSent = -1
-    let lastSentAt = -Infinity
-    let timer: ReturnType<typeof setTimeout> | null = null
-
-    const measure = (): number =>
-      Math.ceil(Math.max(el.scrollHeight, el.getBoundingClientRect().height))
-
-    const send = (): void => {
-      timer = null
-      const height = measure()
-      lastSentAt = Date.now()
-      if (height === lastSent || height <= 0) {
-        return
-      }
-      lastSent = height
-      post({ subject: LTI_FRAME_RESIZE, message_id: newMessageId(win), height })
-    }
-
-    // Leading call, then at most one trailing call per throttle window.
-    const schedule = (): void => {
-      if (timer !== null) {
-        return
-      }
-      const wait = lastSentAt + throttleMs - Date.now()
-      if (wait <= 0) {
-        send()
-      } else {
-        timer = setTimeout(send, wait)
-      }
-    }
-
-    const observer = new Observer(schedule)
-    observer.observe(el)
-    const stop = (): void => {
-      observer.disconnect()
-      if (timer !== null) {
-        clearTimeout(timer)
-        timer = null
-      }
-      stoppers.delete(stop)
-    }
-    stoppers.add(stop)
-    return stop
+    heightRequested = true
+    post({ subject: LTI_FRAME_RESIZE, message_id: newMessageId(win), height: px })
   }
 
   function dispose(): void {
     if (disposed) {
       return
-    }
-    for (const stop of [...stoppers]) {
-      stop()
     }
     if (framed) {
       win.removeEventListener('message', onMessage)
@@ -232,7 +185,7 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
     hostState: readonly(hostState),
     reportScore,
     sendEvent,
-    observeResize,
+    requestFrameHeight,
     dispose,
   }
 }

@@ -5,7 +5,20 @@ import { h } from 'vue'
 import { testI18n } from '@/test/setup'
 import embedMessages from '@/i18n/locales/en/embed.json'
 import EmbedApp from '../EmbedApp.vue'
+import { DEFAULT_FRAME_HEIGHT } from '../embedLayout'
 import { PROBLEM_URL } from '../embedSession'
+
+const { bridge } = vi.hoisted(() => ({
+  bridge: {
+    framed: true,
+    hostState: { value: null },
+    reportScore: vi.fn(),
+    sendEvent: vi.fn(),
+    requestFrameHeight: vi.fn(),
+    dispose: vi.fn(),
+  },
+}))
+vi.mock('@/composables/useEmbedBridge', () => ({ useEmbedBridge: () => bridge }))
 
 testI18n.global.mergeLocaleMessage('en', embedMessages)
 
@@ -21,15 +34,16 @@ function refusal(status: number, code?: string) {
   return Object.assign(new Error('refused'), { response: { status, data: { code } } })
 }
 
-function mountApp(grantConsent: () => Promise<void>) {
+function mountApp(grantConsent: () => Promise<void>, frameHeight?: number) {
   return mount(EmbedApp, {
-    props: { session: { grantConsent } },
+    props: { session: { grantConsent }, ...(frameHeight ? { frameHeight } : {}) },
     global: { stubs: { EmbedProblem: EmbedProblemStub } },
   })
 }
 
 afterEach(() => {
   vi.restoreAllMocks()
+  bridge.requestFrameHeight.mockClear()
 })
 
 describe('EmbedApp', () => {
@@ -102,5 +116,20 @@ describe('EmbedApp', () => {
     await flushPromises()
     expect(wrapper.find('.problem-stub').exists()).toBe(false)
     expect(wrapper.find('[role="alert"]').text()).toBe('This problem type cannot be shown here yet.')
+  })
+
+  it('asks the host once, at load, for the default frame height', () => {
+    mountApp(vi.fn().mockResolvedValue(undefined))
+    expect(bridge.requestFrameHeight).toHaveBeenCalledTimes(1)
+    expect(bridge.requestFrameHeight).toHaveBeenCalledWith(DEFAULT_FRAME_HEIGHT)
+  })
+
+  it('asks for the height it was given, and never again after Start', async () => {
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p', problem_type: 'eipl' } })
+    const wrapper = mountApp(vi.fn().mockResolvedValue(undefined), 700)
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.problem-stub').exists()).toBe(true)
+    expect(bridge.requestFrameHeight.mock.calls).toEqual([[700]])
   })
 })

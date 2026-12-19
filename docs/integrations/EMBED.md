@@ -83,17 +83,17 @@ Minimal (no script needed):
 ```html
 <iframe src="https://purplex.org/embed/PUBLIC_ID/"
         title="Purplex problem"
-        style="width: 100%; height: 600px; border: 0"></iframe>
+        style="width: 100%; height: 560px; border: 0"></iframe>
 ```
 
 The host must be served over HTTPS (`frame-ancestors https:`). With
 `DEBUG=true`, `http://localhost:*` and `http://127.0.0.1:*` are allowed too.
 
-Optional helper (auto-height and a score event):
+Optional helper (sets the height for you and gives a score event):
 
 ```html
 <iframe src="https://purplex.org/embed/PUBLIC_ID/" title="Purplex problem"
-        style="width: 100%; height: 600px; border: 0"></iframe>
+        style="width: 100%; border: 0"></iframe>
 <script src="https://purplex.org/embed.js" async></script>
 <script>
   document.addEventListener('purplex:score', function (event) {
@@ -102,6 +102,41 @@ Optional helper (auto-height and a score event):
   });
 </script>
 ```
+
+### Size and layout
+
+The embed has a **fixed height**: it never grows or shrinks, so nothing on
+the host page moves while a visitor works. The problem and the answer input
+are on the left, the results on the right, each pane scrolling inside itself;
+the results pane is there from the start ("Results appear here."), shows the
+grading state, then the feedback. Below 700 px of frame width the two panes
+become two tabs, **Problem** and **Results**, and the Results tab opens when
+grading finishes. The content uses the frame's full width.
+
+Choosing the height (default **560 px**):
+
+- **The iframe's own height wins.** Set it with the iframe's `height`
+  attribute or an inline `style` height. `embed.js` never changes an iframe
+  whose height the host set this way; the embed lays itself out in whatever
+  height the frame has (keep it at 320 px or more).
+- **Or `?height=<px>` in the embed address**
+  (`/embed/PUBLIC_ID/?height=700`, a whole number from 320 to 2000; anything
+  else means 560). The embed asks the host for that height once, at load,
+  with `lti.frameResize`; `embed.js` (and an LMS that honours the message)
+  applies it to an iframe that has no height of its own. Without `embed.js`
+  or an explicit height the browser's default iframe height (150 px) applies,
+  so a host without the helper should always set a height.
+- A height set only through a CSS class or stylesheet is not seen by
+  `embed.js`, which then sets an inline height that overrides it; use the
+  attribute, an inline style or `?height=`.
+
+### Theme
+
+The embed is light or dark following the visitor's system setting
+(`prefers-color-scheme`), whatever theme they chose in Purplex itself.
+`?theme=light` or `?theme=dark` in the embed address fixes it, for example to
+match a host page that is always light: `/embed/PUBLIC_ID/?theme=light`.
+Parameters combine: `?theme=dark&height=640`.
 
 `embed.js` (`purplex/client/public/embed.js`) takes the Purplex origin from
 the URL it was loaded from. It uses only messages whose `event.origin` is that
@@ -113,7 +148,9 @@ in a `data-purplex-origin` attribute
 (`<script src="/js/embed.js" data-purplex-origin="https://purplex.org" async>`);
 without a known origin the helper does nothing. On a Purplex message it:
 
-- on `lti.frameResize` sets the iframe's height (capped at 20,000 px);
+- on `lti.frameResize` sets the iframe's height (capped at 2,000 px), unless
+  the host set the iframe's height itself (`height` attribute or inline
+  `style` height);
 - on `SPLICE.reportScoreAndState` dispatches a bubbling `purplex:score`
   `CustomEvent` on the iframe with `detail = {score, state}` (score clamped to
   0..1; `score_token` is copied when present, which phase 1 never sends).
@@ -128,7 +165,7 @@ fresh `message_id`.
 | `subject` | When | Other fields |
 |---|---|---|
 | `SPLICE.getState` | once on start; never waited on | — |
-| `lti.frameResize` | on every content size change (throttled to 100 ms, only when the height changes) | `height` (px) |
+| `lti.frameResize` | once, at load (before Start); never again | `height` (px): `?height=` or 560 |
 | `SPLICE.sendEvent` | `loaded`, `submitted`, `graded` | `name`, `data` (`{problem_type}` for loaded/submitted, `{score}` (0..100) for graded) |
 | `SPLICE.reportScoreAndState` | after every graded submission | `score` (0..1), `state` = `{problem_type, is_correct, completion_status}` |
 
@@ -479,8 +516,12 @@ For every browser below, check:
    `Authorization: Embed …`; **no cookies** are sent or set by purplex.org.
 3. Submit a wrong answer, then a correct one: feedback appears, the host
    page shows two `purplex:score` events (scores below 1 and exactly 1).
-4. The iframe grows and shrinks with the content (no inner scrollbar) when
-   `embed.js` is present.
+4. The iframe keeps one height from the notice to the results (560 px with
+   `embed.js` and no height of its own; the host's height otherwise), the
+   host page below it never moves, the results appear beside the problem (or
+   in the Results tab of a frame narrower than 700 px), the panes scroll
+   inside themselves, and nothing scrolls sideways. The theme follows the
+   system setting, or `?theme=`.
 5. Reload the host page: the notice shows again. After Start, the same
    visitor continues (caps and history carry over) if storage works, or a
    new visitor starts if storage is blocked; never an error.
@@ -496,7 +537,7 @@ Browser-specific:
   or partitioned (step 5 behaviour), the SSE result arriving (no endless
   "grading"), Ace editor typing and selection inside the iframe.
 - **Safari, iOS (latest, real device)**: same as macOS, plus: the on-screen
-  keyboard does not push the editor out of view or break the auto-height;
+  keyboard does not push the editor out of view or resize the frame;
   tapping into the editor focuses it; rotating the device re-sizes the frame;
   the notice's Start button is reachable without zooming.
 - **Firefox, Enhanced Tracking Protection set to Strict**: storage is

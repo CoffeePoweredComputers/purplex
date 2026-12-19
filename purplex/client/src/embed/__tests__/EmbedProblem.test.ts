@@ -1,11 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
 import DOMPurify from 'dompurify'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { testI18n } from '@/test/setup'
 import embedMessages from '@/i18n/locales/en/embed.json'
 import EmbedProblem from '../EmbedProblem.vue'
+import { NARROW_FRAME_QUERY } from '../embedLayout'
 
 const { connectToSubmission } = vi.hoisted(() => ({ connectToSubmission: vi.fn() }))
 vi.mock('@/services/sseService', () => ({ sseService: { connectToSubmission } }))
@@ -97,7 +98,9 @@ describe('EmbedProblem', () => {
       return Promise.resolve(() => {})
     })
     const { wrapper, bridge } = mountProblem()
+    // The results pane is there before the first submission, empty.
     expect(wrapper.find('.feedback-stub').exists()).toBe(false)
+    expect(wrapper.find('.embed-pane--results').text()).toContain('Results appear here.')
 
     await wrapper.find('.submit-stub').trigger('click')
     await flushPromises()
@@ -114,6 +117,7 @@ describe('EmbedProblem', () => {
     })
     await flushPromises()
     expect(wrapper.find('.feedback-stub').text()).toBe('false 1 1')
+    expect(wrapper.find('.embed-results-empty').exists()).toBe(false)
     expect(bridge.reportScore).toHaveBeenCalledWith(100, 100, expect.any(Object))
   })
 
@@ -226,7 +230,7 @@ describe('EmbedProblem', () => {
       description: 'Pick one',
       display_config: { show_reference_code: false },
     })
-    expect(wrapper.findAll('section')).toHaveLength(1)
+    expect(wrapper.findAll('.embed-pane--work section')).toHaveLength(1)
     expect(wrapper.find('.submit-stub').exists()).toBe(true)
   })
 
@@ -260,5 +264,94 @@ describe('EmbedProblem', () => {
     expect(wrapper.find('.refute-stub').text()).toBe('true')
     expect(connectToSubmission).not.toHaveBeenCalled()
     expect(bridge.reportScore).toHaveBeenCalledWith(100, 100, expect.any(Object))
+  })
+
+  it('puts the problem and the input on the left, the results on the right, without tabs', () => {
+    const { wrapper } = mountProblem()
+    const work = wrapper.find('.embed-pane--work')
+    expect(work.find('.code-panel-stub').exists()).toBe(true)
+    expect(work.find('.submit-stub').exists()).toBe(true)
+    expect(wrapper.find('.embed-pane--results').exists()).toBe(true)
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
+    expect(work.attributes('role')).toBeUndefined()
+  })
+
+  it.each([
+    ['eipl', { showNextProblem: false }],
+    ['prompt', { showNextProblem: false }],
+    ['debug_fix', { showSubmittedCode: false }],
+    ['probeable_code', { showSubmittedCode: false }],
+    ['probeable_spec', {}],
+    ['mcq', {}],
+    ['refute', {}],
+  ])('passes the embed trims of %s to the feedback component', async (problemType, expected) => {
+    vi.spyOn(axios, 'post').mockReturnValue(new Promise(() => {}))
+    const AttrsStub = {
+      name: 'FeedbackSelector',
+      inheritAttrs: false,
+      render(this: { $attrs: Record<string, unknown> }) {
+        const { showNextProblem, showSubmittedCode } = this.$attrs
+        return h('div', { class: 'attrs-stub' }, JSON.stringify({ showNextProblem, showSubmittedCode }))
+      },
+    }
+    const { wrapper } = mountProblem({ ...PROBLEM, problem_type: problemType }, AttrsStub)
+    await wrapper.find('.submit-stub').trigger('click')
+    expect(JSON.parse(wrapper.find('.attrs-stub').text())).toEqual(expected)
+  })
+
+  describe('in a narrow frame', () => {
+    /** v-show state (happy-dom does no layout). */
+    const shown = (w: ReturnType<typeof mountProblem>['wrapper'], selector: string) =>
+      (w.find(selector).element as HTMLElement).style.display !== 'none'
+    let listeners: Array<() => void>
+
+    beforeEach(() => {
+      listeners = []
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query: string) =>
+          ({
+            matches: query === NARROW_FRAME_QUERY,
+            media: query,
+            addEventListener: (_type: string, fn: () => void) => listeners.push(fn),
+            removeEventListener: vi.fn(),
+          }) as unknown as MediaQueryList
+      )
+    })
+
+    it('shows two tabs, Problem first', async () => {
+      const { wrapper } = mountProblem()
+      await flushPromises()
+      const tabs = wrapper.findAll('[role="tab"]')
+      expect(tabs.map((t) => t.text())).toEqual(['Problem', 'Results'])
+      expect(tabs[0].attributes('aria-selected')).toBe('true')
+      expect(wrapper.find('#embed-pane-problem').attributes('role')).toBe('tabpanel')
+      expect(shown(wrapper, '#embed-pane-problem')).toBe(true)
+      expect(shown(wrapper, '#embed-pane-results')).toBe(false)
+
+      await tabs[0].trigger('keydown', { key: 'ArrowRight' })
+      expect(shown(wrapper, '#embed-pane-results')).toBe(true)
+      expect(shown(wrapper, '#embed-pane-problem')).toBe(false)
+    })
+
+    it('opens the Results tab when grading finishes, not before', async () => {
+      vi.spyOn(axios, 'post').mockResolvedValue({ data: { status: 'processing', task_id: 't1' } })
+      let deliver: (result: unknown) => void = () => {}
+      connectToSubmission.mockImplementation((_id: string, onSuccess: (r: unknown) => void) => {
+        deliver = onSuccess
+        return Promise.resolve(() => {})
+      })
+      const { wrapper } = mountProblem()
+      await flushPromises()
+
+      await wrapper.find('.submit-stub').trigger('click')
+      await flushPromises()
+      expect(shown(wrapper, '#embed-pane-problem')).toBe(true)
+
+      deliver({ score: 50, user_input: 'x', result: { variations: [{ code: 'a' }], test_results: [] } })
+      await flushPromises()
+      expect(shown(wrapper, '#embed-pane-results')).toBe(true)
+      expect(shown(wrapper, '#embed-pane-problem')).toBe(false)
+      expect(wrapper.find('#embed-tab-results').attributes('aria-selected')).toBe('true')
+    })
   })
 })

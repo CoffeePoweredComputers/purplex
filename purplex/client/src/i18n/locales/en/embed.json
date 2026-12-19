@@ -7,6 +7,14 @@
     },
     "loading": "Loading problem...",
     "codeLabel": "Code",
+    "tabs": {
+      "label": "Problem and results",
+      "problem": "Problem",
+      "results": "Results"
+    },
+    "results": {
+      "empty": "Results appear here."
+    },
     "unsupported": "This problem type cannot be shown here yet.",
     "errors": {
       "limit": "Demo limit reached for today.",

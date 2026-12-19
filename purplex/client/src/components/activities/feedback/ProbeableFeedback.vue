@@ -11,6 +11,7 @@
     :total-count="totalCount"
     :can-debug="!isSpec"
     :code-title="isSpec ? $t('feedback.codeSubmission.generatedCode') : undefined"
+    :show-submitted-code="isSpec || showSubmittedCode"
     @load-attempt="$emit('load-attempt', $event)"
   >
     <template
@@ -84,6 +85,8 @@ interface Props {
   submissionHistory?: SubmissionHistoryItem[]
   /** Title for the feedback section */
   title?: string
+  /** Show the student's own code (probeable_code); generated code is always shown */
+  showSubmittedCode?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -98,6 +101,7 @@ const props = withDefaults(defineProps<Props>(), {
   isNavigating: false,
   submissionHistory: () => [],
   title: '',
+  showSubmittedCode: true,
 })
 
 defineEmits<{

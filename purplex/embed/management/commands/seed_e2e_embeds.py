@@ -24,6 +24,17 @@ E2E_EMBEDS = {
     "e2e-java-debugfix": ("e2e-java-debugfix-1", True),
     "e2e-probeable": ("e2e-probeable-code-1", True),
     "e2e-inactive": ("e2e-eipl-1", False),
+    # One embed per remaining problem type and language, for the layout
+    # tests and the by-hand look at every type in the embed.
+    "e2e-mcq": ("e2e-mcq-1", True),
+    "e2e-prompt-image": ("e2e-prompt-1", True),
+    "e2e-prompt-terminal": ("e2e-prompt-terminal-1", True),
+    "e2e-prompt-table": ("e2e-prompt-table-1", True),
+    "e2e-probeable-spec": ("e2e-probeable-spec-1", True),
+    "e2e-refute": ("e2e-refute-1", True),
+    "e2e-java-eipl": ("e2e-java-eipl-1", True),
+    "e2e-java-prompt": ("e2e-java-prompt-1", True),
+    "e2e-c-eipl": ("e2e-c-eipl-1", True),
 }
 
 E2E_EMBED_PROBLEM_SET = "e2e-embed"

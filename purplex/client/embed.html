@@ -11,11 +11,10 @@
     </head>
     <body>
         <script>
-        (function(){var t;
-        try{t=localStorage.getItem('purplex_theme')}catch(e){}
-        if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);
-        else if(matchMedia('(prefers-color-scheme:light)').matches)document.documentElement.setAttribute('data-theme','light');
-        else document.documentElement.setAttribute('data-theme','dark');
+        (function(){var t=null;
+        try{t=new URLSearchParams(location.search).get('theme')}catch(e){}
+        if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme:light)').matches?'light':'dark';
+        document.documentElement.setAttribute('data-theme',t);
         })();
         </script>
         <div id="embed-app"></div>

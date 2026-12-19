@@ -1,7 +1,10 @@
 /*
  * Purplex embed helper for host pages (optional). Plain JS, no dependencies.
  * <script src="https://<purplex-host>/embed.js" async></script>
- * - Resizes a Purplex iframe on its `lti.frameResize` message.
+ * - Sizes a Purplex iframe on its `lti.frameResize` message, which the embed
+ *   sends once, at load, with its fixed height (560 px, or ?height= in its
+ *   address). An iframe whose height the host set itself (a `height`
+ *   attribute or an inline `style` height) keeps that height.
  * - Re-dispatches `SPLICE.reportScoreAndState` as a `purplex:score` DOM
  *   CustomEvent on that iframe (bubbles); detail: {score, state[, score_token]}.
  * The Purplex origin is the origin this script was loaded from, or its
@@ -37,6 +40,14 @@
     return url.origin === PURPLEX_ORIGIN && EMBED_PATH.test(url.pathname);
   }
 
+  // Frames this helper sized; their inline height is ours, not the host's.
+  const SIZED = 'data-purplex-sized';
+
+  function hostSetHeight(frame) {
+    if (frame.hasAttribute(SIZED)) { return false; }
+    return frame.hasAttribute('height') || frame.style.height !== '';
+  }
+
   function findFrame(source) {
     if (!source) { return null; }
     const frames = document.querySelectorAll('iframe');
@@ -57,8 +68,9 @@
 
     if (data.subject === 'lti.frameResize') {
       const height = Number(data.height);
-      if (isFinite(height) && height > 0) {
-        frame.style.height = Math.min(Math.ceil(height), 20000) + 'px';
+      if (isFinite(height) && height > 0 && !hostSetHeight(frame)) {
+        frame.style.height = Math.min(Math.ceil(height), 2000) + 'px';
+        frame.setAttribute(SIZED, '');
       }
     } else if (data.subject === 'SPLICE.reportScoreAndState') {
       const score = Number(data.score);

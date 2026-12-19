@@ -106,7 +106,10 @@ describe('Singleton Component Architecture', () => {
     // Add other singleton components here as they are identified
   };
 
-  const ALLOWED_FILES = ['App.vue'];
+  // The root component of each page entry (src/ paths): App.vue for the app
+  // (main.ts), EmbedApp.vue for the embed page (embed-main.ts). The two never
+  // run on the same page, so each page still mounts the singleton once.
+  const ALLOWED_FILES = ['App.vue', 'embed/EmbedApp.vue'];
 
   for (const [componentName, reason] of Object.entries(SINGLETON_COMPONENTS)) {
     describe(`${componentName} singleton`, () => {
@@ -129,7 +132,7 @@ describe('Singleton Component Architecture', () => {
         }
 
         // Filter to only non-allowed files
-        const invalidUsages = usages.filter((f) => !ALLOWED_FILES.includes(path.basename(f)));
+        const invalidUsages = usages.filter((f) => !ALLOWED_FILES.includes(f));
 
         if (invalidUsages.length > 0) {
           const errorMessage = [
@@ -216,8 +219,9 @@ describe('Component import patterns', () => {
       }
     }
 
-    // Only App.vue should import NotificationToast
-    const expectedImports = ['App.vue'];
+    // Only the page roots import NotificationToast: App.vue (the app) and
+    // embed/EmbedApp.vue (the embed page, a separate entry)
+    const expectedImports = ['App.vue', 'embed/EmbedApp.vue'];
     const unexpectedImports = importingFiles.filter((f) => !expectedImports.includes(f));
 
     if (unexpectedImports.length > 0) {

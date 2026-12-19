@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 import {
   LTI_FRAME_RESIZE,
@@ -11,24 +11,6 @@ import {
 } from '../useEmbedBridge'
 
 type Posted = { subject: string; message_id: string } & Record<string, unknown>
-
-class FakeResizeObserver {
-  static instances: FakeResizeObserver[] = []
-  observed: Element[] = []
-  disconnected = false
-  constructor(private readonly callback: () => void) {
-    FakeResizeObserver.instances.push(this)
-  }
-  observe(el: Element): void {
-    this.observed.push(el)
-  }
-  disconnect(): void {
-    this.disconnected = true
-  }
-  fire(): void {
-    this.callback()
-  }
-}
 
 interface FakeFrame {
   win: Window
@@ -45,7 +27,6 @@ function makeFramedWindow(framed = true): FakeFrame {
   const parent = { postMessage: vi.fn() }
   const win = Object.assign(target, {
     crypto: { randomUUID: () => `id-${++idCounter}` },
-    ResizeObserver: FakeResizeObserver,
   }) as unknown as Window & { parent: unknown }
   ;(win as { parent: unknown }).parent = framed ? parent : win
   return {
@@ -63,27 +44,6 @@ function makeFramedWindow(framed = true): FakeFrame {
     },
   }
 }
-
-function fakeElement(height: number): Element & { setHeight: (h: number) => void } {
-  let h = height
-  return {
-    get scrollHeight() {
-      return h
-    },
-    getBoundingClientRect: () => ({ height: h }) as DOMRect,
-    setHeight: (next: number) => {
-      h = next
-    },
-  } as unknown as Element & { setHeight: (h: number) => void }
-}
-
-beforeEach(() => {
-  FakeResizeObserver.instances = []
-})
-
-afterEach(() => {
-  vi.useRealTimers()
-})
 
 describe('normaliseScore', () => {
   it('divides earned by possible', () => {
@@ -212,49 +172,38 @@ describe('useEmbedBridge', () => {
     expect(msg).toMatchObject({ name: 'graded', data: { passed: true } })
   })
 
-  it('sends throttled lti.frameResize with the content height', () => {
-    vi.useFakeTimers()
-    const frame = makeFramedWindow()
-    const bridge = useEmbedBridge({ win: frame.win, resizeThrottleMs: 100 })
-    const el = fakeElement(400.4)
-    bridge.observeResize(el)
-    const observer = FakeResizeObserver.instances[0]
-    expect(observer.observed).toEqual([el])
-    const resizes = () => frame.posted().filter((m) => m.subject === LTI_FRAME_RESIZE)
-
-    observer.fire()
-    expect(resizes().map((m) => m.height)).toEqual([401])
-
-    // A burst inside the window collapses into one trailing message.
-    el.setHeight(500)
-    observer.fire()
-    el.setHeight(650)
-    observer.fire()
-    expect(resizes()).toHaveLength(1)
-    vi.advanceTimersByTime(100)
-    expect(resizes().map((m) => m.height)).toEqual([401, 650])
-
-    // Unchanged height sends nothing.
-    vi.advanceTimersByTime(200)
-    observer.fire()
-    expect(resizes()).toHaveLength(2)
-  })
-
-  it('stops observing on stop and on dispose', () => {
-    vi.useFakeTimers()
+  it('sends lti.frameResize once, with the requested height', () => {
     const frame = makeFramedWindow()
     const bridge = useEmbedBridge({ win: frame.win })
-    const stop = bridge.observeResize(fakeElement(100))
-    stop()
-    expect(FakeResizeObserver.instances[0].disconnected).toBe(true)
+    const resizes = () => frame.posted().filter((m) => m.subject === LTI_FRAME_RESIZE)
 
-    bridge.observeResize(fakeElement(100))
+    bridge.requestFrameHeight(559.2)
+    expect(resizes().map((m) => m.height)).toEqual([560])
+
+    // Never again, whatever is asked later.
+    bridge.requestFrameHeight(800)
+    expect(resizes()).toHaveLength(1)
+  })
+
+  it('ignores a height that is not a positive number', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win })
+    bridge.requestFrameHeight(0)
+    bridge.requestFrameHeight(Number.NaN)
+    expect(frame.posted().filter((m) => m.subject === LTI_FRAME_RESIZE)).toHaveLength(0)
+    bridge.requestFrameHeight(480)
+    expect(frame.posted().filter((m) => m.subject === LTI_FRAME_RESIZE)).toHaveLength(1)
+  })
+
+  it('sends nothing after dispose', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win })
     bridge.dispose()
-    expect(FakeResizeObserver.instances[1].disconnected).toBe(true)
 
     const before = frame.posted().length
     bridge.reportScore(1, 1)
     bridge.sendEvent('loaded')
+    bridge.requestFrameHeight(560)
     expect(frame.posted()).toHaveLength(before)
   })
 
@@ -274,9 +223,8 @@ describe('useEmbedBridge', () => {
     expect(bridge.framed).toBe(false)
     bridge.reportScore(1, 1)
     bridge.sendEvent('loaded')
-    bridge.observeResize(fakeElement(100))()
+    bridge.requestFrameHeight(560)
     expect(frame.parent.postMessage).not.toHaveBeenCalled()
-    expect(FakeResizeObserver.instances).toHaveLength(0)
   })
 
   it('survives a postMessage that throws', () => {

@@ -29,7 +29,11 @@ export const EMBEDS = {
   cDebugfix: 'e2e-c-debugfix',
   probeable: 'e2e-probeable',
   inactive: 'e2e-inactive',
+  mcq: 'e2e-mcq',
 } as const;
+
+/** The embed's default frame height (purplex/client/src/embed/embedLayout.ts). */
+export const DEFAULT_FRAME_HEIGHT = 560;
 
 /** Detail of a `purplex:score` event as embed.js dispatches it. */
 export interface HostScore {
@@ -44,9 +48,28 @@ export interface HostRecord {
   loads: number;
 }
 
+/** How the host page frames the embed (see e2e/embed/host/demo.html). */
+export interface HostOptions {
+  /** Query string for the embed address, e.g. "theme=light". */
+  query?: string;
+  /** A height the host sets on the iframe itself, in px. */
+  frameHeight?: number;
+  /** The iframe's width in px (default: the page width). */
+  frameWidth?: number;
+}
+
 /** URL of a host profile page framing embed `publicId`. */
-export function hostUrl(profile: HostProfile, publicId: string): string {
+export function hostUrl(profile: HostProfile, publicId: string, options: HostOptions = {}): string {
   const query = new URLSearchParams({ embed: publicId, app: APP_ORIGIN });
+  if (options.query) {
+    query.set('query', options.query);
+  }
+  if (options.frameHeight) {
+    query.set('frameHeight', String(options.frameHeight));
+  }
+  if (options.frameWidth) {
+    query.set('frameWidth', String(options.frameWidth));
+  }
   return `${HOST_ORIGIN}/${profile}.html?${query}`;
 }
 
@@ -64,8 +87,9 @@ export async function openHost(
   page: Page,
   profile: HostProfile,
   publicId: string,
+  options: HostOptions = {},
 ): Promise<Frame> {
-  await page.goto(hostUrl(profile, publicId));
+  await page.goto(hostUrl(profile, publicId, options));
   expect(new URL(page.url()).origin).toBe(HOST_ORIGIN);
   await expect.poll(async () => (await hostRecord(page)).loads, { timeout: 15_000 }).toBe(1);
   const frame = await (await embedIframe(page).elementHandle())?.contentFrame();
@@ -101,4 +125,27 @@ export async function waitForScore(page: Page, count = 1, timeout = 60_000): Pro
 /** Current pixel height of the embed iframe on the host page. */
 export async function iframeHeight(page: Page): Promise<number> {
   return embedIframe(page).evaluate((el) => el.getBoundingClientRect().height);
+}
+
+/**
+ * Whether the browser refused to show the framed document (X-Frame-Options,
+ * CSP frame-ancestors), judged from the frame's URL as the browser reports
+ * it, without running anything in the frame: a refused frame has no script
+ * context Playwright can rely on (Firefox on the GitHub runner never gives
+ * one, and any locator on it waits until the test times out).
+ *
+ * Chromium puts its error page at chrome-error://chromewebdata/; Firefox
+ * reports an empty URL. A frame that never navigated stays on about:blank,
+ * which shows nothing either.
+ */
+export function frameIsBlocked(frame: Frame): boolean {
+  const url = frame.url();
+  return url === '' || url.startsWith('chrome-error:') || url.startsWith('about:');
+}
+
+/** Assert the browser refused to show the framed document. */
+export async function expectFrameBlocked(frame: Frame): Promise<void> {
+  await expect
+    .poll(() => (frameIsBlocked(frame) ? 'blocked' : frame.url()), { timeout: 10_000 })
+    .toBe('blocked');
 }

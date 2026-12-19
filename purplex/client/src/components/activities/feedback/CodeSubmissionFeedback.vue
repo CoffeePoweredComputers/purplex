@@ -138,7 +138,10 @@
       <slot name="before-submission" />
 
       <!-- The graded code: the student's own, or the version generated from their explanation -->
-      <section class="code-section">
+      <section
+        v-if="showSubmittedCode"
+        class="code-section"
+      >
         <div class="code-header">
           <span>{{ codeTitle || $t('feedback.codeSubmission.yourSubmission') }}</span>
         </div>
@@ -316,6 +319,8 @@ interface Props {
   canDebug?: boolean
   /** Programming language of the code (Python when absent) */
   language?: string | null
+  /** Show the graded code; off where it is on screen already (the embed) */
+  showSubmittedCode?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -329,6 +334,7 @@ const props = withDefaults(defineProps<Props>(), {
   totalCount: null,
   canDebug: true,
   language: null,
+  showSubmittedCode: true,
 })
 
 const emit = defineEmits<{
