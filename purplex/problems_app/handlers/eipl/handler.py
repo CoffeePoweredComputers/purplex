@@ -24,6 +24,7 @@ from ..base import (
     ActivityHandler,
     SubmissionOutcome,
     ValidationResult,
+    enqueue,
 )
 
 logger = logging.getLogger(__name__)
@@ -350,8 +351,9 @@ class EiPLHandler(ActivityHandler):
         from purplex.problems_app.tasks.pipeline import execute_eipl_pipeline
 
         # Queue the Celery task with submission_id to prevent duplicates
-        task = execute_eipl_pipeline.apply_async(
-            args=[
+        task = enqueue(
+            execute_eipl_pipeline,
+            [
                 problem.id,
                 raw_input,
                 context["user_id"],
@@ -359,7 +361,8 @@ class EiPLHandler(ActivityHandler):
                 context.get("course_id"),
                 str(submission.submission_id),  # CRITICAL: Pass existing submission ID
             ],
-            task_id=context["request_id"],
+            context["request_id"],
+            context,
         )
 
         logger.info(

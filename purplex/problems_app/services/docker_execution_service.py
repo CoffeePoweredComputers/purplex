@@ -1952,7 +1952,9 @@ class DockerExecutionService:
             is a verdict on the code: callers must not record them as grades.
             When a compiled language's runner rejects the signature or a
             test input (an authoring error), nothing runs and every test
-            fails with that message.
+            fails with that message. The same holds when the pre-flight
+            check refuses the code (a forbidden import, or compiled code
+            that never names the function).
 
         Raises:
             ValueError: ``language`` is not registered, has no sandbox runner
@@ -1990,13 +1992,11 @@ class DockerExecutionService:
             else:
                 self._validate_compiled_source(user_code, function_name)
         except ValueError as e:
-            return {
-                "error": str(e),
-                "testsPassed": 0,
-                "totalTests": len(test_cases),
-                "results": [],
-                "success": False,
-            }
+            # Refused before it ran: every test fails with the reason, so the
+            # feedback (which shows the rows) tells the student why.
+            return test_grading.failed_run(
+                test_cases, function_name, error=str(e), row_error=str(e)
+            )
 
         if build_job is None:
             # Create test runner code

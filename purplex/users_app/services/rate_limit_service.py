@@ -9,6 +9,7 @@ import time
 import redis
 
 from purplex.config.environment import config
+from purplex.users_app.utils.request_helpers import get_client_ip
 from purplex.utils.redis_client import get_rate_limit_client
 
 logger = logging.getLogger(__name__)
@@ -177,15 +178,13 @@ class RateLimitService:
         """
         Get client IP address from request.
 
+        Which proxy headers are trusted depends on TRUSTED_PROXY_MODE; see
+        users_app/utils/request_helpers.py::get_client_ip.
+
         Args:
             request: Django request object
 
         Returns:
-            Client IP address
+            Client IP address, or "unknown"
         """
-        x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-        if x_forwarded_for:
-            ip = x_forwarded_for.split(",")[0]
-        else:
-            ip = request.META.get("REMOTE_ADDR", "unknown")
-        return ip
+        return get_client_ip(request, default="unknown")

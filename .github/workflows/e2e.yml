@@ -54,6 +54,12 @@ jobs:
             projects: student
           - name: ui + privacy + permissions
             projects: ui,privacy,permissions
+          # Cross-site embed harness: host pages on 127.0.0.1:9000 frame the
+          # app on localhost:5173 (e2e/embed/host.ts). WebKit (embed-webkit)
+          # is not part of the per-PR run.
+          - name: embed (Chromium + Firefox)
+            projects: embed,embed-firefox
+            embed: true
 
     services:
       postgres:
@@ -92,6 +98,14 @@ jobs:
       CELERY_EAGER: 'true'
       DOCKER_POOL_ENABLED: 'false'
       ENABLED_PROGRAMMING_LANGUAGES: python,java,c
+      # The demo embed is on only for the embed entry. Its tests all come from
+      # 127.0.0.1, so the per-IP and hourly caps are raised; the per-visitor
+      # cap is tiny so a test can run into it (e2e/embed/demo.spec.ts).
+      DEMO_EMBED_ENABLED: ${{ matrix.embed && 'true' || 'false' }}
+      DEMO_SUBMISSIONS_PER_VISITOR: '2'
+      DEMO_SUBMISSIONS_PER_IP_PER_DAY: '1000'
+      DEMO_SESSIONS_PER_IP_PER_HOUR: '1000'
+      DEMO_SESSIONS_PER_HOUR: '1000'
 
     steps:
       - uses: actions/checkout@v4
@@ -129,7 +143,7 @@ jobs:
         run: npm install
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium ${{ matrix.embed && 'firefox' || '' }}
 
       - name: Build Docker sandbox image
         run: python manage.py build_sandbox_image
@@ -140,16 +154,28 @@ jobs:
           python manage.py create_test_users
           python manage.py seed_e2e_data
 
+      - name: Seed demo embeds
+        if: matrix.embed
+        run: python manage.py seed_e2e_embeds
+
       - name: Start Django server
         run: |
           python manage.py runserver 0.0.0.0:8000 &
           for i in $(seq 1 30); do curl -sf http://localhost:8000/api/health/ && break || sleep 1; done
 
+      # Vite only: `yarn dev` would also start a second Django (on the port
+      # the step above uses) and never passes --host to Vite.
       - name: Start Vite dev server
         working-directory: purplex/client
         run: |
-          yarn dev --host &
+          npx vite --mode development --host &
           for i in $(seq 1 30); do curl -sf http://localhost:5173/ && break || sleep 1; done
+
+      - name: Start embed host server
+        if: matrix.embed
+        run: |
+          python -m http.server 9000 --bind 127.0.0.1 --directory e2e/embed/host &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:9000/demo.html > /dev/null && break || sleep 1; done
 
       - name: Run E2E tests (${{ matrix.name }})
         run: |
@@ -163,5 +189,124 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ matrix.name }}
-          path: playwright-report/
+          # --reporter=list writes no playwright-report/; the traces and
+          # error-context.md of failed tests are in the config's outputDir.
+          path: |
+            playwright-report/
+            visual-tests/screenshots/
+          retention-days: 7
+
+  # Real Celery workers, NOT eager: demo submissions must run on the demo
+  # worker (-Q demo) and everyone else's on the default worker. The API-only
+  # spec e2e/embed-worker/demo-queue.spec.ts reads each worker's log.
+  embed-worker:
+    name: E2E · embed real workers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: purplex_test
+          POSTGRES_PASSWORD: testpass  # pragma: allowlist secret
+          POSTGRES_DB: purplex_e2e
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    env:
+      DATABASE_URL: postgresql://purplex_test:testpass@localhost:5432/purplex_e2e  # pragma: allowlist secret
+      REDIS_URL: redis://localhost:6379/0
+      DJANGO_SECRET_KEY: e2e-secret-key  # pragma: allowlist secret
+      DJANGO_SETTINGS_MODULE: purplex.settings
+      PURPLEX_ENV: development
+      USE_MOCK_FIREBASE: true
+      USE_MOCK_OPENAI: true
+      DISABLE_FILE_LOGGING: true
+      CELERY_EAGER: 'false'
+      DOCKER_POOL_ENABLED: 'false'
+      ENABLED_PROGRAMMING_LANGUAGES: python,java,c
+      DEMO_EMBED_ENABLED: 'true'
+      DEMO_WORKER_LOG: ${{ github.workspace }}/demo-worker.log
+      DEFAULT_WORKER_LOG: ${{ github.workspace }}/default-worker.log
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Cache Python dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # The spec uses only Playwright's API client: no browser is installed.
+      - name: Install Playwright
+        run: npm install
+
+      - name: Build Docker sandbox image
+        run: python manage.py build_sandbox_image
+
+      - name: Set up database
+        run: |
+          python manage.py migrate --noinput
+          python manage.py create_test_users
+          python manage.py seed_e2e_data
+          python manage.py seed_e2e_embeds
+
+      - name: Start Celery workers
+        run: |
+          celery -A purplex.celery_simple worker -l info -n default@%h \
+            --pool=gevent --concurrency=4 > "$DEFAULT_WORKER_LOG" 2>&1 &
+          celery -A purplex.celery_simple worker -l info -Q demo -n demo@%h \
+            --pool=gevent --concurrency=2 > "$DEMO_WORKER_LOG" 2>&1 &
+
+      - name: Start Django server
+        run: |
+          python manage.py runserver 0.0.0.0:8000 --noreload &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/api/health/ && break || sleep 1; done
+
+      - name: Run real-worker E2E test
+        timeout-minutes: 6
+        run: npx playwright test --project=embed-worker --reporter=list --workers=1
+
+      - name: Upload worker logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: embed-worker-logs
+          path: |
+            demo-worker.log
+            default-worker.log
           retention-days: 7

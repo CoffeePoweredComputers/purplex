@@ -161,9 +161,7 @@ class TestHintViewEventRecording:
         assert event.payload["hint_type"] == "variable_fade"
         assert event.payload["problem_slug"] == problem.slug
 
-    def test_hint_view_records_course_fk_when_course_context_provided(
-        self, api_client
-    ):
+    def test_hint_view_records_course_fk_when_course_context_provided(self, api_client):
         """When course_id is sent as a query param the resulting hint.view
         ActivityEvent has both problem and course FKs populated.
 

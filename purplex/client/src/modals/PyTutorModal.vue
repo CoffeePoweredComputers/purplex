@@ -161,6 +161,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
+import { readPreference, savePreference } from '@/utils/preferenceStorage'
 import { useI18n } from 'vue-i18n'
 import { log } from '@/utils/logger'
 import { useFocusTrap } from '@/composables/useFocusTrap'
@@ -221,11 +222,13 @@ const modalStyle = computed(() => {
   if (!preset) {
     return {}
   }
+  // A preset never makes the modal larger than the window (a short laptop
+  // screen, an embed frame): its header and close button stay on screen.
   return {
     '--modal-width': preset.width,
     '--modal-height': preset.height,
-    '--modal-max-width': preset.name === 'fullscreen' ? '100%' : preset.width,
-    '--modal-max-height': preset.name === 'fullscreen' ? '100%' : preset.height,
+    '--modal-max-width': preset.name === 'fullscreen' ? '100%' : `min(${preset.width}, 95vw)`,
+    '--modal-max-height': preset.name === 'fullscreen' ? '100%' : `min(${preset.height}, 90vh)`,
   }
 })
 
@@ -328,12 +331,12 @@ function getErrorTitle(): string {
 
 function toggleTheme(): void {
   isDarkWrapper.value = !isDarkWrapper.value
-  localStorage.setItem('pytutor-dark-wrapper', String(isDarkWrapper.value))
+  savePreference('pytutor-dark-wrapper', String(isDarkWrapper.value))
 }
 
 function setModalSize(sizeName: SizePreset): void {
   currentSize.value = sizeName
-  localStorage.setItem('pytutor-modal-size', sizeName)
+  savePreference('pytutor-modal-size', sizeName)
 
   const modalContent = modalContentRef.value
   const modalOverlay = document.querySelector('.modal-overlay') as HTMLElement
@@ -372,11 +375,11 @@ watch(() => props.pythonTutorUrl, (newVal) => {
 
 // Lifecycle
 onMounted(() => {
-  const savedTheme = localStorage.getItem('pytutor-dark-wrapper')
+  const savedTheme = readPreference('pytutor-dark-wrapper')
   if (savedTheme !== null) {
     isDarkWrapper.value = savedTheme === 'true'
   }
-  const savedSize = localStorage.getItem('pytutor-modal-size') as SizePreset | null
+  const savedSize = readPreference('pytutor-modal-size') as SizePreset | null
   if (savedSize && sizePresets.value.find(s => s.name === savedSize)) {
     currentSize.value = savedSize
   }

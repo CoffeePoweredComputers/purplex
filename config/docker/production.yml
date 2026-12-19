@@ -93,6 +93,31 @@ services:
       retries: 3
       start_period: 40s
 
+  # Docker-in-Docker for the demo worker only (celery-demo), so anonymous demo
+  # code never runs in the daemon that grades enrolled students. CD builds the
+  # sandbox image in it before the workers start.
+  dind-demo:
+    image: docker:24-dind
+    privileged: true
+    networks:
+      - backend
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    volumes:
+      - dind-demo-storage:/var/lib/docker
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "docker info || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2G
+
   # Django Application Server
   app:
     image: ghcr.io/coffeepoweredcomputers/purplex/app:latest
@@ -190,6 +215,66 @@ services:
         reservations:
           cpus: '2.0'
           memory: 3G
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    restart: unless-stopped
+
+  # Celery Worker for embedded-demo visitors. Consumes ONLY the "demo" queue
+  # (DEMO_CELERY_QUEUE); the main worker above runs without -Q and consumes
+  # only the default "celery" queue (tests/unit/test_demo_queue.py checks
+  # both). Tighter sandbox limits, its own small pool, its own Docker daemon.
+  # Idle and harmless while DEMO_EMBED_ENABLED is off: nothing is sent to it.
+  celery-demo:
+    image: ghcr.io/coffeepoweredcomputers/purplex/app:latest
+    command: celery -A purplex.celery_simple worker -Q demo -n demo@%h -l info --pool=gevent --concurrency=8
+    volumes:
+      - ../../logs:/app/logs
+      - ../../firebase-credentials.json:/app/firebase-credentials.json:ro
+    networks:
+      - backend
+      - database
+    env_file:
+      - ../../.env.production
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-prod:5432/${POSTGRES_DB}
+      - REDIS_URL=redis://:${REDIS_PASSWORD}@redis-prod:6379/0
+      - REDIS_HOST=redis-prod
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - DOCKER_HOST=tcp://dind-demo:2375
+      - DOCKER_POOL_SIZE=2
+      - CODE_EXEC_MAX_TIME=3
+      - CODE_EXEC_COMPILE_TIMEOUT=10
+      - CODE_EXEC_MAX_MEMORY=128m
+      - CODE_EXEC_MAX_CPU=25
+      - RATE_LIMIT_SUBMIT_PER_MINUTE=6
+      - CELERY_TASK_TIME_LIMIT=300
+      - CELERY_TASK_SOFT_TIME_LIMIT=240
+    depends_on:
+      postgres-prod:
+        condition: service_healthy
+      redis-prod:
+        condition: service_healthy
+      dind-demo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A purplex.celery_simple inspect ping -d demo@$$HOSTNAME"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1536M
+        reservations:
+          cpus: '0.25'
+          memory: 512M
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -296,4 +381,6 @@ volumes:
   certbot-www:
     driver: local
   dind-storage:
+    driver: local
+  dind-demo-storage:
     driver: local

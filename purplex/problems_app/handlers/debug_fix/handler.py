@@ -14,6 +14,7 @@ from ..base import (
     ActivityHandler,
     SubmissionOutcome,
     ValidationResult,
+    enqueue,
 )
 
 if TYPE_CHECKING:
@@ -260,8 +261,9 @@ class DebugFixHandler(ActivityHandler):
         from purplex.problems_app.tasks.pipeline import execute_debug_fix_pipeline
 
         # Queue the Celery task with submission_id to prevent duplicates
-        task = execute_debug_fix_pipeline.apply_async(
-            args=[
+        task = enqueue(
+            execute_debug_fix_pipeline,
+            [
                 problem.id,
                 raw_input,  # The fixed code
                 context["user_id"],
@@ -269,7 +271,8 @@ class DebugFixHandler(ActivityHandler):
                 context.get("course_id"),
                 str(submission.submission_id),  # CRITICAL: Pass existing submission ID
             ],
-            task_id=context["request_id"],
+            context["request_id"],
+            context,
         )
 
         logger.info(

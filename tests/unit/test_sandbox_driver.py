@@ -832,6 +832,30 @@ class TestLanguageRouting:
         assert result["testsPassed"] == 0
         assert result["success"] is False
 
+    def test_pre_flight_refusal_fails_every_test_with_its_message(
+        self, service, register
+    ):
+        """A refused answer shows why on each test, not an empty result list.
+
+        With no rows the feedback read "0 passing, 0 failing" and the reason
+        (here a missing function) was never shown to the student.
+        """
+        register(fake_language(stand_in_job()))
+        with patch.object(service, "_execute_argv") as run_argv:
+            result = service.test_solution(
+                "int g() { return 1; }",
+                "f",
+                TEST_CASES,
+                language="fakec",
+                signature=SIGNATURE,
+            )
+        run_argv.assert_not_called()
+        rows = result["results"]
+        assert len(rows) == len(TEST_CASES)
+        assert [row["isSuccessful"] for row in rows] == [False, False]
+        assert all("does not define the function f" in row["error"] for row in rows)
+        assert result["totalTests"] == len(TEST_CASES)
+
     def test_pre_flight_has_no_python_denylist(self, service, register):
         """fopen( and import os are not Python here; the container is the boundary."""
         register(fake_language(stand_in_job()))

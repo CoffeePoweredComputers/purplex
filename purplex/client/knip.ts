@@ -15,6 +15,7 @@ import { parse } from 'vue/compiler-sfc';
 const config: KnipConfig = {
   entry: [
     'src/main.ts',
+    'src/embed-main.ts',
     'src/router.ts',
   ],
   project: ['src/**/*.{ts,vue}'],

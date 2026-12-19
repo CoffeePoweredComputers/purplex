@@ -1,0 +1,116 @@
+"""Seed the demo embeds the cross-site Playwright tests frame (e2e/embed/).
+
+Runs AFTER seed_e2e_data, whose problems it embeds. Creates the problem set
+``e2e-embed`` (linked to no course) holding those problems, and one embed per
+problem with a fixed ``public_id`` the tests know (``e2e-eipl``, ...), plus an
+inactive one. Idempotent.
+
+Also deletes every demo counter (``demo:*`` in the rate-limit Redis, db 2),
+so each E2E run starts with fresh caps: the per-visitor counters are keyed by
+user id, and a re-created database hands out the same ids again.
+"""
+
+import redis
+from django.core.management.base import BaseCommand, CommandError
+
+from purplex.config.environment import config
+
+# public_id -> (problem slug, active)
+E2E_EMBEDS = {
+    "e2e-eipl": ("e2e-eipl-1", True),
+    "e2e-debugfix": ("e2e-debugfix-1", True),
+    "e2e-c-debugfix": ("e2e-c-debugfix-1", True),
+    # Used by the burst test (scripts/embed_burst.py), not by Playwright.
+    "e2e-java-debugfix": ("e2e-java-debugfix-1", True),
+    "e2e-probeable": ("e2e-probeable-code-1", True),
+    "e2e-inactive": ("e2e-eipl-1", False),
+    # One embed per remaining problem type and language, for the layout
+    # tests and the by-hand look at every type in the embed.
+    "e2e-mcq": ("e2e-mcq-1", True),
+    "e2e-prompt-image": ("e2e-prompt-1", True),
+    "e2e-prompt-terminal": ("e2e-prompt-terminal-1", True),
+    "e2e-prompt-table": ("e2e-prompt-table-1", True),
+    "e2e-probeable-spec": ("e2e-probeable-spec-1", True),
+    "e2e-refute": ("e2e-refute-1", True),
+    "e2e-java-eipl": ("e2e-java-eipl-1", True),
+    "e2e-java-prompt": ("e2e-java-prompt-1", True),
+    "e2e-c-eipl": ("e2e-c-eipl-1", True),
+}
+
+E2E_EMBED_PROBLEM_SET = "e2e-embed"
+
+
+class Command(BaseCommand):
+    help = "Seeds the demo embeds for the embed Playwright tests"
+
+    def handle(self, *args, **options):
+        if not config.is_development:
+            raise CommandError("E2E embeds can only be seeded in development.")
+
+        from django.contrib.auth.models import User
+
+        from purplex.embed.models import Embed, EmbedMode
+        from purplex.problems_app.models import (
+            Problem,
+            ProblemSet,
+            ProblemSetMembership,
+        )
+
+        try:
+            admin = User.objects.get(username="admin")
+        except User.DoesNotExist as error:
+            raise CommandError("Run create_test_users first.") from error
+
+        slugs = sorted({slug for slug, _ in E2E_EMBEDS.values()})
+        problems = {p.slug: p for p in Problem.objects.filter(slug__in=slugs)}
+        missing = [slug for slug in slugs if slug not in problems]
+        if missing:
+            raise CommandError(f"Run seed_e2e_data first (missing {missing}).")
+
+        problem_set, _ = ProblemSet.objects.get_or_create(
+            slug=E2E_EMBED_PROBLEM_SET,
+            defaults={
+                "title": "E2E Embeds",
+                "description": "Problems the embed E2E tests frame",
+                "is_public": False,
+                "created_by": admin,
+            },
+        )
+        for order, slug in enumerate(slugs):
+            ProblemSetMembership.objects.get_or_create(
+                problem_set=problem_set,
+                problem=problems[slug],
+                defaults={"order": order},
+            )
+
+        for public_id, (slug, active) in E2E_EMBEDS.items():
+            _, created = Embed.objects.update_or_create(
+                public_id=public_id,
+                defaults={
+                    "mode": EmbedMode.DEMO,
+                    "problem": problems[slug],
+                    "problem_set": problem_set,
+                    "active": active,
+                    "label": "E2E",
+                    "created_by": admin,
+                },
+            )
+            state = "Created" if created else "Updated"
+            self.stdout.write(
+                f"  {state} Embed {public_id} -> {slug} (active={active})"
+            )
+
+        self._reset_demo_counters()
+
+    def _reset_demo_counters(self) -> None:
+        from purplex.embed.services.demo_limits import KEY_PREFIX
+        from purplex.utils.redis_client import get_rate_limit_client
+
+        client = get_rate_limit_client()
+        try:
+            keys = list(client.scan_iter(match=f"{KEY_PREFIX}*", count=500))
+            if keys:
+                client.delete(*keys)
+        except redis.RedisError as error:
+            raise CommandError(f"Cannot reset the demo counters: {error}") from error
+        self.stdout.write(f"  Deleted {len(keys)} demo counter(s)")

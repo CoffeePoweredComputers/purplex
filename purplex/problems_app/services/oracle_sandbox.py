@@ -215,19 +215,22 @@ def _kill_process_group(proc: subprocess.Popen) -> None:
         proc.kill()  # group already gone; make sure the child itself is
 
 
-# Process-wide cap on concurrently running children. Under gevent's
-# monkey-patching this is the cooperative semaphore, so waiting here yields
-# to other requests. Sized on first use; later calls reuse it.
-_slots: threading.BoundedSemaphore | None = None
+# Process-wide caps on concurrently running children, one semaphore per pool
+# ("default" for everyone, "demo" for anonymous demo visitors, so they can
+# never take the slots enrolled students wait for). Under gevent's
+# monkey-patching these are cooperative semaphores, so waiting here yields to
+# other requests. Each pool is sized on first use; later calls reuse it.
+_slots: dict[str, threading.BoundedSemaphore] = {}
 _slots_guard = threading.Lock()
 
 
-def _get_slots(max_concurrent: int) -> threading.BoundedSemaphore:
-    global _slots
+def _get_slots(
+    max_concurrent: int, pool: str = "default"
+) -> threading.BoundedSemaphore:
     with _slots_guard:
-        if _slots is None:
-            _slots = threading.BoundedSemaphore(max(1, int(max_concurrent)))
-        return _slots
+        if pool not in _slots:
+            _slots[pool] = threading.BoundedSemaphore(max(1, int(max_concurrent)))
+        return _slots[pool]
 
 
 def run_oracle_sandboxed(
@@ -241,6 +244,7 @@ def run_oracle_sandboxed(
     max_input_bytes: int,
     max_concurrent: int = 2,
     queue_timeout_s: float = 5.0,
+    pool: str = "default",
 ) -> dict[str, Any]:
     """Call ``function_name(**args)`` from ``code`` in a limited subprocess.
 
@@ -252,10 +256,11 @@ def run_oracle_sandboxed(
         cpu_s: RLIMIT_CPU soft limit in seconds (hard limit is one more).
         memory_mb: RLIMIT_AS limit in megabytes.
         max_input_bytes: Largest allowed JSON encoding of ``args``.
-        max_concurrent: Children this process may run at once (fixed by the
-            first call). Bounds total memory to ``max_concurrent * memory_mb``
-            per worker process.
+        max_concurrent: Children this process may run at once in ``pool``
+            (fixed by the pool's first call). Bounds the pool's memory to
+            ``max_concurrent * memory_mb`` per worker process.
         queue_timeout_s: How long to wait for a free slot before giving up.
+        pool: Which semaphore to wait on. Pools never share slots.
 
     Returns:
         ``{"ok": True, "result": <value>}`` or
@@ -280,10 +285,12 @@ def run_oracle_sandboxed(
     ).encode("utf-8")
     memory_bytes = int(memory_mb * 2**20)
 
-    slots = _get_slots(max_concurrent)
+    slots = _get_slots(max_concurrent, pool)
     if not slots.acquire(timeout=queue_timeout_s):
         logger.warning(
-            "Oracle sandbox busy: %s children already running", max_concurrent
+            "Oracle sandbox busy: %s children already running in pool %s",
+            max_concurrent,
+            pool,
         )
         return _failure("Busy", "Too many oracle runs in progress.")
     try:

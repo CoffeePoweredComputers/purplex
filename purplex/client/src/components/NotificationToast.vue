@@ -102,7 +102,9 @@ export default defineComponent({
   display: flex;
   flex-direction: column;
   gap: var(--spacing-sm);
-  max-width: 400px;
+
+  /* Never wider than a narrow window (an embed frame) */
+  max-width: min(400px, calc(100vw - 40px));
 }
 
 .notification {

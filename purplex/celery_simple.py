@@ -80,6 +80,10 @@ app.conf.beat_schedule = {
         "task": "cleanup.log_pool_metrics",
         "schedule": 900.0,  # Every 15 minutes
     },
+    "purge-demo-users": {
+        "task": "cleanup.purge_demo_users",
+        "schedule": 86400.0,  # Every 24 hours
+    },
     "cleanup-expired-data": {
         "task": "purplex.celery_simple.cleanup_expired_data",
         "schedule": 86400.0,  # Every 24 hours

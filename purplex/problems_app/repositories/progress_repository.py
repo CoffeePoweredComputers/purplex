@@ -628,11 +628,16 @@ class ProgressRepository(BaseRepository):
             problem_set: Optional problem set filter
 
         Returns:
-            QuerySet of UserProgress with related data
+            QuerySet of UserProgress with related data, limited to users whose
+            latest RESEARCH_USE consent is a grant (never demo accounts)
         """
-        queryset = UserProgress.objects.select_related(
-            "user", "problem", "problem_set", "course"
+        from purplex.users_app.repositories.consent_repository import (
+            ConsentRepository,
         )
+
+        queryset = UserProgress.objects.filter(
+            user_id__in=ConsentRepository.research_exportable_user_ids()
+        ).select_related("user", "problem", "problem_set", "course")
 
         if course:
             queryset = queryset.filter(course=course)
@@ -654,11 +659,16 @@ class ProgressRepository(BaseRepository):
             end_date: Optional end date filter
 
         Returns:
-            QuerySet of ProgressSnapshot with related data
+            QuerySet of ProgressSnapshot with related data, limited to users
+            whose latest RESEARCH_USE consent is a grant (never demo accounts)
         """
-        queryset = ProgressSnapshot.objects.select_related(
-            "user", "problem", "problem_set"
+        from purplex.users_app.repositories.consent_repository import (
+            ConsentRepository,
         )
+
+        queryset = ProgressSnapshot.objects.filter(
+            user_id__in=ConsentRepository.research_exportable_user_ids()
+        ).select_related("user", "problem", "problem_set")
 
         if problem_set:
             queryset = queryset.filter(problem_set=problem_set)
@@ -938,11 +948,21 @@ class ProgressRepository(BaseRepository):
         """
         Get base queryset for progress snapshots with related data.
 
-        Used for research views that need dynamic filtering.
+        Used by the research progress-history export, which filters it
+        further. Like every research export it is limited to users whose
+        latest RESEARCH_USE consent is a grant (never demo accounts).
 
         Returns:
             QuerySet of ProgressSnapshot with related data
         """
-        return ProgressSnapshot.objects.select_related(
-            "user", "problem", "problem_set"
-        ).order_by("snapshot_date", "user", "problem")
+        from purplex.users_app.repositories.consent_repository import (
+            ConsentRepository,
+        )
+
+        return (
+            ProgressSnapshot.objects.filter(
+                user_id__in=ConsentRepository.research_exportable_user_ids()
+            )
+            .select_related("user", "problem", "problem_set")
+            .order_by("snapshot_date", "user", "problem")
+        )
