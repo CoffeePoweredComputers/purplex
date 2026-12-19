@@ -25,7 +25,8 @@ class SubmissionValidationService:
             data: Request data dictionary containing:
                 - problem_slug (required)
                 - raw_input (required) - the user's submission content
-                - problem_set_slug (optional)
+                - problem_set_slug (required) - every submission belongs to a
+                  problem set (``Submission.problem_set`` is NOT NULL)
                 - course_id (optional)
 
         Returns:
@@ -45,6 +46,8 @@ class SubmissionValidationService:
         # Validate required problem_slug
         if not problem_slug:
             return False, "problem_slug is required", None
+        if not problem_set_slug:
+            return False, "problem_set_slug is required", None
 
         # Validate problem exists and is active
         problem = ProblemRepository.get_problem_by_slug(problem_slug)
@@ -63,12 +66,11 @@ class SubmissionValidationService:
             if not raw_input or not raw_input.strip():
                 return False, "Submission input is required", None
 
-        # Validate optional problem set
-        if problem_set_slug:
-            problem_set = ProblemRepository.get_problem_set_by_slug(problem_set_slug)
-            if not problem_set:
-                return False, "Problem set not found", None
-            validated_data["problem_set"] = problem_set
+        # Validate problem set
+        problem_set = ProblemRepository.get_problem_set_by_slug(problem_set_slug)
+        if not problem_set:
+            return False, "Problem set not found", None
+        validated_data["problem_set"] = problem_set
 
         # Validate optional course
         if course_id:

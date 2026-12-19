@@ -11,7 +11,11 @@ import pytest
 from rest_framework import status
 
 from purplex.users_app.models import DataAccessAuditLog
-from tests.factories import UserConsentFactory
+from tests.factories import (
+    CourseEnrollmentFactory,
+    UserConsentFactory,
+    UserProgressFactory,
+)
 
 pytestmark = [pytest.mark.integration, pytest.mark.django_db]
 
@@ -32,6 +36,19 @@ class TestDataExportAPI:
         assert "profile" in data
         assert "submissions" in data
         assert "consent_history" in data
+
+    def test_export_with_progress_and_enrollment(self, authenticated_client, user):
+        """A student with progress and an enrollment gets their export."""
+        UserProgressFactory(user=user, attempts=2, best_score=50)
+        CourseEnrollmentFactory(user=user)
+
+        response = authenticated_client.get("/api/users/me/data-export/")
+
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert [p["attempts"] for p in data["progress"]] == [2]
+        assert [p["best_score"] for p in data["progress"]] == [50]
+        assert len(data["enrollments"]) == 1
 
     def test_export_creates_audit_log(self, authenticated_client, user):
         authenticated_client.get("/api/users/me/data-export/")
