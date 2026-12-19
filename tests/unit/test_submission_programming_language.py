@@ -87,8 +87,13 @@ class TestPayloads:
         SubmissionFactory(
             problem=McqProblemFactory(programming_language="java"),
             submission_type="mcq",
+            user__research_consent=True,
         )
-        SubmissionFactory(problem=McqProblemFactory(), submission_type="mcq")
+        SubmissionFactory(
+            problem=McqProblemFactory(),
+            submission_type="mcq",
+            user__research_consent=True,
+        )
 
         rows = ResearchExportService.export_complete_dataset()["submissions"]
 

@@ -29,6 +29,7 @@ from purplex.problems_app.models import (
     ProblemHint,
     ProblemSet,
     ProblemSetMembership,
+    ProgressSnapshot,
     PromptProblem,
     RefuteProblem,
     TestCase,
@@ -43,6 +44,7 @@ from purplex.submissions.models import (
     TestExecution,
 )
 from purplex.users_app.models import (
+    AccountKind,
     AgeVerification,
     ConsentMethod,
     ConsentType,
@@ -72,6 +74,18 @@ class UserFactory(DjangoModelFactory):
     email = factory.LazyAttribute(lambda o: f"{o.username}@example.com")
     password = factory.PostGenerationMethodCall("set_password", "testpass123")
 
+    class Params:
+        # The user has granted RESEARCH_USE consent (one grant record), so
+        # their data appears in research exports.
+        research_consent = factory.Trait(
+            research_consent_record=factory.RelatedFactory(
+                "tests.factories.UserConsentFactory",
+                factory_related_name="user",
+                consent_type=ConsentType.RESEARCH_USE,
+                granted=True,
+            )
+        )
+
 
 class UserProfileFactory(DjangoModelFactory):
     """Factory for UserProfile model."""
@@ -82,6 +96,13 @@ class UserProfileFactory(DjangoModelFactory):
     user = factory.SubFactory(UserFactory)
     firebase_uid = factory.Sequence(lambda n: f"firebase-uid-{n}")
     role = "user"  # Default role; can be overridden with "admin" or "instructor"
+
+    class Params:
+        # A throwaway anonymous demo-embed visitor (no Firebase account).
+        demo = factory.Trait(
+            account_kind=AccountKind.DEMO,
+            firebase_uid=factory.Sequence(lambda n: f"demo:{n}"),
+        )
 
 
 # =============================================================================
@@ -482,6 +503,20 @@ class UserProgressFactory(DjangoModelFactory):
     problem_set = factory.SubFactory(ProblemSetFactory)
     attempts = 0
     is_completed = False
+
+
+class ProgressSnapshotFactory(DjangoModelFactory):
+    """Factory for ProgressSnapshot model (daily progress history)."""
+
+    class Meta:
+        model = ProgressSnapshot
+
+    user = factory.SubFactory(UserFactory)
+    problem = factory.SubFactory(EiplProblemFactory)
+    problem_set = factory.SubFactory(ProblemSetFactory)
+    completion_percentage = 50
+    problems_completed = 1
+    average_score = 50.0
 
 
 # =============================================================================

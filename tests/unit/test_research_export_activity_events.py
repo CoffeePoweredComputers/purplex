@@ -31,6 +31,7 @@ def _create_event_at(timestamp, **kwargs):
     field = ActivityEvent._meta.get_field("timestamp")
     field.auto_now_add = False
     try:
+        kwargs.setdefault("user__research_consent", True)
         event = ActivityEventFactory(timestamp=timestamp, **kwargs)
     finally:
         field.auto_now_add = True
@@ -51,6 +52,7 @@ class TestExportActivityEventsBasic:
     def test_export_single_event(self):
         """Single event exports with all expected fields."""
         ActivityEventFactory(
+            user__research_consent=True,
             event_type="probe.execute",
             payload={"input": {"x": 1}, "output": 2},
         )
@@ -75,7 +77,7 @@ class TestExportActivityEventsBasic:
 
     def test_export_multiple_event_types(self):
         """Multiple event types all appear in export."""
-        user = UserFactory()
+        user = UserFactory(research_consent=True)
         ActivityEventFactory(user=user, event_type="probe.execute")
         ActivityEventFactory(user=user, event_type="hint.view")
         ActivityEventFactory(user=user, event_type="refute.attempt")
@@ -95,7 +97,9 @@ class TestExportActivityEventsBasic:
     def test_export_preserves_payload(self):
         """Payload dict is exported as-is, not modified."""
         payload = {"input": {"x": -5}, "claim_disproven": True, "nested": {"a": [1, 2]}}
-        ActivityEventFactory(event_type="refute.attempt", payload=payload)
+        ActivityEventFactory(
+            user__research_consent=True, event_type="refute.attempt", payload=payload
+        )
 
         result = ResearchExportService._export_activity_events(
             course=None,
@@ -130,7 +134,7 @@ class TestExportActivityEventsAnonymization:
 
     def test_anonymized_export_uses_stored_anonymous_id(self):
         """Anonymized export uses the pre-computed anonymous_user_id field."""
-        event = ActivityEventFactory()
+        event = ActivityEventFactory(user__research_consent=True)
 
         result = ResearchExportService._export_activity_events(
             course=None,
@@ -145,7 +149,7 @@ class TestExportActivityEventsAnonymization:
 
     def test_non_anonymized_export_uses_username(self):
         """Non-anonymized export uses the username."""
-        user = UserFactory()
+        user = UserFactory(research_consent=True)
         ActivityEventFactory(user=user)
 
         result = ResearchExportService._export_activity_events(
@@ -158,11 +162,17 @@ class TestExportActivityEventsAnonymization:
 
         assert result[0]["user_id"] == user.username
 
-    def test_deleted_user_anonymized_export(self):
-        """Deleted user (NULL FK) still exports with anonymous_user_id."""
-        user = UserFactory()
-        event = ActivityEventFactory(user=user)
-        original_anon_id = event.anonymous_user_id
+    @pytest.mark.parametrize("anonymize", [True, False])
+    def test_deleted_user_events_not_exported(self, anonymize):
+        """Deleted user (NULL FK): no verifiable consent, so not exported.
+
+        Before research consent was enforced these events were exported under
+        their anonymous_user_id. Deletion orphans the consent trail too
+        (SET_NULL), so nothing shows the user agreed to research use.
+        """
+        user = UserFactory(research_consent=True)
+        ActivityEventFactory(user=user)
+        kept = ActivityEventFactory(user__research_consent=True)
 
         # Simulate user deletion (SET_NULL)
         user.delete()
@@ -172,29 +182,12 @@ class TestExportActivityEventsAnonymization:
             start_date=None,
             end_date=None,
             event_types=None,
-            anonymize=True,
+            anonymize=anonymize,
         )
 
-        assert result[0]["user_id"] == original_anon_id
-
-    def test_deleted_user_non_anonymized_export(self):
-        """Deleted user falls back to anonymous_user_id when not anonymized."""
-        user = UserFactory()
-        event = ActivityEventFactory(user=user)
-        original_anon_id = event.anonymous_user_id
-
-        user.delete()
-
-        result = ResearchExportService._export_activity_events(
-            course=None,
-            start_date=None,
-            end_date=None,
-            event_types=None,
-            anonymize=False,
-        )
-
-        # Falls back to anonymous_user_id since user is deleted
-        assert result[0]["user_id"] == original_anon_id
+        assert len(result) == 1
+        expected = kept.anonymous_user_id if anonymize else kept.user.username
+        assert result[0]["user_id"] == expected
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -209,10 +202,10 @@ class TestExportActivityEventsFiltering:
         """Course filter returns only events for that course."""
         course_a = CourseFactory()
         course_b = CourseFactory()
-        ActivityEventFactory(course=course_a)
-        ActivityEventFactory(course=course_a)
-        ActivityEventFactory(course=course_b)
-        ActivityEventFactory(course=None)
+        ActivityEventFactory(user__research_consent=True, course=course_a)
+        ActivityEventFactory(user__research_consent=True, course=course_a)
+        ActivityEventFactory(user__research_consent=True, course=course_b)
+        ActivityEventFactory(user__research_consent=True, course=None)
 
         result = ResearchExportService._export_activity_events(
             course=course_a,
@@ -244,9 +237,9 @@ class TestExportActivityEventsFiltering:
 
     def test_filter_by_event_types(self):
         """Event type filter returns only matching types."""
-        ActivityEventFactory(event_type="probe.execute")
-        ActivityEventFactory(event_type="hint.view")
-        ActivityEventFactory(event_type="refute.attempt")
+        ActivityEventFactory(user__research_consent=True, event_type="probe.execute")
+        ActivityEventFactory(user__research_consent=True, event_type="hint.view")
+        ActivityEventFactory(user__research_consent=True, event_type="refute.attempt")
 
         # Single type
         result = ResearchExportService._export_activity_events(
@@ -303,7 +296,7 @@ class TestExportActivityEventsNullFKs:
     def test_deleted_problem_exports_null_slug(self):
         """Deleted problem (SET_NULL) exports as None slug."""
         problem = EiplProblemFactory()
-        ActivityEventFactory(problem=problem)
+        ActivityEventFactory(user__research_consent=True, problem=problem)
         problem.delete()
 
         result = ResearchExportService._export_activity_events(
@@ -319,7 +312,7 @@ class TestExportActivityEventsNullFKs:
     def test_deleted_course_exports_null_id(self):
         """Deleted course (SET_NULL) exports as None course_id."""
         course = CourseFactory()
-        ActivityEventFactory(course=course)
+        ActivityEventFactory(user__research_consent=True, course=course)
         course.delete()
 
         result = ResearchExportService._export_activity_events(
@@ -343,8 +336,8 @@ class TestExportCompleteDatasetIncludesActivityEvents:
 
     def test_full_export_has_activity_events_key(self):
         """export_complete_dataset() includes activity_events section."""
-        ActivityEventFactory(event_type="probe.execute")
-        ActivityEventFactory(event_type="hint.view")
+        ActivityEventFactory(user__research_consent=True, event_type="probe.execute")
+        ActivityEventFactory(user__research_consent=True, event_type="hint.view")
 
         dataset = ResearchExportService.export_complete_dataset()
 

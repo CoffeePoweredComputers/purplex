@@ -384,11 +384,17 @@ class HintRepository(BaseRepository):
             problem_set: Optional problem set filter
 
         Returns:
-            QuerySet of HintActivation with related data
+            QuerySet of HintActivation with related data, limited to users
+            whose latest RESEARCH_USE consent is a grant (never demo accounts)
         """
         from purplex.submissions.models import HintActivation
+        from purplex.users_app.repositories.consent_repository import (
+            ConsentRepository,
+        )
 
-        queryset = HintActivation.objects.select_related(
+        queryset = HintActivation.objects.filter(
+            submission__user_id__in=ConsentRepository.research_exportable_user_ids()
+        ).select_related(
             "submission__user",
             "submission__problem",
             "submission__problem_set",

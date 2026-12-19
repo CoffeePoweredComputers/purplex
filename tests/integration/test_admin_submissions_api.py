@@ -135,6 +135,22 @@ class TestAdminSubmissionList:
         assert "courses" in filters
         assert "statuses" in filters
 
+    def test_list_and_export_leave_out_demo_accounts(
+        self, admin_client, admin_submission
+    ):
+        SubmissionFactory(user=UserProfileFactory(demo=True).user)
+
+        resp = admin_client.get(admin_submissions_url())
+        assert resp.status_code == status.HTTP_200_OK
+        assert resp.data["count"] == 1
+        assert [r["user"] for r in resp.data["results"]] == ["admin_sub_student"]
+
+        resp = admin_client.post(
+            "/api/admin/submissions/export/", {"format": "json"}, format="json"
+        )
+        assert resp.status_code == status.HTTP_200_OK
+        assert [r["user"] for r in resp.data] == ["admin_sub_student"]
+
     def test_list_non_admin_forbidden(self, authenticated_client):
         resp = authenticated_client.get(admin_submissions_url())
         assert resp.status_code == status.HTTP_403_FORBIDDEN

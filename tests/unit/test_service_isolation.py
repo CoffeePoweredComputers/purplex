@@ -104,8 +104,9 @@ ALLOWED_RUNTIME_MODEL_IMPORTS = {
     "authentication_service.py": {"UserProfile"},
     # Submissions service - core submission handling
     "services.py": {"ProblemHint"},
-    # Repository may need related models for prefetch
-    "submission_repository.py": {"UserProgress"},
+    # Repository may need related models for prefetch; AccountKind (an enum)
+    # filters demo accounts out of admin lists and analytics
+    "submission_repository.py": {"UserProgress", "AccountKind"},
     # Activity event service - model import for _prepare_event, consent check
     "activity_event_service.py": {"ActivityEvent", "ConsentType"},
     # Activity event repository - data access layer for append-only events

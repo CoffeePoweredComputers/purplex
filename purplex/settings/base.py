@@ -294,6 +294,10 @@ DEMO_CELERY_QUEUE = config.get("DEMO_CELERY_QUEUE", "demo")
 # Demo submissions are refused (503) while more than this many tasks wait in
 # the demo queue, so a stopped or swamped demo worker does not strand them.
 DEMO_QUEUE_MAX_DEPTH = config.get_int("DEMO_QUEUE_MAX_DEPTH", 50)
+# Demo accounts (UserProfile.account_kind="demo") and their data are
+# hard-deleted this many days after the account was created (beat task
+# cleanup.purge_demo_users, daily).
+DEMO_RETENTION_DAYS = config.get_int("DEMO_RETENTION_DAYS", 30)
 
 # AI Configuration (OpenAI SDK — works with any OpenAI-compatible API)
 OPENAI_API_KEY = config.openai_api_key

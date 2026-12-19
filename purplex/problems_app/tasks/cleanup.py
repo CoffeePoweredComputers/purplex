@@ -143,6 +143,42 @@ def prune_orphaned_containers():
         return {"error": str(e)}
 
 
+@shared_task(name="cleanup.purge_demo_users")
+def purge_demo_users():
+    """
+    Daily task: hard-delete demo accounts older than DEMO_RETENTION_DAYS.
+
+    Each account is purged in its own transaction, so one failure neither
+    rolls back nor blocks the others; failures are logged and counted, and
+    the next run retries them.
+    """
+    from purplex.users_app.services.data_deletion_service import (
+        DataDeletionService,
+    )
+
+    retention_days = settings.DEMO_RETENTION_DAYS
+    user_ids = DataDeletionService.get_demo_user_ids_to_purge(retention_days)
+
+    purged = 0
+    errors = 0
+    for user_id in user_ids:
+        try:
+            result = DataDeletionService.purge_demo_user(user_id)
+        except Exception:
+            errors += 1
+            logger.exception(f"Failed to purge demo user id={user_id}")
+            continue
+        if result["status"] == "deleted":
+            purged += 1
+
+    if user_ids:
+        logger.info(
+            f"Demo purge: {purged} purged, {errors} errors "
+            f"(retention {retention_days} days)"
+        )
+    return {"purged": purged, "errors": errors, "retention_days": retention_days}
+
+
 @shared_task(
     name="cleanup.log_pool_metrics",
     autoretry_for=(Exception,),
