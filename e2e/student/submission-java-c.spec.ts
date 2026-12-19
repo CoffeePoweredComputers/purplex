@@ -141,6 +141,17 @@ test.describe('C Debug & Fix', () => {
     await expect(error).not.toContainText('Traceback');
   });
 
+  test('a renamed function fails every test and says why', async ({ page }) => {
+    await openCodeProblem(page, 'c-df-renamed', 3, 'sumArray');
+    await submitDebugFixAndWait(page, C_FIXED.replace('sumArray', 'sumAll'), GRADE_TIMEOUT);
+
+    const failing = page.locator(codeFeedback.failingTest);
+    await expect(failing).toHaveCount(2);
+    await expect(failing.first().locator('.actual.is-error')).toHaveText(
+      'Code does not define the function sumArray',
+    );
+  });
+
   test('a correct fix passes every test', async ({ page }) => {
     await openCodeProblem(page, 'c-df-fixed', 3, 'sumArray');
     await submitDebugFixAndWait(page, C_FIXED, GRADE_TIMEOUT);
