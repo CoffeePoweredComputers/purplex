@@ -47,7 +47,9 @@
       "embed": "plEmbedPublicId00001",
       "uid": "student1@example.edu",
       "variant": "1234567890",
-      "question": "purplex/sum-to-n"
+      "question": "purplex/sum-to-n",
+      "course_instance": "CS101-Fall",
+      "assessment": "hw3"
     },
     "claims": {
       "assessment": "hw3",
@@ -141,7 +143,9 @@
         "embed": "plEmbedPublicId00001",
         "uid": "student1@example.edu",
         "variant": "1234567890",
-        "question": "purplex/sum-to-n"
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
       },
       "reason": "signature"
     },
@@ -153,7 +157,9 @@
         "embed": "plEmbedPublicId00001",
         "uid": "student1@example.edu",
         "variant": "1234567890",
-        "question": "purplex/sum-to-n"
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
       },
       "reason": "signature"
     },
@@ -165,7 +171,9 @@
         "embed": "plEmbedPublicId00001",
         "uid": "student1@example.edu",
         "variant": "1234567890",
-        "question": "purplex/sum-to-n"
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
       },
       "reason": "signature"
     },
@@ -177,7 +185,9 @@
         "embed": "plEmbedPublicId00001",
         "uid": "student1@example.edu",
         "variant": "1234567890",
-        "question": "purplex/sum-to-n"
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
       },
       "reason": "signature"
     },
@@ -189,7 +199,9 @@
         "embed": "plEmbedPublicId00001",
         "uid": "student2@example.edu",
         "variant": "1234567890",
-        "question": "purplex/sum-to-n"
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
       },
       "reason": "mismatch"
     },
@@ -201,7 +213,9 @@
         "embed": "plEmbedPublicId00001",
         "uid": "student1@example.edu",
         "variant": "42",
-        "question": "purplex/sum-to-n"
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
       },
       "reason": "mismatch"
     },
@@ -213,7 +227,37 @@
         "embed": "plEmbedPublicId00001",
         "uid": "student1@example.edu",
         "variant": "1234567890",
-        "question": "purplex/other"
+        "question": "purplex/other",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "mismatch"
+    },
+    {
+      "name": "another course instance",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Spring",
+        "assessment": "hw3"
+      },
+      "reason": "mismatch"
+    },
+    {
+      "name": "another assessment",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "exam1"
       },
       "reason": "mismatch"
     },
@@ -225,7 +269,9 @@
         "embed": "plEmbedPublicId00002",
         "uid": "student1@example.edu",
         "variant": "1234567890",
-        "question": "purplex/sum-to-n"
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
       },
       "reason": "mismatch"
     },
@@ -237,7 +283,9 @@
         "embed": "plEmbedPublicId00001",
         "uid": "student1@example.edu",
         "variant": "1234567890",
-        "question": "purplex/sum-to-n"
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
       },
       "reason": "expired"
     },
@@ -249,7 +297,9 @@
         "embed": "plEmbedPublicId00001",
         "uid": "student1@example.edu",
         "variant": "1234567890",
-        "question": "purplex/sum-to-n"
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
       },
       "reason": "prefix"
     }

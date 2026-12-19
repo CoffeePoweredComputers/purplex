@@ -270,6 +270,20 @@ def check_submission_request(scope: EmbedScope, data: Any) -> None:
         )
 
 
+def record_submission(scope: EmbedScope, submission) -> None:
+    """Note what an embed visitor's new submission belongs to.
+
+    A PrairieLearn student's submission is tied to the launch it was made in,
+    which is what earns a score token for that launch only. Nothing is
+    recorded for anonymous visitors.
+    """
+    if scope.anonymous:
+        return
+    from . import prairielearn_service
+
+    prairielearn_service.record_submission(scope, submission)
+
+
 def reserve_submission(scope: EmbedScope, client_ip: str) -> None:
     """Admit one demo submission: the queue is healthy and no cap is hit.
 

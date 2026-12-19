@@ -352,6 +352,8 @@ def verify_score(
     uid: str,
     variant: str,
     question: str = "",
+    course_instance: str = "",
+    assessment: str = "",
     now: int | None = None,
     max_age: int | None = DEFAULT_SCORE_MAX_AGE_SECONDS,
 ) -> dict[str, Any]:
@@ -359,13 +361,15 @@ def verify_score(
 
     The element calls this in ``grade()`` with the values it knows itself
     (never ones taken from the browser): its embed id, the variant owner's
-    ``uid`` and the variant, so a token earned by another student, in another
-    variant or for another question is refused. ``claims["score"] / 100`` is
-    the PrairieLearn score.
+    ``uid``, the variant and its own question, course-instance and assessment
+    labels, so a token earned by another student, in another variant or for
+    another question, course instance or assessment is refused.
+    ``claims["score"] / 100`` is the PrairieLearn score.
 
     Raises:
         TokenError: With ``reason`` saying why (``mismatch`` when the token
-            is genuine but for another student, variant, embed or question).
+            is genuine but for another student, variant, embed, question,
+            course instance or assessment).
     """
     claims = _verify(SCORE_PREFIX, SCORE_KEY_LABEL, token, secrets_by_kid)
     _check_identity(claims)
@@ -379,6 +383,8 @@ def verify_score(
         "uid": uid,
         "variant": str(variant),
         "question": question,
+        "course_instance": course_instance,
+        "assessment": assessment,
     }
     for field, value in expected.items():
         if not hmac.compare_digest(

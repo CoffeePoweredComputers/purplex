@@ -21,6 +21,7 @@ from purplex.embed.models import (
     PrairieLearnAccount,
     PrairieLearnIntegration,
     PrairieLearnKey,
+    PrairieLearnSubmission,
 )
 from purplex.problems_app.models import (
     Course,
@@ -720,3 +721,13 @@ class PrairieLearnAccountFactory(DjangoModelFactory):
     integration = factory.SubFactory(PrairieLearnIntegrationFactory)
     uid = factory.Sequence(lambda n: f"student{n}@example.edu")
     user = factory.LazyFunction(lambda: UserProfileFactory(pl=True).user)
+
+
+class PrairieLearnSubmissionFactory(DjangoModelFactory):
+    """Records that a submission was made in a PrairieLearn launch.
+
+    Pass ``launch`` (or ``launch_id``) and ``submission``.
+    """
+
+    class Meta:
+        model = PrairieLearnSubmission

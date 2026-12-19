@@ -27,9 +27,6 @@ from purplex.embed.models import EmbedMode
 from purplex.embed.repositories import NonceAlreadyUsed, PrairieLearnRepository
 from purplex.problems_app.handlers import get_handler, is_registered
 from purplex.problems_app.repositories import ProblemRepository
-from purplex.submissions.repositories.submission_repository import (
-    SubmissionRepository,
-)
 from purplex.users_app.models import ConsentMethod, ConsentType
 from purplex.users_app.services.consent_service import ConsentService
 from purplex.utils.error_codes import ErrorCode
@@ -225,6 +222,17 @@ def record_consent(user, scope, data: Any, client_ip: str) -> dict[str, Any]:
 # ─── Score tokens ──────────────────────────────────────────────────────────
 
 
+def record_submission(scope, submission) -> None:
+    """Record the launch an identified student's new submission was made in.
+
+    Called by the submit view right after it creates the row, before the
+    work is graded. No-op for anonymous (demo, SPLICE) visitors.
+    """
+    if scope.mode != EmbedMode.PL or scope.launch_id is None:
+        return
+    PrairieLearnRepository.record_submission(scope.launch_id, submission)
+
+
 def issue_score_token(user, scope, submission_id: Any) -> dict[str, Any]:
     """A score token for one graded submission of an identified student.
 
@@ -235,7 +243,7 @@ def issue_score_token(user, scope, submission_id: Any) -> dict[str, Any]:
         PLForbidden: Not a PrairieLearn visitor, or the launch or its key is
             no longer valid.
         PLNotFound: No completed submission of this visitor on this problem
-            with that id, made during this launch.
+            with that id, made in this launch (``record_submission``).
     """
     if scope.mode != EmbedMode.PL or scope.launch_id is None or not enabled():
         raise PLForbidden("Score tokens are only for PrairieLearn embeds")
@@ -244,10 +252,13 @@ def issue_score_token(user, scope, submission_id: Any) -> dict[str, Any]:
         raise PLForbidden("This launch is no longer valid")
     if launch.embed.public_id != scope.public_id:
         raise PLForbidden("This launch is no longer valid")
-    submission = SubmissionRepository.get_completed_of_user(
-        str(submission_id or ""), user.id, scope.problem_id
+    # Only work done in this launch earns a token for this launch's variant:
+    # not work done in another embed (another problem set or assessment) or
+    # another variant of this one, even by the same student on the same
+    # problem.
+    submission = PrairieLearnRepository.get_completed_submission_of_launch(
+        launch.id, str(submission_id or ""), user.id, scope.problem_id
     )
-    # Only work done in this launch earns a token for this launch's variant.
     if submission is None or submission.submitted_at < launch.created_at:
         raise PLNotFound("Submission not found")
     score = max(0, min(100, int(submission.score)))

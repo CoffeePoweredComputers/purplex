@@ -296,3 +296,25 @@ class PrairieLearnLaunch(models.Model):
             "assessment": self.assessment,
             "nonce": self.nonce,
         }
+
+
+class PrairieLearnSubmission(models.Model):
+    """The launch a PrairieLearn student's submission was made in.
+
+    Recorded by the submit view when the submission is created. A score
+    token is issued only for a submission made in the token's own launch, so
+    work done in one embed or variant never earns credit in another.
+    """
+
+    launch = models.ForeignKey(
+        PrairieLearnLaunch, on_delete=models.CASCADE, related_name="submissions"
+    )
+    submission = models.OneToOneField(
+        "submissions.Submission", on_delete=models.CASCADE, related_name="+"
+    )
+
+    class Meta:
+        verbose_name = "PrairieLearn submission"
+
+    def __str__(self) -> str:
+        return f"{self.submission_id} in launch {self.launch_id}"

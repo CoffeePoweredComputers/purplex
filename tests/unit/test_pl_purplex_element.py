@@ -72,12 +72,12 @@ def _score_token(score=100, secret=SECRET, kid=KID, **launch_fields):
     return pl_protocol.sign_score(secret, launch, score=score, submission="sub-1")
 
 
-def _graded(element, server_files, token, **data_options):
+def _graded(element, server_files, token, html=ELEMENT_HTML, **data_options):
     data = element_data(server_files, panel=None, **data_options)
     data["submitted_answers"]["purplex"] = token
-    element.parse(ELEMENT_HTML, data)
+    element.parse(html, data)
     assert data["format_errors"] == {}
-    element.grade(ELEMENT_HTML, data)
+    element.grade(html, data)
     return data["partial_scores"]["purplex"]
 
 
@@ -283,6 +283,27 @@ class TestGrade:
         partial = _graded(element, server_files, _score_token(**{field: value}))
         assert partial["score"] == 0
         assert "another student, in another variant" in partial["feedback"]
+
+    @pytest.mark.parametrize(
+        "field, value",
+        [("course_instance", "CS101-Spring"), ("assessment", "exam1")],
+    )
+    def test_token_for_another_assessment_gets_no_credit(
+        self, element, server_files, field, value
+    ):
+        """The element's course-instance and assessment labels are checked,
+        not only signed: a homework token earns nothing on the exam."""
+        html = (
+            '<pl-purplex embed="pubEmbed01" question="q-sum" '
+            'course-instance="CS101-Fall" assessment="hw1"></pl-purplex>'
+        )
+        labels = {"course_instance": "CS101-Fall", "assessment": "hw1"}
+        assert (
+            _graded(element, server_files, _score_token(**labels), html)["score"] == 1
+        )
+        token = _score_token(**{**labels, field: value})
+        partial = _graded(element, server_files, token, html)
+        assert partial["score"] == 0
 
     def test_token_replayed_on_another_variant_gets_no_credit(
         self, element, server_files

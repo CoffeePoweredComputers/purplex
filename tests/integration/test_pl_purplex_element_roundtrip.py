@@ -14,7 +14,11 @@ from rest_framework.test import APIClient
 from purplex.embed.services import token_service
 from purplex.users_app.repositories import UserRepository
 from tests.embed_helpers import embed_client, pl_key
-from tests.factories import PrairieLearnEmbedFactory, SubmissionFactory
+from tests.factories import (
+    PrairieLearnEmbedFactory,
+    PrairieLearnSubmissionFactory,
+    SubmissionFactory,
+)
 from tests.pl_element import element_data, load_element
 
 pytestmark = [pytest.mark.integration, pytest.mark.django_db]
@@ -69,6 +73,11 @@ def test_launch_from_render_to_score_in_grade(embed, course_files):
         submission_type="debug_fix",
         execution_status="completed",
         score=75,
+    )
+    # Made in this launch, as the submit view records it.
+    PrairieLearnSubmissionFactory(
+        launch_id=token_service.decode(token)["scope"]["launch"],
+        submission=submission,
     )
     issued = embed_client(token).post(
         "/api/embed/score/",

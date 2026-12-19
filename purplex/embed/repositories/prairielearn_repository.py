@@ -1,5 +1,7 @@
-"""Data access for PrairieLearn integrations, keys, accounts and launches."""
+"""Data access for PrairieLearn integrations, keys, accounts, launches and
+the submissions made in them."""
 
+import uuid
 from datetime import datetime
 
 from django.db import IntegrityError, transaction
@@ -10,6 +12,7 @@ from purplex.embed.models import (
     PrairieLearnIntegration,
     PrairieLearnKey,
     PrairieLearnLaunch,
+    PrairieLearnSubmission,
 )
 from purplex.users_app.repositories.user_repository import UserRepository
 
@@ -106,6 +109,40 @@ class PrairieLearnRepository:
             .filter(pk=launch_id, account__user_id=user_id)
             .first()
         )
+
+    @staticmethod
+    def record_submission(launch_id: int, submission) -> PrairieLearnSubmission:
+        """Record that ``submission`` was made in launch ``launch_id``."""
+        return PrairieLearnSubmission.objects.create(
+            launch_id=launch_id, submission=submission
+        )
+
+    @staticmethod
+    def get_completed_submission_of_launch(
+        launch_id: int, submission_id: str, user_id: int, problem_id: int
+    ):
+        """Graded submission ``submission_id`` made in launch ``launch_id``.
+
+        None when it was made in another launch (or outside any), belongs to
+        someone else or another problem, its grading has not completed, or
+        the id is not a UUID.
+        """
+        try:
+            uuid.UUID(str(submission_id))
+        except ValueError:
+            return None
+        link = (
+            PrairieLearnSubmission.objects.select_related("submission")
+            .filter(
+                launch_id=launch_id,
+                submission__submission_id=submission_id,
+                submission__user_id=user_id,
+                submission__problem_id=problem_id,
+                submission__execution_status="completed",
+            )
+            .first()
+        )
+        return link.submission if link is not None else None
 
     @staticmethod
     def get_account_of_user(user_id: int) -> PrairieLearnAccount | None:

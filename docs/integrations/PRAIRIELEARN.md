@@ -149,8 +149,11 @@ anonymous fallback. The log line names a fixed reason code only.
 **Purplex, on a score token** (`POST /api/embed/score/`): only for a
 PrairieLearn visitor token whose launch, key and integration are still
 active; only for a **completed** submission of that visitor, on the embed's
-problem, made **after the launch** was recorded (work from an earlier page
-view does not earn a token for this variant); signed with the launch's key.
+problem, made **in this launch**: the submit view records the launch each
+PrairieLearn submission is made in (`PrairieLearnSubmission`), so work done
+in another embed (another problem set or assessment showing the same
+problem), in another variant, or in an earlier page view earns no token for
+this one; signed with the launch's key.
 
 ## The element
 
@@ -172,7 +175,7 @@ whole directory into the course's `elements/`):
 |---|---|---|
 | `embed` | required | The Purplex embed's public id. |
 | `question` | `""` | Label signed into the launch and checked in `grade()`. Give each question that uses the same embed its own label. |
-| `course-instance`, `assessment` | `""` | Labels signed into the launch (recorded by Purplex, not checked). |
+| `course-instance`, `assessment` | `""` | Labels signed into the launch and checked in `grade()`, like `question`. |
 | `answers-name` | `purplex` | Name of the submitted answer. |
 | `weight` | 1 | Weight of the element's score. |
 | `height` | 600 | Frame height in px (320..2000). |
@@ -220,13 +223,15 @@ What each function does:
   result yet…"): no grade, no attempt used.
 - `grade()`: `verify_score(token, keys, embed=<attribute>,
   uid=data["options"]["user"]["uid"], variant=str(data["variant_seed"]),
-  question=<attribute>)`, all from PrairieLearn and the question source,
+  question=<attribute>, course_instance=<attribute>,
+  assessment=<attribute>)`, all from PrairieLearn and the question source,
   never from the submitted answers; any key in `keys` is accepted (rotation).
   Success: score `claims["score"] / 100`, feedback "Purplex score: N%."
   Failure, score 0 with one of: "This is not a genuine Purplex result…"
   (bad signature, unknown key, malformed, a launch token, wrong version),
   "This Purplex result was earned by another student, in another variant or
-  for another question…" (`mismatch`), "This Purplex result is too old to
+  for another question…" (`mismatch`, also for another course instance or
+  assessment), "This Purplex result is too old to
   count…" (older than 24 h).
 
 The example course (`integrations/prairielearn/example-course/`) has one
@@ -257,7 +262,8 @@ own public ids.
 | Threat | Mitigation |
 |---|---|
 | Browser or host page forges a score | Score tokens are HMACs under a key only Purplex and the PrairieLearn server hold; the browser only relays them. |
-| Student replays a token earned by another student, in another variant or question | `grade()` checks `uid`, `variant`, `embed`, `question` against PrairieLearn's own values (`mismatch`). |
+| Student replays a token earned by another student, in another variant or question | `grade()` checks `uid`, `variant`, `embed`, `question`, `course_instance` and `assessment` against PrairieLearn's own values and the element's attributes (`mismatch`). |
+| Work done in one embed or variant claimed for another (same student, same problem: say homework and an exam in one integration) | Purplex issues a score token only for a submission made in the token's own launch (`PrairieLearnSubmission`, recorded by the submit view). |
 | Student re-submits their own earlier token in the same variant | Accepted by design: it is a score that student earned in that variant. `grade()` may also refuse tokens older than `max_age` (default 24 h). |
 | Someone forges a launch to act as another student | Launches are HMACs under the integration key; any change to any field breaks the MAC (tested field by field). |
 | A copied launch is replayed (shoulder-surfed, from logs, from history) | Single-use nonce (database unique constraint), lifetime ≤ 10 min (5 by default), and the legitimate iframe uses it within a second of loading. |
@@ -490,8 +496,9 @@ it, and record the result on #227 / #228:
   account creation and separation, token revocation, scope denials, default
   queue and no demo caps, consent recording and gating, research export
   inclusion and exclusion, score tokens (verification with
-  `pl_protocol.verify_score`, other students, ungraded, earlier, other
-  problem, demo visitors), admin key shown once, account deletion.
+  `pl_protocol.verify_score`, other students, ungraded, earlier, another
+  embed or launch, not submitted through the embed, other problem, demo
+  visitors), admin key shown once, account deletion.
 - `tests/integration/test_embed_url_denial.py` walks every URL with a
   PrairieLearn token too.
 - `e2e/embed/prairielearn.spec.ts` (host profile `pl-mock`, Chromium and

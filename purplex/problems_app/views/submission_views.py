@@ -190,6 +190,10 @@ class ActivitySubmissionView(APIView):
                 activated_hints=activated_hints,
                 is_late=is_late,
             )
+            if embed_scope is not None:
+                # A PrairieLearn student's work earns credit only in the
+                # launch it was made in.
+                embed_sessions.record_submission(embed_scope, submission)
 
             # Build context for handler
             handler_context = {

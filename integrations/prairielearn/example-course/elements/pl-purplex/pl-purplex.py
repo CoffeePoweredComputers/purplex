@@ -9,7 +9,8 @@ Attributes:
     question: A label for this question, signed into the launch and checked
         again in ``grade()`` (default ""). Give every question that uses
         the same embed a different label.
-    course-instance, assessment: Labels signed into the launch (default "").
+    course-instance, assessment: Labels signed into the launch and checked
+        again in ``grade()`` (default "").
     answers-name: Name of the submitted answer (default "purplex").
     weight: Weight of this element's score (default 1).
     height: Frame height in px (default 600).
@@ -340,6 +341,8 @@ def grade(element_html: str, data: dict[str, Any]) -> None:
             uid=uid,
             variant=str(data["variant_seed"]),
             question=attrs.question,
+            course_instance=attrs.course_instance,
+            assessment=attrs.assessment,
         )
     except protocol.TokenError as error:
         no_credit(REASONS.get(error.reason, NOT_GENUINE))

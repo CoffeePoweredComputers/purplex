@@ -33,7 +33,9 @@ from tests.factories import (
     PrairieLearnEmbedFactory,
     PrairieLearnIntegrationFactory,
     PrairieLearnKeyFactory,
+    PrairieLearnSubmissionFactory,
     ProbeableCodeProblemFactory,
+    ProblemSetFactory,
     SubmissionFactory,
     UserConsentFactory,
     UserProfileFactory,
@@ -346,6 +348,29 @@ class TestIdentifiedToken:
         demo.save()
         assert embed_client(token).get(PROBLEM_URL).status_code == 401
 
+    def test_mode_change_is_refused_for_that_reason(self, enabled):
+        """The anonymous/identified check itself, not only the account-kind
+        checks after it: a demo token on an embed now in PrairieLearn mode,
+        and a PrairieLearn token on an embed now in demo mode."""
+        from purplex.embed.services import session_service
+        from purplex.embed.services.token_service import InvalidEmbedToken
+
+        demo = EmbedFactory()
+        _, demo_token = visitor(demo)
+        demo.mode = "pl"
+        demo.pl_integration = PrairieLearnIntegrationFactory()
+        demo.save()
+        with pytest.raises(InvalidEmbedToken, match="Embed changed mode"):
+            session_service.authenticate(demo_token)
+
+        pl = PrairieLearnEmbedFactory()
+        _, pl_token = pl_visitor(pl)
+        pl.mode = "demo"
+        pl.pl_integration = None
+        pl.save()
+        with pytest.raises(InvalidEmbedToken, match="Embed changed mode"):
+            session_service.authenticate(pl_token)
+
     def test_launch_of_another_user_is_refused(self, embed):
         """A token naming someone else's launch (only forgeable with the
         token key) is still refused."""
@@ -649,8 +674,13 @@ class TestResearchExport:
 # ─── Score tokens ──────────────────────────────────────────────────
 
 
-def _graded(user, embed, **fields):
-    return SubmissionFactory(
+def _graded(user, embed, token=None, **fields):
+    """A graded submission of ``user`` on ``embed``'s problem.
+
+    With ``token`` (the visitor's embed token), it is recorded as made in
+    that token's launch, as the submit view records it.
+    """
+    submission = SubmissionFactory(
         user=user,
         problem=embed.problem,
         problem_set=embed.problem_set,
@@ -659,12 +689,18 @@ def _graded(user, embed, **fields):
         score=fields.pop("score", 80),
         **fields,
     )
+    if token is not None:
+        PrairieLearnSubmissionFactory(
+            launch_id=token_service.decode(token)["scope"]["launch"],
+            submission=submission,
+        )
+    return submission
 
 
 class TestScoreToken:
     def test_issues_a_token_the_element_verifies(self, embed):
         user, token = pl_visitor(embed, uid="ada@example.edu", variant="77")
-        submission = _graded(user, embed, score=80)
+        submission = _graded(user, embed, token, score=80)
         response = embed_client(token).post(
             SCORE_URL, {"submission_id": str(submission.submission_id)}, format="json"
         )
@@ -679,6 +715,8 @@ class TestScoreToken:
             uid="ada@example.edu",
             variant="77",
             question="purplex/q1",
+            course_instance="ci1",
+            assessment="hw1",
         )
         assert claims["score"] == 80
         assert claims["submission"] == str(submission.submission_id)
@@ -689,7 +727,7 @@ class TestScoreToken:
 
     def test_token_is_refused_for_another_student_or_variant(self, embed):
         user, token = pl_visitor(embed, uid="ada@example.edu", variant="77")
-        submission = _graded(user, embed)
+        submission = _graded(user, embed, token)
         score_token = (
             embed_client(token)
             .post(
@@ -705,8 +743,15 @@ class TestScoreToken:
             "uid": "ada@example.edu",
             "variant": "77",
             "question": "purplex/q1",
+            "course_instance": "ci1",
+            "assessment": "hw1",
         }
-        for field, other in [("uid", "bob@example.edu"), ("variant", "78")]:
+        for field, other in [
+            ("uid", "bob@example.edu"),
+            ("variant", "78"),
+            ("course_instance", "ci2"),
+            ("assessment", "exam1"),
+        ]:
             with pytest.raises(pl_protocol.TokenError) as error:
                 pl_protocol.verify_score(
                     score_token, {key.key_id: key.secret}, **{**expect, field: other}
@@ -724,7 +769,7 @@ class TestScoreToken:
 
     def test_ungraded_submission_is_404(self, embed):
         user, token = pl_visitor(embed)
-        submission = _graded(user, embed, execution_status="processing")
+        submission = _graded(user, embed, token, execution_status="processing")
         response = embed_client(token).post(
             SCORE_URL, {"submission_id": str(submission.submission_id)}, format="json"
         )
@@ -732,7 +777,7 @@ class TestScoreToken:
 
     def test_submission_from_before_this_launch_is_404(self, embed):
         user, token = pl_visitor(embed)
-        submission = _graded(user, embed)
+        submission = _graded(user, embed, token)
         Submission.objects.filter(pk=submission.pk).update(
             submitted_at=timezone.now() - timedelta(hours=1)
         )
@@ -740,6 +785,73 @@ class TestScoreToken:
             SCORE_URL, {"submission_id": str(submission.submission_id)}, format="json"
         )
         assert response.status_code == 404
+
+    def test_work_done_in_another_embed_earns_no_token(self, embed):
+        """Two embeds of one integration show the same problem (say homework
+        and an exam): work done in one earns no token for the other, even
+        when it was submitted after the other's launch."""
+        exam = PrairieLearnEmbedFactory(
+            problem=embed.problem,
+            problem_set=ProblemSetFactory(),
+            pl_integration=embed.pl_integration,
+            key=False,
+        )
+        uid = "ada@example.edu"
+        _, exam_token = pl_visitor(exam, uid=uid, variant="9001", question="exam/q1")
+        user, hw_token = pl_visitor(embed, uid=uid, variant="17", question="hw/q1")
+        submission = _graded(user, embed, hw_token, score=100)
+
+        response = embed_client(exam_token).post(
+            SCORE_URL, {"submission_id": str(submission.submission_id)}, format="json"
+        )
+        assert response.status_code == 404
+        # The launch the work was done in still gets its token.
+        response = embed_client(hw_token).post(
+            SCORE_URL, {"submission_id": str(submission.submission_id)}, format="json"
+        )
+        assert response.status_code == 200
+
+    def test_work_done_in_another_launch_of_the_embed_earns_no_token(self, embed):
+        """Two variants of one question open at once: each launch gets tokens
+        only for the work done in it."""
+        uid = "ada@example.edu"
+        _, first_token = pl_visitor(embed, uid=uid, variant="1")
+        user, second_token = pl_visitor(embed, uid=uid, variant="2")
+        submission = _graded(user, embed, second_token, score=100)
+
+        response = embed_client(first_token).post(
+            SCORE_URL, {"submission_id": str(submission.submission_id)}, format="json"
+        )
+        assert response.status_code == 404
+
+    def test_work_not_submitted_through_the_embed_earns_no_token(self, embed):
+        user, token = pl_visitor(embed)
+        submission = _graded(user, embed, score=100)
+        response = embed_client(token).post(
+            SCORE_URL, {"submission_id": str(submission.submission_id)}, format="json"
+        )
+        assert response.status_code == 404
+
+    @pytest.mark.usefixtures("no_demo_machinery")
+    def test_a_submission_through_the_embed_earns_a_token(self, embed, queued):
+        """The submit view records the launch: the full path, not a factory."""
+        user, token = pl_visitor(embed, uid="ada@example.edu", variant="77")
+        client = embed_client(token)
+        response = client.post(
+            SUBMIT_URL,
+            {"problem_slug": embed.problem.slug, "raw_input": FIXED_CODE},
+            format="json",
+        )
+        assert response.status_code == 202, response.data
+        submission = Submission.objects.get(user=user)
+        Submission.objects.filter(pk=submission.pk).update(
+            execution_status="completed", score=100
+        )
+        response = client.post(
+            SCORE_URL, {"submission_id": str(submission.submission_id)}, format="json"
+        )
+        assert response.status_code == 200, response.data
+        assert response.data["score"] == 1
 
     def test_submission_on_another_problem_is_404(self, embed):
         user, token = pl_visitor(embed)
@@ -775,7 +887,7 @@ class TestScoreToken:
 
     def test_deactivated_key_issues_nothing(self, embed):
         user, token = pl_visitor(embed)
-        submission = _graded(user, embed)
+        submission = _graded(user, embed, token)
         key = pl_key(embed)
         key.active = False
         key.save()
