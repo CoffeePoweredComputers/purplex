@@ -93,7 +93,11 @@ class EmbedScopeMiddleware:
         try:
             user, scope = session_service.authenticate(token)
         except InvalidEmbedToken as error:
-            logger.info("Embed token refused: %s", error)
+            # `error` is a PyJWT reason ("Signature has expired") or one of the
+            # fixed messages in session_service; never the token or the key.
+            logger.info(  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
+                "Embed token refused: %s", error
+            )
             return _refuse(
                 401, "Invalid or expired embed token", ErrorCode.INVALID_TOKEN
             )
