@@ -1,0 +1,18 @@
+[
+  {
+    "catalog_type": "SLCItem",
+    "persistentID": "https://purplex.org/embed/REPLACE_PUBLIC_ID/",
+    "platform_name": "Purplex",
+    "iframe_url": "https://purplex.org/embed/REPLACE_PUBLIC_ID/",
+    "protocol": ["SPLICE"],
+    "protocol_url": ["https://purplex.org/embed/REPLACE_PUBLIC_ID/"],
+    "title": "REPLACE: the problem's title",
+    "description": "REPLACE: one or two sentences on what the student does. Practice only: Purplex grades the answer in the page and reports a score from 0 to 1 and the student's last answer to the host (SPLICE.reportScoreAndState), and restores that answer when the host replays it (SPLICE.getState). No login; answers are sent to an AI service and deleted after 30 days.",
+    "author": ["REPLACE: author name"],
+    "institution": ["REPLACE: institution"],
+    "keywords": ["Code Comprehension", "Explain in Plain English"],
+    "features": ["Auto-graded", "AI feedback", "Practice"],
+    "programming_language": ["Python"],
+    "natural_language": ["en"]
+  }
+]

@@ -2,8 +2,9 @@
 
 Every other Purplex response forbids framing (X-Frame-Options DENY from
 Django, SAMEORIGIN from nginx). This one is meant to be framed by any HTTPS
-site, so it drops X-Frame-Options and states who may frame it with the
-Content-Security-Policy frame-ancestors directive instead. nginx serves it
+site (any HTTP site too for a SPLICE embed), so it drops X-Frame-Options and
+states who may frame it with the Content-Security-Policy frame-ancestors
+directive instead. nginx serves it
 from its own ``location /embed/`` without the server-level X-Frame-Options
 (nginx/sites-available/app.conf).
 
@@ -25,7 +26,7 @@ from csp.utils import build_policy
 from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.views.decorators.clickjacking import xframe_options_exempt
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_safe
 from rest_framework import status
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
@@ -38,6 +39,7 @@ from purplex.users_app.services.consent_service import ConsentService
 from purplex.users_app.utils.request_helpers import get_client_ip
 from purplex.utils.error_codes import ErrorCode, error_response
 
+from .models import EmbedMode
 from .repositories import EmbedRepository
 from .services import session_service
 from .services.demo_limits import EmbedRefusal
@@ -69,15 +71,25 @@ def read_page() -> str | None:
         return None
 
 
-def embed_frame_ancestors() -> list[str]:
-    """Origins allowed to frame a demo embed: any HTTPS site."""
+def embed_frame_ancestors(mode: str = EmbedMode.DEMO) -> list[str]:
+    """Origins allowed to frame an embed of ``mode``.
+
+    A demo embed: any HTTPS site. A SPLICE embed: any HTTP or HTTPS site,
+    because SPLICE consumers include textbooks previewed over plain HTTP and
+    the SPLICE catalog's own validator, which frames the page from an
+    ``http://`` page (CSSPLICE/splice-catalog, src/public/iframeValidator.html);
+    with ``https:`` alone it never receives a message and the check fails.
+    The page holds no secret a framing page could read either way.
+    """
     sources = ["https:"]
-    if settings.DEBUG:
+    if mode == EmbedMode.SPLICE:
+        sources.append("http:")
+    elif settings.DEBUG:
         sources.extend(DEBUG_FRAME_ANCESTORS)
     return sources
 
 
-def embed_content_security_policy() -> str:
+def embed_content_security_policy(mode: str = EmbedMode.DEMO) -> str:
     """The site's policy (if any) with frame-ancestors set for embeds.
 
     CSPMiddleware does not overwrite a header the view already set, so the
@@ -85,18 +97,21 @@ def embed_content_security_policy() -> str:
     """
     policy = getattr(settings, "CONTENT_SECURITY_POLICY", None) or {}
     directives = dict(policy.get("DIRECTIVES", {}))
-    directives["frame-ancestors"] = embed_frame_ancestors()
+    directives["frame-ancestors"] = embed_frame_ancestors(mode)
     return build_policy(config=directives)
 
 
-@require_GET
+# GET and HEAD: the SPLICE catalog checks that an entry's address is reachable
+# with a HEAD request (CSSPLICE/splice-catalog, src/db/validators.ts).
+@require_safe
 @xframe_options_exempt
 def embed_page(request, public_id: str) -> HttpResponse:
     """Serve the embed page: 404 while DEMO_EMBED_ENABLED is off or when no
     active embed has this id."""
     if not settings.DEMO_EMBED_ENABLED:
         raise Http404("Not found")
-    if EmbedRepository.get_active_by_public_id(public_id) is None:
+    embed = EmbedRepository.get_active_by_public_id(public_id)
+    if embed is None:
         raise Http404("Not found")
     html = read_page()
     if html is None:
@@ -105,7 +120,7 @@ def embed_page(request, public_id: str) -> HttpResponse:
         )
     else:
         response = HttpResponse(html, content_type="text/html")
-    response[HEADER] = embed_content_security_policy()
+    response[HEADER] = embed_content_security_policy(embed.mode)
     return response
 
 

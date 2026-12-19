@@ -87,12 +87,12 @@ export async function setAceEditorValue(
 /**
  * Get the current value of an Ace editor.
  *
- * @param page - Playwright page
+ * @param page - Playwright page, or the Frame of an embed iframe
  * @param containerSelector - CSS selector for the wrapper containing .ace_editor
  * @returns The editor's current text content
  */
 export async function getAceEditorValue(
-  page: Page,
+  page: Page | Frame,
   containerSelector: string,
 ): Promise<string> {
   return page.evaluate((selector) => {

@@ -128,6 +128,8 @@ export interface InputConfig {
   options?: Array<{ id: string; text: string }>;
   /** Refute-specific: function parameters for JSON input */
   parameters?: Array<{ name: string; type: string }>;
+  /** Debug-fix-specific: the buggy code the editor starts with */
+  initial_code?: string;
 }
 
 export interface HintsHandlerConfig {

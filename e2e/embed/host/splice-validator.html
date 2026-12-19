@@ -1,0 +1,67 @@
+<!doctype html>
+<!--
+  A local stand-in for the SPLICE catalog's iframe check, written to apply
+  the same rule as the catalog's own validator page:
+    CSSPLICE/splice-catalog, src/public/iframeValidator.html and
+    src/services/IframeValidatorService.ts (main, commit 18ea9c5, read
+    2026-12-19).
+  The catalog frames the entry's iframe_url in a plain http:// page, with no
+  interaction, and passes the entry when any message whose text (a string,
+  or an object as JSON) contains "splice" in any letter case arrives within
+  8 seconds of the page starting; otherwise it fails. Origin and shape are
+  not checked. The catalog also needs the address to answer GET and HEAD
+  with 200 (src/services/URLValidator.ts, src/db/validators.ts), which the
+  backend tests cover.
+
+  Query: ?iframe=<url to check>
+  #status reads "Waiting…", then "Passed: …" or "Failed: …".
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SPLICE iframe check (local)</title>
+  <style>
+    body { margin: 16px; font-family: sans-serif; }
+    iframe { display: block; width: 100%; height: 400px; border: 1px solid; }
+  </style>
+</head>
+<body>
+  <h1>SPLICE iframe check (local)</h1>
+  <div id="status">Waiting for a SPLICE message...</div>
+  <iframe id="target" title="Checked content"></iframe>
+  <script>
+    (function () {
+      var TIMEOUT_MS = 8000;
+      var url = new URLSearchParams(location.search).get('iframe');
+      var status = document.getElementById('status');
+      if (!url) {
+        status.textContent = 'Failed: no iframe URL given.';
+        return;
+      }
+      var started = Date.now();
+      var settled = false;
+
+      function mentionsSplice(data) {
+        var text = typeof data === 'string' ? data
+          : (typeof data === 'object' && data !== null ? JSON.stringify(data) : '');
+        return text.toLowerCase().indexOf('splice') !== -1;
+      }
+
+      window.addEventListener('message', function (event) {
+        if (settled || !mentionsSplice(event.data)) { return; }
+        settled = true;
+        status.textContent = 'Passed: SPLICE message received after '
+          + (Date.now() - started) + ' ms.';
+      });
+      setTimeout(function () {
+        if (!settled) {
+          settled = true;
+          status.textContent = 'Failed: no SPLICE message within 8 seconds.';
+        }
+      }, TIMEOUT_MS);
+
+      document.getElementById('target').src = url;
+    })();
+  </script>
+</body>
+</html>

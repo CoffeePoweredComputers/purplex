@@ -10,6 +10,23 @@
  * it sends `lti.frameResize` once, at load, and lays itself out inside
  * whatever height the frame then has.
  *
+ * Checked message by message against that specification (2026-12-19):
+ * - `SPLICE.getState` {subject, message_id}: sent once, as soon as the page
+ *   loads (before the visitor presses Start), which also tells the host the
+ *   page is ready. No `domain_id`/`content_id`: the host then keys the state
+ *   by the iframe URL, as the specification says.
+ * - `SPLICE.getState.response` {subject, message_id, state, user_id?,
+ *   context_id?, user_model?, error?}: matched by `message_id`; `state` is
+ *   kept (an object, or a JSON string some hosts hand back), `null` or an
+ *   `error` means no state. `user_id`, `context_id` and `user_model` are
+ *   ignored: SPLICE identities are not signed, so the embed never uses them.
+ * - `SPLICE.reportScoreAndState` {subject, message_id, score (0..1), state}.
+ * - `SPLICE.sendEvent` {subject, message_id, name, data}.
+ * - `lti.frameResize` {subject, message_id, height}: the specification lists
+ *   `width` too; the embed leaves it out on purpose, so the host keeps
+ *   control of the frame's width and the layout stays responsive (Canvas's
+ *   `lti.frameResize` takes `height` alone as well).
+ *
  * Rules:
  * - Nothing here is ever waited on. `SPLICE.getState` is sent once on start;
  *   if a reply comes it is matched by `message_id`, if none comes the page
@@ -60,7 +77,10 @@ export interface EmbedBridgeOptions {
 export interface EmbedBridge {
   /** True when the page runs inside a frame. */
   readonly framed: boolean
-  /** State from the host's `SPLICE.getState.response`; null until one arrives. */
+  /**
+   * State from the host's `SPLICE.getState.response` (an object or a JSON
+   * string, unchecked: see embedState.ts); null until one arrives.
+   */
   readonly hostState: Readonly<Ref<unknown>>
   reportScore: (earned: number, possible: number, options?: ReportScoreOptions) => void
   sendEvent: (name: EmbedLifecycleEvent, data?: EmbedBridgeState) => void
@@ -130,7 +150,8 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
     }
     pendingGetStateId = null
     const state = msg.state
-    hostState.value = msg.error === undefined && typeof state === 'object' ? state : null
+    const usable = (typeof state === 'object' && state !== null) || typeof state === 'string'
+    hostState.value = msg.error === undefined && usable ? state : null
   }
 
   function reportScore(earned: number, possible: number, opts: ReportScoreOptions = {}): void {

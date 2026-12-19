@@ -83,8 +83,12 @@ class TestSessionEndpoint:
         )
         assert response.status_code == 404
 
-    def test_creates_a_throwaway_demo_user_and_token(self, enabled):
-        embed = EmbedFactory()
+    @pytest.mark.parametrize("mode", ["demo", "splice"])
+    def test_creates_a_throwaway_demo_user_and_token(self, enabled, mode):
+        """A SPLICE visitor is an anonymous demo visitor too: SPLICE gives no
+        signed identity, so its account is a demo account (purged, never
+        exported)."""
+        embed = EmbedFactory(mode=mode)
         response = APIClient().post(
             SESSION_URL, {"public_id": embed.public_id}, format="json"
         )
@@ -95,6 +99,7 @@ class TestSessionEndpoint:
         claims = token_service.decode(response.data["token"])
         assert claims["embed"] == embed.public_id
         assert claims["scope"]["problem"] == embed.problem.slug
+        assert claims["scope"]["mode"] == mode
 
         user = User.objects.get(pk=int(claims["sub"]))
         assert user.profile.account_kind == AccountKind.DEMO
@@ -335,9 +340,10 @@ SCOPED_ENDPOINTS = [
 
 
 class TestScope:
+    @pytest.mark.parametrize("mode", ["demo", "splice"])
     @pytest.mark.parametrize(("method", "template"), SCOPED_ENDPOINTS)
-    def test_another_problem_is_403(self, enabled, method, template):
-        embed = EmbedFactory(problem=ProbeableCodeProblemFactory())
+    def test_another_problem_is_403(self, enabled, method, template, mode):
+        embed = EmbedFactory(problem=ProbeableCodeProblemFactory(), mode=mode)
         other = ProbeableCodeProblemFactory()
         _, token = visitor(embed)
         response = getattr(embed_client(token), method)(
@@ -442,8 +448,9 @@ class TestScope:
 
 @pytest.mark.usefixtures("demo_counters", "healthy_queue")
 class TestSubmitRouting:
-    def test_embed_submission_goes_to_the_demo_queue(self, enabled, queued):
-        embed = EmbedFactory()
+    @pytest.mark.parametrize("mode", ["demo", "splice"])
+    def test_embed_submission_goes_to_the_demo_queue(self, enabled, queued, mode):
+        embed = EmbedFactory(mode=mode)
         user, token = visitor(embed)
         response = embed_client(token).post(
             SUBMIT_URL,
