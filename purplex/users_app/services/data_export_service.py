@@ -115,11 +115,22 @@ class DataExportService:
         return [
             {
                 "problem": p.problem.title if p.problem else None,
-                "score": p.score,
+                "problem_set": p.problem_set.title if p.problem_set else None,
+                "course": p.course.name if p.course else None,
+                "status": p.status,
+                "grade": p.grade,
+                "best_score": p.best_score,
+                "average_score": p.average_score,
                 "attempts": p.attempts,
-                "is_complete": p.is_complete,
+                "successful_attempts": p.successful_attempts,
+                "is_completed": p.is_completed,
+                "completion_percentage": p.completion_percentage,
+                "first_attempt": (
+                    p.first_attempt.isoformat() if p.first_attempt else None
+                ),
+                "last_attempt": p.last_attempt.isoformat() if p.last_attempt else None,
                 "completed_at": p.completed_at.isoformat() if p.completed_at else None,
-                "time_spent": str(p.time_spent) if p.time_spent else None,
+                "total_time_spent": str(p.total_time_spent),
                 "hints_used": p.hints_used,
             }
             for p in progress_records
@@ -133,7 +144,7 @@ class DataExportService:
         enrollments = CourseEnrollment.objects.filter(user=user)
         return [
             {
-                "course": e.course.title if e.course else None,
+                "course": e.course.name if e.course else None,
                 "course_id": e.course.course_id if e.course else None,
                 "enrolled_at": e.enrolled_at.isoformat(),
                 "is_active": e.is_active,
