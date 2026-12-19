@@ -187,7 +187,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ matrix.name }}
-          path: playwright-report/
+          # --reporter=list writes no playwright-report/; the traces and
+          # error-context.md of failed tests are in the config's outputDir.
+          path: |
+            playwright-report/
+            visual-tests/screenshots/
           retention-days: 7
 
   # Real Celery workers, NOT eager: demo submissions must run on the demo
