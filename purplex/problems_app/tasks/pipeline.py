@@ -196,12 +196,13 @@ def _build_cached_eipl_result(submission: "Submission") -> dict[str, Any]:
     """
     from purplex.problems_app.handlers import get_handler
 
-    # Ensure we have all the needed data
-    submission = (
-        submission.__class__.objects.select_related("problem")
-        .prefetch_related("code_variations", "code_variations__test_executions")
-        .get(pk=submission.pk)
-    )
+    # Ensure we have all the needed data. No select_related("problem"): it
+    # builds the base Problem, which lacks the subclass fields the handlers
+    # and the segmentation threshold read (function_name,
+    # get_segmentation_threshold). The lazy foreign key returns the subclass.
+    submission = submission.__class__.objects.prefetch_related(
+        "code_variations", "code_variations__test_executions"
+    ).get(pk=submission.pk)
 
     # Spec/prompt submissions share this pipeline; serialize with their own handler.
     handler = get_handler(submission.submission_type)
