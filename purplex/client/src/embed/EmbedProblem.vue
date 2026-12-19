@@ -62,7 +62,7 @@
           {{ problem.title || $t('problems.problemSet.question') }}
         </div>
       </div>
-      <!-- eslint-disable vue/no-v-html -- admin-authored markdown rendered via marked(), as in ProblemSet.vue -->
+      <!-- eslint-disable vue/no-v-html -- instructor-authored markdown, rendered by marked() and sanitised by DOMPurify -->
       <div
         v-if="problem.description"
         class="problem-description"
@@ -131,6 +131,7 @@
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import FunctionCallTable from '@/components/ui/FunctionCallTable.vue'
 import TerminalDisplay from '@/components/ui/TerminalDisplay.vue'
 import InputSelector from '@/components/activities/InputSelector.vue'
@@ -159,8 +160,10 @@ type EmbedDisplay = Omit<DisplayConfig, 'display_data'> & {
 }
 
 const display = computed(() => (props.problem.display_config ?? {}) as EmbedDisplay)
+// Sanitised: the embed page is public and anonymous, and marked passes raw
+// HTML (event handlers, scripts) through.
 const descriptionHtml = computed(() =>
-  marked(props.problem.description || '', { breaks: true, async: false })
+  DOMPurify.sanitize(marked(props.problem.description || '', { breaks: true, async: false }))
 )
 
 const answer = ref('')

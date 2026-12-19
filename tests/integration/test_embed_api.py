@@ -225,25 +225,25 @@ class TestEmbedAuthentication:
     def test_valid_token_reaches_its_problem(self, enabled):
         embed = EmbedFactory()
         _, token = visitor(embed)
-        response = embed_client(token).get(f"/api/problems/{embed.problem.slug}/")
+        response = embed_client(token).get(PROBLEM_URL)
         assert response.status_code == 200
         assert response.data["slug"] == embed.problem.slug
 
     def test_request_auth_is_the_embed_scope(self, enabled):
         from purplex.embed.services.session_service import EmbedScope
-        from purplex.problems_app.views.student_views import ProblemDetailView
+        from purplex.embed.views import EmbedProblemView
 
         embed = EmbedFactory()
         user, token = visitor(embed)
         seen = {}
-        original = ProblemDetailView.get
+        original = EmbedProblemView.get
 
-        def spy(view, request, slug):
+        def spy(view, request):
             seen["user"], seen["auth"] = request.user, request.auth
-            return original(view, request, slug)
+            return original(view, request)
 
-        with patch.object(ProblemDetailView, "get", spy):
-            embed_client(token).get(f"/api/problems/{embed.problem.slug}/")
+        with patch.object(EmbedProblemView, "get", spy):
+            embed_client(token).get(PROBLEM_URL)
         assert seen["user"] == user
         assert isinstance(seen["auth"], EmbedScope)
         assert seen["auth"].problem_slug == embed.problem.slug
@@ -252,23 +252,21 @@ class TestEmbedAuthentication:
         settings.DEMO_EMBED_ENABLED = False
         embed = EmbedFactory()
         _, token = visitor(embed)
-        response = embed_client(token).get(f"/api/problems/{embed.problem.slug}/")
+        response = embed_client(token).get(PROBLEM_URL)
         assert response.status_code == 404
 
     def test_expired_token_is_401(self, enabled, settings):
         embed = EmbedFactory()
         settings.EMBED_TOKEN_TTL_SECONDS = -1
         _, token = visitor(embed)
-        response = embed_client(token).get(f"/api/problems/{embed.problem.slug}/")
+        response = embed_client(token).get(PROBLEM_URL)
         assert response.status_code == 401
         assert response.json()["code"] == "invalid_token"
 
     def test_tampered_token_is_401(self, enabled):
         embed = EmbedFactory()
         _, token = visitor(embed)
-        response = embed_client(token[:-3] + "abc").get(
-            f"/api/problems/{embed.problem.slug}/"
-        )
+        response = embed_client(token[:-3] + "abc").get(PROBLEM_URL)
         assert response.status_code == 401
 
     def test_wrong_secret_is_401(self, enabled, settings):
@@ -276,7 +274,7 @@ class TestEmbedAuthentication:
         settings.EMBED_TOKEN_SECRET = "first"  # pragma: allowlist secret
         _, token = visitor(embed)
         settings.EMBED_TOKEN_SECRET = "second"  # pragma: allowlist secret
-        response = embed_client(token).get(f"/api/problems/{embed.problem.slug}/")
+        response = embed_client(token).get(PROBLEM_URL)
         assert response.status_code == 401
 
     def test_inactive_embed_is_401(self, enabled):
@@ -284,21 +282,21 @@ class TestEmbedAuthentication:
         _, token = visitor(embed)
         embed.active = False
         embed.save()
-        response = embed_client(token).get(f"/api/problems/{embed.problem.slug}/")
+        response = embed_client(token).get(PROBLEM_URL)
         assert response.status_code == 401
 
     def test_deleted_user_is_401(self, enabled):
         embed = EmbedFactory()
         user, token = visitor(embed)
         user.delete()
-        response = embed_client(token).get(f"/api/problems/{embed.problem.slug}/")
+        response = embed_client(token).get(PROBLEM_URL)
         assert response.status_code == 401
 
     def test_malformed_header_is_refused(self, enabled):
-        embed = EmbedFactory()
+        EmbedFactory()
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION="Embed")
-        response = client.get(f"/api/problems/{embed.problem.slug}/")
+        response = client.get(PROBLEM_URL)
         assert response.status_code == 401
 
     def test_bearer_auth_is_unaffected(self, enabled):
@@ -327,14 +325,12 @@ class TestEmbedAuthentication:
 
 
 SCOPED_ENDPOINTS = [
-    ("get", "/api/problems/{slug}/"),
     ("get", "/api/problems/{slug}/hints/"),
     ("get", "/api/problems/{slug}/hints/variable_fade/"),
     ("post", "/api/problems/{slug}/probe/"),
     ("get", "/api/problems/{slug}/probe/status/"),
     ("get", "/api/problems/{slug}/probe/history/"),
     ("post", "/api/problems/{slug}/test-counterexample/"),
-    ("get", "/api/last-submission/{slug}/"),
 ]
 
 
@@ -362,6 +358,25 @@ class TestScope:
         body = response.json() if response.content else {}
         assert body.get("code") not in ("embed_scope", "invalid_token")
         assert response.status_code != 401
+
+    @pytest.mark.parametrize(
+        "template", ["/api/problems/{slug}/", "/api/last-submission/{slug}/"]
+    )
+    @pytest.mark.parametrize(
+        "factory", [ProbeableCodeProblemFactory, DebugFixProblemFactory]
+    )
+    def test_own_problem_detail_and_last_submission_are_403(
+        self, enabled, template, factory
+    ):
+        """problem_detail sends the reference solution (the probe oracle, the
+        Debug-fix answer); the embed page reads its problem from
+        /api/embed/problem/ instead, which leaves it out."""
+        embed = EmbedFactory(problem=factory())
+        _, token = visitor(embed)
+        response = embed_client(token).get(template.format(slug=embed.problem.slug))
+        assert response.status_code == 403
+        assert response.json()["code"] == "embed_scope"
+        assert embed.problem.reference_solution not in response.content.decode()
 
     def test_submit_to_another_problem_is_400(self, enabled):
         embed = EmbedFactory()

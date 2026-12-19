@@ -39,6 +39,7 @@
     "ace-builds": "^1.32.5",
     "axios": "^1.7.3",
     "concurrently": "^8.2.2",
+    "dompurify": "^3.3.3",
     "firebase": "^10.12.5",
     "marked": "^15.0.12",
     "vue": "^3.3.11",

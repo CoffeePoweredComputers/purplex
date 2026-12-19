@@ -12,8 +12,25 @@ import * as path from 'path'
 const SCRIPT = fs.readFileSync(path.resolve(__dirname, '../../public/embed.js'), 'utf-8')
 const PURPLEX = 'https://purplex.example'
 
-function runScript(): void {
-  new Function(SCRIPT)()
+/** Run the script as if loaded by a <script> tag with these attributes. */
+function runScript(attributes: Record<string, string> | null = { src: `${PURPLEX}/embed.js` }): void {
+  let script: HTMLScriptElement | null = null
+  if (attributes) {
+    script = document.createElement('script')
+    for (const [name, value] of Object.entries(attributes)) {
+      script.setAttribute(name, value)
+    }
+  }
+  Object.defineProperty(document, 'currentScript', { value: script, configurable: true })
+  try {
+    new Function(SCRIPT)()
+  } finally {
+    Object.defineProperty(document, 'currentScript', { value: null, configurable: true })
+  }
+}
+
+function helperFlag(): { __purplexEmbedHelper?: boolean } {
+  return window as unknown as { __purplexEmbedHelper?: boolean }
 }
 
 function addFrame(src: string): { frame: HTMLIFrameElement; source: object } {
@@ -138,6 +155,39 @@ describe('embed.js', () => {
     expect(count).toBe(0)
   })
 
+  it('ignores a third-party iframe whose src also contains /embed/', () => {
+    const purplex = addFrame(`${PURPLEX}/embed/abc/`)
+    const youtube = addFrame('https://www.youtube.com/embed/dQw4w9WgXcQ')
+    let count = 0
+    document.body.addEventListener('purplex:score', () => {
+      count += 1
+    })
+    const msg = { subject: 'SPLICE.reportScoreAndState', message_id: '1', score: 1, score_token: 'x' }
+    // From its own origin, which matches its own src: still not Purplex.
+    post(msg, youtube.source, 'https://www.youtube.com')
+    post({ subject: 'lti.frameResize', message_id: '2', height: 400 }, youtube.source, 'https://www.youtube.com')
+    // Claiming the Purplex origin from the wrong frame does not help either.
+    post(msg, youtube.source, PURPLEX)
+    expect(count).toBe(0)
+    expect(youtube.frame.style.height).toBe('')
+    expect(purplex.frame.style.height).toBe('')
+  })
+
+  it('ignores a Purplex-origin iframe that is not an embed page', () => {
+    const nested = addFrame(`${PURPLEX}/embed/abc/extra/`)
+    const app = addFrame(`${PURPLEX}/problems/embed/abc/`)
+    post({ subject: 'lti.frameResize', message_id: '1', height: 300 }, nested.source, PURPLEX)
+    post({ subject: 'lti.frameResize', message_id: '1', height: 300 }, app.source, PURPLEX)
+    expect(nested.frame.style.height).toBe('')
+    expect(app.frame.style.height).toBe('')
+  })
+
+  it('accepts an embed path without a trailing slash', () => {
+    const { frame, source } = addFrame(`${PURPLEX}/embed/abc`)
+    post({ subject: 'lti.frameResize', message_id: '1', height: 300 }, source, PURPLEX)
+    expect(frame.style.height).toBe('300px')
+  })
+
   it('is safe to include twice', () => {
     runScript()
     const { frame, source } = addFrame(`${PURPLEX}/embed/abc/`)
@@ -147,5 +197,28 @@ describe('embed.js', () => {
     })
     post({ subject: 'SPLICE.reportScoreAndState', message_id: '1', score: 1 }, source, PURPLEX)
     expect(count).toBe(1)
+  })
+
+  // These two reset the include guard and run the script again, so they stay
+  // last: the listener installed above keeps running alongside.
+  it('does nothing when the Purplex origin is unknown', () => {
+    delete helperFlag().__purplexEmbedHelper
+    runScript(null)
+    expect(helperFlag().__purplexEmbedHelper).toBeUndefined()
+    runScript({})
+    expect(helperFlag().__purplexEmbedHelper).toBeUndefined()
+  })
+
+  it('takes the Purplex origin from data-purplex-origin for a self-hosted copy', () => {
+    const SELF_HOSTED = 'https://purplex.other'
+    delete helperFlag().__purplexEmbedHelper
+    runScript({ src: 'https://host.example/js/embed.js', 'data-purplex-origin': SELF_HOSTED })
+    expect(helperFlag().__purplexEmbedHelper).toBe(true)
+    const { frame, source } = addFrame(`${SELF_HOSTED}/embed/abc/`)
+    const host = addFrame('https://host.example/embed/abc/')
+    post({ subject: 'lti.frameResize', message_id: '1', height: 250 }, source, SELF_HOSTED)
+    post({ subject: 'lti.frameResize', message_id: '1', height: 250 }, host.source, 'https://host.example')
+    expect(frame.style.height).toBe('250px')
+    expect(host.frame.style.height).toBe('')
   })
 })

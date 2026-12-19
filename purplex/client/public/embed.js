@@ -4,31 +4,56 @@
  * - Resizes a Purplex iframe on its `lti.frameResize` message.
  * - Re-dispatches `SPLICE.reportScoreAndState` as a `purplex:score` DOM
  *   CustomEvent on that iframe (bubbles); detail: {score, state[, score_token]}.
- * Only messages whose event.source is a Purplex iframe (src path /embed/...)
- * and whose event.origin equals that iframe's src origin are used.
+ * The Purplex origin is the origin this script was loaded from, or its
+ * `data-purplex-origin` attribute (for a copy served from the host's own site).
+ * Only messages from an iframe whose src is <Purplex origin>/embed/<id>/, sent
+ * from that origin, are used; other iframes (e.g. youtube.com/embed/...) are
+ * ignored. Without a known Purplex origin the helper does nothing.
  * Safe to include more than once.
  */
 (function () {
   'use strict';
   if (window.__purplexEmbedHelper) { return; }
+
+  const EMBED_PATH = /^\/embed\/[^/]+\/?$/;
+
+  function purplexOrigin() {
+    const script = document.currentScript;
+    if (!script) { return null; }
+    const value = script.getAttribute('data-purplex-origin') || script.src;
+    if (!value) { return null; }
+    let origin;
+    try { origin = new URL(value, document.baseURI).origin; } catch (e) { return null; }
+    return origin === 'null' ? null : origin;
+  }
+
+  const PURPLEX_ORIGIN = purplexOrigin();
+  if (!PURPLEX_ORIGIN) { return; }
   window.__purplexEmbedHelper = true;
 
+  function isPurplexFrame(frame) {
+    let url;
+    try { url = new URL(frame.src, document.baseURI); } catch (e) { return false; }
+    return url.origin === PURPLEX_ORIGIN && EMBED_PATH.test(url.pathname);
+  }
+
   function findFrame(source) {
-    const frames = document.querySelectorAll('iframe[src*="/embed/"]');
+    if (!source) { return null; }
+    const frames = document.querySelectorAll('iframe');
     for (let i = 0; i < frames.length; i++) {
-      if (source && frames[i].contentWindow === source) { return frames[i]; }
+      if (frames[i].contentWindow === source) {
+        return isPurplexFrame(frames[i]) ? frames[i] : null;
+      }
     }
     return null;
   }
 
   window.addEventListener('message', function (event) {
+    if (event.origin !== PURPLEX_ORIGIN) { return; }
     const data = event.data;
     if (!data || typeof data !== 'object' || typeof data.subject !== 'string') { return; }
     const frame = findFrame(event.source);
     if (!frame) { return; }
-    let origin;
-    try { origin = new URL(frame.src, document.baseURI).origin; } catch (e) { return; }
-    if (origin === 'null' || event.origin !== origin) { return; }
 
     if (data.subject === 'lti.frameResize') {
       const height = Number(data.height);

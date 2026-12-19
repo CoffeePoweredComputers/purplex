@@ -688,8 +688,10 @@ def save_submission_helper(
                     "code": code,
                     "tests_passed": result.get("testsPassed", 0),
                     "tests_total": result.get("totalTests", 0),
-                    "score": int(
-                        result.get("testsPassed", 0) / result.get("totalTests", 1) * 100
+                    "score": (
+                        int(result.get("testsPassed", 0) / total * 100)
+                        if (total := result.get("totalTests", 0))
+                        else 0
                     ),
                     "model": "gpt-4o-mini",
                 }

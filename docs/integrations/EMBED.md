@@ -103,9 +103,15 @@ Optional helper (auto-height and a score event):
 </script>
 ```
 
-`embed.js` (`purplex/client/public/embed.js`) listens for messages from
-iframes whose `src` contains `/embed/`, checks `event.source` and
-`event.origin` against that iframe, and:
+`embed.js` (`purplex/client/public/embed.js`) takes the Purplex origin from
+the URL it was loaded from. It uses only messages whose `event.origin` is that
+origin and whose `event.source` is an iframe with `src`
+`<Purplex origin>/embed/<public_id>/`; other iframes on the page, including
+ones whose URL also contains `/embed/` (YouTube, Google Maps, CodePen), are
+ignored. A host serving its own copy of the file must name the Purplex origin
+in a `data-purplex-origin` attribute
+(`<script src="/js/embed.js" data-purplex-origin="https://purplex.org" async>`);
+without a known origin the helper does nothing. On a Purplex message it:
 
 - on `lti.frameResize` sets the iframe's height (capped at 20,000 px);
 - on `SPLICE.reportScoreAndState` dispatches a bubbling `purplex:score`
@@ -269,7 +275,7 @@ The Redis password is read inside the container (`REDISCLI_AUTH` from its
 | Demo user count | `$DC exec -T app python manage.py shell -c "from purplex.users_app.models import UserProfile as P; print(P.objects.filter(account_kind='demo').count())"` | grows by at most 200/hour; drops after each daily purge |
 | Containers on `dind-demo` | `$DC exec -T dind-demo docker ps -a --format '{{.Names}} {{.Status}}'` | 2 (the pool) while `celery-demo` runs; more means leftovers |
 | Demo worker alive | `$DC ps celery-demo` (healthcheck pings `demo@<host>`) | `healthy` |
-| Cap hits and guard refusals | `$DC logs --since 1h app \| grep -E 'Demo cap .* reached\|Demo queue .* waiting tasks\|Demo caps unavailable'` | few |
+| Cap hits and guard refusals | `$DC logs --since 1h app \| grep -E 'Demo cap .* reached\|Demo queue\|Demo caps unavailable'` | few |
 | Purge ran | `$DC logs --since 25h celery \| grep 'Demo purge'` | one line a day when anything was due |
 
 Every counter key (Redis db 2, prefix `demo:`):
@@ -382,7 +388,8 @@ Shared-address run: 19 sessions succeeded and 21 got
   images and `favicon.ico` from `dist/`, and its catch-all returns
   `index.html` for `/embed.js`. Found by reading the code, not tested against
   production. Until fixed, hosts should use the plain iframe (fixed height) or
-  copy `embed.js` to their own site. The fix is a route for `^embed\.js$` next
+  copy `embed.js` to their own site, with `data-purplex-origin` on its script
+  tag. The fix is a route for `^embed\.js$` next
   to the favicon one.
 - **Leftover containers on `dind-demo` are never pruned.** The hourly
   `cleanup.prune_orphaned_containers` task runs on the default worker, which
@@ -485,9 +492,9 @@ For every browser below, check:
    page shows two `purplex:score` events (scores below 1 and exactly 1).
 4. The iframe grows and shrinks with the content (no inner scrollbar) when
    `embed.js` is present.
-5. Reload the host page: the same visitor continues (no second notice in the
-   same tab, if storage works) or a clean new start (if storage is blocked);
-   never an error.
+5. Reload the host page: the notice shows again. After Start, the same
+   visitor continues (caps and history carry over) if storage works, or a
+   new visitor starts if storage is blocked; never an error.
 6. Leave the tab for a while, come back, submit again: works (the page renews
    its session on a 401).
 7. Console: no errors from the iframe other than expected blocked-storage

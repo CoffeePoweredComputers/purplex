@@ -349,6 +349,40 @@ class TestSaveSubmissionHelper:
         assert sub.problem == problem
         assert sub.score == 100
 
+    def test_save_with_no_test_cases_does_not_divide_by_zero(self, db):
+        """A problem with no test cases (totalTests 0) saves with score 0."""
+        from purplex.problems_app.tasks.pipeline import save_submission_helper
+
+        user = UserProfileFactory().user
+        problem = EiplProblemFactory()
+        problem_set = ProblemSetFactory()
+        ProblemSetMembershipFactory(problem_set=problem_set, problem=problem)
+        test_results = [
+            {
+                "variation_index": 0,
+                "success": True,
+                "testsPassed": 0,
+                "totalTests": 0,
+                "test_results": [],
+            }
+        ]
+
+        with patch("purplex.submissions.services.ProgressService.process_submission"):
+            result = save_submission_helper(
+                user_id=user.id,
+                problem_id=problem.id,
+                problem_set_id=problem_set.id,
+                course_id=None,
+                user_prompt="Double the input",
+                variations=["def func(x):\n    return x * 2"],
+                test_results=test_results,
+                segmentation=None,
+                task_id="test-task-no-tests",
+            )
+
+        submission = Submission.objects.get(submission_id=result["submission_id"])
+        assert [v.score for v in submission.code_variations.all()] == [0]
+
     def test_save_updates_existing_submission(self, setup_eipl_problem):
         """save_submission_helper updates existing submission when submission_id provided."""
         from purplex.problems_app.tasks.pipeline import save_submission_helper

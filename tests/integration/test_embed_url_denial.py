@@ -80,7 +80,7 @@ def token(settings):
     embed = EmbedFactory()
     _, token = visitor(embed)
     # The token is valid: it reaches its own problem.
-    response = embed_client(token).get(f"/api/problems/{embed.problem.slug}/")
+    response = embed_client(token).get("/api/embed/problem/")
     assert response.status_code == 200
     return token
 

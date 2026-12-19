@@ -4,11 +4,12 @@ Keys are URL names; the value is the URL keyword argument that must equal the
 token's problem slug, or None for endpoints without one. The submit view
 checks the problem slug in its body itself (``session_service.
 check_submission_request``). Any URL not listed here answers 403 to an embed
-token, including views added later.
+token, including views added later. The page reads its problem from
+``embed_problem`` (which leaves out an unshown reference solution), never
+from ``problem_detail``.
 """
 
 EMBED_ALLOWED_VIEWS: dict[str, str | None] = {
-    "problem_detail": "slug",
     "problem_hint_availability": "slug",
     "problem_hint_detail": "slug",
     "probe_oracle": "slug",
@@ -16,7 +17,6 @@ EMBED_ALLOWED_VIEWS: dict[str, str | None] = {
     "probe_history": "slug",
     # Refute: the input finds its counterexample here before submitting.
     "refute_test": "slug",
-    "last_submission": "problem_slug",
     "submit_activity": None,
     "sse_token": None,
     "embed_consent": None,

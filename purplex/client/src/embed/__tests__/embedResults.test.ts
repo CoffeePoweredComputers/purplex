@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ActivityProblem } from '@/components/activities/types'
 import type { UnifiedSubmissionResult } from '@/types'
-import { EMBED_PROBLEM_TYPES, feedbackFor, isEmbeddableType } from '../embedResults'
+import { EMBED_PROBLEM_TYPES, feedbackFor, isEmbeddableType, scoreOf } from '../embedResults'
 
 function problem(problemType: string, showSegmentation = false): ActivityProblem {
   return {
@@ -23,6 +23,18 @@ function result(fields: Record<string, unknown>): UnifiedSubmissionResult {
 }
 
 describe('embedResults', () => {
+  it.each([
+    [-5, 0],
+    [150, 100],
+    ['80', 80],
+    [50.5, 50.5],
+    [undefined, 0],
+    ['full', 0],
+    [Infinity, 0],
+  ])('scoreOf clamps %s to %s', (score, expected) => {
+    expect(scoreOf({ score })).toBe(expected)
+  })
+
   it('shows every problem type', () => {
     for (const type of ['eipl', 'prompt', 'debug_fix', 'probeable_code', 'probeable_spec', 'mcq', 'refute']) {
       expect(isEmbeddableType(type)).toBe(true)

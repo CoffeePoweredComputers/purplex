@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
+import DOMPurify from 'dompurify'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { testI18n } from '@/test/setup'
@@ -197,6 +198,25 @@ describe('EmbedProblem', () => {
       expect(wrapper.find('.code-panel-stub').exists()).toBe(false)
     }
   )
+
+  it('renders the description only through DOMPurify', () => {
+    // happy-dom's parser does not let DOMPurify behave as in a browser, so
+    // this checks the wiring; the sanitiser itself is DOMPurify's job.
+    const sanitize = vi.spyOn(DOMPurify, 'sanitize').mockReturnValue('<p class="clean">ok</p>')
+    const description = 'Hello <img src="x" onerror="parent.postMessage(1, \'*\')"> **world**'
+    const { wrapper } = mountProblem({
+      ...PROBLEM,
+      problem_type: 'debug_fix',
+      reference_solution: null,
+      description,
+      display_config: { show_reference_code: false },
+    })
+    expect(sanitize).toHaveBeenCalledTimes(1)
+    expect(String(sanitize.mock.calls[0][0])).toContain('<strong>world</strong>')
+    expect(wrapper.find('.problem-description .clean').text()).toBe('ok')
+    expect(wrapper.find('.problem-description').html()).not.toContain('onerror')
+    sanitize.mockRestore()
+  })
 
   it('shows only the input for MCQ (its question is in the input)', () => {
     const { wrapper } = mountProblem({
