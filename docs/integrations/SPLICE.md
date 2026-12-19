@@ -173,8 +173,12 @@ embed is live in production:
 3. **Fill in** [`splice-catalog-entry.json`](splice-catalog-entry.json), one
    object per embed (copy the object for more): replace every `REPLACE`
    value (`public_id` in `iframe_url`, `persistentID` and `protocol_url`;
-   `title`; `description`; `author`; `institution`), and adjust `keywords`,
+   `author`; `institution`), and adjust `keywords`,
    `features` and `programming_language` to the problem (`"Java"`, `"C"`).
+   The drafted `title` and `description` are for the demo set's EiPL
+   problem `demo-sum-of-squares` ("Code Reading A", from
+   `seed_demo_set_data`); rewrite them for any other problem, and do not
+   name what the function computes, since students may read the listing.
    Add `"license"` if the problems have one. `catalog_type` stays
    `"SLCItem"` (the catalog's sample data says `SLCItemCatalog`, but the
    upload only picks items with `"SLCItem"`). `persistentID` is what the
