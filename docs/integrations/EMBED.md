@@ -227,15 +227,14 @@ Nothing here is done without the owner's say-so. Every command runs on the
 server in `/opt/purplex` (see the prod deploy notes for access);
 `DC="docker compose -f config/docker/production.yml"`.
 
-1. **Confirm the proxy topology** (CONFIGURATION.md "Client IP", points 1-3):
-   Cloudflare proxies `purplex.org`; what forwards traffic to nginx on
-   `127.0.0.1:8080/8443`; that forwarder accepts only Cloudflare and passes
-   `CF-Connecting-IP` unchanged. Do not continue until all three are known.
-2. **nginx real_ip** (a reviewed commit, deployed by CD): uncomment
-   `include /etc/nginx/sites-available/cloudflare-real-ip.conf;` in
-   `nginx/nginx.conf`; re-check the ranges in that file against
-   https://www.cloudflare.com/ips/; add a `set_real_ip_from` line for the
-   forwarder's address if one sits in front. After deploy:
+1. **Confirm the proxy topology** (CONFIGURATION.md "Client IP"): Cloudflare
+   proxies `purplex.org`; the host nginx forwards to the container on
+   `127.0.0.1:8080/8443`, takes `CF-Connecting-IP` from Cloudflare's ranges
+   only and overwrites the header it forwards. Check the deployed
+   `/etc/nginx/sites-available/purplex.conf` has both (`sudo nginx -T | grep -n
+   'real_ip\|CF-Connecting-IP'`). Do not continue otherwise.
+2. **nginx real_ip in the container**: the include in `nginx/nginx.conf` is
+   on. After a deploy that changes nginx config:
    `$DC exec nginx nginx -t && $DC exec nginx nginx -s reload`.
 3. **`TRUSTED_PROXY_MODE=cloudflare`** in `.env.production`.
 4. **`EMBED_TOKEN_SECRET`**: add a fresh random value to `.env.production`

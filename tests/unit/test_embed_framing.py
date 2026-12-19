@@ -7,6 +7,7 @@ keeps X-Frame-Options and a policy, if any, without frame-ancestors. nginx: ``lo
 server-level X-Frame-Options and repeats every other security header.
 """
 
+import ipaddress
 import json
 import re
 import subprocess
@@ -474,13 +475,15 @@ class TestNginxConfig:
                     r"proxy_set_header\s+X-Real-IP\s+\$remote_addr;", own
                 ), match.group(1)
 
-    def test_cloudflare_real_ip_include_is_present_but_disabled(self):
+    def test_cloudflare_real_ip_include_is_enabled(self):
         raw = (NGINX_DIR / "nginx.conf").read_text()
         line = "include /etc/nginx/sites-available/cloudflare-real-ip.conf;"
-        assert re.search(r"^\s*#\s*" + re.escape(line), raw, re.MULTILINE)
-        assert line not in _strip_comments(raw)
+        assert line in _strip_comments(raw)
 
-    def test_cloudflare_include_trusts_cf_connecting_ip_from_cloudflare_only(self):
+    def test_real_ip_include_trusts_cloudflare_and_the_host_proxy_only(self):
+        """CF-Connecting-IP is believed from Cloudflare's ranges and from the
+        host nginx in front of the container (one private range), which
+        overwrites the header with the address it settled on."""
         conf = _strip_comments(
             (NGINX_DIR / "sites-available" / "cloudflare-real-ip.conf").read_text()
         )
@@ -488,5 +491,7 @@ class TestNginxConfig:
         ranges = re.findall(r"set_real_ip_from\s+(\S+);", conf)
         assert "173.245.48.0/20" in ranges
         assert "2400:cb00::/32" in ranges
-        assert len(ranges) == 22
+        private = [r for r in ranges if ipaddress.ip_network(r).is_private]
+        assert private == ["172.16.0.0/12"]
+        assert len(ranges) == 23
         assert "real_ip_recursive" not in conf
