@@ -268,7 +268,9 @@ def issue_score_token(user, scope, submission_id: Any) -> dict[str, Any]:
         score=score,
         submission=str(submission.submission_id),
     )
-    logger.info(
+    # Logs only the launch pk, the submission UUID and the score; never the
+    # signed token or the key secret (the rule matches the word "token").
+    logger.info(  # nosemgrep: python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure
         "PrairieLearn score token issued: launch=%s submission=%s score=%s",
         launch.id,
         submission.submission_id,
