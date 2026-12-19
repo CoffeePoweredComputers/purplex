@@ -68,9 +68,18 @@ class ActivitySubmissionView(APIView):
             except EmbedRefusal as refusal:
                 return error_response(refusal.message, refusal.code, refusal.status)
 
+        # Embed visitors never choose a problem set (check_submission_request
+        # refuses one): their submissions are recorded under the embed's.
+        data = request.data
+        if embed_scope is not None:
+            data = {
+                **dict(request.data.items()),
+                "problem_set_slug": embed_scope.problem_set_slug,
+            }
+
         # Use generic validation service
         is_valid, error_message, validated_data = (
-            SubmissionValidationService.validate_submission(request.data)
+            SubmissionValidationService.validate_submission(data)
         )
         if not is_valid:
             return error_response(error_message, ErrorCode.VALIDATION_ERROR, 400)
@@ -82,13 +91,6 @@ class ActivitySubmissionView(APIView):
         raw_input = validated_data["raw_input"]
         is_late = validated_data.get("is_late", False)
         activated_hints = request.data.get("activated_hints", [])
-
-        # Embed visitors' submissions are recorded under the embed's problem
-        # set (Submission.problem_set is required); they never choose one.
-        if embed_scope is not None:
-            problem_set = ProblemRepository.get_problem_set_by_slug(
-                embed_scope.problem_set_slug
-            )
 
         # Additional validation for problem set membership
         if problem_set and not problem_set.problems.filter(id=problem.id).exists():
