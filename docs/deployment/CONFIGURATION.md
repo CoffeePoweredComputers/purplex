@@ -149,10 +149,10 @@ Connection reuse is not configurable from the environment: `purplex/settings/bas
 | `DEMO_QUEUE_MAX_DEPTH` | No | `50` | Demo submissions are refused (503) while more than this many tasks wait in the demo queue (`LLEN` of the queue's Redis list), or when Redis is unreachable |
 | `DEMO_RETENTION_DAYS` | No | `30` | Demo accounts (`account_kind="demo"`) are hard-deleted with their submissions and progress this many days after they were created, by the daily beat task `cleanup.purge_demo_users`. Demo accounts are never in research exports, admin submission lists or instructor analytics |
 | `EMBED_TOKEN_SECRET` | No | (derived from `DJANGO_SECRET_KEY`) | Signs embed visitor tokens (HS256, 2 h). Changing it ends every visitor session |
-| `DEMO_SESSIONS_PER_IP_PER_HOUR` | No | `20` | New demo visitor sessions per client IP per hour |
+| `DEMO_SESSIONS_PER_IP_PER_HOUR` | No | `60` | New demo visitor sessions per client IP per hour |
 | `DEMO_SESSIONS_PER_HOUR` | No | `200` | All new demo visitor sessions per hour. Each session creates a user row, so this bounds row growth whatever the client IP |
 | `DEMO_SUBMISSIONS_PER_VISITOR` | No | `30` | Submissions per demo visitor |
-| `DEMO_SUBMISSIONS_PER_IP_PER_DAY` | No | `100` | Demo submissions per client IP per UTC day |
+| `DEMO_SUBMISSIONS_PER_IP_PER_DAY` | No | `300` | Demo submissions per client IP per UTC day |
 | `DEMO_DAILY_SUBMISSION_CAP` | No | `500` | All demo submissions per UTC day (Redis key `demo:subs:<date>`, counted before the submission row is created). Values above 2,000 stop the app from starting |
 | `DEMO_PROBES_PER_VISITOR` | No | `200` | Probes per demo visitor |
 | `DEMO_PROBES_PER_IP_PER_DAY` | No | `600` | Demo probes per client IP per UTC day |

@@ -148,10 +148,10 @@ table with descriptions is in CONFIGURATION.md "Demo queue (embedded demo)".
 | `DEMO_QUEUE_MAX_DEPTH` | `50` | New sessions and submissions get 503 while `LLEN demo` on the broker exceeds this (or Redis is down) |
 | `DEMO_RETENTION_DAYS` | `30` | Age at which the daily beat task `cleanup.purge_demo_users` hard-deletes a demo account. The notice text says 30 days; change both together |
 | `EMBED_TOKEN_SECRET` | derived from `DJANGO_SECRET_KEY` | Token signing key; changing it ends every visitor session. Token lifetime is fixed at 2 h (`EMBED_TOKEN_TTL_SECONDS`) |
-| `DEMO_SESSIONS_PER_IP_PER_HOUR` | `20` | New visitors per client IP per hour |
+| `DEMO_SESSIONS_PER_IP_PER_HOUR` | `60` | New visitors per client IP per hour |
 | `DEMO_SESSIONS_PER_HOUR` | `200` | All new visitors per hour (bounds user-row growth) |
 | `DEMO_SUBMISSIONS_PER_VISITOR` | `30` | Submissions per visitor (24 h) |
-| `DEMO_SUBMISSIONS_PER_IP_PER_DAY` | `100` | Submissions per client IP per UTC day |
+| `DEMO_SUBMISSIONS_PER_IP_PER_DAY` | `300` | Submissions per client IP per UTC day |
 | `DEMO_DAILY_SUBMISSION_CAP` | `500` | All demo submissions per UTC day; values above 2,000 stop the app from starting |
 | `DEMO_PROBES_PER_VISITOR` | `200` | Probes per visitor (24 h) |
 | `DEMO_PROBES_PER_IP_PER_DAY` | `600` | Probes per client IP per UTC day |
@@ -368,11 +368,12 @@ Shared-address run: 19 sessions succeeded and 21 got
   longer than that.
 - **Caps**: a 40 × 3 class uses 120 of the 500 daily submissions; four such
   classes a day exhaust it.
-- **A classroom behind one NAT address cannot run the demo as configured**:
-  only 20 visitors per hour get a session, and 100 submissions per day are
-  shared by the whole room. Raise `DEMO_SESSIONS_PER_IP_PER_HOUR` and
-  `DEMO_SUBMISSIONS_PER_IP_PER_DAY` before a known class session, or accept
-  it. Not measured (no nginx locally) but visible in `nginx/sites-available/app.conf`:
+- **A classroom behind one NAT address shares the per-IP caps**: 60 new
+  visitors per hour and 300 submissions per day for the whole room. That fits
+  one class of about 40; raise `DEMO_SESSIONS_PER_IP_PER_HOUR` and
+  `DEMO_SUBMISSIONS_PER_IP_PER_DAY` for a larger one. The burst test's
+  shared-address run used the earlier defaults (20 and 100) and had 21
+  sessions refused. Not measured (no nginx locally) but visible in `nginx/sites-available/app.conf`:
   `limit_conn addr 10` applies to `/api/` including the SSE streams, so more
   than 10 simultaneously open result streams from one address get 503 from
   nginx during a Java spike.

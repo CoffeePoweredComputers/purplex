@@ -198,9 +198,9 @@ class TestDemoSettings:
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout.strip().splitlines()[-1]) == {
             "DEMO_DAILY_SUBMISSION_CAP": 500,
-            "DEMO_SESSIONS_PER_IP_PER_HOUR": 20,
+            "DEMO_SESSIONS_PER_IP_PER_HOUR": 60,
             "DEMO_SUBMISSIONS_PER_VISITOR": 30,
-            "DEMO_SUBMISSIONS_PER_IP_PER_DAY": 100,
+            "DEMO_SUBMISSIONS_PER_IP_PER_DAY": 300,
             "DEMO_DAILY_PROBE_CAP": 5000,
             "DEMO_MAX_INPUT_BYTES": 4096,
             "EMBED_TOKEN_TTL_SECONDS": 7200,

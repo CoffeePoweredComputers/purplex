@@ -318,12 +318,13 @@ EMBED_TOKEN_TTL_SECONDS = 2 * 60 * 60
 # Demo caps, counted in Redis (rate-limit client, db 2). A cap that is hit
 # answers 429 with code "demo_limit_reached"; if Redis cannot be reached the
 # demo refuses (503) instead of running uncounted. Normal users are unaffected.
-DEMO_SESSIONS_PER_IP_PER_HOUR = config.get_int("DEMO_SESSIONS_PER_IP_PER_HOUR", 20)
+# The per-IP defaults leave room for one classroom behind a shared address.
+DEMO_SESSIONS_PER_IP_PER_HOUR = config.get_int("DEMO_SESSIONS_PER_IP_PER_HOUR", 60)
 # All new demo sessions per hour. Each creates a user row, so this bounds row
 # growth even when the per-IP cap is evaded.
 DEMO_SESSIONS_PER_HOUR = config.get_int("DEMO_SESSIONS_PER_HOUR", 200)
 DEMO_SUBMISSIONS_PER_VISITOR = config.get_int("DEMO_SUBMISSIONS_PER_VISITOR", 30)
-DEMO_SUBMISSIONS_PER_IP_PER_DAY = config.get_int("DEMO_SUBMISSIONS_PER_IP_PER_DAY", 100)
+DEMO_SUBMISSIONS_PER_IP_PER_DAY = config.get_int("DEMO_SUBMISSIONS_PER_IP_PER_DAY", 300)
 # All demo submissions per UTC day. Each one may cost real LLM calls, so the
 # value cannot be raised above DEMO_DAILY_SUBMISSION_CAP_MAX by configuration.
 DEMO_DAILY_SUBMISSION_CAP_MAX = 2000
