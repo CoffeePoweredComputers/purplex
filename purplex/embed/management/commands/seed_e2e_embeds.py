@@ -3,7 +3,7 @@
 Runs AFTER seed_e2e_data, whose problems it embeds. Creates the problem set
 ``e2e-embed`` (linked to no course) holding those problems, and one embed per
 problem with a fixed ``public_id`` the tests know (``e2e-eipl``, ...), plus an
-inactive one. Idempotent.
+inactive one and the SPLICE-mode embeds (``e2e-splice-...``). Idempotent.
 
 Also deletes every demo counter (``demo:*`` in the rate-limit Redis, db 2),
 so each E2E run starts with fresh caps: the per-visitor counters are keyed by
@@ -37,6 +37,12 @@ E2E_EMBEDS = {
     "e2e-c-eipl": ("e2e-c-eipl-1", True),
 }
 
+# SPLICE-mode embeds (e2e/embed/splice.spec.ts): public_id -> problem slug.
+E2E_SPLICE_EMBEDS = {
+    "e2e-splice-debugfix": "e2e-debugfix-1",
+    "e2e-splice-mcq": "e2e-mcq-1",
+}
+
 E2E_EMBED_PROBLEM_SET = "e2e-embed"
 
 
@@ -61,7 +67,9 @@ class Command(BaseCommand):
         except User.DoesNotExist as error:
             raise CommandError("Run create_test_users first.") from error
 
-        slugs = sorted({slug for slug, _ in E2E_EMBEDS.values()})
+        slugs = sorted(
+            {slug for slug, _ in E2E_EMBEDS.values()} | set(E2E_SPLICE_EMBEDS.values())
+        )
         problems = {p.slug: p for p in Problem.objects.filter(slug__in=slugs)}
         missing = [slug for slug in slugs if slug not in problems]
         if missing:
@@ -83,11 +91,18 @@ class Command(BaseCommand):
                 defaults={"order": order},
             )
 
-        for public_id, (slug, active) in E2E_EMBEDS.items():
+        embeds = [
+            (public_id, slug, active, EmbedMode.DEMO)
+            for public_id, (slug, active) in E2E_EMBEDS.items()
+        ] + [
+            (public_id, slug, True, EmbedMode.SPLICE)
+            for public_id, slug in E2E_SPLICE_EMBEDS.items()
+        ]
+        for public_id, slug, active, mode in embeds:
             _, created = Embed.objects.update_or_create(
                 public_id=public_id,
                 defaults={
-                    "mode": EmbedMode.DEMO,
+                    "mode": mode,
                     "problem": problems[slug],
                     "problem_set": problem_set,
                     "active": active,
@@ -97,7 +112,7 @@ class Command(BaseCommand):
             )
             state = "Created" if created else "Updated"
             self.stdout.write(
-                f"  {state} Embed {public_id} -> {slug} (active={active})"
+                f"  {state} Embed {public_id} -> {slug} ({mode}, active={active})"
             )
 
         self._reset_demo_counters()

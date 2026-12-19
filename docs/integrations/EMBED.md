@@ -4,6 +4,9 @@ Purplex problems can be framed by outside web pages. Phase 1 (this document)
 is the **anonymous demo**: any HTTPS site may frame one problem, every visitor
 gets a throwaway account, and their work runs on a separate Celery worker and
 Docker daemon. The feature is off unless `DEMO_EMBED_ENABLED=true`.
+SPLICE embeds (practice level, for SPLICE consumers such as interactive
+textbooks) are the same with a few differences, described in
+[SPLICE.md](SPLICE.md).
 
 Code: `purplex/embed/` (model, session/consent/problem endpoints, token, scope
 gate, demo caps), `purplex/client/embed.html` + `src/embed/` (the page),
@@ -30,7 +33,8 @@ sections "Demo queue (embedded demo)", "Client IP" and "Framing".
 
 1. The host page frames `https://purplex.org/embed/<public_id>/`. Django
    serves the Vite embed entry (`dist/embed.html`) with
-   `Content-Security-Policy: frame-ancestors https:` and no `X-Frame-Options`;
+   `Content-Security-Policy: frame-ancestors https:` (`https: http:` for a
+   SPLICE embed) and no `X-Frame-Options`;
    every other route still forbids framing. nginx serves it from its own
    `location /embed/`.
 2. The page shows a notice ("sent to an AI service, not used for research,
@@ -63,15 +67,15 @@ Django admin, `https://purplex.org/django-admin/embed/embed/` → **Add**:
 
 | Field | Value |
 |---|---|
-| Mode | `Anonymous demo` (the only implemented mode) |
+| Mode | `Anonymous demo`, or `SPLICE` for a SPLICE consumer ([SPLICE.md](SPLICE.md)); `PrairieLearn` and `LTI 1.3` are not implemented (their visitors are refused) |
 | Problem | the problem to show (raw id field) |
 | Problem set | a set that **contains** that problem. Required for a demo: every submission row needs a problem set. Use a dedicated set linked to no course (for example "Demo embeds"), so demo rows never sit in a course's problem set |
 | Active | on |
 | Label | where it is used (notes) |
 
 `public_id` is generated (22 random characters) and shown after saving. The
-admin refuses a demo embed without a problem set or with a set that does not
-contain the problem.
+admin refuses a demo or SPLICE embed without a problem set or with a set
+that does not contain the problem.
 
 **Revoking:** untick **Active**. Every token issued for the embed stops
 working on its next request, and `/embed/<public_id>/` answers 404.
@@ -164,14 +168,18 @@ fresh `message_id`.
 
 | `subject` | When | Other fields |
 |---|---|---|
-| `SPLICE.getState` | once on start; never waited on | — |
+| `SPLICE.getState` | once at load (before Start); never waited on | — |
 | `lti.frameResize` | once, at load (before Start); never again | `height` (px): `?height=` or 560 |
 | `SPLICE.sendEvent` | `loaded`, `submitted`, `graded` | `name`, `data` (`{problem_type}` for loaded/submitted, `{score}` (0..100) for graded) |
-| `SPLICE.reportScoreAndState` | after every graded submission | `score` (0..1), `state` = `{problem_type, is_correct, completion_status}` |
+| `SPLICE.reportScoreAndState` | after every graded submission | `score` (0..1), `state` = `{v: 1, problem, problem_type, is_correct, completion_status, answer}` ([SPLICE.md, State round-trip](SPLICE.md#state-round-trip)) |
 
 The page accepts exactly one incoming message: a `SPLICE.getState.response`
 from `window.parent` whose `message_id` matches its own pending `getState`.
-Phase 1 stores the state and does nothing else with it.
+When its `state` is a version 1 state for this problem, the student's last
+answer goes back into the untouched answer input, whenever the reply arrives
+(SPLICE.md). The message-by-message comparison with the SPLICE specification,
+including the one deliberate deviation (`lti.frameResize` without `width`),
+is in [SPLICE.md](SPLICE.md#protocol-message-by-message).
 
 ## Settings
 
@@ -500,7 +508,7 @@ analytics exclude demo accounts too.
 ## Manual browser checklist
 
 Automated coverage: Chromium and Firefox (third-party cookies blocked) per PR
-in `e2e/embed/`, WebKit not per PR. Do these by hand before switching on and
+in `e2e/embed/` (host profiles `demo` and `splice-mock`), WebKit not per PR. Do these by hand before switching on and
 after any change to the embed page, on a **real foreign-origin HTTPS host
 page** (not purplex.org), for example a GitHub Pages or any static HTTPS site
 you control, holding the snippet with `embed.js` and a listener that writes

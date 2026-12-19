@@ -7,6 +7,7 @@ import time
 
 import jwt
 import pytest
+from django.core.exceptions import ValidationError
 
 from purplex.embed.services import session_service, token_service
 from purplex.embed.services.token_service import InvalidEmbedToken
@@ -104,9 +105,31 @@ class TestTokenService:
 
 
 @pytest.mark.django_db
+class TestEmbedClean:
+    """The admin's check: a demo or SPLICE embed records submissions under a
+    problem set that contains its problem."""
+
+    @pytest.mark.parametrize("mode", ["demo", "splice"])
+    def test_anonymous_modes_need_a_problem_set(self, mode):
+        embed = EmbedFactory(mode=mode)
+        embed.full_clean()
+        embed.problem_set = None
+        with pytest.raises(ValidationError, match="needs a problem set"):
+            embed.full_clean()
+
+    @pytest.mark.parametrize("mode", ["demo", "splice"])
+    def test_the_problem_set_must_contain_the_problem(self, mode):
+        embed = EmbedFactory(mode=mode)
+        embed.problem_set = EmbedFactory().problem_set
+        with pytest.raises(ValidationError, match="does not contain"):
+            embed.full_clean()
+
+
+@pytest.mark.django_db
 class TestAuthenticate:
-    def test_valid_token_gives_user_and_scope(self):
-        embed = EmbedFactory()
+    @pytest.mark.parametrize("mode", ["demo", "splice"])
+    def test_valid_token_gives_user_and_scope(self, mode):
+        embed = EmbedFactory(mode=mode)
         user, token = visitor(embed)
 
         authed, scope = session_service.authenticate(token)
@@ -116,7 +139,7 @@ class TestAuthenticate:
         assert scope.problem_slug == embed.problem.slug
         assert scope.problem_id == embed.problem_id
         assert scope.user_id == user.id
-        assert scope.mode == "demo"
+        assert scope.mode == mode
 
     def test_inactive_embed_revokes_tokens(self):
         embed = EmbedFactory()

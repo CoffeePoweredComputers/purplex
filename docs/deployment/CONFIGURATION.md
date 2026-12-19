@@ -298,7 +298,8 @@ Production refuses to start with the demo on and `TRUSTED_PROXY_MODE=x-forwarded
 Every response forbids framing (`X-Frame-Options: DENY` from Django, `SAMEORIGIN`
 from nginx), except `/embed/<public_id>/`: Django sends no `X-Frame-Options` and a
 `Content-Security-Policy` with `frame-ancestors https:` (plus
-`http://localhost:*` and `http://127.0.0.1:*` when `DEBUG`), and nginx serves it
+`http://localhost:*` and `http://127.0.0.1:*` when `DEBUG`; `https: http:` for
+an embed in SPLICE mode, see `docs/integrations/SPLICE.md`), and nginx serves it
 from `location /embed/` without `X-Frame-Options`. No site-wide CSP is sent
 (`CONTENT_SECURITY_POLICY` is unset; see the comment in
 `purplex/settings/production.py`).

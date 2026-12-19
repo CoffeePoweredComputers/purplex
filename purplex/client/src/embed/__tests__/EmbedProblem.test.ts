@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
 import DOMPurify from 'dompurify'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { h } from 'vue'
+import { h, nextTick, ref, type Ref } from 'vue'
 import { testI18n } from '@/test/setup'
 import embedMessages from '@/i18n/locales/en/embed.json'
 import EmbedProblem from '../EmbedProblem.vue'
@@ -18,9 +18,10 @@ const InputStub = {
   name: 'InputSelector',
   props: { modelValue: { type: String, default: '' } },
   emits: ['update:modelValue', 'submit'],
-  render(this: { $emit: (event: string, ...args: unknown[]) => void }) {
+  render(this: { modelValue: string; $emit: (event: string, ...args: unknown[]) => void }) {
     return h('button', {
       class: 'submit-stub',
+      'data-value': this.modelValue,
       onClick: () => {
         this.$emit('update:modelValue', '  adds two numbers  ')
         this.$emit('submit')
@@ -63,8 +64,12 @@ const PROBLEM = {
   feedback_config: {},
 }
 
-function mountProblem(problem: object = PROBLEM, feedbackStub: object = FeedbackStub) {
-  const bridge = { reportScore: vi.fn(), sendEvent: vi.fn() }
+function mountProblem(
+  problem: object = PROBLEM,
+  feedbackStub: object = FeedbackStub,
+  hostState: Ref<unknown> = ref(null)
+) {
+  const bridge = { reportScore: vi.fn(), sendEvent: vi.fn(), hostState }
   const wrapper = mount(EmbedProblem, {
     props: { problem: problem as never, bridge },
     global: {
@@ -352,6 +357,64 @@ describe('EmbedProblem', () => {
       expect(shown(wrapper, '#embed-pane-results')).toBe(true)
       expect(shown(wrapper, '#embed-pane-problem')).toBe(false)
       expect(wrapper.find('#embed-tab-results').attributes('aria-selected')).toBe('true')
+    })
+  })
+
+  describe('answer kept by a SPLICE host (SPLICE.getState.response)', () => {
+    const stored = (answer: string, extra: object = {}) => ({
+      v: 1,
+      problem: 'explain-me',
+      problem_type: 'eipl',
+      is_correct: false,
+      completion_status: 'partial',
+      answer,
+      ...extra,
+    })
+    const value = (wrapper: ReturnType<typeof mountProblem>['wrapper']) =>
+      wrapper.find('.submit-stub').attributes('data-value')
+
+    it('puts the stored answer back when the state is there at mount', () => {
+      const { wrapper } = mountProblem(PROBLEM, FeedbackStub, ref(stored('adds a and b')))
+      expect(value(wrapper)).toBe('adds a and b')
+    })
+
+    it('puts it back when the reply arrives after the problem rendered', async () => {
+      const hostState = ref<unknown>(null)
+      const { wrapper } = mountProblem(PROBLEM, FeedbackStub, hostState)
+      expect(value(wrapper)).toBe('')
+      hostState.value = JSON.stringify(stored('late answer'))
+      await nextTick()
+      expect(value(wrapper)).toBe('late answer')
+    })
+
+    it('replaces the untouched starting code of a Debug-fix problem', async () => {
+      const hostState = ref<unknown>(null)
+      const debugFix = { ...PROBLEM, problem_type: 'debug_fix', input_config: { initial_code: 'buggy' } }
+      const { wrapper } = mountProblem(debugFix, FeedbackStub, hostState)
+      await wrapper.findComponent({ name: 'InputSelector' }).vm.$emit('update:modelValue', 'buggy')
+      hostState.value = stored('fixed', { problem_type: 'debug_fix' })
+      await nextTick()
+      expect(value(wrapper)).toBe('fixed')
+    })
+
+    it('never overwrites what the visitor already typed', async () => {
+      const hostState = ref<unknown>(null)
+      const { wrapper } = mountProblem(PROBLEM, FeedbackStub, hostState)
+      await wrapper.findComponent({ name: 'InputSelector' }).vm.$emit('update:modelValue', 'my own words')
+      hostState.value = stored('stored answer')
+      await nextTick()
+      expect(value(wrapper)).toBe('my own words')
+    })
+
+    it.each([
+      ['another problem', stored('x', { problem: 'other-problem' })],
+      ['another type', stored('x', { problem_type: 'prompt' })],
+      ['another version', stored('x', { v: 2 })],
+      ['no answer', stored('x', { answer: null })],
+      ['not a state', 'not json'],
+    ])('ignores a state of %s', (_label, state) => {
+      const { wrapper } = mountProblem(PROBLEM, FeedbackStub, ref(state))
+      expect(value(wrapper)).toBe('')
     })
   })
 })

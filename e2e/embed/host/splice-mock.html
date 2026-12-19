@@ -1,0 +1,112 @@
+<!doctype html>
+<!--
+  Host profile "splice-mock": a page that behaves like a SPLICE consumer
+  (a textbook or course page speaking the SPLICE iframe protocol,
+  https://cssplice.org/slcp/iframe-protocol-specification.html), not like
+  the demo snippet: it does NOT load embed.js. It
+  - answers SPLICE.getState with SPLICE.getState.response {message_id (the
+    request's), state}: the state it stored for this embed, or null;
+  - stores the `state` of every SPLICE.reportScoreAndState (localStorage of
+    this host origin, one key per embed), so a reload replays it;
+  - grows the iframe on lti.frameResize when it is shorter, as the
+    specification's implementation notes say.
+  Messages are taken only from the iframe's own window (event.source matched
+  against contentWindow, as the specification recommends) and from the
+  Purplex origin; replies go to event.source with target origin "*".
+
+  Query: ?embed=<public_id>[&app=<Purplex origin>][&hold=1]
+  - hold=1: keep the getState reply until the test calls
+    window.__releaseGetState(), to prove the embed renders without it and
+    applies it whenever it comes.
+
+  window.__host for the tests:
+  - scores: {score, state} of every SPLICE.reportScoreAndState
+  - subjects: subject of every message the iframe posted
+  - getStateRequests: every SPLICE.getState message received
+  - replies: every SPLICE.getState.response sent
+  - messages: every message the iframe posted, as received
+  - loads: how many times the iframe fired its load event
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Embed host: splice-mock</title>
+  <style>
+    body { margin: 16px; font-family: sans-serif; }
+    iframe { display: block; width: 100%; border: 0; outline: 1px solid; }
+  </style>
+</head>
+<body>
+  <h1>Host page (SPLICE consumer mock)</h1>
+  <div id="slot"></div>
+  <p id="below">Text below the embed.</p>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var app = params.get('app') || 'http://localhost:5173';
+      var embed = params.get('embed') || '';
+      var hold = params.get('hold') === '1';
+      var storeKey = 'splice-mock:state:' + embed;
+
+      window.__host = {
+        scores: [], subjects: [], getStateRequests: [], replies: [], messages: [], loads: 0
+      };
+
+      function storedState() {
+        var raw = localStorage.getItem(storeKey);
+        return raw === null ? null : JSON.parse(raw);
+      }
+
+      var held = [];
+      function reply(source, request) {
+        var response = {
+          subject: 'SPLICE.getState.response',
+          message_id: request.message_id,
+          state: storedState()
+        };
+        window.__host.replies.push(response);
+        source.postMessage(response, '*');
+      }
+      window.__releaseGetState = function () {
+        var pending = held;
+        held = [];
+        pending.forEach(function (entry) { reply(entry.source, entry.request); });
+        hold = false;
+      };
+
+      var frame = document.createElement('iframe');
+      frame.id = 'purplex-embed';
+      frame.title = 'Purplex problem';
+      frame.addEventListener('load', function () { window.__host.loads += 1; });
+
+      window.addEventListener('message', function (event) {
+        if (event.origin !== app || event.source !== frame.contentWindow) { return; }
+        var data = event.data;
+        if (!data || typeof data.subject !== 'string') { return; }
+        window.__host.subjects.push(data.subject);
+        window.__host.messages.push(data);
+
+        if (data.subject === 'SPLICE.getState') {
+          window.__host.getStateRequests.push(data);
+          if (hold) {
+            held.push({ source: event.source, request: data });
+          } else {
+            reply(event.source, data);
+          }
+        } else if (data.subject === 'SPLICE.reportScoreAndState') {
+          window.__host.scores.push({ score: data.score, state: data.state });
+          localStorage.setItem(storeKey, JSON.stringify(data.state));
+        } else if (data.subject === 'lti.frameResize') {
+          var height = Number(data.height);
+          if (isFinite(height) && height > frame.getBoundingClientRect().height) {
+            frame.style.height = Math.ceil(height) + 'px';
+          }
+        }
+      });
+
+      frame.src = app + '/embed/' + encodeURIComponent(embed) + '/';
+      document.getElementById('slot').appendChild(frame);
+    })();
+  </script>
+</body>
+</html>

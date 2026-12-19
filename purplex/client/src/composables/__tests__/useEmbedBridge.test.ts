@@ -116,6 +116,24 @@ describe('useEmbedBridge', () => {
     expect(bridge.hostState.value).toBeNull()
   })
 
+  it('keeps a state the host hands back as a JSON string, and null as no state', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win })
+    const requestId = frame.posted()[0].message_id
+    frame.deliver({ subject: SPLICE_GET_STATE_RESPONSE, message_id: requestId, state: '{"a":1}' })
+    expect(bridge.hostState.value).toBe('{"a":1}')
+
+    const other = makeFramedWindow()
+    const empty = useEmbedBridge({ win: other.win })
+    other.deliver({
+      subject: SPLICE_GET_STATE_RESPONSE,
+      message_id: other.posted()[0].message_id,
+      state: null,
+      user_id: 'someone',
+    })
+    expect(empty.hostState.value).toBeNull()
+  })
+
   it('ignores messages from sources other than window.parent', () => {
     const frame = makeFramedWindow()
     const bridge = useEmbedBridge({ win: frame.win })
