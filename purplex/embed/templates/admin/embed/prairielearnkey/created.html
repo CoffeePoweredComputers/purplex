@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block title %}PrairieLearn key created{% endblock %}
+{% block content %}
+<h1>PrairieLearn key created</h1>
+<p>Copy the secret now. It is shown <strong>only on this page</strong>; Purplex never shows it again.
+Store it where students cannot read it (for example the PrairieLearn course's <code>serverFilesCourse/</code>), never in client files or a question's HTML.</p>
+<table>
+  <tr><th scope="row">Integration</th><td>{{ key.integration }}</td></tr>
+  <tr><th scope="row">Key id (<code>kid</code>)</th><td><code>{{ key.key_id }}</code></td></tr>
+  <tr><th scope="row">Secret</th><td><code>{{ key.secret }}</code></td></tr>
+</table>
+<p>Rotating: give the new key to the course, check new launches use it (the launches list shows the key), then untick <em>Active</em> on the old key.</p>
+<p><a href="{{ changelist_url }}">Back to the keys</a></p>
+{% endblock %}

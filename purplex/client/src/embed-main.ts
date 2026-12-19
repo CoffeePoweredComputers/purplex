@@ -6,7 +6,8 @@
  * every API call and to the SSE token request by the embed session.
  * The theme follows the host (`?theme=`) or the visitor's system, never the
  * choice saved by the app; the frame height comes from `?height=`
- * (embedLayout.ts).
+ * (embedLayout.ts). A PrairieLearn embed is marked by the server with
+ * <meta name="purplex-embed-mode" content="pl"> (purplex/embed/views.py).
  */
 import { createApp } from 'vue'
 import './style.css'
@@ -29,12 +30,23 @@ i18n.global.mergeLocaleMessage('en', embedMessages)
 
 setPageTheme(themeFromSearch(window.location.search) ?? 'auto')
 
-const session = createEmbedSession({ publicId: publicIdFromPath(window.location.pathname) })
+/** "pl" when the server marked the page as a PrairieLearn embed. */
+function modeFromPage(): 'demo' | 'pl' {
+  const meta = document.querySelector('meta[name="purplex-embed-mode"]')
+  return meta?.getAttribute('content') === 'pl' ? 'pl' : 'demo'
+}
+
+const mode = modeFromPage()
+const session = createEmbedSession({
+  publicId: publicIdFromPath(window.location.pathname),
+  identified: mode === 'pl',
+})
 session.install()
 setSSETokenSource(session.sseToken)
 
 createApp(EmbedApp, {
   session,
+  mode,
   frameHeight: frameHeightFromSearch(window.location.search),
 })
   .use(i18n)

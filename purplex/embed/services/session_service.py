@@ -10,8 +10,8 @@ from typing import Any
 
 from django.conf import settings
 
-from purplex.embed.models import ANONYMOUS_MODES
-from purplex.embed.repositories import EmbedRepository
+from purplex.embed.models import ANONYMOUS_MODES, EmbedMode
+from purplex.embed.repositories import EmbedRepository, PrairieLearnRepository
 from purplex.problems_app.repositories import ProblemRepository
 from purplex.problems_app.services.demo_queue_service import demo_queue_is_healthy
 from purplex.problems_app.services.student_service import StudentService
@@ -36,6 +36,13 @@ class EmbedScope:
     # Where the visitor's submissions are recorded (never chosen by them).
     problem_set_slug: str
     user_id: int
+    # The verified PrairieLearn launch (PL mode only), else None.
+    launch_id: int | None = None
+
+    @property
+    def anonymous(self) -> bool:
+        """A demo or SPLICE visitor: demo caps, queue and limits apply."""
+        return self.mode in ANONYMOUS_MODES
 
 
 class EmbedNotFound(EmbedRefusal):
@@ -60,6 +67,34 @@ def is_embed_account(user) -> bool:
     profile = getattr(user, "profile", None)
     kind = getattr(profile, "account_kind", AccountKind.FIREBASE)
     return kind != AccountKind.FIREBASE
+
+
+def is_anonymous_account(user) -> bool:
+    """Whether ``user`` is an anonymous (demo or SPLICE) embed visitor."""
+    from purplex.users_app.models import AccountKind
+
+    profile = getattr(user, "profile", None)
+    return getattr(profile, "account_kind", None) == AccountKind.DEMO
+
+
+def start_session(public_id: Any, launch: Any, client_ip: str) -> dict[str, Any]:
+    """Start a visit of embed ``public_id``: an identified session from a
+    signed launch for a PrairieLearn embed, else an anonymous demo session.
+
+    Raises:
+        EmbedRefusal: See ``start_demo_session`` and
+            ``prairielearn_service.start_session``.
+    """
+    from . import prairielearn_service
+
+    embed = (
+        EmbedRepository.get_active_by_public_id(public_id)
+        if isinstance(public_id, str) and public_id
+        else None
+    )
+    if embed is not None and embed.mode == EmbedMode.PL:
+        return prairielearn_service.start_session(embed, launch)
+    return start_demo_session(public_id, client_ip)
 
 
 def start_demo_session(public_id: Any, client_ip: str) -> dict[str, Any]:
@@ -111,18 +146,37 @@ def authenticate(token: str) -> tuple[Any, EmbedScope]:
 
     Raises:
         InvalidEmbedToken: Bad signature, expired, embed inactive or no longer
-            a demo or SPLICE embed of that problem, or the user deleted or not an embed
-            account.
+            of that mode and problem, the user deleted or not an embed account
+            of that kind, or (PrairieLearn) the integration, key or launch no
+            longer valid or PRAIRIELEARN_EMBED_ENABLED off.
     """
+    from purplex.users_app.models import AccountKind
+
     claims = token_service.decode(token)
     embed = EmbedRepository.get_active_by_public_id(claims["embed"])
-    if embed is None or embed.mode not in ANONYMOUS_MODES or embed.problem_set is None:
+    if embed is None or embed.problem_set is None:
         raise InvalidEmbedToken("Embed inactive or unknown")
+    # A demo token stays valid when the embed switches between demo and
+    # SPLICE (both anonymous), never across the anonymous/identified line.
+    if (claims["scope"].get("mode") == EmbedMode.PL) != (embed.mode == EmbedMode.PL):
+        raise InvalidEmbedToken("Embed changed mode")
     if embed.problem.slug != claims["scope"]["problem"]:
         raise InvalidEmbedToken("Embed now points at another problem")
     user = UserRepository.get_with_profile(int(claims["sub"]))
-    if user is None or not user.is_active or not is_embed_account(user):
+    if user is None or not user.is_active:
         raise InvalidEmbedToken("Visitor account gone")
+
+    launch_id = None
+    if embed.mode in ANONYMOUS_MODES:
+        if not is_anonymous_account(user):
+            raise InvalidEmbedToken("Visitor account gone")
+    elif embed.mode == EmbedMode.PL:
+        profile = getattr(user, "profile", None)
+        if getattr(profile, "account_kind", None) != AccountKind.PL:
+            raise InvalidEmbedToken("Visitor account gone")
+        launch_id = _pl_launch_of(claims, embed, user)
+    else:
+        raise InvalidEmbedToken("Embed inactive or unknown")
     return user, EmbedScope(
         public_id=embed.public_id,
         mode=embed.mode,
@@ -130,7 +184,31 @@ def authenticate(token: str) -> tuple[Any, EmbedScope]:
         problem_slug=embed.problem.slug,
         problem_set_slug=embed.problem_set.slug,
         user_id=user.id,
+        launch_id=launch_id,
     )
+
+
+def _pl_launch_of(claims: dict[str, Any], embed, user) -> int:
+    """The launch id of a PrairieLearn visitor token that is still valid."""
+    integration = embed.pl_integration
+    if (
+        not settings.PRAIRIELEARN_EMBED_ENABLED
+        or integration is None
+        or not integration.active
+    ):
+        raise InvalidEmbedToken("PrairieLearn embeds are off")
+    launch_id = claims["scope"].get("launch")
+    if not isinstance(launch_id, int) or isinstance(launch_id, bool):
+        raise InvalidEmbedToken("Malformed claims")
+    launch = PrairieLearnRepository.get_launch(launch_id, user.id)
+    if (
+        launch is None
+        or launch.embed_id != embed.id
+        or not launch.key.active
+        or launch.key.integration_id != integration.id
+    ):
+        raise InvalidEmbedToken("Launch no longer valid")
+    return launch.id
 
 
 def embed_scope_of(request) -> EmbedScope | None:
@@ -172,7 +250,9 @@ def check_submission_request(scope: EmbedScope, data: Any) -> None:
 
     Raises:
         EmbedInputRejected: Another problem, or a course/problem set given.
-        EmbedInputTooLarge: The answer exceeds DEMO_MAX_INPUT_BYTES.
+        EmbedInputTooLarge: The answer exceeds DEMO_MAX_INPUT_BYTES (demo and
+            SPLICE visitors only; an identified PrairieLearn student has the
+            normal limits).
     """
     if not hasattr(data, "get"):
         raise EmbedInputRejected("Invalid submission")
@@ -181,6 +261,8 @@ def check_submission_request(scope: EmbedScope, data: Any) -> None:
     for field in _CONTEXT_FIELDS:
         if data.get(field) not in (None, ""):
             raise EmbedInputRejected(f"{field} is not allowed in an embed")
+    if not scope.anonymous:
+        return
     raw_input = data.get("raw_input", data.get("user_prompt", ""))
     if len(str(raw_input).encode("utf-8")) > settings.DEMO_MAX_INPUT_BYTES:
         raise EmbedInputTooLarge(

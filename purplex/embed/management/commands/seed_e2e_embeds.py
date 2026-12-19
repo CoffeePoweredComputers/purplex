@@ -43,6 +43,21 @@ E2E_SPLICE_EMBEDS = {
     "e2e-splice-mcq": "e2e-mcq-1",
 }
 
+# PrairieLearn-mode embeds (e2e/embed/prairielearn.spec.ts): public_id ->
+# problem slug.
+E2E_PL_EMBEDS = {
+    "e2e-pl-debugfix": "e2e-debugfix-1",
+    "e2e-pl-eipl": "e2e-eipl-1",
+}
+# The pl-mock host page (e2e/embed/host/pl-mock.html) is the only origin that
+# may frame them. The key is for the local/CI test stack only: this command
+# refuses to run outside development.
+E2E_PL_ORIGIN = "http://127.0.0.1:9000"
+E2E_PL_KEY_ID = "e2e-pl-key"
+E2E_PL_SECRET = (
+    "e2e-only-prairielearn-secret-not-for-production"  # pragma: allowlist secret
+)
+
 E2E_EMBED_PROBLEM_SET = "e2e-embed"
 
 
@@ -55,7 +70,12 @@ class Command(BaseCommand):
 
         from django.contrib.auth.models import User
 
-        from purplex.embed.models import Embed, EmbedMode
+        from purplex.embed.models import (
+            Embed,
+            EmbedMode,
+            PrairieLearnIntegration,
+            PrairieLearnKey,
+        )
         from purplex.problems_app.models import (
             Problem,
             ProblemSet,
@@ -68,7 +88,9 @@ class Command(BaseCommand):
             raise CommandError("Run create_test_users first.") from error
 
         slugs = sorted(
-            {slug for slug, _ in E2E_EMBEDS.values()} | set(E2E_SPLICE_EMBEDS.values())
+            {slug for slug, _ in E2E_EMBEDS.values()}
+            | set(E2E_SPLICE_EMBEDS.values())
+            | set(E2E_PL_EMBEDS.values())
         )
         problems = {p.slug: p for p in Problem.objects.filter(slug__in=slugs)}
         missing = [slug for slug in slugs if slug not in problems]
@@ -91,13 +113,38 @@ class Command(BaseCommand):
                 defaults={"order": order},
             )
 
-        embeds = [
-            (public_id, slug, active, EmbedMode.DEMO)
-            for public_id, (slug, active) in E2E_EMBEDS.items()
-        ] + [
-            (public_id, slug, True, EmbedMode.SPLICE)
-            for public_id, slug in E2E_SPLICE_EMBEDS.items()
-        ]
+        integration, _ = PrairieLearnIntegration.objects.update_or_create(
+            name="E2E PrairieLearn",
+            defaults={
+                "allowed_origins": E2E_PL_ORIGIN,
+                "active": True,
+                "created_by": admin,
+            },
+        )
+        PrairieLearnKey.objects.update_or_create(
+            key_id=E2E_PL_KEY_ID,
+            defaults={
+                "integration": integration,
+                "secret": E2E_PL_SECRET,
+                "label": "E2E",
+                "active": True,
+            },
+        )
+
+        embeds = (
+            [
+                (public_id, slug, active, EmbedMode.DEMO)
+                for public_id, (slug, active) in E2E_EMBEDS.items()
+            ]
+            + [
+                (public_id, slug, True, EmbedMode.SPLICE)
+                for public_id, slug in E2E_SPLICE_EMBEDS.items()
+            ]
+            + [
+                (public_id, slug, True, EmbedMode.PL)
+                for public_id, slug in E2E_PL_EMBEDS.items()
+            ]
+        )
         for public_id, slug, active, mode in embeds:
             _, created = Embed.objects.update_or_create(
                 public_id=public_id,
@@ -105,6 +152,7 @@ class Command(BaseCommand):
                     "mode": mode,
                     "problem": problems[slug],
                     "problem_set": problem_set,
+                    "pl_integration": integration if mode == EmbedMode.PL else None,
                     "active": active,
                     "label": "E2E",
                     "created_by": admin,

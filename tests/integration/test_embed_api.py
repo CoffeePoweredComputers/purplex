@@ -188,7 +188,7 @@ class TestSessionEndpoint:
         embed = EmbedFactory()
         response = APIClient().post(
             SESSION_URL,
-            {"public_id": embed.public_id, "pad": "x" * 2000},
+            {"public_id": embed.public_id, "pad": "x" * 7000},
             format="json",
         )
         assert response.status_code == 413

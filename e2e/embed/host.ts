@@ -17,14 +17,15 @@ import { expect, Frame, Page } from '@playwright/test';
  * iframe with id "purplex-embed", and records what it receives in
  * window.__host. Add a profile by adding its page and its name below.
  *
- * Profiles: "demo" (the documented snippet with embed.js) and "splice-mock"
+ * Profiles: "demo" (the documented snippet with embed.js), "splice-mock"
  * (a SPLICE consumer: answers getState, stores reportScoreAndState and
- * replays it on reload; no embed.js).
+ * replays it on reload; no embed.js) and "pl-mock" (a PrairieLearn question
+ * page: hands the embed a signed launch, records score tokens).
  */
 export const APP_ORIGIN = 'http://localhost:5173';
 export const HOST_ORIGIN = 'http://127.0.0.1:9000';
 
-export type HostProfile = 'demo' | 'splice-mock';
+export type HostProfile = 'demo' | 'splice-mock' | 'pl-mock';
 
 /** Embeds seeded by `python manage.py seed_e2e_embeds` (public ids). */
 export const EMBEDS = {
@@ -37,6 +38,9 @@ export const EMBEDS = {
   // SPLICE-mode embeds (anonymous like the demo; may be framed over http).
   spliceDebugfix: 'e2e-splice-debugfix',
   spliceMcq: 'e2e-splice-mcq',
+  // PrairieLearn-mode embeds (identified; framed only by the pl-mock origin).
+  plDebugfix: 'e2e-pl-debugfix',
+  plEipl: 'e2e-pl-eipl',
 } as const;
 
 /** The embed's default frame height (purplex/client/src/embed/embedLayout.ts). */
@@ -53,6 +57,8 @@ export interface HostRecord {
   scores: HostScore[];
   subjects: string[];
   loads: number;
+  /** pl-mock only: launches handed to the iframe. */
+  launches?: number;
   /** splice-mock only (e2e/embed/host/splice-mock.html). */
   getStateRequests?: Array<Record<string, unknown>>;
   replies?: Array<Record<string, unknown>>;
@@ -69,6 +75,8 @@ export interface HostOptions {
   frameHeight?: number;
   /** The iframe's width in px (default: the page width). */
   frameWidth?: number;
+  /** pl-mock: the signed launch, passed in the URL fragment (never sent). */
+  launch?: string;
 }
 
 /** URL of a host profile page framing embed `publicId`. */
@@ -86,7 +94,8 @@ export function hostUrl(profile: HostProfile, publicId: string, options: HostOpt
   if (options.hold) {
     query.set('hold', '1');
   }
-  return `${HOST_ORIGIN}/${profile}.html?${query}`;
+  const fragment = options.launch ? `#${new URLSearchParams({ launch: options.launch })}` : '';
+  return `${HOST_ORIGIN}/${profile}.html?${query}${fragment}`;
 }
 
 /** The embed iframe element on the host page. */

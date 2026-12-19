@@ -35,9 +35,18 @@
  *   expected shape, and only as a reply to our own pending `getState`.
  * - When the page is not framed every method is a no-op.
  * - Outgoing messages use target origin `*`: a demo embed may sit on any site,
- *   so the parent origin is unknown. Nothing secret is sent. A later phase adds
- *   a signed `score_token` (PrairieLearn); hosts that do not know the field
- *   ignore it, so adding it breaks no host.
+ *   so the parent origin is unknown. Nothing secret is sent.
+ *
+ * PrairieLearn embeds (`acceptLaunch`): the host (the pl-purplex element's
+ * page) hands the page its signed launch with `purplex.launch`
+ * {subject, launch}, from `window.parent`, at any time (typically in reply to
+ * `SPLICE.getState`). The first well-formed one is kept (`launch`), later
+ * ones are ignored, and from then on every message goes only to the origin
+ * that sent it (`targetOrigin`), never `*`: `SPLICE.reportScoreAndState`
+ * then carries a signed `score_token` that only that page should see. The
+ * launch is trusted for its signature (checked by the server), not for the
+ * origin it came from; CSP frame-ancestors already limits who the parent
+ * can be. Hosts that do not know `score_token` ignore it.
  */
 import { getCurrentScope, onScopeDispose, readonly, ref, type Ref } from 'vue'
 import { log } from '../utils/logger'
@@ -47,6 +56,10 @@ export const SPLICE_GET_STATE_RESPONSE = 'SPLICE.getState.response'
 export const SPLICE_REPORT_SCORE_AND_STATE = 'SPLICE.reportScoreAndState'
 export const SPLICE_SEND_EVENT = 'SPLICE.sendEvent'
 export const LTI_FRAME_RESIZE = 'lti.frameResize'
+/** PrairieLearn host → embed: the signed launch (pl_protocol.py). */
+export const PURPLEX_LAUNCH = 'purplex.launch'
+/** Longest launch accepted (pl_protocol.MAX_TOKEN_CHARS). */
+export const MAX_LAUNCH_CHARS = 4096
 
 /** Lifecycle events the embed reports with `SPLICE.sendEvent`. */
 export type EmbedLifecycleEvent = 'loaded' | 'submitted' | 'graded'
@@ -72,6 +85,8 @@ export interface ReportScoreOptions {
 export interface EmbedBridgeOptions {
   /** The iframe's window; defaults to the global `window`. For tests. */
   win?: Window
+  /** Accept a `purplex.launch` from the host (PrairieLearn embeds). */
+  acceptLaunch?: boolean
 }
 
 export interface EmbedBridge {
@@ -82,6 +97,8 @@ export interface EmbedBridge {
    * string, unchecked: see embedState.ts); null until one arrives.
    */
   readonly hostState: Readonly<Ref<unknown>>
+  /** The launch from `purplex.launch` (acceptLaunch only); null until one arrives. */
+  readonly launch: Readonly<Ref<string | null>>
   reportScore: (earned: number, possible: number, options?: ReportScoreOptions) => void
   sendEvent: (name: EmbedLifecycleEvent, data?: EmbedBridgeState) => void
   /** Ask the host for this frame height (lti.frameResize). Sent at most once. */
@@ -120,6 +137,9 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
   const win = options.win ?? window
   const framed = isFramed(win)
   const hostState = ref<unknown>(null)
+  const launch = ref<string | null>(null)
+  const acceptLaunch = options.acceptLaunch === true
+  let targetOrigin = '*'
   let heightRequested = false
   let pendingGetStateId: string | null = null
   let disposed = false
@@ -129,15 +149,31 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
       return
     }
     try {
-      win.parent.postMessage(message, '*')
+      win.parent.postMessage(message, targetOrigin)
     } catch (error) {
       // Never let a host problem break the page.
       log.warn('Embed bridge: postMessage failed', { subject: message.subject, error })
     }
   }
 
+  function takeLaunch(event: MessageEvent, msg: Record<string, unknown>): void {
+    const value = msg.launch
+    if (
+      launch.value !== null ||
+      typeof value !== 'string' ||
+      value === '' ||
+      value.length > MAX_LAUNCH_CHARS ||
+      typeof event.origin !== 'string' ||
+      !/^https?:\/\//.test(event.origin)
+    ) {
+      return
+    }
+    targetOrigin = event.origin
+    launch.value = value
+  }
+
   function onMessage(event: MessageEvent): void {
-    if (event.source !== win.parent || pendingGetStateId === null) {
+    if (event.source !== win.parent) {
       return
     }
     const data: unknown = event.data
@@ -145,6 +181,13 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
       return
     }
     const msg = data as Record<string, unknown>
+    if (acceptLaunch && msg.subject === PURPLEX_LAUNCH) {
+      takeLaunch(event, msg)
+      return
+    }
+    if (pendingGetStateId === null) {
+      return
+    }
     if (msg.subject !== SPLICE_GET_STATE_RESPONSE || msg.message_id !== pendingGetStateId) {
       return
     }
@@ -204,6 +247,7 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
   return {
     framed,
     hostState: readonly(hostState),
+    launch: readonly(launch),
     reportScore,
     sendEvent,
     requestFrameHeight,

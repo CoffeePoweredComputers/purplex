@@ -23,6 +23,73 @@
         </button>
       </section>
 
+      <form
+        v-else-if="screen === 'consent' && consent"
+        class="embed-notice embed-consent"
+        @submit.prevent="submitConsent"
+      >
+        <h1 class="embed-notice-title">
+          {{ $t('embed.notice.title') }}
+        </h1>
+        <p class="embed-notice-body">
+          {{ $t('embed.pl.consentBody') }}
+        </p>
+        <label
+          v-if="consent.askAi"
+          class="embed-consent-item"
+        >
+          <input
+            v-model="consent.ai"
+            type="checkbox"
+            name="ai_processing"
+          >
+          <span>
+            {{ $t('auth.consent.aiProcessing') }}
+            <small class="embed-consent-detail">{{ $t('auth.consent.aiProcessingDetail') }}</small>
+            <small class="embed-consent-detail">{{ $t('embed.pl.aiRequired') }}</small>
+          </span>
+        </label>
+        <label
+          v-if="consent.askResearch"
+          class="embed-consent-item"
+        >
+          <input
+            v-model="consent.research"
+            type="checkbox"
+            name="research_use"
+          >
+          <span>
+            {{ $t('auth.consent.researchUse') }}
+            <small class="embed-consent-detail">{{ $t('auth.consent.researchUseDetail') }}</small>
+            <small class="embed-consent-detail">{{ $t('embed.pl.researchOptional') }}</small>
+          </span>
+        </label>
+        <button
+          class="embed-start"
+          type="submit"
+          :disabled="consent.askAi && !consent.ai"
+        >
+          {{ $t('common.continue') }}
+        </button>
+      </form>
+
+      <p
+        v-else-if="screen === 'waiting'"
+        class="embed-status"
+        role="status"
+        aria-live="polite"
+      >
+        {{ $t('embed.pl.waiting') }}
+      </p>
+
+      <p
+        v-else-if="screen === 'noLaunch'"
+        class="embed-message is-warning"
+        role="alert"
+      >
+        {{ $t('embed.pl.noLaunch') }}
+      </p>
+
       <p
         v-else-if="screen === 'loading'"
         class="embed-status"
@@ -54,6 +121,7 @@
       v-else-if="problem"
       :problem="problem"
       :bridge="bridge"
+      :score-token="identified ? session.scoreToken : undefined"
     />
 
     <!-- Hint messages (HintButton reports through useNotification) -->
@@ -70,9 +138,15 @@
  * load (lti.frameResize), then fills whatever height the frame has; nothing
  * in it changes the frame's size. It reports the score of every graded
  * submission (SPLICE.reportScoreAndState).
+ *
+ * A PrairieLearn embed (`mode="pl"`) shows no notice: it waits for the signed
+ * launch from the host page (`purplex.launch`), opens an identified session
+ * with it, asks for the consent the student has not given yet (AI processing
+ * when the problem needs it; research use, optional), then shows the
+ * problem. Its scores carry a signed `score_token`.
  */
 import axios from 'axios'
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ActivityProblem } from '@/components/activities/types'
 import NotificationToast from '@/components/NotificationToast.vue'
 import { useEmbedBridge } from '@/composables/useEmbedBridge'
@@ -81,41 +155,146 @@ import EmbedProblem from './EmbedProblem.vue'
 import { EMBED_MESSAGE_KEYS, embedProblemKind, type EmbedProblemKind } from './embedErrors'
 import { DEFAULT_FRAME_HEIGHT } from './embedLayout'
 import { isEmbeddableType } from './embedResults'
-import { type EmbedSession, PROBLEM_URL } from './embedSession'
+import { type EmbedConsentStatus, type EmbedSession, PROBLEM_URL } from './embedSession'
+
+type IdentifiedSession = Pick<
+  EmbedSession,
+  'setLaunch' | 'consentStatus' | 'recordConsent' | 'scoreToken'
+>
 
 const props = withDefaults(
   defineProps<{
-    session: Pick<EmbedSession, 'grantConsent'>
+    session: Pick<EmbedSession, 'grantConsent'> & Partial<IdentifiedSession>
     /** Height in px the page asks the host for (embedLayout.ts). */
     frameHeight?: number
+    /** "pl": a PrairieLearn embed (identified, signed launch and scores). */
+    mode?: 'demo' | 'pl'
+    /** How long a PrairieLearn embed waits for its launch, in ms. */
+    launchTimeout?: number
   }>(),
-  { frameHeight: DEFAULT_FRAME_HEIGHT }
+  { frameHeight: DEFAULT_FRAME_HEIGHT, mode: 'demo', launchTimeout: 20_000 }
 )
 
-type Screen = 'notice' | 'loading' | 'error' | 'unsupported' | 'problem'
+type Screen =
+  | 'notice'
+  | 'waiting'
+  | 'noLaunch'
+  | 'consent'
+  | 'loading'
+  | 'error'
+  | 'unsupported'
+  | 'problem'
 
-const screen = ref<Screen>('notice')
+const identified = props.mode === 'pl'
+const screen = ref<Screen>(identified ? 'waiting' : 'notice')
 const errorKind = ref<EmbedProblemKind>('generic')
 const problem = ref<ActivityProblem | null>(null)
-const bridge = useEmbedBridge()
+const bridge = useEmbedBridge({ acceptLaunch: identified })
+const consent = ref<{
+  askAi: boolean
+  askResearch: boolean
+  ai: boolean
+  research: boolean
+} | null>(null)
+let launchTimer: ReturnType<typeof setTimeout> | null = null
+
+function fail(error: unknown): void {
+  log.warn('Embed start failed', error)
+  errorKind.value = embedProblemKind(error)
+  screen.value = 'error'
+}
+
+async function loadProblem(): Promise<void> {
+  const { data } = await axios.get<ActivityProblem>(PROBLEM_URL)
+  problem.value = data
+  screen.value = isEmbeddableType(data.problem_type) ? 'problem' : 'unsupported'
+  bridge.sendEvent('loaded', { problem_type: data.problem_type })
+}
 
 async function start(): Promise<void> {
   screen.value = 'loading'
   try {
     await props.session.grantConsent()
-    const { data } = await axios.get<ActivityProblem>(PROBLEM_URL)
-    problem.value = data
-    screen.value = isEmbeddableType(data.problem_type) ? 'problem' : 'unsupported'
-    bridge.sendEvent('loaded', { problem_type: data.problem_type })
+    await loadProblem()
   } catch (error) {
-    log.warn('Embed start failed', error)
-    errorKind.value = embedProblemKind(error)
-    screen.value = 'error'
+    fail(error)
   }
+}
+
+/** What the consent screen must still ask, or null when nothing. */
+function consentToAsk(status: EmbedConsentStatus) {
+  const askAi = status.ai_processing.required && !status.ai_processing.granted
+  const askResearch = !status.research_use.decided
+  if (!askAi && !askResearch) {
+    return null
+  }
+  return { askAi, askResearch, ai: false, research: false }
+}
+
+async function startIdentified(launch: string): Promise<void> {
+  if (launchTimer) {
+    clearTimeout(launchTimer)
+    launchTimer = null
+  }
+  screen.value = 'loading'
+  try {
+    props.session.setLaunch?.(launch)
+    const status = await props.session.consentStatus!()
+    consent.value = consentToAsk(status)
+    if (consent.value) {
+      screen.value = 'consent'
+      return
+    }
+    await loadProblem()
+  } catch (error) {
+    fail(error)
+  }
+}
+
+async function submitConsent(): Promise<void> {
+  const answers = consent.value
+  if (!answers || (answers.askAi && !answers.ai)) {
+    return
+  }
+  screen.value = 'loading'
+  try {
+    await props.session.recordConsent!({
+      ...(answers.askAi ? { ai_processing: answers.ai } : {}),
+      ...(answers.askResearch ? { research_use: answers.research } : {}),
+    })
+    await loadProblem()
+  } catch (error) {
+    fail(error)
+  }
+}
+
+if (identified) {
+  watch(
+    () => bridge.launch?.value ?? null,
+    launch => {
+      if (launch && screen.value === 'waiting') {
+        void startIdentified(launch)
+      }
+    },
+    { immediate: true }
+  )
 }
 
 onMounted(() => {
   bridge.requestFrameHeight(props.frameHeight)
+  if (identified && screen.value === 'waiting') {
+    launchTimer = setTimeout(() => {
+      if (screen.value === 'waiting') {
+        screen.value = 'noLaunch'
+      }
+    }, props.launchTimeout)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (launchTimer) {
+    clearTimeout(launchTimer)
+  }
 })
 </script>
 
@@ -189,6 +368,30 @@ body {
 
 .embed-status {
   padding: var(--spacing-lg);
+}
+
+.embed-consent-item {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: flex-start;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.embed-consent-item input {
+  margin-top: var(--spacing-xs);
+}
+
+.embed-consent-detail {
+  display: block;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+}
+
+.embed-start:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  box-shadow: none;
 }
 
 .embed-message {

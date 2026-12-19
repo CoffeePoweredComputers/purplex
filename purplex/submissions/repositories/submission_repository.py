@@ -3,6 +3,7 @@ Repository for Submission model operations.
 Handles all database queries related to submissions.
 """
 
+import uuid
 from typing import Any
 
 from django.core.paginator import Paginator
@@ -491,3 +492,24 @@ class SubmissionRepository(BaseRepository[Submission]):
             .prefetch_related("code_variations", "test_executions")
             .order_by("-submitted_at")[:limit]
         )
+
+    @classmethod
+    def get_completed_of_user(
+        cls, submission_id: str, user_id: int, problem_id: int
+    ) -> Submission | None:
+        """Graded submission ``submission_id`` of ``user_id`` on ``problem_id``.
+
+        None when there is no such submission, it belongs to someone else or
+        another problem, its grading has not completed, or the id is not a
+        UUID.
+        """
+        try:
+            uuid.UUID(str(submission_id))
+        except ValueError:
+            return None
+        return Submission.objects.filter(
+            submission_id=submission_id,
+            user_id=user_id,
+            problem_id=problem_id,
+            execution_status="completed",
+        ).first()

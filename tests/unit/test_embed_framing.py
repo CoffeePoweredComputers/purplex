@@ -17,7 +17,7 @@ import pytest
 from django.test import Client, override_settings
 
 from purplex.embed import views
-from tests.factories import EmbedFactory
+from tests.factories import EmbedFactory, PrairieLearnIntegrationFactory
 from tests.unit.test_settings_hygiene import REPO_ROOT, _environment_for
 
 pytestmark = pytest.mark.unit
@@ -168,6 +168,52 @@ class TestEmbedView:
         response = client.get("/embed/lti1/")
         csp = _directives(response["Content-Security-Policy"])
         assert "http:" not in csp["frame-ancestors"]
+
+    @pytest.mark.parametrize("debug", [False, True])
+    def test_prairielearn_embed_may_be_framed_only_by_its_integration(
+        self, client, debug
+    ):
+        EmbedFactory(
+            public_id="pl1",
+            mode="pl",
+            pl_integration=PrairieLearnIntegrationFactory(
+                allowed_origins="https://pl.example.edu\nhttps://ca.prairielearn.com/"
+            ),
+        )
+        with override_settings(
+            DEMO_EMBED_ENABLED=True, PRAIRIELEARN_EMBED_ENABLED=True, DEBUG=debug
+        ):
+            response = client.get("/embed/pl1/")
+        assert response.status_code == 200
+        assert "X-Frame-Options" not in response
+        csp = _directives(response["Content-Security-Policy"])
+        assert csp["frame-ancestors"] == [
+            "https://pl.example.edu",
+            "https://ca.prairielearn.com",
+        ]
+        # The page learns it must wait for a launch; no secret is in it.
+        assert b'<meta name="purplex-embed-mode" content="pl">' in response.content
+
+    @pytest.mark.parametrize(
+        ("pl_flag", "integration_active"), [(False, True), (True, False)]
+    )
+    def test_prairielearn_embed_is_404_when_off(
+        self, client, pl_flag, integration_active
+    ):
+        EmbedFactory(
+            public_id="pl2",
+            mode="pl",
+            pl_integration=PrairieLearnIntegrationFactory(active=integration_active),
+        )
+        with override_settings(
+            DEMO_EMBED_ENABLED=True, PRAIRIELEARN_EMBED_ENABLED=pl_flag
+        ):
+            assert client.get("/embed/pl2/").status_code == 404
+
+    @override_settings(DEMO_EMBED_ENABLED=True, DEBUG=False)
+    def test_demo_page_has_no_mode_marker(self, client):
+        response = client.get("/embed/abc123/")
+        assert b"purplex-embed-mode" not in response.content
 
     @override_settings(DEMO_EMBED_ENABLED=True, X_FRAME_OPTIONS="DENY")
     def test_malformed_id_is_not_the_embed_page(self, client):

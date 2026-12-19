@@ -15,7 +15,13 @@ import factory
 from django.contrib.auth import get_user_model
 from factory.django import DjangoModelFactory
 
-from purplex.embed.models import Embed, EmbedMode
+from purplex.embed.models import (
+    Embed,
+    EmbedMode,
+    PrairieLearnAccount,
+    PrairieLearnIntegration,
+    PrairieLearnKey,
+)
 from purplex.problems_app.models import (
     Course,
     CourseEnrollment,
@@ -103,6 +109,11 @@ class UserProfileFactory(DjangoModelFactory):
         demo = factory.Trait(
             account_kind=AccountKind.DEMO,
             firebase_uid=factory.Sequence(lambda n: f"demo:{n}"),
+        )
+        # An identified PrairieLearn student's account (no Firebase account).
+        pl = factory.Trait(
+            account_kind=AccountKind.PL,
+            firebase_uid=factory.Sequence(lambda n: f"pl:{n}"),
         )
 
 
@@ -642,3 +653,52 @@ class EmbedFactory(DjangoModelFactory):
             ProblemSetMembershipFactory(
                 problem_set=obj.problem_set, problem=obj.problem
             )
+
+
+# =============================================================================
+# PrairieLearn Factories
+# =============================================================================
+
+
+class PrairieLearnIntegrationFactory(DjangoModelFactory):
+    """An active integration framed from one HTTPS origin."""
+
+    class Meta:
+        model = PrairieLearnIntegration
+
+    name = factory.Sequence(lambda n: f"PrairieLearn course {n}")
+    allowed_origins = "https://pl.example.edu"
+    active = True
+
+
+class PrairieLearnKeyFactory(DjangoModelFactory):
+    """An active key (generated id and secret) of an integration."""
+
+    class Meta:
+        model = PrairieLearnKey
+
+    integration = factory.SubFactory(PrairieLearnIntegrationFactory)
+    active = True
+
+
+class PrairieLearnEmbedFactory(EmbedFactory):
+    """A PrairieLearn-mode embed of an integration (with one key)."""
+
+    mode = EmbedMode.PL
+    pl_integration = factory.SubFactory(PrairieLearnIntegrationFactory)
+
+    @factory.post_generation
+    def key(obj, create, extracted, **kwargs):
+        if create and extracted is not False:
+            PrairieLearnKeyFactory(integration=obj.pl_integration)
+
+
+class PrairieLearnAccountFactory(DjangoModelFactory):
+    """A PrairieLearn student's account (``account_kind="pl"``)."""
+
+    class Meta:
+        model = PrairieLearnAccount
+
+    integration = factory.SubFactory(PrairieLearnIntegrationFactory)
+    uid = factory.Sequence(lambda n: f"student{n}@example.edu")
+    user = factory.LazyFunction(lambda: UserProfileFactory(pl=True).user)

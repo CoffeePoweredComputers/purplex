@@ -160,16 +160,37 @@ class UserRepository(BaseRepository):
         Returns:
             The new User, with ``profile.account_kind == "demo"``.
         """
-        from purplex.users_app.models import AccountKind, UserProfile
+        from purplex.users_app.models import AccountKind
+
+        return cls._create_embed_user(AccountKind.DEMO)
+
+    @classmethod
+    @transaction.atomic
+    def create_prairielearn_user(cls) -> User:
+        """Create the account of one identified PrairieLearn student.
+
+        Like a demo account (no password, no Firebase account, a unique
+        ``.invalid`` placeholder email, ``firebase_uid`` ``pl:<uuid>``) but
+        ``account_kind="pl"``: kept, never purged, exported for research only
+        with the student's RESEARCH_USE consent. The PrairieLearn uid is kept
+        on ``PrairieLearnAccount``, not here.
+        """
+        from purplex.users_app.models import AccountKind
+
+        return cls._create_embed_user(AccountKind.PL)
+
+    @staticmethod
+    def _create_embed_user(kind: str) -> User:
+        from purplex.users_app.models import UserProfile
 
         uid = str(uuid.uuid4())
         user = User(
-            username=f"demo_{uid.replace('-', '')}", email=f"{uid}@demo.invalid"
+            username=f"{kind}_{uid.replace('-', '')}", email=f"{uid}@{kind}.invalid"
         )
         user.set_unusable_password()
         user.save()
         UserProfile.objects.create(
-            user=user, firebase_uid=f"demo:{uid}", account_kind=AccountKind.DEMO
+            user=user, firebase_uid=f"{kind}:{uid}", account_kind=kind
         )
         return user
 
