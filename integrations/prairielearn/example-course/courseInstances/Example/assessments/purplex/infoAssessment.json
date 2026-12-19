@@ -1,0 +1,22 @@
+{
+  "uuid": "db807617-6371-4e37-ab2e-249c40eb05cd",
+  "type": "Homework",
+  "title": "Purplex problems",
+  "set": "Homework",
+  "number": "1",
+  "allowAccess": [
+    {
+      "startDate": "2020-01-01T00:00:01",
+      "endDate": "2400-01-01T00:00:00",
+      "credit": 100
+    }
+  ],
+  "zones": [
+    {
+      "questions": [
+        { "id": "purplex-debug-fix", "autoPoints": 10, "maxAutoPoints": 10 },
+        { "id": "purplex-eipl", "autoPoints": 10, "maxAutoPoints": 10 }
+      ]
+    }
+  ]
+}

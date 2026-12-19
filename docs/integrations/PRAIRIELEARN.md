@@ -6,21 +6,25 @@ is **identified** (their PrairieLearn `uid`), their work is kept under their
 own Purplex account, and the score reaches PrairieLearn as a **signed score
 token** that the question's server-side `grade()` verifies.
 
-Status: the Purplex side is built (this document). The PrairieLearn element
-(`pl-purplex`) that renders the iframe, signs launches and verifies score
-tokens is the next step (#228); until then `e2e/embed/host/pl-mock.html`
-stands in for it. Off unless both `DEMO_EMBED_ENABLED` and
+Status: built on both sides. The PrairieLearn element `pl-purplex` and an
+example course to copy are in
+[`integrations/prairielearn/example-course/`](../../integrations/prairielearn/example-course/);
+an end-to-end test runs them in the official PrairieLearn image
+([Testing](#testing)). Off unless both `DEMO_EMBED_ENABLED` and
 `PRAIRIELEARN_EMBED_ENABLED` are `true`.
 
 - [What PrairieLearn gives question code](#what-prairielearn-gives-question-code)
 - [How it works](#how-it-works)
 - [Protocol](#protocol)
-- [What the element must do](#what-the-element-must-do)
+- [The element](#the-element)
+- [What a student sees](#what-a-student-sees)
 - [Threat model](#threat-model)
 - [Accounts, consent and research export](#accounts-consent-and-research-export)
 - [Queue and limits](#queue-and-limits)
 - [Setting up](#setting-up)
+  - [Adding the element to your own course repository](#adding-the-element-to-your-own-course-repository)
 - [Rotating and revoking keys](#rotating-and-revoking-keys)
+- [Checklist for a real PrairieLearn course](#checklist-for-a-real-prairielearn-course)
 - [Testing](#testing)
 - [Known gaps](#known-gaps)
 
@@ -30,22 +34,46 @@ stands in for it. Off unless both `DEMO_EMBED_ENABLED` and
 
 From the PrairieLearn documentation
 ([question `server.py`](https://docs.prairielearn.com/question/server/),
-read 2026-12-19; **not yet checked in a running PrairieLearn**, which is
-what #227 asks for):
+[element developer guide](https://docs.prairielearn.com/devElements/),
+read 2026-12-19), **checked in a running PrairieLearn** (#227): the official
+image `prairielearn/prairielearn` pulled 2026-12-19 (digest pinned in
+`e2e/prairielearn/prairielearn.sh`), local development mode, a course
+element printing what it received, a student signed in with the
+development login.
 
-- **Student:** `data["options"]["user"]["uid"]` (always present when user
-  data is given; `uin` and `name` may be `None`). It is given only when the
-  course has opted in ("questions receive user data": a course owner sets it
-  on the course settings page; locally `"questionsReceiveUserData": true`
-  under `"options"` in `infoCourse.json`, development mode only) **and** the
-  question is not shared publicly or imported through a sharing set. It is
-  the student who owns the variant, also when staff view it. Group
-  assessments get `None` (no single owner): they cannot use this element.
-- **Variant:** `data["variant_seed"]`. PrairieLearn does not give question
-  code a variant id, question id, course instance id or assessment id; the
-  launch's `question`, `course_instance` and `assessment` fields hold
-  whatever the question author configures in the element (they may be
-  empty).
+- **Student:** `data["options"]["user"]["uid"]` (`uin` and `name` may be
+  `None`). Observed in a course element's `render()` (question, submission
+  and answer panels) **and** `grade()`:
+  `{"uid": "ada@example.edu", "uin": null, "name": "Ada Student"}`.
+  Given only when the course has opted in (a course owner ticks "Allow
+  questions to access user identity" on the course settings page; locally
+  `"questionsReceiveUserData": true` under `"options"` in `infoCourse.json`,
+  read in development mode only) **and** the question is not shared
+  publicly or imported through a sharing set (documented, not tried).
+  Group assessments get `None` (documented): they cannot use this element.
+- **It is the variant's owner, not the viewer.** Observed: the course owner
+  opening a student's open variant gets the *student's* uid, with
+  `data["editable"]` **true**; PrairieLearn then shows no Save buttons and
+  says staff may not submit. `render()` cannot tell the viewer apart (see
+  [The element](#the-element) for what it does about it).
+- **Variant:** `data["variant_seed"]`, an integer, present in `render()` and
+  `grade()`; a new variant of the same question got a new seed.
+  `data["options"]["variant_id"]` exists in `render()` but **not** in
+  `grade()` (observed `None` there), so the element binds tokens to the
+  seed. No question, course instance or assessment id is given; the
+  launch's `question`, `course_instance` and `assessment` fields hold what
+  the question author writes on the element (they may be empty).
+- The element's own directory is first on `sys.path` and the working
+  directory, so it imports the protocol copy next to it. `element_html`
+  reaches `prepare()` as `bytes` in this version.
+- Stable across sessions: the uid is the PrairieLearn login name, so the
+  same student maps to the same Purplex account each time (the mapping is
+  tested in `tests/integration/test_embed_prairielearn.py`; repeated logins
+  of one student were not tried in the container). PrairieLearn's hosted service and a
+  self-hosted server run the same code; on the hosted service only the
+  course settings switch applies (`questionsReceiveUserData` in
+  `infoCourse.json` is ignored outside development mode, documented). Not
+  tried on a hosted course.
 
 ## How it works
 
@@ -124,33 +152,105 @@ active; only for a **completed** submission of that visitor, on the embed's
 problem, made **after the launch** was recorded (work from an earlier page
 view does not earn a token for this variant); signed with the launch's key.
 
-## What the element must do
+## The element
 
-(For whoever builds `pl-purplex`; the Purplex side assumes exactly this.)
+`integrations/prairielearn/example-course/elements/pl-purplex/` (copy the
+whole directory into the course's `elements/`):
 
-1. Keep the shared secret where students cannot read it (for example in
-   `serverFilesCourse/`), never in `clientFiles*`, question HTML or
-   `data["params"]`, which reach the browser.
-2. In `render()`, every time: `pl_protocol.sign_launch(secret, kid,
-   embed=..., uid=data["options"]["user"]["uid"],
-   variant=str(data["variant_seed"]), question=..., ...)` with a fresh nonce
-   (the default). If `data["options"]["user"]` is `None`, render an error
-   instead (user data not enabled, shared question, or group assessment).
-3. Put the launch into the page as data (for example a `data-` attribute or
-   a JSON script element), **not** into the iframe's `src`. The iframe `src`
-   is `https://<purplex>/embed/<public_id>/` only.
-4. Client script: when the iframe sends `SPLICE.getState` (`event.source` is
-   the iframe's window, `event.origin` is the Purplex origin), reply with
-   `SPLICE.getState.response` and post
-   `{subject: "purplex.launch", launch}` to the iframe with target origin
-   = the Purplex origin. On `SPLICE.reportScoreAndState` from the same
-   source and origin, write `score_token` into the element's hidden input.
-5. In `grade()`: `pl_protocol.verify_score(token, {kid: secret},
-   embed=<configured public_id>, uid=data["options"]["user"]["uid"],
-   variant=str(data["variant_seed"]), question=<configured>)`, using values
-   PrairieLearn itself provides, never ones from the submitted answers; set
-   `data["partial_scores"]` / score to `claims["score"] / 100`. Any
-   `TokenError`: score 0 with feedback "No verified Purplex score".
+| File | What it is |
+|---|---|
+| `pl-purplex.py` | Controller: `prepare()`, `render()`, `parse()`, `grade()`. Python standard library only. |
+| `purplex_pl_protocol.py` | Verbatim copy of `purplex/embed/pl_protocol.py` (a unit test checks byte equality and runs the shared vectors on it). |
+| `pl-purplex.js` | Browser side: answers `SPLICE.getState`, hands over the launch, catches the score token. |
+| `info.json` | Dependencies (the script). The frame is styled with Bootstrap classes PrairieLearn already loads. |
+
+```html
+<pl-purplex embed="PUBLIC_ID" question="my-question"></pl-purplex>
+```
+
+| Attribute | Default | Meaning |
+|---|---|---|
+| `embed` | required | The Purplex embed's public id. |
+| `question` | `""` | Label signed into the launch and checked in `grade()`. Give each question that uses the same embed its own label. |
+| `course-instance`, `assessment` | `""` | Labels signed into the launch (recorded by Purplex, not checked). |
+| `answers-name` | `purplex` | Name of the submitted answer. |
+| `weight` | 1 | Weight of the element's score. |
+| `height` | 600 | Frame height in px (320..2000). |
+
+The secret and the Purplex address are **not** attributes. They live in
+`serverFilesCourse/purplex/config.json` (template: `config.example.json`
+next to it), which PrairieLearn reads on the server and never sends to a
+browser:
+
+```json
+{"origin": "https://purplex.example.edu",
+ "kid": "<key id new launches use>",
+ "keys": {"<key id>": "<secret>", "<old key id>": "<old secret>"}}
+```
+
+What each function does:
+
+- `prepare()`: checks the attributes (unknown attribute, missing or malformed
+  `embed`, bad `weight`/`height`/`answers-name` are errors for the author).
+- `render()`, question panel: no user data → an error box saying so, no
+  frame; config missing or malformed (origin not `scheme://host[:port]`,
+  `kid` not in `keys`, a secret shorter than 32 characters) → "Purplex is
+  not set up for this course", no frame; `editable` false → "This question
+  is closed", no frame and no launch. Otherwise it signs a launch (fresh
+  nonce, 300 s) for `data["options"]["user"]["uid"]` and
+  `str(data["variant_seed"])` with key `kid`, and renders the iframe
+  `<origin>/embed/<embed>/` (`referrerpolicy="origin"`), the launch in a
+  `data-launch` attribute, and a hidden input holding the last submitted
+  token of this variant, if any (so pressing Save & Grade again without new
+  work keeps the score instead of erasing it).
+- `pl-purplex.js`: one `message` listener, installed when the script loads
+  (in the page head, before any frame can talk). A message counts only if
+  `event.source` is that element's iframe **and** `event.origin` is the
+  configured origin. `SPLICE.getState` → `SPLICE.getState.response` (state
+  `null`) and, once per page, `{subject: "purplex.launch", launch}`, both
+  posted to the configured origin only. The launch is handed over **only if
+  the page has a Save or Save & Grade button** in the element's form:
+  PrairieLearn renders a student's open variant for course staff with the
+  student as the user and `editable` true (observed), and this keeps staff
+  who look at it from opening a Purplex session as that student.
+  `SPLICE.reportScoreAndState` with a well-formed `score_token` → the token
+  goes into the hidden input and the status line says
+  "Purplex result received: N%. Press Save & Grade to record it."
+- `parse()`: an empty or missing token is a **format error** ("No Purplex
+  result yet…"): no grade, no attempt used.
+- `grade()`: `verify_score(token, keys, embed=<attribute>,
+  uid=data["options"]["user"]["uid"], variant=str(data["variant_seed"]),
+  question=<attribute>)`, all from PrairieLearn and the question source,
+  never from the submitted answers; any key in `keys` is accepted (rotation).
+  Success: score `claims["score"] / 100`, feedback "Purplex score: N%."
+  Failure, score 0 with one of: "This is not a genuine Purplex result…"
+  (bad signature, unknown key, malformed, a launch token, wrong version),
+  "This Purplex result was earned by another student, in another variant or
+  for another question…" (`mismatch`), "This Purplex result is too old to
+  count…" (older than 24 h).
+
+The example course (`integrations/prairielearn/example-course/`) has one
+homework with two questions, a Debug-fix problem (`purplex-debug-fix`) and
+an EiPL problem (`purplex-eipl`, which asks for AI consent), self-enrolment
+on, and `questionsReceiveUserData` for development mode. Its questions name
+the embeds `example-debug-fix` and `example-eipl`; replace them with your
+own public ids.
+
+## What a student sees
+
+1. The question page with the problem in a frame and, below it, "Work on the
+   problem in the frame. When Purplex shows your result, press Save & Grade
+   to record it here."
+2. In the frame, on first use: "Before you start: Your answers and scores
+   are recorded under your PrairieLearn account…", an optional research
+   checkbox and, for AI-graded problems, a required AI processing checkbox;
+   then the problem. No Purplex sign-in.
+3. After submitting in the frame: Purplex's own result, and below the frame
+   "Purplex result received: 100%. Press Save & Grade to record it."
+4. After Save & Grade: PrairieLearn's submission panel with "Purplex score:
+   100%." and the score badge. PrairieLearn's homework allows one graded
+   submission per variant by default; "Try a new variant" opens a new frame
+   with a new launch, and the earlier token no longer counts there.
 
 ## Threat model
 
@@ -168,6 +268,11 @@ view does not earn a token for this variant); signed with the launch's key.
 | A key of integration A used for integration B's embeds | The `kid` must belong to the embed's own integration. |
 | Database dump | Shared secrets are stored in plain text (they must be, to compute HMACs). After a suspected dump, rotate every key (below). |
 | Secret shown in the admin | Shown once, on the page right after the key is created (`no-store`); never on the change or list pages, never in a message or cookie. |
+| Score message posted from the PrairieLearn page itself (console, another script) | The element's script takes messages only from its own iframe's window and the Purplex origin (E2E: ignored). A message posted from the Purplex frame's own console passes that check, but the token it carries is still checked by `grade()` (E2E: a token signed with a guessed secret is relayed and scores 0). |
+| Secret read by students | It lives in `serverFilesCourse/`, which PrairieLearn reads on the server only; never in question HTML, `clientFiles*` or `data["params"]` (unit test: the rendered page never contains it). |
+| Secret read by course staff | Anyone who can read the course repository (or `serverFilesCourse` in PrairieLearn's file editor) can read the secret and mint scores for any student of that integration. Keep `config.json` out of public repositories (the example course's `.gitignore` excludes it) and rotate the key when staff with repository access leave. Score tokens are signed by Purplex only, but the same secret signs launches, so a holder can also act as any student in Purplex. |
+| Staff viewing a student's open variant act as that student | PrairieLearn gives `render()` the variant owner's uid even when staff view it, with `editable` true (observed). The element's script hands the launch over only where the page can submit (E2E: staff get "Open this problem from its PrairieLearn page."). A staff member can still copy the launch out of the page source within its 5 minutes; that is a deliberate act by someone the course already trusts with student data, and is recorded as a launch. |
+| Student submits a token after the assessment closes | PrairieLearn itself refuses submissions to a closed question; `render()` signs no launch when `editable` is false. |
 
 ## Accounts, consent and research export
 
@@ -231,14 +336,148 @@ Django admin (`/django-admin/embed/`):
    linked to no course).
 4. `PRAIRIELEARN_EMBED_ENABLED=true` (and `DEMO_EMBED_ENABLED=true`).
 
+### Adding the element to your own course repository
+
+For an instructor with an existing PrairieLearn course. PrairieLearn reads a
+course only from its Git repository (edit, push, then **Sync**), so
+everything below goes into that repository.
+
+You need:
+
+- the **Editor** or **Owner** role in the course (to sync), and a course
+  **Owner** for step 4;
+- a **private** course repository (step 3 puts a secret in it);
+- from the Purplex admin ([Django admin steps](#setting-up) above): the
+  Purplex address (for example `https://purplex.example.edu`), a key id and
+  its secret, and one embed public id per Purplex problem.
+
+1. **Get the repository.** Clone it (or pull) and start a branch:
+
+   ```bash
+   git clone git@github.com:<org>/<your-course>.git && cd <your-course>
+   git switch -c add-purplex
+   ```
+
+2. **Copy the element.** From a Purplex checkout:
+
+   ```bash
+   mkdir -p elements
+   cp -R <purplex>/integrations/prairielearn/example-course/elements/pl-purplex elements/
+   ```
+
+   That is four files: `info.json`, `pl-purplex.py`, `pl-purplex.js`,
+   `purplex_pl_protocol.py`. Do not edit them; take a new copy when
+   Purplex changes them. If the course already has an element named
+   `pl-purplex`, stop and ask.
+
+3. **Write the course's Purplex settings** in
+   `serverFilesCourse/purplex/config.json` (template:
+   `example-course/serverFilesCourse/purplex/config.example.json`):
+
+   ```json
+   {"origin": "https://purplex.example.edu",
+    "kid": "<key id>",
+    "keys": {"<key id>": "<secret>"}}
+   ```
+
+   `origin` is scheme and host only (no path, no trailing slash). **Commit
+   this file**: PrairieLearn cannot see a file that is not in the
+   repository. Do **not** copy the example course's `.gitignore` (it keeps
+   the file out of the Purplex repository; in your course it would keep it
+   out of PrairieLearn). Never put the file under `clientFilesCourse/`,
+   `clientFilesQuestion/` or a question directory: those are sent to
+   browsers. Anyone who can read the repository, or browse the course files
+   in PrairieLearn, can read the secret (see the
+   [threat model](#threat-model)).
+
+4. **Let questions see the student's identity.** A course **Owner** ticks
+   "Allow questions to access user identity" on the course settings page in
+   PrairieLearn (this is not a file). Without it every `pl-purplex` question
+   shows an error box and gives no credit. For a local development copy
+   only, `"options": {"questionsReceiveUserData": true}` in
+   `infoCourse.json` does the same; PrairieLearn ignores it on a server.
+
+5. **Add a question per Purplex problem**, for example
+   `questions/purplex-sum/`, copied from
+   `example-course/questions/purplex-debug-fix/`:
+   - `info.json`: a **new** `uuid` (`uuidgen`; never reuse the example's),
+     a `title`, a `topic` that exists in your `infoCourse.json`,
+     `"type": "v3"`;
+   - `question.html`: your instructions and
+     `<pl-purplex embed="PUBLIC_ID" question="purplex-sum"></pl-purplex>`,
+     with the public id from the Purplex admin and a `question` label used by
+     no other question with the same embed. Other attributes:
+     [The element](#the-element).
+
+6. **Put the questions on an assessment** like any other question (for
+   example `{"id": "purplex-sum", "autoPoints": 10, "maxAutoPoints": 10}`
+   in a zone). Not on a **group** assessment, and never share these
+   questions publicly or through a sharing set: in both cases PrairieLearn
+   withholds the student's identity and the element cannot work.
+
+7. **Commit, push and sync.** Commit `elements/pl-purplex/`,
+   `serverFilesCourse/purplex/config.json` and the questions; merge as your
+   course usually does; then in PrairieLearn open the course's **Sync** page
+   and press "Pull from remote git repository". The sync log must show no
+   errors for the new questions.
+
+8. **Tell the Purplex admin the origin** your students see PrairieLearn on
+   (for example `https://us.prairielearn.com`), if the integration does not
+   list it yet. Until it does, the frame is refused by the browser.
+
+9. **Try it as a student** with the
+   [checklist](#checklist-for-a-real-prairielearn-course) below before any
+   student sees the questions.
+
+A local preview (`docker run -it --rm -p 3000:3000 -v "$PWD":/course
+prairielearn/prairielearn`) shows the frame only if the Purplex integration
+admits `http://localhost:3000`; a production integration normally does not,
+so preview against a development Purplex or test on the real server.
+
 ## Rotating and revoking keys
 
-- **Rotate**: add a new key, give it to the course, check new launches use
-  it (PrairieLearn launches list, column Key), then untick **Active** on the
-  old key. Sessions opened with the old key end at their next request.
+- **Rotate**: add a new key and give it to the course. The course adds it to
+  `keys` in `config.json` and sets `kid` to it, keeping the old key in
+  `keys` (score tokens of sessions opened with the old key still verify).
+  Check new launches use the new key (PrairieLearn launches list, column
+  Key), then untick **Active** on the old key in Purplex; sessions opened
+  with it end at their next request. A day later (score tokens expire after
+  24 h) the course removes the old key from `keys`.
 - **Revoke an integration**: untick its **Active**: new launches, open
   sessions and score tokens all stop.
 - **Revoke one embed**: untick the embed's **Active**.
+
+## Checklist for a real PrairieLearn course
+
+**Still owed: a test in a real course.** Everything in this document was
+checked only against the official PrairieLearn image in local development
+mode with the example course (see [Testing](#testing)), never in a real
+course on PrairieLearn's hosted service or an institution's server. Do this
+in the owner's own course, with a test student account, before students use
+it, and record the result on #227 / #228:
+
+- [ ] The integration's origins are exactly the PrairieLearn origin students
+      use (open the question; the frame must load, not show a refused-frame
+      page).
+- [ ] As a student (or a test student account): the frame shows the consent
+      screen, not "Open this problem from its PrairieLearn page" or "could
+      not confirm who you are".
+- [ ] Solve the problem; the status line under the frame shows the result;
+      Save & Grade gives the same score in PrairieLearn.
+- [ ] Save & Grade before solving gives "No Purplex result yet" and uses no
+      attempt.
+- [ ] "Try a new variant", then Save & Grade with the old token in the
+      hidden input (browser console) scores 0 with the "another student, in
+      another variant" message.
+- [ ] As staff, open a student's open variant: the frame says "Open this
+      problem from its PrairieLearn page".
+- [ ] In Purplex's admin, the launch appears under PrairieLearn launches
+      with the right uid, key and question label; the submission is on the
+      student's PrairieLearn account.
+- [ ] `config.json` is not readable from `clientFilesCourse` and not in a
+      public repository.
+- [ ] The research export includes the student only after they ticked the
+      research box.
 
 ## Testing
 
@@ -261,13 +500,57 @@ Django admin (`/django-admin/embed/`):
   never in a request URL, replayed and tampered launches refused, framing
   header.
 
-Not yet tested: a real PrairieLearn (container fixture, #228), real
-`questionsReceiveUserData` behaviour (#227).
+- `tests/unit/test_pl_purplex_element.py`: the element's server functions
+  run directly with PrairieLearn-shaped `data`: the protocol copy is
+  byte-identical and passes the shared vectors; attribute errors; the
+  rendered launch verifies and names the user and seed, fresh nonce each
+  render, never in the iframe `src`, secret never in the page; no user data,
+  bad or missing config, closed question; missing token is a format error;
+  genuine tokens set the score (also from a key being rotated out);
+  another student, variant, question or embed, tampered, guessed-secret,
+  launch-as-score, junk and stale tokens score 0; values in the submitted
+  answers are ignored.
+- `tests/integration/test_pl_purplex_element_roundtrip.py`: the element's
+  `render()` launch opens a Purplex session through the API, Purplex's score
+  endpoint issues a token, the element's `grade()` scores it, and refuses it
+  in another variant; the launch cannot be reused.
+- `e2e/prairielearn/prairielearn.spec.ts` (Playwright project
+  `prairielearn`): the example course in the official PrairieLearn image
+  (`e2e/prairielearn/prairielearn.sh start|stop`, local development mode),
+  Purplex as for the embed tests. A new student per test, signed in with
+  PrairieLearn's development login: the launch the element signed names
+  that student and the variant seed; Save & Grade before solving is a
+  format error; consent in the frame, fix the code, the status line shows
+  100%, Save & Grade records 100% in PrairieLearn. EiPL asks for AI consent.
+  Negative: a score message posted from the page console is ignored; one
+  posted from the Purplex frame's console with a token signed with a guessed
+  secret is relayed and scores 0; a genuine token from the
+  first variant scores 0 in the next variant; staff viewing a student's
+  open variant get no session.
+
+  Local run (Purplex stack as in `.github/workflows/e2e.yml`, embed entry,
+  with `seed_e2e_embeds`):
+
+  ```bash
+  e2e/prairielearn/prairielearn.sh start
+  npx playwright test --project=prairielearn --reporter=list --retries=0
+  e2e/prairielearn/prairielearn.sh stop
+  ```
+
+  CI: `.github/workflows/prairielearn-e2e.yml`, not a required check, on
+  pull requests that touch the integration or the embed, and by hand. The
+  image is about 4 GB unpacked but starts in under 20 s; the pull runs in
+  the background while Purplex is set up.
 
 ## Known gaps
 
-- The PrairieLearn element does not exist yet; the user-data behaviour is
-  from the documentation, not observed.
+- Not tried on PrairieLearn's hosted service or with a real course
+  repository: only the official image in development mode (see the
+  [checklist](#checklist-for-a-real-prairielearn-course)).
+- Shared questions and group assessments are documented to get no user
+  data; not tried.
+- The secret is readable by anyone with access to the course's files (see
+  the threat model).
 - A session lasts 2 h and cannot be renewed without a new launch: the page
   then says "Your session has ended. Reload the page to continue." (a reload
   renders a new launch).

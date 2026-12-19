@@ -3,7 +3,9 @@
 Runs AFTER seed_e2e_data, whose problems it embeds. Creates the problem set
 ``e2e-embed`` (linked to no course) holding those problems, and one embed per
 problem with a fixed ``public_id`` the tests know (``e2e-eipl``, ...), plus an
-inactive one and the SPLICE-mode embeds (``e2e-splice-...``). Idempotent.
+inactive one, the SPLICE-mode embeds (``e2e-splice-...``) and the
+PrairieLearn ones (``e2e-pl-...`` for the pl-mock page, ``example-...`` for
+the example course in the PrairieLearn container). Idempotent.
 
 Also deletes every demo counter (``demo:*`` in the rate-limit Redis, db 2),
 so each E2E run starts with fresh caps: the per-visitor counters are keyed by
@@ -58,6 +60,20 @@ E2E_PL_SECRET = (
     "e2e-only-prairielearn-secret-not-for-production"  # pragma: allowlist secret
 )
 
+# The example PrairieLearn course (integrations/prairielearn/example-course)
+# run in the PrairieLearn container (e2e/prairielearn/): its questions name
+# these embeds, and PrairieLearn serves them from http://localhost:3000.
+# A second integration, so the pl-mock origin above cannot frame them.
+E2E_PL_DOCKER_EMBEDS = {
+    "example-debug-fix": "e2e-debugfix-1",
+    "example-eipl": "e2e-eipl-1",
+}
+E2E_PL_DOCKER_ORIGIN = "http://localhost:3000"
+E2E_PL_DOCKER_KEY_ID = "e2e-pl-docker-key"
+E2E_PL_DOCKER_SECRET = (
+    "e2e-only-prairielearn-docker-secret-not-for-production"  # pragma: allowlist secret
+)
+
 E2E_EMBED_PROBLEM_SET = "e2e-embed"
 
 
@@ -91,6 +107,7 @@ class Command(BaseCommand):
             {slug for slug, _ in E2E_EMBEDS.values()}
             | set(E2E_SPLICE_EMBEDS.values())
             | set(E2E_PL_EMBEDS.values())
+            | set(E2E_PL_DOCKER_EMBEDS.values())
         )
         problems = {p.slug: p for p in Problem.objects.filter(slug__in=slugs)}
         missing = [slug for slug in slugs if slug not in problems]
@@ -113,38 +130,52 @@ class Command(BaseCommand):
                 defaults={"order": order},
             )
 
-        integration, _ = PrairieLearnIntegration.objects.update_or_create(
-            name="E2E PrairieLearn",
-            defaults={
-                "allowed_origins": E2E_PL_ORIGIN,
-                "active": True,
-                "created_by": admin,
-            },
-        )
-        PrairieLearnKey.objects.update_or_create(
-            key_id=E2E_PL_KEY_ID,
-            defaults={
-                "integration": integration,
-                "secret": E2E_PL_SECRET,
-                "label": "E2E",
-                "active": True,
-            },
-        )
+        integrations = {}
+        for name, origin, key_id, secret in (
+            ("E2E PrairieLearn", E2E_PL_ORIGIN, E2E_PL_KEY_ID, E2E_PL_SECRET),
+            (
+                "E2E PrairieLearn container",
+                E2E_PL_DOCKER_ORIGIN,
+                E2E_PL_DOCKER_KEY_ID,
+                E2E_PL_DOCKER_SECRET,
+            ),
+        ):
+            integrations[name], _ = PrairieLearnIntegration.objects.update_or_create(
+                name=name,
+                defaults={
+                    "allowed_origins": origin,
+                    "active": True,
+                    "created_by": admin,
+                },
+            )
+            PrairieLearnKey.objects.update_or_create(
+                key_id=key_id,
+                defaults={
+                    "integration": integrations[name],
+                    "secret": secret,
+                    "label": "E2E",
+                    "active": True,
+                },
+            )
 
-        embeds = (
-            [
-                (public_id, slug, active, EmbedMode.DEMO)
-                for public_id, (slug, active) in E2E_EMBEDS.items()
-            ]
-            + [
-                (public_id, slug, True, EmbedMode.SPLICE)
-                for public_id, slug in E2E_SPLICE_EMBEDS.items()
-            ]
-            + [
-                (public_id, slug, True, EmbedMode.PL)
-                for public_id, slug in E2E_PL_EMBEDS.items()
-            ]
-        )
+        embeds = [
+            (public_id, slug, active, EmbedMode.DEMO)
+            for public_id, (slug, active) in E2E_EMBEDS.items()
+        ] + [
+            (public_id, slug, True, EmbedMode.SPLICE)
+            for public_id, slug in E2E_SPLICE_EMBEDS.items()
+        ]
+        pl_embeds = [
+            (public_id, slug, integrations["E2E PrairieLearn"])
+            for public_id, slug in E2E_PL_EMBEDS.items()
+        ] + [
+            (public_id, slug, integrations["E2E PrairieLearn container"])
+            for public_id, slug in E2E_PL_DOCKER_EMBEDS.items()
+        ]
+        embeds += [
+            (public_id, slug, True, EmbedMode.PL) for public_id, slug, _ in pl_embeds
+        ]
+        integration_of = {public_id: pl for public_id, _, pl in pl_embeds}
         for public_id, slug, active, mode in embeds:
             _, created = Embed.objects.update_or_create(
                 public_id=public_id,
@@ -152,7 +183,7 @@ class Command(BaseCommand):
                     "mode": mode,
                     "problem": problems[slug],
                     "problem_set": problem_set,
-                    "pl_integration": integration if mode == EmbedMode.PL else None,
+                    "pl_integration": integration_of.get(public_id),
                     "active": active,
                     "label": "E2E",
                     "created_by": admin,

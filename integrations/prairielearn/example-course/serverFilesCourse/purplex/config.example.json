@@ -1,0 +1,8 @@
+{
+  "comment": "Copy to config.json in this directory (never into clientFiles*). origin: the Purplex address, scheme://host[:port]. kid: the key id new launches are signed with. keys: every key id Purplex's admin gave you, with its secret; keep the old one here while rotating.",
+  "origin": "https://purplex.example.edu",
+  "kid": "REPLACE_WITH_KEY_ID",
+  "keys": {
+    "REPLACE_WITH_KEY_ID": "REPLACE_WITH_THE_SECRET_PURPLEX_SHOWED_ONCE"
+  }
+}
