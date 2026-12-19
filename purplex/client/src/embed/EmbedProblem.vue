@@ -207,11 +207,12 @@ import type { FunctionTableDisplayData, TerminalDisplayData } from '@/types'
 import EmbedCodePanel from './EmbedCodePanel.vue'
 import { EMBED_MESSAGE_KEYS } from './embedErrors'
 import { NARROW_FRAME_QUERY } from './embedLayout'
+import { restorableAnswer } from './embedState'
 import { useEmbedSubmission } from './useEmbedSubmission'
 
 const props = defineProps<{
   problem: ActivityProblem
-  bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent'>
+  bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent' | 'hostState'>
 }>()
 
 /** Prompt's display data: terminal runs or a function-call table. */
@@ -317,6 +318,28 @@ const feedbackProps = computed(() => ({
   mcqResult: feedback.value?.mcqResult ?? null,
   refuteResult: feedback.value?.refuteResult ?? null,
 }))
+
+/**
+ * Put back the answer a SPLICE host kept for this visitor (embedState.ts),
+ * whenever the host's reply arrives: the page never waits for it. Only an
+ * untouched input takes it (empty, or the starting code of Debug-fix), and
+ * only before the first submission, so it never overwrites the visitor.
+ */
+function untouched(): boolean {
+  const start = props.problem.input_config?.initial_code ?? ''
+  return answer.value === '' || answer.value === start
+}
+
+watch(
+  () => props.bridge.hostState.value,
+  (state) => {
+    const restored = restorableAnswer(state, props.problem)
+    if (restored !== null && attempts.value === 0 && !submitting.value && untouched()) {
+      answer.value = restored
+    }
+  },
+  { immediate: true }
+)
 
 function onHintUsed(hintType: string): void {
   attemptHints.value = new Set([...attemptHints.value, hintType])

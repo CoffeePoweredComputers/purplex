@@ -10,7 +10,7 @@ from typing import Any
 
 from django.conf import settings
 
-from purplex.embed.models import EmbedMode
+from purplex.embed.models import ANONYMOUS_MODES
 from purplex.embed.repositories import EmbedRepository
 from purplex.problems_app.repositories import ProblemRepository
 from purplex.problems_app.services.demo_queue_service import demo_queue_is_healthy
@@ -65,11 +65,14 @@ def is_embed_account(user) -> bool:
 def start_demo_session(public_id: Any, client_ip: str) -> dict[str, Any]:
     """Create a throwaway demo user for a visitor of embed ``public_id``.
 
+    Demo and SPLICE embeds alike (``ANONYMOUS_MODES``): a SPLICE visitor is
+    an anonymous demo visitor (``account_kind="demo"``).
+
     Returns:
         ``{"token", "expires_in", "problem_slug"}``.
 
     Raises:
-        EmbedNotFound: No active demo embed has this id.
+        EmbedNotFound: No active demo or SPLICE embed has this id.
         DemoUnavailable: The demo queue is backed up or Redis is down.
         DemoLimitReached: Too many sessions from this IP this hour.
     """
@@ -78,10 +81,10 @@ def start_demo_session(public_id: Any, client_ip: str) -> dict[str, Any]:
         if isinstance(public_id, str) and public_id
         else None
     )
-    if embed is None or embed.mode != EmbedMode.DEMO:
+    if embed is None or embed.mode not in ANONYMOUS_MODES:
         raise EmbedNotFound("Embed not found")
     if embed.problem_set is None:
-        logger.error("Demo embed %s has no problem set", embed.public_id)
+        logger.error("Embed %s has no problem set", embed.public_id)
         raise EmbedNotFound("Embed not found")
     if not demo_queue_is_healthy():
         raise DemoUnavailable(
@@ -108,12 +111,12 @@ def authenticate(token: str) -> tuple[Any, EmbedScope]:
 
     Raises:
         InvalidEmbedToken: Bad signature, expired, embed inactive or no longer
-            a demo for that problem, or the user deleted or not an embed
+            a demo or SPLICE embed of that problem, or the user deleted or not an embed
             account.
     """
     claims = token_service.decode(token)
     embed = EmbedRepository.get_active_by_public_id(claims["embed"])
-    if embed is None or embed.mode != EmbedMode.DEMO or embed.problem_set is None:
+    if embed is None or embed.mode not in ANONYMOUS_MODES or embed.problem_set is None:
         raise InvalidEmbedToken("Embed inactive or unknown")
     if embed.problem.slug != claims["scope"]["problem"]:
         raise InvalidEmbedToken("Embed now points at another problem")

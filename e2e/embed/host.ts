@@ -16,11 +16,15 @@ import { expect, Frame, Page } from '@playwright/test';
  * takes ?embed=<public_id>&app=<origin>, frames /embed/<public_id>/ in an
  * iframe with id "purplex-embed", and records what it receives in
  * window.__host. Add a profile by adding its page and its name below.
+ *
+ * Profiles: "demo" (the documented snippet with embed.js) and "splice-mock"
+ * (a SPLICE consumer: answers getState, stores reportScoreAndState and
+ * replays it on reload; no embed.js).
  */
 export const APP_ORIGIN = 'http://localhost:5173';
 export const HOST_ORIGIN = 'http://127.0.0.1:9000';
 
-export type HostProfile = 'demo';
+export type HostProfile = 'demo' | 'splice-mock';
 
 /** Embeds seeded by `python manage.py seed_e2e_embeds` (public ids). */
 export const EMBEDS = {
@@ -30,6 +34,9 @@ export const EMBEDS = {
   probeable: 'e2e-probeable',
   inactive: 'e2e-inactive',
   mcq: 'e2e-mcq',
+  // SPLICE-mode embeds (anonymous like the demo; may be framed over http).
+  spliceDebugfix: 'e2e-splice-debugfix',
+  spliceMcq: 'e2e-splice-mcq',
 } as const;
 
 /** The embed's default frame height (purplex/client/src/embed/embedLayout.ts). */
@@ -46,10 +53,16 @@ export interface HostRecord {
   scores: HostScore[];
   subjects: string[];
   loads: number;
+  /** splice-mock only (e2e/embed/host/splice-mock.html). */
+  getStateRequests?: Array<Record<string, unknown>>;
+  replies?: Array<Record<string, unknown>>;
+  messages?: Array<Record<string, unknown>>;
 }
 
 /** How the host page frames the embed (see e2e/embed/host/demo.html). */
 export interface HostOptions {
+  /** splice-mock: hold the getState reply until window.__releaseGetState(). */
+  hold?: boolean;
   /** Query string for the embed address, e.g. "theme=light". */
   query?: string;
   /** A height the host sets on the iframe itself, in px. */
@@ -69,6 +82,9 @@ export function hostUrl(profile: HostProfile, publicId: string, options: HostOpt
   }
   if (options.frameWidth) {
     query.set('frameWidth', String(options.frameWidth));
+  }
+  if (options.hold) {
+    query.set('hold', '1');
   }
   return `${HOST_ORIGIN}/${profile}.html?${query}`;
 }
