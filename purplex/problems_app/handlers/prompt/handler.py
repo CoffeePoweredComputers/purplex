@@ -320,6 +320,10 @@ class PromptHandler(ActivityHandler):
 
     # --- Submission Execution ---
 
+    def requires_ai_consent(self) -> bool:
+        """The student's prompt goes through the same LLM calls as EiPL."""
+        return True
+
     def submit(
         self,
         submission: "Submission",

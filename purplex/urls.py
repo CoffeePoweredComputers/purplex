@@ -85,6 +85,7 @@ urlpatterns = [
                 ),
                 # Other API endpoints
                 path("csrf/", csrf_token, name="csrf_token"),
+                path("embed/", include("purplex.embed.urls")),
                 path("", include("purplex.problems_app.urls")),
                 path("", include("purplex.users_app.urls")),
             ]

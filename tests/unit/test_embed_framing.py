@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from django.test import Client, override_settings
 
+from tests.factories import EmbedFactory
 from tests.unit.test_settings_hygiene import REPO_ROOT, _environment_for
 
 pytestmark = pytest.mark.unit
@@ -45,6 +46,13 @@ def client():
     return Client()
 
 
+@pytest.fixture
+def embed(db):
+    """The active demo embed the page tests load, /embed/abc123/."""
+    return EmbedFactory(public_id="abc123")
+
+
+@pytest.mark.usefixtures("embed")
 class TestEmbedView:
     @override_settings(DEMO_EMBED_ENABLED=False)
     def test_flag_off_is_404(self, client):
@@ -84,6 +92,16 @@ class TestEmbedView:
         }
 
     @override_settings(DEMO_EMBED_ENABLED=True)
+    def test_unknown_id_is_404(self, client):
+        assert client.get("/embed/unknown123/").status_code == 404
+
+    @override_settings(DEMO_EMBED_ENABLED=True)
+    def test_inactive_embed_is_404(self, client, embed):
+        embed.active = False
+        embed.save()
+        assert client.get("/embed/abc123/").status_code == 404
+
+    @override_settings(DEMO_EMBED_ENABLED=True)
     def test_only_get(self, client):
         assert client.post("/embed/abc123/").status_code == 405
 
@@ -121,11 +139,18 @@ class TestOtherRoutesKeepTheirFramingHeaders:
 # included), not this process's development settings.
 _PRODUCTION_PROBE = """
 import json
+from unittest.mock import patch
 import django
 django.setup()
 from django.conf import settings
 from django.core import checks
 from django.test import Client
+
+# No database in this process: /embed/abc123/ is an active embed.
+patch(
+    "purplex.embed.views.EmbedRepository.get_active_by_public_id",
+    return_value=object(),
+).start()
 
 client = Client()
 result = {

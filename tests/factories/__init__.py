@@ -15,6 +15,7 @@ import factory
 from django.contrib.auth import get_user_model
 from factory.django import DjangoModelFactory
 
+from purplex.embed.models import Embed, EmbedMode
 from purplex.problems_app.models import (
     Course,
     CourseEnrollment,
@@ -613,3 +614,31 @@ class UserProblemSetProgressFactory(DjangoModelFactory):
     course = None
     total_problems = 5
     completed_problems = 0
+
+
+# =============================================================================
+# Embed Factories
+# =============================================================================
+
+
+class EmbedFactory(DjangoModelFactory):
+    """An active demo embed of a (by default Debug-fix) problem.
+
+    The problem is put in a problem set of its own, which a demo embed needs.
+    """
+
+    class Meta:
+        model = Embed
+
+    problem = factory.SubFactory(DebugFixProblemFactory)
+    problem_set = factory.SubFactory(ProblemSetFactory)
+    mode = EmbedMode.DEMO
+    active = True
+    label = factory.Sequence(lambda n: f"Embed {n}")
+
+    @factory.post_generation
+    def membership(obj, create, extracted, **kwargs):
+        if create and obj.problem_set is not None:
+            ProblemSetMembershipFactory(
+                problem_set=obj.problem_set, problem=obj.problem
+            )

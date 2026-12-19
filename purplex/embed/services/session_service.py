@@ -1,0 +1,176 @@
+"""Embed visitor sessions: mint a throwaway demo user and its token, and
+turn a token back into (user, scope).
+
+No Django session is created; the visitor's only credential is the token.
+"""
+
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+from django.conf import settings
+
+from purplex.embed.models import EmbedMode
+from purplex.embed.repositories import EmbedRepository
+from purplex.problems_app.services.demo_queue_service import demo_queue_is_healthy
+from purplex.users_app.repositories import UserRepository
+from purplex.utils.error_codes import ErrorCode
+
+from . import demo_limits, token_service
+from .demo_limits import DemoUnavailable, EmbedRefusal
+from .token_service import InvalidEmbedToken
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class EmbedScope:
+    """What an embed token may act on; ``request.auth`` for embed requests."""
+
+    public_id: str
+    mode: str
+    problem_id: int
+    problem_slug: str
+    # Where the visitor's submissions are recorded (never chosen by them).
+    problem_set_slug: str
+    user_id: int
+
+
+class EmbedNotFound(EmbedRefusal):
+    status = 404
+    code = ErrorCode.NOT_FOUND
+
+
+class EmbedInputRejected(EmbedRefusal):
+    status = 400
+    code = ErrorCode.EMBED_SCOPE
+
+
+class EmbedInputTooLarge(EmbedRefusal):
+    status = 413
+    code = ErrorCode.INPUT_TOO_LARGE
+
+
+def is_embed_account(user) -> bool:
+    """Whether ``user`` is an embed visitor rather than a Firebase account."""
+    from purplex.users_app.models import AccountKind
+
+    profile = getattr(user, "profile", None)
+    kind = getattr(profile, "account_kind", AccountKind.FIREBASE)
+    return kind != AccountKind.FIREBASE
+
+
+def start_demo_session(public_id: Any, client_ip: str) -> dict[str, Any]:
+    """Create a throwaway demo user for a visitor of embed ``public_id``.
+
+    Returns:
+        ``{"token", "expires_in", "problem_slug"}``.
+
+    Raises:
+        EmbedNotFound: No active demo embed has this id.
+        DemoUnavailable: The demo queue is backed up or Redis is down.
+        DemoLimitReached: Too many sessions from this IP this hour.
+    """
+    embed = (
+        EmbedRepository.get_active_by_public_id(public_id)
+        if isinstance(public_id, str) and public_id
+        else None
+    )
+    if embed is None or embed.mode != EmbedMode.DEMO:
+        raise EmbedNotFound("Embed not found")
+    if embed.problem_set is None:
+        logger.error("Demo embed %s has no problem set", embed.public_id)
+        raise EmbedNotFound("Embed not found")
+    if not demo_queue_is_healthy():
+        raise DemoUnavailable(
+            "The demo is busy right now. Please try again in a few minutes."
+        )
+    demo_limits.count_session(client_ip)
+
+    user = UserRepository.create_demo_user()
+    token = token_service.mint(
+        user.id,
+        embed.public_id,
+        {"problem": embed.problem.slug, "mode": embed.mode},
+    )
+    logger.info("Demo session started: embed=%s user=%s", embed.public_id, user.id)
+    return {
+        "token": token,
+        "expires_in": settings.EMBED_TOKEN_TTL_SECONDS,
+        "problem_slug": embed.problem.slug,
+    }
+
+
+def authenticate(token: str) -> tuple[Any, EmbedScope]:
+    """The visitor and scope a token stands for.
+
+    Raises:
+        InvalidEmbedToken: Bad signature, expired, embed inactive or no longer
+            a demo for that problem, or the user deleted or not an embed
+            account.
+    """
+    claims = token_service.decode(token)
+    embed = EmbedRepository.get_active_by_public_id(claims["embed"])
+    if embed is None or embed.mode != EmbedMode.DEMO or embed.problem_set is None:
+        raise InvalidEmbedToken("Embed inactive or unknown")
+    if embed.problem.slug != claims["scope"]["problem"]:
+        raise InvalidEmbedToken("Embed now points at another problem")
+    user = UserRepository.get_with_profile(int(claims["sub"]))
+    if user is None or not user.is_active or not is_embed_account(user):
+        raise InvalidEmbedToken("Visitor account gone")
+    return user, EmbedScope(
+        public_id=embed.public_id,
+        mode=embed.mode,
+        problem_id=embed.problem_id,
+        problem_slug=embed.problem.slug,
+        problem_set_slug=embed.problem_set.slug,
+        user_id=user.id,
+    )
+
+
+def embed_scope_of(request) -> EmbedScope | None:
+    """``request.auth`` when the request came with an embed token."""
+    auth = getattr(request, "auth", None)
+    return auth if isinstance(auth, EmbedScope) else None
+
+
+# Submission fields that name a course or problem set. A visitor sets
+# neither: there is no course, and the problem set is the embed's.
+_CONTEXT_FIELDS = ("problem_set_slug", "course_id")
+
+
+def check_submission_request(scope: EmbedScope, data: Any) -> None:
+    """Refuse a submit body that leaves the token's scope or is too large.
+
+    Raises:
+        EmbedInputRejected: Another problem, or a course/problem set given.
+        EmbedInputTooLarge: The answer exceeds DEMO_MAX_INPUT_BYTES.
+    """
+    if not hasattr(data, "get"):
+        raise EmbedInputRejected("Invalid submission")
+    if data.get("problem_slug") != scope.problem_slug:
+        raise EmbedInputRejected("This embed cannot submit to that problem")
+    for field in _CONTEXT_FIELDS:
+        if data.get(field) not in (None, ""):
+            raise EmbedInputRejected(f"{field} is not allowed in an embed")
+    raw_input = data.get("raw_input", data.get("user_prompt", ""))
+    if len(str(raw_input).encode("utf-8")) > settings.DEMO_MAX_INPUT_BYTES:
+        raise EmbedInputTooLarge(
+            f"Answers are limited to {settings.DEMO_MAX_INPUT_BYTES} bytes in the demo"
+        )
+
+
+def reserve_submission(scope: EmbedScope, client_ip: str) -> None:
+    """Admit one demo submission: the queue is healthy and no cap is hit.
+
+    Counts it (per visitor, per IP, daily) before the submission row exists.
+
+    Raises:
+        DemoUnavailable: The demo queue is backed up or Redis is down.
+        DemoLimitReached: A cap is exceeded.
+    """
+    if not demo_queue_is_healthy():
+        raise DemoUnavailable(
+            "The demo is busy right now. Please try again in a few minutes."
+        )
+    demo_limits.count_submission(scope.user_id, client_ip)

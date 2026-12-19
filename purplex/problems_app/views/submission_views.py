@@ -3,6 +3,7 @@
 import logging
 import uuid
 
+from django.conf import settings
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django_ratelimit.decorators import ratelimit
@@ -10,8 +11,11 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from purplex.embed.services import session_service as embed_sessions
+from purplex.embed.services.demo_limits import EmbedRefusal
 from purplex.submissions.services import SubmissionService
 from purplex.users_app.permissions import IsAuthenticated
+from purplex.users_app.utils.request_helpers import get_client_ip
 from purplex.utils.error_codes import ErrorCode, error_response
 
 from ..handlers import get_handler, get_registered_types, is_registered
@@ -20,6 +24,10 @@ from ..repositories import ProblemRepository
 from ..services.course_service import CourseService
 from ..services.progress_service import ProgressService
 from ..services.submission_validation_service import SubmissionValidationService
+from ..services.task_ownership_service import (
+    SUBMISSION_CONTEXT_TIMEOUT,
+    submission_context_key,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +40,12 @@ class ActivitySubmissionView(APIView):
     Delegates to handler.submit() which owns the execution model:
     - Synchronous handlers (MCQ): process inline, return immediate result
     - Asynchronous handlers (EiPL, Prompt): queue Celery task, return task_id
+
+    Embed visitors (``request.auth`` is an EmbedScope) may submit only to
+    their embed's problem, naming no course or problem set (the row is
+    recorded under the embed's problem set), with an answer of at most
+    DEMO_MAX_INPUT_BYTES; their submissions are counted against the demo caps
+    before the row is created and run on the demo Celery queue.
     """
 
     permission_classes = [IsAuthenticated]
@@ -45,6 +59,13 @@ class ActivitySubmissionView(APIView):
                 ErrorCode.RATE_LIMITED,
                 429,
             )
+
+        embed_scope = embed_sessions.embed_scope_of(request)
+        if embed_scope is not None:
+            try:
+                embed_sessions.check_submission_request(embed_scope, request.data)
+            except EmbedRefusal as refusal:
+                return error_response(refusal.message, refusal.code, refusal.status)
 
         # Use generic validation service
         is_valid, error_message, validated_data = (
@@ -60,6 +81,13 @@ class ActivitySubmissionView(APIView):
         raw_input = validated_data["raw_input"]
         is_late = validated_data.get("is_late", False)
         activated_hints = request.data.get("activated_hints", [])
+
+        # Embed visitors' submissions are recorded under the embed's problem
+        # set (Submission.problem_set is required); they never choose one.
+        if embed_scope is not None:
+            problem_set = ProblemRepository.get_problem_set_by_slug(
+                embed_scope.problem_set_slug
+            )
 
         # Additional validation for problem set membership
         if problem_set and not problem_set.problems.filter(id=problem.id).exists():
@@ -104,6 +132,16 @@ class ActivitySubmissionView(APIView):
             if getattr(django_settings, "PRIVACY_ENABLE_AI_CONSENT_GATE", False):
                 ConsentService.check_ai_consent(request.user)
 
+        # Demo caps: counted before the submission row exists.
+        if embed_scope is not None:
+            try:
+                embed_sessions.reserve_submission(embed_scope, get_client_ip(request))
+            except EmbedRefusal as refusal:
+                return Response(
+                    {"error": refusal.message, "code": refusal.code, **refusal.extra},
+                    status=refusal.status,
+                )
+
         logger.info(
             f"Activity submission for {problem_type} problem {problem.slug} by user {request.user.username}"
         )
@@ -130,7 +168,11 @@ class ActivitySubmissionView(APIView):
             "submitted_at": timezone.now().isoformat(),
         }
 
-        cache.set(f"submission:context:{request_id}", submission_context, timeout=7200)
+        cache.set(
+            submission_context_key(request_id),
+            submission_context,
+            timeout=SUBMISSION_CONTEXT_TIMEOUT,
+        )
 
         try:
             # Create submission record
@@ -155,6 +197,9 @@ class ActivitySubmissionView(APIView):
                 "request_id": request_id,
                 "activated_hints": activated_hints,
             }
+            if embed_scope is not None:
+                # Demo work runs only on the celery-demo worker.
+                handler_context["celery_queue"] = settings.DEMO_CELERY_QUEUE
 
             # Delegate to handler - handler owns sync/async decision
             outcome = handler.submit(submission, raw_input, problem, handler_context)
@@ -176,11 +221,14 @@ class ActivitySubmissionView(APIView):
                 # Asynchronous processing (e.g., EiPL)
                 logger.info(f"🚀 Async task queued: task_id={outcome.task_id}")
 
-                # Store request_id in session for SSE authentication
-                if not request.session.get("user_tasks"):
-                    request.session["user_tasks"] = []
-                request.session["user_tasks"].append(request_id)
-                request.session.save()
+                # Store request_id in session for SSE authentication. Nothing
+                # reads it (SSE checks ownership via task_ownership_service);
+                # embed visitors get no Django session at all.
+                if embed_scope is None:
+                    if not request.session.get("user_tasks"):
+                        request.session["user_tasks"] = []
+                    request.session["user_tasks"].append(request_id)
+                    request.session.save()
 
                 return Response(
                     {

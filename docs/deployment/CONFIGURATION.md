@@ -148,6 +148,16 @@ Connection reuse is not configurable from the environment: `purplex/settings/bas
 | `DEMO_CELERY_QUEUE` | No | `demo` | Celery queue for demo visitors' submissions. Must match the `-Q` of the `celery-demo` worker |
 | `DEMO_QUEUE_MAX_DEPTH` | No | `50` | Demo submissions are refused (503) while more than this many tasks wait in the demo queue (`LLEN` of the queue's Redis list), or when Redis is unreachable |
 | `DEMO_RETENTION_DAYS` | No | `30` | Demo accounts (`account_kind="demo"`) are hard-deleted with their submissions and progress this many days after they were created, by the daily beat task `cleanup.purge_demo_users`. Demo accounts are never in research exports, admin submission lists or instructor analytics |
+| `EMBED_TOKEN_SECRET` | No | (derived from `DJANGO_SECRET_KEY`) | Signs embed visitor tokens (HS256, 2 h). Changing it ends every visitor session |
+| `DEMO_SESSIONS_PER_IP_PER_HOUR` | No | `20` | New demo visitor sessions per client IP per hour |
+| `DEMO_SUBMISSIONS_PER_VISITOR` | No | `30` | Submissions per demo visitor |
+| `DEMO_SUBMISSIONS_PER_IP_PER_DAY` | No | `100` | Demo submissions per client IP per UTC day |
+| `DEMO_DAILY_SUBMISSION_CAP` | No | `500` | All demo submissions per UTC day (Redis key `demo:subs:<date>`, counted before the submission row is created). Values above 2,000 stop the app from starting |
+| `DEMO_DAILY_PROBE_CAP` | No | `5000` | All demo probes (Probeable problems) per UTC day |
+| `DEMO_MAX_INPUT_BYTES` | No | `4096` | Largest answer a demo visitor may submit |
+| `DEMO_SSE_MAX_STREAM_SECONDS` | No | `600` | A demo visitor's result stream closes after this long (other users: 3,600 s) |
+
+The caps are counted in Redis (the rate-limit database, db 2) whatever `RATE_LIMIT_ENABLED` says. A cap that is hit answers 429 with code `demo_limit_reached`; if Redis cannot be reached, demo requests are refused with 503 (`demo_unavailable`). Per-IP caps rely on the client IP (`TRUSTED_PROXY_MODE`, below). Embeds are created and switched off in the Django admin (`/django-admin/embed/embed/`); a demo embed needs a problem set containing its problem, because every submission row is recorded under a problem set.
 
 Every task goes to the default queue `celery`, which the main `celery` worker consumes (it runs without `-Q`). Only demo submissions go elsewhere: the submission handlers send them to `DEMO_CELERY_QUEUE`, consumed only by the `celery-demo` worker (`-Q demo -n demo@%h`) in `config/docker/production.yml`. That worker uses its own Docker daemon `dind-demo` and sets tighter sandbox limits through the same variables as the main worker: `DOCKER_POOL_SIZE=2`, `CODE_EXEC_MAX_TIME=3`, `CODE_EXEC_MAX_MEMORY=128m`, `CODE_EXEC_MAX_CPU=25`, `RATE_LIMIT_SUBMIT_PER_MINUTE=6`, and task limits of 300 s / 240 s. If the demo worker is not running, demo tasks wait in Redis until the depth guard starts refusing new ones. The sandbox image must exist in `dind-demo` too: CD runs `build_sandbox_image` with `DOCKER_HOST=tcp://dind-demo:2375` before the workers start.
 

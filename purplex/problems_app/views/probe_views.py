@@ -14,6 +14,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from purplex.embed.services import demo_limits
+from purplex.embed.services.session_service import embed_scope_of
 from purplex.problems_app.handlers import get_handler
 from purplex.problems_app.repositories.problem_repository import ProblemRepository
 from purplex.problems_app.services.course_service import CourseService
@@ -148,6 +150,23 @@ class ProbeOracleView(APIView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        # Demo visitors' probes count against DEMO_DAILY_PROBE_CAP.
+        if embed_scope_of(request) is not None:
+            try:
+                demo_limits.count_probe()
+            except demo_limits.EmbedRefusal as refusal:
+                return Response(
+                    {
+                        "error": refusal.message,
+                        "code": refusal.code,
+                        **refusal.extra,
+                        "success": False,
+                        "result": None,
+                        "probe_status": None,
+                    },
+                    status=refusal.status,
+                )
 
         # Execute probe
         logger.info(

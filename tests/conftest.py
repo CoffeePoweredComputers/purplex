@@ -442,3 +442,27 @@ def enrolled_course_with_submission(db, instructor, user):
         "submission": submission,
         "course_problem_set": cps,
     }
+
+
+# =============================================================================
+# Embed (demo) fixtures
+# =============================================================================
+
+
+def _clear_demo_counters() -> None:
+    from purplex.utils.redis_client import get_rate_limit_client
+
+    client = get_rate_limit_client()
+    keys = list(client.scan_iter(match="demo:*"))
+    if keys:
+        client.delete(*keys)
+
+
+@pytest.fixture
+def demo_counters():
+    """The real Redis (db 2) demo cap counters, empty before and after."""
+    from purplex.utils.redis_client import get_rate_limit_client
+
+    _clear_demo_counters()
+    yield get_rate_limit_client()
+    _clear_demo_counters()

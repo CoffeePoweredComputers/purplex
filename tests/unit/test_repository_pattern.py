@@ -101,6 +101,7 @@ SERVICE_PATTERNS = [
     "purplex/problems_app/services",
     "purplex/users_app/services",
     "purplex/submissions",  # submissions services
+    "purplex/embed/services",
 ]
 
 # Handler files that should be checked for ORM violations.

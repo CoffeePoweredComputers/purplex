@@ -7,10 +7,13 @@ Content-Security-Policy frame-ancestors directive instead. nginx serves it
 from its own ``location /embed/`` without the server-level X-Frame-Options
 (nginx/sites-available/app.conf).
 
-For now the body is a placeholder and any well-formed id is served while the
-flag is on: the Embed model and the id lookup arrive in a later step, and the
-Vite embed entry replaces the body after that.
+For now the body is a placeholder; the Vite embed entry replaces it later.
+
+Also here: the visitor-session endpoint (POST /api/embed/session/) and the
+in-embed consent endpoint (POST /api/embed/consent/).
 """
+
+import logging
 
 from csp.constants import HEADER
 from csp.utils import build_policy
@@ -18,6 +21,27 @@ from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.http import require_GET
+from rest_framework import status
+from rest_framework.parsers import JSONParser
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from purplex.users_app.models import ConsentMethod, ConsentType
+from purplex.users_app.permissions import IsAuthenticated
+from purplex.users_app.services.consent_service import ConsentService
+from purplex.users_app.utils.request_helpers import get_client_ip
+from purplex.utils.error_codes import ErrorCode, error_response
+
+from .repositories import EmbedRepository
+from .services import session_service
+from .services.demo_limits import EmbedRefusal
+
+logger = logging.getLogger(__name__)
+
+# The session request is {"public_id": "<22 characters>"}; anything much
+# larger is not a real request.
+SESSION_MAX_BODY_BYTES = 1024
 
 # Local origins the cross-site test harness frames the embed from. Only
 # allowed when DEBUG is on.
@@ -60,9 +84,87 @@ def embed_content_security_policy() -> str:
 @require_GET
 @xframe_options_exempt
 def embed_page(request, public_id: str) -> HttpResponse:
-    """Serve the embed page, or 404 while DEMO_EMBED_ENABLED is off."""
+    """Serve the embed page: 404 while DEMO_EMBED_ENABLED is off or when no
+    active embed has this id."""
     if not settings.DEMO_EMBED_ENABLED:
+        raise Http404("Not found")
+    if EmbedRepository.get_active_by_public_id(public_id) is None:
         raise Http404("Not found")
     response = HttpResponse(PLACEHOLDER_HTML, content_type="text/html")
     response[HEADER] = embed_content_security_policy()
     return response
+
+
+def _refusal_response(refusal: EmbedRefusal) -> Response:
+    return Response(
+        {"error": refusal.message, "code": refusal.code, **refusal.extra},
+        status=refusal.status,
+    )
+
+
+class EmbedSessionView(APIView):
+    """POST /api/embed/session/ {"public_id": ...}: start a demo visit.
+
+    Unauthenticated and CSRF-exempt (an APIView without SessionAuthentication
+    never enforces CSRF): it creates a throwaway demo user and returns a
+    signed token for ``Authorization: Embed <token>``. No Django session is
+    created. POST only; bodies over SESSION_MAX_BODY_BYTES are refused before
+    they are read.
+
+    404 while DEMO_EMBED_ENABLED is off or the embed is unknown or inactive;
+    503 while the demo queue is backed up or Redis is down; 429 past the
+    per-IP session cap.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    parser_classes = [JSONParser]
+
+    def post(self, request):
+        if not settings.DEMO_EMBED_ENABLED:
+            return error_response("Not found", ErrorCode.NOT_FOUND, 404)
+        try:
+            length = int(request.META.get("CONTENT_LENGTH") or 0)
+        except ValueError:
+            length = 0
+        if length > SESSION_MAX_BODY_BYTES:
+            return error_response("Request too large", ErrorCode.INPUT_TOO_LARGE, 413)
+        data = request.data if isinstance(request.data, dict) else {}
+        try:
+            session = session_service.start_demo_session(
+                data.get("public_id"), get_client_ip(request)
+            )
+        except EmbedRefusal as refusal:
+            return _refusal_response(refusal)
+        return Response(session, status=status.HTTP_201_CREATED)
+
+
+class EmbedConsentView(APIView):
+    """POST /api/embed/consent/: the visitor pressed Start on the notice.
+
+    Records AI_PROCESSING consent (method in_app) for the embed visitor, and
+    nothing else. Embed tokens only; 404 while DEMO_EMBED_ENABLED is off.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not settings.DEMO_EMBED_ENABLED:
+            return error_response("Not found", ErrorCode.NOT_FOUND, 404)
+        if session_service.embed_scope_of(request) is None:
+            return error_response("Only for embed visitors", ErrorCode.FORBIDDEN, 403)
+        consent = ConsentService.grant_consent(
+            user=request.user,
+            consent_type=ConsentType.AI_PROCESSING,
+            ip_address=get_client_ip(request),
+            consent_method=ConsentMethod.IN_APP,
+        )
+        return Response(
+            {
+                "consent_type": consent.consent_type,
+                "granted": consent.granted,
+                "granted_at": consent.granted_at.isoformat(),
+                "policy_version": consent.policy_version,
+            },
+            status=status.HTTP_201_CREATED,
+        )

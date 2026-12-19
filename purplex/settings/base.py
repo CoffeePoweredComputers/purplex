@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     "purplex.problems_app",
     "purplex.users_app",
     "purplex.submissions",  # New clean submission system
+    "purplex.embed",  # Embeddable problems (anonymous demo)
 ]
 
 MIDDLEWARE = [
@@ -56,6 +57,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "purplex.users_app.middleware.audit_middleware.AuditMiddleware",
+    # Deny by default for embed credentials: an "Authorization: Embed" request
+    # reaches only the views in purplex/embed/scope.py, for its own problem.
+    "purplex.embed.middleware.EmbedScopeMiddleware",
 ]
 
 ROOT_URLCONF = "purplex.urls"
@@ -186,6 +190,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # REST Framework configuration
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
+        # Only answers "Authorization: Embed ..."; returns None for anything
+        # else, so Bearer/Token/SSE/service-account auth is unchanged.
+        "purplex.embed.authentication.EmbedAuthentication",
         "purplex.users_app.authentication.PurplexAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
@@ -301,6 +308,37 @@ DEMO_QUEUE_MAX_DEPTH = config.get_int("DEMO_QUEUE_MAX_DEPTH", 50)
 # hard-deleted this many days after the account was created (beat task
 # cleanup.purge_demo_users, daily).
 DEMO_RETENTION_DAYS = config.get_int("DEMO_RETENTION_DAYS", 30)
+
+# Embed visitor tokens ("Authorization: Embed <token>", purplex/embed/): HS256,
+# signed with a key derived from EMBED_TOKEN_SECRET, or from SECRET_KEY when
+# that is unset, so a token signed for anything else never verifies.
+EMBED_TOKEN_SECRET = config.get("EMBED_TOKEN_SECRET", "")
+EMBED_TOKEN_TTL_SECONDS = 2 * 60 * 60
+
+# Demo caps, counted in Redis (rate-limit client, db 2). A cap that is hit
+# answers 429 with code "demo_limit_reached"; if Redis cannot be reached the
+# demo refuses (503) instead of running uncounted. Normal users are unaffected.
+DEMO_SESSIONS_PER_IP_PER_HOUR = config.get_int("DEMO_SESSIONS_PER_IP_PER_HOUR", 20)
+DEMO_SUBMISSIONS_PER_VISITOR = config.get_int("DEMO_SUBMISSIONS_PER_VISITOR", 30)
+DEMO_SUBMISSIONS_PER_IP_PER_DAY = config.get_int("DEMO_SUBMISSIONS_PER_IP_PER_DAY", 100)
+# All demo submissions per UTC day. Each one may cost real LLM calls, so the
+# value cannot be raised above DEMO_DAILY_SUBMISSION_CAP_MAX by configuration.
+DEMO_DAILY_SUBMISSION_CAP_MAX = 2000
+DEMO_DAILY_SUBMISSION_CAP = config.get_int("DEMO_DAILY_SUBMISSION_CAP", 500)
+if not 0 <= DEMO_DAILY_SUBMISSION_CAP <= DEMO_DAILY_SUBMISSION_CAP_MAX:
+    raise ValueError(
+        f"DEMO_DAILY_SUBMISSION_CAP must be between 0 and "
+        f"{DEMO_DAILY_SUBMISSION_CAP_MAX}, not {DEMO_DAILY_SUBMISSION_CAP}"
+    )
+DEMO_DAILY_PROBE_CAP = config.get_int("DEMO_DAILY_PROBE_CAP", 5000)
+# Largest answer (raw_input, UTF-8 bytes) a demo visitor may submit.
+DEMO_MAX_INPUT_BYTES = config.get_int("DEMO_MAX_INPUT_BYTES", 4096)
+
+# Longest a task's SSE stream stays open (purplex/problems_app/views/sse.py).
+# The normal limit matches nginx's proxy_read_timeout for the stream location;
+# demo visitors' streams are closed much sooner.
+SSE_MAX_STREAM_SECONDS = 3600
+DEMO_SSE_MAX_STREAM_SECONDS = config.get_int("DEMO_SSE_MAX_STREAM_SECONDS", 600)
 
 # Which proxy headers get_client_ip trusts (users_app/utils/request_helpers.py,
 # docs/deployment/CONFIGURATION.md "Client IP"). "x-forwarded-for" is the

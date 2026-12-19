@@ -36,6 +36,7 @@ SERVICE_DIRECTORIES = [
     "purplex/problems_app/services",
     "purplex/users_app/services",
     "purplex/submissions",
+    "purplex/embed/services",
 ]
 
 # Patterns that indicate a view import
@@ -107,6 +108,8 @@ ALLOWED_RUNTIME_MODEL_IMPORTS = {
     # Repository may need related models for prefetch; AccountKind (an enum)
     # filters demo accounts out of admin lists and analytics
     "submission_repository.py": {"UserProgress", "AccountKind"},
+    # Embed sessions tell embed visitors from Firebase accounts (an enum)
+    "session_service.py": {"AccountKind"},
     # Activity event service - model import for _prepare_event, consent check
     "activity_event_service.py": {"ActivityEvent", "ConsentType"},
     # Activity event repository - data access layer for append-only events

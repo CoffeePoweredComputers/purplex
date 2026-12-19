@@ -225,6 +225,19 @@ class SubmissionRepository(BaseRepository[Submission]):
             return None
 
     @classmethod
+    def get_user_id_by_celery_task_id(cls, task_id: str) -> int | None:
+        """Owner of the submission a pipeline task wrote, or None.
+
+        The pipeline stores the task id (the submit view's request id) in
+        ``celery_task_id`` when it starts.
+        """
+        return (
+            Submission.objects.filter(celery_task_id=task_id)
+            .values_list("user_id", flat=True)
+            .first()
+        )
+
+    @classmethod
     def create_hint_activation(
         cls,
         submission: Submission,
