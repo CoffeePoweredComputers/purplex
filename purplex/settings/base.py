@@ -36,6 +36,9 @@ INSTALLED_APPS = [
     "corsheaders",
     "django_celery_beat",  # Celery periodic tasks
     "polymorphic",  # Django polymorphic models
+    # django-csp's system checks (csp.E001 fails `manage.py check` if the
+    # pre-4.0 CSP_* setting names come back; django-csp 4 ignores them).
+    "csp",
     # Our apps
     "purplex.problems_app",
     "purplex.users_app",
@@ -298,6 +301,18 @@ DEMO_QUEUE_MAX_DEPTH = config.get_int("DEMO_QUEUE_MAX_DEPTH", 50)
 # hard-deleted this many days after the account was created (beat task
 # cleanup.purge_demo_users, daily).
 DEMO_RETENTION_DAYS = config.get_int("DEMO_RETENTION_DAYS", 30)
+
+# Which proxy headers get_client_ip trusts (users_app/utils/request_helpers.py,
+# docs/deployment/CONFIGURATION.md "Client IP"). "x-forwarded-for" is the
+# behaviour before this setting existed (first X-Forwarded-For entry, which a
+# client can forge); "none" trusts no header (REMOTE_ADDR only); "cloudflare"
+# trusts CF-Connecting-IP only when nginx's real_ip module accepted it.
+TRUSTED_PROXY_MODE = config.get("TRUSTED_PROXY_MODE", "x-forwarded-for").strip()
+if TRUSTED_PROXY_MODE not in ("x-forwarded-for", "none", "cloudflare"):
+    raise ValueError(
+        "TRUSTED_PROXY_MODE must be x-forwarded-for, none or cloudflare, "
+        f"not {TRUSTED_PROXY_MODE!r}"
+    )
 
 # AI Configuration (OpenAI SDK — works with any OpenAI-compatible API)
 OPENAI_API_KEY = config.openai_api_key

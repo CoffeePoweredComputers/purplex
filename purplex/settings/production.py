@@ -381,44 +381,53 @@ PERMISSIONS_POLICY = {
     "microphone": [],
 }
 
-# Content Security Policy (CSP)
-CSP_DEFAULT_SRC = ("'self'",)
-CSP_SCRIPT_SRC = (
-    "'self'",
-    "'unsafe-eval'",  # Needed for Ace Editor and Vue
-    "'unsafe-inline'",  # Needed for Firebase SDK inline scripts
-    "https://apis.google.com",  # Firebase/Google APIs
-    "https://accounts.google.com",  # Google Sign-In
-    "https://*.googleapis.com",  # Google services
-    "https://www.gstatic.com",  # Google static resources
-    "https://static.cloudflareinsights.com",  # Cloudflare monitoring
-)
-CSP_STYLE_SRC = (
-    "'self'",
-    "'unsafe-inline'",  # Needed for Vue dynamic styles
-    "https://fonts.googleapis.com",  # Google Fonts
-)
-CSP_IMG_SRC = ("'self'", "data:", "https:")
-CSP_CONNECT_SRC = (
-    "'self'",
-    "https://apis.google.com",  # Firebase API calls
-    "https://accounts.google.com",  # Google Auth
-    "https://*.googleapis.com",  # Google services
-    "https://identitytoolkit.googleapis.com",  # Firebase Auth
-    "https://securetoken.googleapis.com",  # Firebase tokens
-    "https://www.google.com",  # Google tracking/analytics
-    "https://*.purplex.org",  # Firebase auth subdomain
-)
-CSP_FONT_SRC = (
-    "'self'",
-    "https://fonts.gstatic.com",  # Google Fonts
-)
-CSP_FRAME_SRC = (
-    "'self'",
-    "https://accounts.google.com",  # Google Sign-In iframe
-    "https://*.purplex.org",  # Firebase auth subdomain (auth.purplex.org)
-    "https://pythontutor.com",  # Python Tutor debugger for hint visualization
-)
-CSP_OBJECT_SRC = ("'none'",)
-CSP_BASE_URI = ("'self'",)
-CSP_FORM_ACTION = ("'self'",)
+# Content Security Policy (CSP), django-csp 4 format. django-csp 4 ignores
+# the 3.x CSP_* setting names, so with them no CSP header was sent at all;
+# "csp" in INSTALLED_APPS makes `manage.py check` fail (csp.E001) if they
+# return. The /embed/ view adds frame-ancestors to this policy
+# (purplex/embed/views.py); no other response sets frame-ancestors, so
+# X-Frame-Options DENY governs framing everywhere else.
+CONTENT_SECURITY_POLICY = {
+    "DIRECTIVES": {
+        "default-src": ["'self'"],
+        "script-src": [
+            "'self'",
+            "'unsafe-eval'",  # Needed for Ace Editor and Vue
+            "'unsafe-inline'",  # Needed for Firebase SDK inline scripts
+            "https://apis.google.com",  # Firebase/Google APIs
+            "https://accounts.google.com",  # Google Sign-In
+            "https://*.googleapis.com",  # Google services
+            "https://www.gstatic.com",  # Google static resources
+            "https://static.cloudflareinsights.com",  # Cloudflare monitoring
+        ],
+        "style-src": [
+            "'self'",
+            "'unsafe-inline'",  # Needed for Vue dynamic styles
+            "https://fonts.googleapis.com",  # Google Fonts
+        ],
+        "img-src": ["'self'", "data:", "https:"],
+        "connect-src": [
+            "'self'",
+            "https://apis.google.com",  # Firebase API calls
+            "https://accounts.google.com",  # Google Auth
+            "https://*.googleapis.com",  # Google services
+            "https://identitytoolkit.googleapis.com",  # Firebase Auth
+            "https://securetoken.googleapis.com",  # Firebase tokens
+            "https://www.google.com",  # Google tracking/analytics
+            "https://*.purplex.org",  # Firebase auth subdomain
+        ],
+        "font-src": [
+            "'self'",
+            "https://fonts.gstatic.com",  # Google Fonts
+        ],
+        "frame-src": [
+            "'self'",
+            "https://accounts.google.com",  # Google Sign-In iframe
+            "https://*.purplex.org",  # Firebase auth subdomain (auth.purplex.org)
+            "https://pythontutor.com",  # Python Tutor debugger for hint visualization
+        ],
+        "object-src": ["'none'"],
+        "base-uri": ["'self'"],
+        "form-action": ["'self'"],
+    }
+}

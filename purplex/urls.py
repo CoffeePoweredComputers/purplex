@@ -23,6 +23,7 @@ from django.contrib import admin
 from django.http import HttpResponse
 from django.urls import include, path, re_path
 
+from purplex.embed.views import embed_page
 from purplex.problems_app.views.health_views import (
     HealthCheckView,
     LivenessCheckView,
@@ -66,6 +67,8 @@ urlpatterns = [
     path("nginx-health", simple_health_check, name="nginx_health_check"),
     path("health/", simple_health_check, name="simple_health_check"),
     path("django-admin/", admin.site.urls),  # Moved to avoid conflict with Vue admin
+    # Page framed by outside sites; the only route that allows framing.
+    path("embed/<slug:public_id>/", embed_page, name="embed_page"),
     path(
         "api/",
         include(

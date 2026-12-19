@@ -238,6 +238,51 @@ CORS_ALLOWED_ORIGINS=http://purplex.example.com
 CSRF_TRUSTED_ORIGINS=http://purplex.example.com
 ```
 
+#### Client IP
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `TRUSTED_PROXY_MODE` | No | `x-forwarded-for` | Which proxy headers decide a request's client IP (auth-failure lockout, service-account rate limit, audit and consent records, and the embed's per-IP caps). `x-forwarded-for`: first `X-Forwarded-For` entry, as before this setting existed; any client can forge it. `none`: `REMOTE_ADDR` only; behind nginx that is nginx's address, so every client shares one IP and one client's failed logins lock everyone out. `cloudflare`: the `X-Real-IP` nginx sets, which is `CF-Connecting-IP` only when nginx's real_ip module accepted it |
+
+The client IP is only as good as the proxy chain. Before setting
+`TRUSTED_PROXY_MODE=cloudflare`, the owner must confirm, on the server and in the
+Cloudflare dashboard (the repository cannot show these):
+
+1. `purplex.org` is proxied by Cloudflare (orange cloud). The repository only
+   suggests it: nginx uses a Cloudflare Origin Certificate (`nginx/nginx.conf`)
+   and the CSP allows `static.cloudflareinsights.com`.
+2. What forwards traffic to the nginx container. It is published on
+   `127.0.0.1:8080` and `127.0.0.1:8443` only (`config/docker/production.yml`),
+   so a host-level proxy or a `cloudflared` tunnel sits in front of it, and
+   nginx sees that forwarder (as the Docker network gateway), not Cloudflare.
+3. That forwarder accepts connections from Cloudflare only (firewall or
+   `cloudflared`) and passes `CF-Connecting-IP` through unchanged.
+
+Then, in one reviewed change:
+
+1. Uncomment `include /etc/nginx/sites-available/cloudflare-real-ip.conf;` in
+   `nginx/nginx.conf`. Re-check the ranges in that file against
+   https://www.cloudflare.com/ips/. If a forwarder sits in front (point 2), add a
+   `set_real_ip_from` line for the address nginx sees for it; without that the
+   include changes nothing.
+2. Set `TRUSTED_PROXY_MODE=cloudflare`.
+3. Verify: the nginx access log's first field shows visitors' addresses, not
+   Cloudflare's or the gateway's, and Django logs no
+   `CF-Connecting-IP differs from X-Real-IP` warning for ordinary traffic.
+
+The include also changes nginx's own per-IP `limit_req`/`limit_conn` zones,
+which today count the forwarder's address. Do not enable the embedded demo
+(`DEMO_EMBED_ENABLED`) before this is done: its per-IP caps depend on it.
+
+#### Framing
+
+Every response forbids framing (`X-Frame-Options: DENY` from Django, `SAMEORIGIN`
+from nginx), except `/embed/<public_id>/`: Django sends no `X-Frame-Options` and a
+`Content-Security-Policy` with `frame-ancestors https:` (plus
+`http://localhost:*` and `http://127.0.0.1:*` when `DEBUG`), and nginx serves it
+from `location /embed/` without `X-Frame-Options`. The site-wide CSP lives in
+`CONTENT_SECURITY_POLICY` (`purplex/settings/production.py`, django-csp 4 format).
+
 ---
 
 ### Resource Limits
