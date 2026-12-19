@@ -257,34 +257,39 @@ CSRF_TRUSTED_ORIGINS=http://purplex.example.com
 |----------|----------|---------|-------------|
 | `TRUSTED_PROXY_MODE` | No | `x-forwarded-for` | Which proxy headers decide a request's client IP (auth-failure lockout, service-account rate limit, audit and consent records, and the embed's per-IP caps). `x-forwarded-for`: first `X-Forwarded-For` entry, as before this setting existed; any client can forge it. `none`: `REMOTE_ADDR` only; behind nginx that is nginx's address, so every client shares one IP and one client's failed logins lock everyone out. `cloudflare`: the `X-Real-IP` nginx sets, which is `CF-Connecting-IP` only when nginx's real_ip module accepted it |
 
-The client IP is only as good as the proxy chain. Before setting
-`TRUSTED_PROXY_MODE=cloudflare`, the owner must confirm, on the server and in the
-Cloudflare dashboard (the repository cannot show these):
+The client IP is only as good as the proxy chain. Production's chain, checked
+on the server on 2026-12-19:
 
-1. `purplex.org` is proxied by Cloudflare (orange cloud). The repository only
-   suggests it: nginx uses a Cloudflare Origin Certificate (`nginx/nginx.conf`)
-   and the CSP settings allowed the Cloudflare beacon (`static.cloudflareinsights.com`).
-2. What forwards traffic to the nginx container. It is published on
-   `127.0.0.1:8080` and `127.0.0.1:8443` only (`config/docker/production.yml`),
-   so a host-level proxy or a `cloudflared` tunnel sits in front of it, and
-   nginx sees that forwarder (as the Docker network gateway), not Cloudflare.
-3. That forwarder accepts connections from Cloudflare only (firewall or
-   `cloudflared`) and passes `CF-Connecting-IP` through unchanged.
+1. `purplex.org` is proxied by Cloudflare.
+2. An nginx on the host listens on the public `:443` (it also serves the lab
+   site; its config is `nginx-configs/purplex.conf` in the `ascend3-lab-site`
+   repository) and forwards to the nginx container, which is published on
+   `127.0.0.1:8080` and `127.0.0.1:8443` only (`config/docker/production.yml`).
+   The container therefore sees the host nginx (the Docker network gateway)
+   as its peer, never Cloudflare.
+3. The host's `:443` is reachable without going through Cloudflare, so the
+   host nginx must decide the address: it takes `CF-Connecting-IP` from
+   Cloudflare's ranges only (`real_ip` in its `purplex.org` server block) and
+   forwards `CF-Connecting-IP $remote_addr`, overwriting whatever the client
+   sent. A direct visitor gets their own connection address.
 
-Then, in one reviewed change:
+The container side is `nginx/sites-available/cloudflare-real-ip.conf`,
+included from `nginx/nginx.conf`: it believes `CF-Connecting-IP` from the host
+nginx (the private range `172.16.0.0/12`) and from Cloudflare's ranges. It is
+only safe together with point 3; on a server whose forwarder passes a client's
+`CF-Connecting-IP` through unchanged, remove the include.
 
-1. Uncomment `include /etc/nginx/sites-available/cloudflare-real-ip.conf;` in
-   `nginx/nginx.conf`. Re-check the ranges in that file against
-   https://www.cloudflare.com/ips/. If a forwarder sits in front (point 2), add a
-   `set_real_ip_from` line for the address nginx sees for it; without that the
-   include changes nothing.
-2. Set `TRUSTED_PROXY_MODE=cloudflare`.
-3. Verify: the nginx access log's first field shows visitors' addresses, not
-   Cloudflare's or the gateway's, and Django logs no
+With both in place:
+
+1. Set `TRUSTED_PROXY_MODE=cloudflare`.
+2. Verify: the container nginx access log's first field shows visitors'
+   addresses, not Cloudflare's or the gateway's, and Django logs no
    `CF-Connecting-IP differs from X-Real-IP` warning for ordinary traffic.
+3. Re-check Cloudflare's ranges (https://www.cloudflare.com/ips/) in both
+   nginx configs from time to time.
 
 The include also changes nginx's own per-IP `limit_req`/`limit_conn` zones,
-which today count the forwarder's address. Do not enable the embedded demo
+which without it count the forwarder's address. Do not enable the embedded demo
 (`DEMO_EMBED_ENABLED`) before this is done: its per-IP caps depend on it.
 Production refuses to start with the demo on and `TRUSTED_PROXY_MODE=x-forwarded-for`.
 
