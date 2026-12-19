@@ -145,10 +145,11 @@ test.describe('C Debug & Fix', () => {
     await openCodeProblem(page, 'c-df-renamed', 3, 'sumArray');
     await submitDebugFixAndWait(page, C_FIXED.replace('sumArray', 'sumAll'), GRADE_TIMEOUT);
 
+    // All three tests fail, each with the reason (not "0 Passing 0 Failing").
     const failing = page.locator(codeFeedback.failingTest);
-    await expect(failing).toHaveCount(2);
-    await expect(failing.first().locator('.actual.is-error')).toHaveText(
-      'Code does not define the function sumArray',
+    await expect(failing).toHaveCount(3);
+    await expect(failing.locator('.actual.is-error')).toHaveText(
+      Array(3).fill('Code does not define the function sumArray'),
     );
   });
 
