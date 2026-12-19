@@ -169,6 +169,8 @@ if settings.DEBUG is False:  # Only in production
     urlpatterns += [
         re_path(r"^(js|css|assets)/(.*)$", serve_folder_file),
         re_path(r"^favicon\.ico$", serve_by_path),
+        # Host helper for embeds (public/embed.js); nginx sends it here.
+        re_path(r"^embed\.js$", serve_by_path),
         re_path(r"^.*\.(jpg|jpeg|png|gif|ico|svg)$", serve_by_path),
     ]
 

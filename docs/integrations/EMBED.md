@@ -118,8 +118,6 @@ without a known origin the helper does nothing. On a Purplex message it:
   `CustomEvent` on the iframe with `detail = {score, state}` (score clamped to
   0..1; `score_token` is copied when present, which phase 1 never sends).
 
-**See the known gap about `/embed.js` in production before relying on it.**
-
 ### Messages the iframe sends
 
 Posted to `window.parent` with target origin `*` (the host is unknown; nothing
@@ -381,16 +379,6 @@ Shared-address run: 19 sessions succeeded and 21 got
 
 ## Known gaps
 
-- **`/embed.js` is not served as JavaScript in production.** nginx's
-  `try_files $uri @django` has no `root` (the image's default
-  `/etc/nginx/html` does not exist), so every file goes to Django; Django
-  (DEBUG off, `purplex/urls.py`) serves only `/js/`, `/css/`, `/assets/`,
-  images and `favicon.ico` from `dist/`, and its catch-all returns
-  `index.html` for `/embed.js`. Found by reading the code, not tested against
-  production. Until fixed, hosts should use the plain iframe (fixed height) or
-  copy `embed.js` to their own site, with `data-purplex-origin` on its script
-  tag. The fix is a route for `^embed\.js$` next
-  to the favicon one.
 - **Leftover containers on `dind-demo` are never pruned.** The hourly
   `cleanup.prune_orphaned_containers` task runs on the default worker, which
   talks only to `dind`. A `celery-demo` that is killed or restarted leaves its

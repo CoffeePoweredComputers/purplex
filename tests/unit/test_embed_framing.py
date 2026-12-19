@@ -251,6 +251,50 @@ class TestProductionSettings:
         assert embed["status"] == 404
         assert embed["x_frame_options"] == "DENY"
 
+    def test_host_helper_is_served_as_javascript(self, tmp_path):
+        """nginx has no root for the SPA build, so /embed.js reaches Django,
+        which must serve the built file, not the SPA's index.html."""
+        dist = tmp_path / "build" / "purplex" / "client" / "dist"
+        dist.mkdir(parents=True)
+        (dist / "embed.js").write_text("/* host helper */")
+        (dist / "index.html").write_text("<!doctype html>")
+        env = _environment_for("production", tmp_path)
+        env["FAKE_BASE_DIR"] = str(tmp_path / "build")
+        result = subprocess.run(
+            [sys.executable, "-c", _HOST_HELPER_PROBE],
+            env=env,
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stderr
+        served = json.loads(result.stdout.strip().splitlines()[-1])
+        assert served["status"] == 200
+        assert served["content_type"].startswith("application/javascript")
+        assert served["body"] == "/* host helper */"
+
+
+# Fetches /embed.js under the real production settings and URLconf, from a
+# stand-in build (CI does not build the frontend).
+_HOST_HELPER_PROBE = """
+import json
+import os
+import django
+django.setup()
+from django.test import Client, override_settings
+
+with override_settings(BASE_DIR=os.environ["FAKE_BASE_DIR"]):
+    response = Client().get(
+        "/embed.js", secure=True, HTTP_HOST="purplex.example.org"
+    )
+print(json.dumps({
+    "status": response.status_code,
+    "content_type": response["Content-Type"],
+    "body": response.content.decode(),
+}))
+"""
+
 
 def _strip_comments(text: str) -> str:
     return "\n".join(line.split("#", 1)[0] for line in text.splitlines())
