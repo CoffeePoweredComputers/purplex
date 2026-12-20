@@ -1,0 +1,176 @@
+{
+  "feedback": {
+    "loading": "E hanga ana i te feedback...",
+    "emptyState": "Submit i tētahi prompt kia tīmata ai tō whiwhi feedback!",
+    "yourExplanation": "Tō Whakamārama",
+    "correctness": {
+      "label": "TIKA",
+      "status": {
+        "notYetWorking": "Kāore anō kia mahi",
+        "notYetWorkingDesc": "Kāore tētahi putanga i tutuki i ngā test",
+        "ambiguous": "E mahi ana, engari he rangirua",
+        "ambiguousDesc": "He rerekē te pānui a tētahi putanga",
+        "clear": "Mārama",
+        "clearDesc": "I puta he code e mahi ana i ngā putanga katoa"
+      },
+      "metric": "{passing}/{total} i tutuki"
+    },
+    "abstraction": {
+      "label": "ABSTRACTION",
+      "status": {
+        "locked": "Kua rakaina",
+        "lockedDesc": "Ka wewete ina tutuki ngā putanga katoa",
+        "highLevel": "Taumata teitei",
+        "highLevelDesc": "E aro ana ki te pūtake, kaua ki te implementation",
+        "tooDetailed": "He taipitopito rawa",
+        "tooDetailedDesc": "Whakamāramahia te whāinga, kaua ko ngā hīkoi"
+      },
+      "segments": "{count} segment",
+      "segmentThreshold": "(te whāinga {threshold})"
+    },
+    "nextStep": {
+      "viewAnalysis": "Tirohia te Tātaritanga",
+      "seeWhatFailed": "Tirohia te Mea i Rahua",
+      "reviewAbstraction": "Arotakengia te Abstraction",
+      "nextProblem": "Rapanga Panuku"
+    },
+    "banner": {
+      "notWorking": "Kāore anō tō whakamārama kia hua mai he code e mahi ana. Me titiro tātou ki tā te code i ngana ai, ki te wāhi hoki i hē ai.",
+      "ambiguous": "Ka taea tō whakamārama te pānui i ngā āhua rerekē. I mahi tētahi, engari kāore tētahi atu. Ngana kia mārama ake.",
+      "tooDetailed": "E aro ana tō whakamārama ki ia hīkoi. Ngana ki te whakamārama i tā te code e whakatutuki ana i te katoa, kaua ko tōna mahi i ia rārangi.",
+      "complete": "Kua oti te rapanga! He mārama, he tika hoki tō whakamārama."
+    },
+    "announcement": {
+      "correctnessOpened": "Kua huakina te dialog Tātaritanga Tika",
+      "correctnessClosed": "Kua katia te dialog Tātaritanga Tika",
+      "abstractionLocked": "Kua rakaina te abstraction. Me tutuki i ngā test tika katoa i te tuatahi.",
+      "abstractionOpened": "Kua huakina te dialog taipitopito abstraction"
+    },
+    "tests": {
+      "debug": "Debug",
+      "passing": "{count} E Tutuki Ana",
+      "failing": "{count} E Rahua Ana",
+      "failingGroup": "Ngā Test E Rahua Ana ({count})",
+      "passingGroup": "Ngā Test E Tutuki Ana ({count})",
+      "expected": "I Tūmanakohia:",
+      "got": "I Riro Mai:",
+      "ladderLabel": "Ngā test i te raupapa",
+      "pipPassed": "I tutuki te test {n}",
+      "pipFailed": "I rahua te test {n}",
+      "pipLocked": "Kua rakaina te test {n}",
+      "unlockHint": "Ka wewete ina tutuki te test {n}",
+      "gotInline": "i riro mai",
+      "expectedInline": "i tūmanakohia",
+      "lockedRow": "{count} atu anō ngā test · ka wewete ina tutuki te test {n}",
+      "lockedRowOne": "1 atu anō te test · ka wewete ina tutuki te test {n}"
+    },
+    "attempts": {
+      "label": "Ngā Submission o Mua:",
+      "headerLabel": "Ngana:",
+      "ariaLabel": "Tirohia ngā submission o mua. Ināianei: ngana {current} o {total}, score {score}%",
+      "attemptAriaLabel": "Ngana {number}: {score}%, {passed} o {total} test i tutuki",
+      "bestAttempt": ", te ngana pai rawa",
+      "testsPassedButAbstraction": "Kua tutuki ngā test, engari me whakapai ake te abstraction"
+    },
+    "mcq": {
+      "title": "Hua o te Whakautu",
+      "checking": "E arowhai ana i tō whakautu...",
+      "correct": "Tika!",
+      "partiallyCorrect": "Tika Ētahi Wāhanga",
+      "incorrect": "Hē",
+      "score": "Score: {score}%",
+      "yourAnswer": "Tō Whakautu",
+      "correctAnswer": "Te Whakautu Tika",
+      "explanation": "Whakamārama",
+      "noResult": "Kōwhiria he whakautu, ka submit kia kite ai i ō hua."
+    },
+    "codeSubmission": {
+      "runningTests": "E whakahaere ana i ngā test...",
+      "yourSubmission": "Tō Submission",
+      "generatedCode": "Code i hangaia",
+      "submitToSeeResults": "Submit i tō otinga kia kite ai i ngā hua test",
+      "debugTestCase": "Debug i te test case: {call}",
+      "testResults": "Ngā Hua Test",
+      "probeLoading": "E uta ana..."
+    },
+    "refute": {
+      "title": "Hua o te Counterexample",
+      "checkingInput": "E arowhai ana i tō input...",
+      "counterexampleFound": "Kua Kitea he Counterexample!",
+      "notCounterexample": "Ehara i te Counterexample",
+      "score": "Score: {score}%",
+      "theClaim": "Te Claim",
+      "yourInput": "Tō Input",
+      "functionOutput": "Output o te Function",
+      "executionError": "Error i te Whakahaere",
+      "whyThisWorks": "He Aha i Mahi ai",
+      "whyThisDoesntWork": "He Aha i Kore ai e Mahi",
+      "disprovesClaimExplanation": "I whakahoki te function i te {result} mō tō input, ā, ka whakahē tēnei i te claim \"{claim}\".",
+      "supportsClaimExplanation": "I whakahoki te function i te {result}, ā, e tautoko tonu ana tēnei i te claim. Ngana ki te kimi input ka puta he hua e whakahē ana i te \"{claim}\".",
+      "disprovesClaim": "Ka whakahē tēnei i te claim!",
+      "supportsClaim": "Ka tautoko tēnei i te claim",
+      "noClaimSpecified": "Kāore he claim i tohua",
+      "enterAndSubmit": "Whakauruhia ngā argument o te function, ka submit ai kia kitea he counterexample."
+    },
+    "sse": {
+      "taskTimeout": "Kāore he whakautu mai i te server i muri i ngā meneti e 2. Tērā pea kua mau te mahi.",
+      "processing": "E tukatuka ana...",
+      "taskFailed": "I rahua te mahi",
+      "connectionLost": "Kua motu te hononga, kua pau ngā ngana hono anō",
+      "submissionFailed": "I rahua te submission"
+    },
+    "segmentModal": {
+      "title": "Tātaritanga Taumata Māramatanga",
+      "levelUnderstanding": "Māramatanga {level}",
+      "sizeLabel": "Rahi",
+      "closeEsc": "Kati (ESC)",
+      "closeModal": "Katia te dialog",
+      "relationalFeedback": "Tino pai! E whakaatu ana ō segment e {count} i te māramatanga taumata teitei.",
+      "multiStructuralFeedback": "He taipitopito rawa ō segment e {count}. Ngana ki te whakamārama i te pūtake whānui i roto i ngā segment e {goal}, iti iho rānei.",
+      "explanationRelational": "I aro koe ki te pūtake whānui. E whakaatu ana tēnei i te māramatanga ariā pakari.",
+      "explanationMultiStructural": "I hoatu e koe ngā taipitopito i ia rārangi. Ngana ki te aro kē ki te whāinga matua.",
+      "levelExcellent": "Tino Pai",
+      "levelDetailed": "Taipitopito",
+      "levelUnknown": "Tē mōhiotia",
+      "sizePresets": {
+        "small": "Iti",
+        "medium": "Waenga",
+        "large": "Nui",
+        "fullscreen": "Mata katoa"
+      }
+    },
+    "correctnessModal": {
+      "title": "Tātaritanga Tika",
+      "versionPass": "{passing}/{total} Putanga i Tutuki",
+      "sizeLabel": "Rahi",
+      "closeEsc": "Kati (ESC)",
+      "closeModal": "Katia te dialog",
+      "viewVersion": "Tirohia te putanga:",
+      "codeVersions": "Ngā putanga code",
+      "passing": "E tutuki ana",
+      "failing": "E rahua ana",
+      "generatedCode": "Code i hangaia",
+      "allTestsPass": "Kua tutuki ngā test katoa",
+      "failingCount": "{count} e rahua ana",
+      "testResults": "Ngā Hua Test",
+      "expected": "I tūmanakohia",
+      "got": "I riro mai",
+      "summaryHeadlineNone": "Kāore anō tō whakamārama kia hua mai he code e mahi ana.",
+      "summaryHeadlinePartial": "He rangirua tō whakamārama — ka taea te pānui i ngā āhua rerekē.",
+      "summaryHeadlineAll": "Tino pai! He mārama, kāore hoki he rangirua o tō whakamārama.",
+      "summaryExplanationNone": "I hanga ahau i ngā putanga code rerekē e {total} mai i tō whakamārama, engari kāore tētahi i tutuki i ngā test katoa. Tirohia ngā test e rahua ana kia kite ai he aha e ngaro ana i tō whakamārama.",
+      "summaryExplanationPartial": "I hanga ahau i ngā putanga code e {total}, ā, {passing} i tutuki. He rerekē te pānui a tētahi putanga i ō kupu, nā reira i rahua ai ētahi test. Pāwhiria te putanga e rahua ana kia kite ai he aha te wāhi rangirua.",
+      "summaryExplanationAll": "I hanga ahau i ngā putanga code motuhake e {total} mai i tō whakamārama, ā, i tutuki katoa rātou i ia test. Ko te tikanga, i hopukina tika e tō whakamārama te logic o te algorithm.",
+      "sizePresets": {
+        "small": "Iti",
+        "medium": "Waenga",
+        "large": "Nui",
+        "fullscreen": "Mata katoa"
+      }
+    },
+    "segmentMapping": {
+      "yourExplanation": "Tō Whakamārama",
+      "referenceCode": "Code Tohutoro"
+    }
+  }
+}

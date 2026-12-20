@@ -33,8 +33,18 @@ test.describe('Embed language', () => {
     await expect(frame.getByText('Describe el código aquí').first()).toBeVisible();
   });
 
-  test('?lang=mi (not offered) falls back to English', async ({ page }) => {
+  test('?lang=mi shows the notice in Te Reo Māori and sets <html lang="mi">', async ({ page }) => {
     const frame = await openHost(page, 'demo', EMBEDS.eipl, { query: 'lang=mi' });
+
+    await expect(frame.getByRole('heading', { name: 'I mua i tō tīmatanga' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(frame.getByRole('button', { name: 'Tīmata' })).toBeVisible();
+    await expect(frame.locator('html')).toHaveAttribute('lang', 'mi');
+  });
+
+  test('?lang=xx (not offered) falls back to English', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.eipl, { query: 'lang=xx' });
 
     await expect(frame.getByRole('heading', { name: 'Before you start' })).toBeVisible({
       timeout: 15_000,

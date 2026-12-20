@@ -1,0 +1,9 @@
+{
+  "common": {
+    "loading": "E uta ana...",
+    "cancel": "Whakakore",
+    "close": "Kati",
+    "tryAgain": "Whakamātau anō",
+    "failedToLoad": "Kāore i taea te uta te component"
+  }
+}

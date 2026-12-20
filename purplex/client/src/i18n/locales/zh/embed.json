@@ -1,0 +1,28 @@
+{
+  "embed": {
+    "notice": {
+      "title": "开始之前",
+      "body": "你的答案会发送给一个 AI 服务进行评分。它们不会用于研究，并会在 30 天后删除。",
+      "start": "开始"
+    },
+    "loading": "正在加载题目...",
+    "codeLabel": "代码",
+    "tabs": {
+      "label": "题目和结果",
+      "problem": "题目",
+      "results": "结果"
+    },
+    "results": {
+      "empty": "结果将显示在这里。"
+    },
+    "unsupported": "这里暂时无法显示此类题目。",
+    "errors": {
+      "limit": "今天的演示次数已用完。",
+      "unavailable": "演示当前繁忙，请稍后再试。",
+      "notFound": "该题目不可用。",
+      "generic": "出了点问题，请重试。",
+      "failed": "评分失败，请重试。",
+      "timeout": "评分耗时过长，请稍后再试。"
+    }
+  }
+}

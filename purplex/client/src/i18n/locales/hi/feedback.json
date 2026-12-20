@@ -1,0 +1,176 @@
+{
+  "feedback": {
+    "loading": "Feedback generate हो रहा है...",
+    "emptyState": "Feedback पाने के लिए एक prompt submit करें!",
+    "yourExplanation": "आपकी व्याख्या",
+    "correctness": {
+      "label": "Correctness",
+      "status": {
+        "notYetWorking": "अभी काम नहीं कर रहा",
+        "notYetWorkingDesc": "कोई भी version tests pass नहीं कर सका",
+        "ambiguous": "काम करता है, पर अस्पष्ट है",
+        "ambiguousDesc": "एक version ने इसे अलग तरह से समझा",
+        "clear": "स्पष्ट",
+        "clearDesc": "सभी versions ने काम करने वाला code बनाया"
+      },
+      "metric": "{passing}/{total} pass"
+    },
+    "abstraction": {
+      "label": "Abstraction",
+      "status": {
+        "locked": "Locked",
+        "lockedDesc": "सभी versions pass होने पर unlock होगा",
+        "highLevel": "High-level",
+        "highLevelDesc": "उद्देश्य पर focus, implementation पर नहीं",
+        "tooDetailed": "बहुत ज़्यादा detailed",
+        "tooDetailedDesc": "Goal बताइए, steps नहीं"
+      },
+      "segments": "{count} segments",
+      "segmentThreshold": "(target {threshold})"
+    },
+    "nextStep": {
+      "viewAnalysis": "Analysis देखें",
+      "seeWhatFailed": "देखें क्या fail हुआ",
+      "reviewAbstraction": "Abstraction review करें",
+      "nextProblem": "अगली समस्या"
+    },
+    "banner": {
+      "notWorking": "आपकी व्याख्या से अभी काम करने वाला code नहीं बना। आइए देखें कि code ने क्या करने की कोशिश की और कहाँ गलती हुई।",
+      "ambiguous": "आपकी व्याख्या को अलग-अलग तरीकों से समझा जा सकता है। एक interpretation ने काम किया, पर दूसरे ने नहीं। थोड़ा और specific लिखने की कोशिश करें।",
+      "tooDetailed": "आपकी व्याख्या अलग-अलग steps पर focus करती है। Code line-by-line कैसे काम करता है, यह बताने के बजाय यह बताने की कोशिश करें कि code कुल मिलाकर क्या करता है।",
+      "complete": "समस्या पूरी हुई! आपकी व्याख्या स्पष्ट और सही है।"
+    },
+    "announcement": {
+      "correctnessOpened": "Correctness Analysis dialog खुला",
+      "correctnessClosed": "Correctness Analysis dialog बंद हुआ",
+      "abstractionLocked": "Abstraction locked है। पहले सभी correctness tests पूरे करें।",
+      "abstractionOpened": "Abstraction Details dialog खुला"
+    },
+    "tests": {
+      "debug": "Debug",
+      "passing": "{count} pass",
+      "failing": "{count} fail",
+      "failingGroup": "Fail हुए tests ({count})",
+      "passingGroup": "Pass हुए tests ({count})",
+      "expected": "Expected:",
+      "got": "मिला:",
+      "ladderLabel": "क्रम में tests",
+      "pipPassed": "Test {n} pass",
+      "pipFailed": "Test {n} fail",
+      "pipLocked": "Test {n} locked",
+      "unlockHint": "Test {n} pass होने पर unlock होगा",
+      "gotInline": "मिला",
+      "expectedInline": "expected",
+      "lockedRow": "{count} और tests · test {n} pass होने पर unlock होंगे",
+      "lockedRowOne": "1 और test · test {n} pass होने पर unlock होगा"
+    },
+    "attempts": {
+      "label": "पिछले submissions:",
+      "headerLabel": "प्रयास:",
+      "ariaLabel": "पिछले submissions देखें। अभी: प्रयास {current} / {total}, score {score}%",
+      "attemptAriaLabel": "प्रयास {number}: {score}%, {total} में से {passed} tests pass हुए",
+      "bestAttempt": ", सबसे अच्छा प्रयास",
+      "testsPassedButAbstraction": "Tests pass हो गए, पर abstraction में सुधार चाहिए"
+    },
+    "mcq": {
+      "title": "उत्तर का परिणाम",
+      "checking": "आपका उत्तर जाँचा जा रहा है...",
+      "correct": "सही!",
+      "partiallyCorrect": "आंशिक रूप से सही",
+      "incorrect": "गलत",
+      "score": "Score: {score}%",
+      "yourAnswer": "आपका उत्तर",
+      "correctAnswer": "सही उत्तर",
+      "explanation": "व्याख्या",
+      "noResult": "परिणाम देखने के लिए एक उत्तर चुनें और submit करें।"
+    },
+    "codeSubmission": {
+      "runningTests": "Tests चल रहे हैं...",
+      "yourSubmission": "आपका submission",
+      "generatedCode": "Generated code",
+      "submitToSeeResults": "Test results देखने के लिए अपना solution submit करें",
+      "debugTestCase": "Test case debug करें: {call}",
+      "testResults": "Test results",
+      "probeLoading": "लोड हो रहा है..."
+    },
+    "refute": {
+      "title": "Counterexample का परिणाम",
+      "checkingInput": "आपका input जाँचा जा रहा है...",
+      "counterexampleFound": "Counterexample मिल गया!",
+      "notCounterexample": "यह counterexample नहीं है",
+      "score": "Score: {score}%",
+      "theClaim": "Claim",
+      "yourInput": "आपका input",
+      "functionOutput": "Function का output",
+      "executionError": "Execution error",
+      "whyThisWorks": "यह क्यों काम करता है",
+      "whyThisDoesntWork": "यह क्यों काम नहीं करता",
+      "disprovesClaimExplanation": "आपके input के लिए function ने {result} return किया, जो claim \"{claim}\" को गलत साबित करता है।",
+      "supportsClaimExplanation": "Function ने {result} return किया, जो अब भी claim को support करता है। ऐसा input ढूँढने की कोशिश करें जिसका result \"{claim}\" के उलट हो।",
+      "disprovesClaim": "यह claim को गलत साबित करता है!",
+      "supportsClaim": "यह claim को support करता है",
+      "noClaimSpecified": "कोई claim नहीं दिया गया",
+      "enterAndSubmit": "Counterexample ढूँढने के लिए function के arguments डालें और submit करें।"
+    },
+    "sse": {
+      "taskTimeout": "2 मिनट बाद भी server से कोई response नहीं आया। Task अटका हुआ हो सकता है।",
+      "processing": "Process हो रहा है...",
+      "taskFailed": "Task fail हो गया",
+      "connectionLost": "Connection टूट गया, reconnect करने के सारे प्रयास खत्म हो गए",
+      "submissionFailed": "Submission fail हो गया"
+    },
+    "segmentModal": {
+      "title": "समझ के स्तर का analysis",
+      "levelUnderstanding": "{level} समझ",
+      "sizeLabel": "आकार",
+      "closeEsc": "बंद करें (ESC)",
+      "closeModal": "Dialog बंद करें",
+      "relationalFeedback": "बहुत बढ़िया! आपके {count} segments high-level समझ दिखाते हैं।",
+      "multiStructuralFeedback": "आपके {count} segments बहुत ज़्यादा detailed हैं। कुल मिलाकर उद्देश्य को {goal} या उससे कम segments में बताने की कोशिश करें।",
+      "explanationRelational": "आपने कुल मिलाकर उद्देश्य पर ध्यान दिया। इससे पता चलता है कि आपकी conceptual समझ मज़बूत है।",
+      "explanationMultiStructural": "आपने line-by-line detail दी। इसके बजाय मुख्य लक्ष्य पर ध्यान देने की कोशिश करें।",
+      "levelExcellent": "उत्कृष्ट",
+      "levelDetailed": "विस्तृत",
+      "levelUnknown": "अज्ञात",
+      "sizePresets": {
+        "small": "छोटा",
+        "medium": "मध्यम",
+        "large": "बड़ा",
+        "fullscreen": "Full screen"
+      }
+    },
+    "correctnessModal": {
+      "title": "Correctness analysis",
+      "versionPass": "{passing}/{total} versions pass",
+      "sizeLabel": "आकार",
+      "closeEsc": "बंद करें (ESC)",
+      "closeModal": "Dialog बंद करें",
+      "viewVersion": "Version देखें:",
+      "codeVersions": "Code versions",
+      "passing": "Pass",
+      "failing": "Fail",
+      "generatedCode": "Generated code",
+      "allTestsPass": "सभी tests pass",
+      "failingCount": "{count} fail",
+      "testResults": "Test results",
+      "expected": "Expected",
+      "got": "मिला",
+      "summaryHeadlineNone": "आपकी व्याख्या से अभी काम करने वाला code नहीं बना।",
+      "summaryHeadlinePartial": "आपकी व्याख्या अस्पष्ट है — इसे अलग-अलग तरह से समझा जा सकता है।",
+      "summaryHeadlineAll": "बहुत बढ़िया! आपकी व्याख्या स्पष्ट है और इसका एक ही मतलब निकलता है।",
+      "summaryExplanationNone": "मैंने आपकी व्याख्या से code के {total} अलग-अलग versions बनाए, पर किसी ने भी सारे tests pass नहीं किए। आपके विवरण में क्या छूट गया है, यह जानने के लिए fail हुए tests देखें।",
+      "summaryExplanationPartial": "मैंने code के {total} versions बनाए और {passing} pass हुए। एक version ने आपके शब्दों को अलग तरह से समझा, जिससे tests fail हुए। क्या अस्पष्ट था, यह देखने के लिए fail हुए version पर click करें।",
+      "summaryExplanationAll": "मैंने आपकी व्याख्या से code के {total} independent versions बनाए, और सभी ने हर test pass किया। इसका मतलब है कि आपके विवरण ने algorithm का logic सटीक रूप से पकड़ लिया है।",
+      "sizePresets": {
+        "small": "छोटा",
+        "medium": "मध्यम",
+        "large": "बड़ा",
+        "fullscreen": "Full screen"
+      }
+    },
+    "segmentMapping": {
+      "yourExplanation": "आपकी व्याख्या",
+      "referenceCode": "Reference code"
+    }
+  }
+}

@@ -165,10 +165,10 @@ describe('createEmbedSession', () => {
 
     // The same tab reopened in another language is another visitor.
     const second = fakeHttp(api())
-    createEmbedSession({ publicId: 'pub1', language: 'es', http: second.http, storage }).install()
+    createEmbedSession({ publicId: 'pub1', language: 'mi', http: second.http, storage }).install()
     await second.http.get('/a/')
-    expect(second.calls[0].body).toEqual({ public_id: 'pub1', language: 'es' })
-    expect(storage.getItem('purplex_embed_token:pub1:es')).toBe('tok-2')
+    expect(second.calls[0].body).toEqual({ public_id: 'pub1', language: 'mi' })
+    expect(storage.getItem('purplex_embed_token:pub1:mi')).toBe('tok-2')
   })
 
   it('works with blocked storage, keeping the token in memory', async () => {

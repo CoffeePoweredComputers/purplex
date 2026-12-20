@@ -154,6 +154,15 @@ interface: `/embed/PUBLIC_ID/?lang=es`. Codes:
 |------|----------|---------------|
 | `en` | English | Source strings |
 | `es` | Spanish | The app's existing Spanish locale (it already had every string the embed shows) |
+| `hi` | Hindi | Machine-drafted 2026-12-19, not yet reviewed by a native speaker |
+| `te` | Telugu | Machine-drafted 2026-12-19, not yet reviewed by a native speaker |
+| `zh` | Mandarin Chinese (Simplified) | Machine-drafted 2026-12-19, not yet reviewed by a native speaker |
+| `mi` | Te Reo Māori | Machine-drafted 2026-12-19, not yet reviewed by a native speaker (the product name, Panga Poroporo, is a native speaker's) |
+
+The `hi`, `te`, `zh` and `mi` folders hold only the strings the embed shows;
+each has a README listing the strings the drafter was least sure of. In the
+main app (its language switcher already lists these languages) they now give
+those strings in that language and English for everything else.
 
 Any other value (a code not in the list, `ES`, `es-MX`), or no `lang`: the
 first of the visitor's browser languages that is one of the codes (by its

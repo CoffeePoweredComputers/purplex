@@ -1,0 +1,176 @@
+{
+  "feedback": {
+    "loading": "Feedback తయారవుతోంది...",
+    "emptyState": "Feedback పొందడానికి ఒక prompt ని submit చేయండి!",
+    "yourExplanation": "మీ వివరణ",
+    "correctness": {
+      "label": "Correctness",
+      "status": {
+        "notYetWorking": "ఇంకా పని చేయడం లేదు",
+        "notYetWorkingDesc": "ఏ version కూడా tests pass అవ్వలేదు",
+        "ambiguous": "పని చేస్తుంది, కానీ అస్పష్టంగా ఉంది",
+        "ambiguousDesc": "ఒక version దీన్ని వేరేలా అర్థం చేసుకుంది",
+        "clear": "స్పష్టంగా ఉంది",
+        "clearDesc": "అన్ని versions పని చేసే code ఇచ్చాయి"
+      },
+      "metric": "{passing}/{total} pass"
+    },
+    "abstraction": {
+      "label": "Abstraction",
+      "status": {
+        "locked": "Lock అయి ఉంది",
+        "lockedDesc": "అన్ని versions pass అయినప్పుడు unlock అవుతుంది",
+        "highLevel": "High-level",
+        "highLevelDesc": "Implementation మీద కాదు, ఉద్దేశం మీద focus చేసింది",
+        "tooDetailed": "మరీ detailed గా ఉంది",
+        "tooDetailedDesc": "Steps ని కాదు, లక్ష్యాన్ని వివరించండి"
+      },
+      "segments": "{count} segments",
+      "segmentThreshold": "(లక్ష్యం {threshold})"
+    },
+    "nextStep": {
+      "viewAnalysis": "Analysis చూడండి",
+      "seeWhatFailed": "ఏది fail అయిందో చూడండి",
+      "reviewAbstraction": "Abstraction ని review చేయండి",
+      "nextProblem": "తదుపరి సమస్య"
+    },
+    "banner": {
+      "notWorking": "మీ వివరణ నుండి ఇంకా పని చేసే code రాలేదు. Code ఏం చేయడానికి ప్రయత్నించిందో, ఎక్కడ తప్పు జరిగిందో చూద్దాం.",
+      "ambiguous": "మీ వివరణని వేర్వేరు విధాలుగా అర్థం చేసుకోవచ్చు. ఒక అర్థంతో code పని చేసింది, ఇంకొకదానితో పని చేయలేదు. ఇంకా specific గా రాయడానికి ప్రయత్నించండి.",
+      "tooDetailed": "మీ వివరణ ఒక్కొక్క step మీద focus చేస్తోంది. Code line-by-line ఎలా పని చేస్తుందో కాకుండా, మొత్తంగా అది ఏం సాధిస్తుందో వివరించడానికి ప్రయత్నించండి.",
+      "complete": "సమస్య పూర్తయింది! మీ వివరణ స్పష్టంగా, సరిగ్గా ఉంది."
+    },
+    "announcement": {
+      "correctnessOpened": "Correctness Analysis dialog తెరుచుకుంది",
+      "correctnessClosed": "Correctness Analysis dialog మూసుకుంది",
+      "abstractionLocked": "Abstraction lock అయి ఉంది. ముందుగా అన్ని correctness tests పూర్తి చేయండి.",
+      "abstractionOpened": "Abstraction Details dialog తెరుచుకుంది"
+    },
+    "tests": {
+      "debug": "Debug",
+      "passing": "{count} pass",
+      "failing": "{count} fail",
+      "failingGroup": "Fail అయిన tests ({count})",
+      "passingGroup": "Pass అయిన tests ({count})",
+      "expected": "Expected:",
+      "got": "వచ్చింది:",
+      "ladderLabel": "వరుస క్రమంలో tests",
+      "pipPassed": "Test {n} pass అయింది",
+      "pipFailed": "Test {n} fail అయింది",
+      "pipLocked": "Test {n} lock అయి ఉంది",
+      "unlockHint": "Test {n} pass అయినప్పుడు unlock అవుతుంది",
+      "gotInline": "వచ్చింది",
+      "expectedInline": "expected",
+      "lockedRow": "ఇంకా {count} tests · test {n} pass అయినప్పుడు unlock అవుతాయి",
+      "lockedRowOne": "ఇంకా 1 test · test {n} pass అయినప్పుడు unlock అవుతుంది"
+    },
+    "attempts": {
+      "label": "మునుపటి submissions:",
+      "headerLabel": "ప్రయత్నం:",
+      "ariaLabel": "మునుపటి submissions చూడండి. ప్రస్తుతం: {total} లో ప్రయత్నం {current}, score {score}%",
+      "attemptAriaLabel": "ప్రయత్నం {number}: {score}%, {total} లో {passed} tests pass అయ్యాయి",
+      "bestAttempt": ", ఉత్తమ ప్రయత్నం",
+      "testsPassedButAbstraction": "Tests pass అయ్యాయి, కానీ abstraction ఇంకా మెరుగుపడాలి"
+    },
+    "mcq": {
+      "title": "సమాధానం ఫలితం",
+      "checking": "మీ సమాధానం check అవుతోంది...",
+      "correct": "సరైనది!",
+      "partiallyCorrect": "పాక్షికంగా సరైనది",
+      "incorrect": "తప్పు",
+      "score": "Score: {score}%",
+      "yourAnswer": "మీ సమాధానం",
+      "correctAnswer": "సరైన సమాధానం",
+      "explanation": "వివరణ",
+      "noResult": "మీ ఫలితాలు చూడటానికి ఒక సమాధానాన్ని ఎంచుకుని submit చేయండి."
+    },
+    "codeSubmission": {
+      "runningTests": "Tests run అవుతున్నాయి...",
+      "yourSubmission": "మీ submission",
+      "generatedCode": "Generate చేసిన code",
+      "submitToSeeResults": "Test results చూడటానికి మీ solution ని submit చేయండి",
+      "debugTestCase": "Test case ని debug చేయండి: {call}",
+      "testResults": "Test results",
+      "probeLoading": "లోడ్ అవుతోంది..."
+    },
+    "refute": {
+      "title": "Counterexample ఫలితం",
+      "checkingInput": "మీ input check అవుతోంది...",
+      "counterexampleFound": "Counterexample దొరికింది!",
+      "notCounterexample": "ఇది counterexample కాదు",
+      "score": "Score: {score}%",
+      "theClaim": "Claim",
+      "yourInput": "మీ input",
+      "functionOutput": "Function output",
+      "executionError": "Execution error",
+      "whyThisWorks": "ఇది ఎందుకు పని చేస్తుంది",
+      "whyThisDoesntWork": "ఇది ఎందుకు పని చేయదు",
+      "disprovesClaimExplanation": "మీ input కి function {result} ని return చేసింది, ఇది \"{claim}\" అనే claim తప్పని నిరూపిస్తుంది.",
+      "supportsClaimExplanation": "Function {result} ని return చేసింది, ఇది ఇంకా claim ని support చేస్తుంది. \"{claim}\" కి విరుద్ధమైన ఫలితం ఇచ్చే input ని కనుక్కోవడానికి ప్రయత్నించండి.",
+      "disprovesClaim": "ఇది claim తప్పని నిరూపిస్తుంది!",
+      "supportsClaim": "ఇది claim ని support చేస్తుంది",
+      "noClaimSpecified": "ఏ claim ఇవ్వలేదు",
+      "enterAndSubmit": "Counterexample కనుక్కోవడానికి function arguments enter చేసి submit చేయండి."
+    },
+    "sse": {
+      "taskTimeout": "2 నిమిషాలైనా server నుండి response రాలేదు. Task stuck అయి ఉండవచ్చు.",
+      "processing": "Process అవుతోంది...",
+      "taskFailed": "Task fail అయింది",
+      "connectionLost": "Connection పోయింది, గరిష్ఠ reconnect ప్రయత్నాలు అయిపోయాయి",
+      "submissionFailed": "Submission fail అయింది"
+    },
+    "segmentModal": {
+      "title": "అవగాహన స్థాయి analysis",
+      "levelUnderstanding": "{level} అవగాహన",
+      "sizeLabel": "పరిమాణం",
+      "closeEsc": "మూసివేయండి (ESC)",
+      "closeModal": "Dialog ని మూసివేయండి",
+      "relationalFeedback": "అద్భుతం! మీ {count} segments high-level అవగాహనను చూపిస్తున్నాయి.",
+      "multiStructuralFeedback": "మీ {count} segments మరీ detailed గా ఉన్నాయి. మొత్తం ఉద్దేశాన్ని {goal} లేదా అంతకంటే తక్కువ segments లో వివరించడానికి ప్రయత్నించండి.",
+      "explanationRelational": "మీరు మొత్తం ఉద్దేశం మీద focus చేశారు. ఇది బలమైన conceptual అవగాహనను చూపిస్తుంది.",
+      "explanationMultiStructural": "మీరు line-by-line వివరాలు ఇచ్చారు. బదులుగా ప్రధాన లక్ష్యం మీద focus చేయడానికి ప్రయత్నించండి.",
+      "levelExcellent": "అద్భుతమైన",
+      "levelDetailed": "వివరణాత్మక",
+      "levelUnknown": "తెలియని",
+      "sizePresets": {
+        "small": "చిన్నది",
+        "medium": "మధ్యస్థం",
+        "large": "పెద్దది",
+        "fullscreen": "Full screen"
+      }
+    },
+    "correctnessModal": {
+      "title": "Correctness analysis",
+      "versionPass": "{passing}/{total} versions pass",
+      "sizeLabel": "పరిమాణం",
+      "closeEsc": "మూసివేయండి (ESC)",
+      "closeModal": "Dialog ని మూసివేయండి",
+      "viewVersion": "Version చూడండి:",
+      "codeVersions": "Code versions",
+      "passing": "Pass",
+      "failing": "Fail",
+      "generatedCode": "Generate చేసిన code",
+      "allTestsPass": "అన్ని tests pass",
+      "failingCount": "{count} fail",
+      "testResults": "Test results",
+      "expected": "Expected",
+      "got": "వచ్చింది",
+      "summaryHeadlineNone": "మీ వివరణ నుండి ఇంకా పని చేసే code రాలేదు.",
+      "summaryHeadlinePartial": "మీ వివరణ అస్పష్టంగా ఉంది — దాన్ని వేరేలా అర్థం చేసుకోవచ్చు.",
+      "summaryHeadlineAll": "అద్భుతం! మీ వివరణ స్పష్టంగా, ఎలాంటి సందేహం లేకుండా ఉంది.",
+      "summaryExplanationNone": "మీ వివరణ నుండి నేను {total} వేర్వేరు code versions generate చేశాను, కానీ ఏదీ అన్ని tests pass అవ్వలేదు. మీ వివరణలో ఏం లేదో చూడటానికి fail అయిన tests ని చూడండి.",
+      "summaryExplanationPartial": "నేను {total} code versions generate చేశాను, వాటిలో {passing} pass అయ్యాయి. ఒక version మీ మాటలను వేరేలా అర్థం చేసుకోవడం వల్ల tests fail అయ్యాయి. ఏది అస్పష్టంగా ఉందో చూడటానికి fail అయిన version మీద click చేయండి.",
+      "summaryExplanationAll": "మీ వివరణ నుండి నేను {total} independent code versions generate చేశాను, అవన్నీ ప్రతి test pass అయ్యాయి. అంటే మీ వివరణ algorithm logic ని ఖచ్చితంగా పట్టుకుంది.",
+      "sizePresets": {
+        "small": "చిన్నది",
+        "medium": "మధ్యస్థం",
+        "large": "పెద్దది",
+        "fullscreen": "Full screen"
+      }
+    },
+    "segmentMapping": {
+      "yourExplanation": "మీ వివరణ",
+      "referenceCode": "Reference code"
+    }
+  }
+}

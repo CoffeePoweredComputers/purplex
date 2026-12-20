@@ -1,0 +1,171 @@
+{
+  "problems": {
+    "problemSet": {
+      "problemImage": "Whakaahua Rapanga",
+      "problemImageAlt": "Whakaahua rapanga",
+      "noImageConfigured": "Kāore he whakaahua i whakaritea mō tēnei rapanga",
+      "terminalInteraction": "Pāhekoheko Terminal",
+      "functionCallTable": "Ripanga Function Call",
+      "question": "Pātai",
+      "noQuestionText": "Kāore he kuputuhi pātai. Tāpirihia he whakaahuatanga ki te admin panel.",
+      "submissionResults": "Submission me ngā Hua"
+    },
+    "editor": {
+      "escapeHint": "Pēhia te Escape kia puta i te editor",
+      "size": {
+        "small": "Iti",
+        "medium": "Waenga",
+        "large": "Nui",
+        "fullscreen": "Mata katoa"
+      }
+    },
+    "submission": {
+      "submitSolution": "Submit i te Otinga",
+      "submittingWait": "E submit ana i te otinga, tatari koa",
+      "draftSaved": "Kua tiakina te draft",
+      "minLength": "Whakauruhia kia 10 pūāhua neke atu kia taea ai te submit",
+      "testSolution": "Whakamātauria te Otinga",
+      "testingWait": "E whakamātau ana i te code, tatari koa",
+      "codeTooShort": "Kia 10 pūāhua neke atu te roa o te code",
+      "resetToOriginal": "Whakahokia ki te Taketake"
+    },
+    "hints": {
+      "suggestedTrace": {
+        "tryTracing": "Ngana ki te trace:",
+        "traceInPythonTutor": "Trace i roto i Python Tutor"
+      }
+    },
+    "eipl": {
+      "sectionLabel": "Whakamāramahia te code ki konei"
+    },
+    "prompt": {
+      "sectionLabel": "Whakamāramahia te whakaahua ki konei"
+    },
+    "mcq": {
+      "sectionLabel": "Kōwhiria tō whakautu",
+      "submitAnswer": "Submit i te Whakautu",
+      "checkingWait": "E arowhai ana i te whakautu, tatari koa",
+      "selectFirst": "Kōwhiria he whakautu i mua i te submit"
+    },
+    "probeableCode": {
+      "sectionLabel": "Tūhuratia te Whanonga o te Function, ka Tuhi Anō i Tōna Code",
+      "instructions": "Whakamātauria ētahi input e pai ana ki a koe kia kitea te mahi a te function, kātahi ka tuhi code e mahi ana i taua mahi anō."
+    },
+    "probeableSpec": {
+      "sectionLabel": "Tūhuratia, whakapaitia hoki te specification",
+      "describeFunction": "Whakamāramahia te Mahi a te Function",
+      "instructions": "Whakamātauria ētahi input e pai ana ki a koe kia kitea te mahi a te function, kātahi ka whakamārama ki te reo māmā."
+    },
+    "debugFix": {
+      "sectionLabel": "Whakatikahia ngā bug o te code"
+    },
+    "probe": {
+      "history": "Hītori ({count})",
+      "historyAriaLabel": "Tirohia te hītori o ngā probe ({count} input motuhake)",
+      "probeHistory": "Hītori o ngā Probe",
+      "probing": "E probe ana",
+      "alreadyProbed": "Kua probe kē",
+      "probe": "Probe",
+      "remainingShort": "{count} e toe ana",
+      "exhaustedHint": "Kua pau ngā probe.",
+      "exhaustedRefill": "Kua pau ngā probe. Me submit kia {count} atu anō ngā wā, kātahi ka wātea ētahi atu probe.",
+      "exhaustedRefillOne": "Kua pau ngā probe. Me submit kia 1 atu anō te wā, kātahi ka wātea ētahi atu probe.",
+      "noProbesYet": "Kāore anō he probe. Whakauruhia he uara, ka pāwhiri i te Probe kia kitea te whanonga o te function.",
+      "tooltipDuplicate": "Kua probe kē koe i ēnei input - kei runga ake te hua",
+      "tooltipUnlimited": "He mutunga kore ngā probe e wātea ana",
+      "tooltipExhausted": "Kua pau ngā probe",
+      "tooltipDefault": "Pātaihia te oracle ki ēnei input",
+      "srDuplicate": "Kua probe kē ēnei input. Hua: {result}",
+      "cachedResultAriaLabel": "Hua kua penapenatia: {result}",
+      "argsAriaLabel": "Ngā argument mō {name}",
+      "argsHelp": "Whakauruhia ngā probe.",
+      "lineError": {
+        "unknownKeyword": "Argument tē mōhiotia {name}",
+        "duplicateArgument": "E rua ngā wā i hoatu ai te argument {name}",
+        "positionalAfterKeyword": "He positional argument kei muri i te {name}=; me tuatahi ngā positional argument",
+        "tooManyPositional": "He maha rawa ngā argument mō {name}",
+        "emptyArgument": "He argument kau kei waenga i ngā piko"
+      },
+      "invalidType": {
+        "int": "Me noho hei tau tōpū (hei tauira 5)",
+        "intRange": "He nui rawa te tau tōpū (15 mati te nuinga)",
+        "float": "Me noho hei tau (hei tauira 1.5)",
+        "bool": "Me noho hei true, hei false rānei",
+        "list": "Me noho hei list, pērā i [1, 2, 3]",
+        "listItems": "Me noho ia tūemi hei {kind}",
+        "dict": "Me noho hei dict, pērā i {'{'}\"a\": 1{'}'}",
+        "dictItems": "Me noho ngā kī hei {key}, ngā uara hei {value}",
+        "literal": "Ehara i te uara Python tika"
+      }
+    },
+    "refute": {
+      "disprove": "Whakahēngia:",
+      "testing": "E whakamātau ana",
+      "test": "Whakamātau",
+      "disproves": "✓ KA WHAKAHĒ",
+      "claimHolds": "e tū tonu ana te claim",
+      "submitCounterexample": "Submit i te {call} hei counterexample",
+      "keepTrying": "Kia kaha tonu! Kimihia he input e hē ai te claim."
+    },
+    "activity": {
+      "unknownType": "Momo ngohe tē mōhiotia: {type}",
+      "noFeedbackComponent": "Kāore he component feedback mō te momo ngohe: {type}"
+    },
+    "pytutor": {
+      "title": "Debugger Hīkoi-ā-Hīkoi",
+      "srDescription": "He debugger code Python pāhekoheko, nā Python Tutor",
+      "sizeLabel": "Rahi",
+      "sizeView": "Tirohanga {size}",
+      "setSizeAriaLabel": "Tautuhia te rahi ki te {size}",
+      "openNewTab": "Huakina ki tētahi tab hou",
+      "openNewTabAriaLabel": "Huakina a Python Tutor ki tētahi tab hou",
+      "closeEsc": "Kati (ESC)",
+      "closeModal": "Katia te dialog",
+      "loadingDebugger": "E uta ana te debugger...",
+      "pythonTutorVisualizer": "Python Tutor Visualizer",
+      "switchTheme": "Huri ki te papamuri {theme}",
+      "codeTooLarge": "He nui rawa te code hei debug tōtika",
+      "urlLengthExceeded": "Kua neke atu te code i te tepe roa o te URL ({length} pūāhua)",
+      "copyCodeAndOpen": "Tāruatia te Code, Huakina a Python Tutor",
+      "loadingTimeout": "Kua pau te wā uta",
+      "connectionError": "Error Hononga",
+      "failedToLoad": "Kāore i taea te uta te debugger",
+      "timeoutMessage": "He roa rawa a Python Tutor e uta ana. Tērā pea nā te pōturi o te ipurangi, nā tētahi raru ratonga rānei.",
+      "networkMessage": "Kāore i taea te hono ki Python Tutor. Tirohia tō hononga ipurangi.",
+      "openDirectly": "Huakina tōtika a Python Tutor",
+      "iframeTitle": "Python Tutor Code Visualizer"
+    },
+    "hintButton": {
+      "buttonText": "Ngā Hint",
+      "menuAriaLabel": "Menu hint, {count} e wātea ana",
+      "closeAriaLabel": "Katia te menu hint",
+      "availableHints": "Ngā Hint e Wātea Ana",
+      "noHintsConfigured": "Kāore he hint i whakaritea mō tēnei rapanga.",
+      "requiresAttempts": "E {required} ngā ngana e hiahiatia ana ({current}/{required})",
+      "toggleAriaLabel": "Whakakā/whakaweto {title}",
+      "lockedAriaLabel": "Kua rakaina",
+      "example": "Tauira:",
+      "attempts": "Ngā ngana: {count}",
+      "nextHintUnlocks": "Ka wewete te hint panuku i muri i ngā ngana e {count}",
+      "showOriginal": "Whakaaturia te Taketake",
+      "clearAllHints": "Ūkuia ngā Hint Katoa",
+      "hintTypes": {
+        "variable_fade": "Variable Fade",
+        "subgoal_highlight": "Subgoal Highlighting",
+        "suggested_trace": "Suggested Trace",
+        "structural": "Structural",
+        "implementation": "Implementation",
+        "edge_case": "Edge Case",
+        "default": "Hint"
+      }
+    },
+    "display": {
+      "runNumber": "Whakahaere {n}",
+      "noTerminalConfigured": "Kāore he pāhekoheko terminal i whakaritea.",
+      "callHeader": "Call",
+      "returnsHeader": "Returns",
+      "noFunctionCallsConfigured": "Kāore he function call i whakaritea.",
+      "terminalAriaLabel": "Whakaaturanga pāhekoheko terminal"
+    }
+  }
+}

@@ -1,0 +1,171 @@
+{
+  "problems": {
+    "problemSet": {
+      "problemImage": "समस्या का चित्र",
+      "problemImageAlt": "समस्या का चित्र",
+      "noImageConfigured": "इस समस्या के लिए कोई चित्र set नहीं किया गया है",
+      "terminalInteraction": "Terminal interaction",
+      "functionCallTable": "Function call table",
+      "question": "प्रश्न",
+      "noQuestionText": "प्रश्न का कोई text नहीं दिया गया। कृपया admin panel में description जोड़ें।",
+      "submissionResults": "Submission और परिणाम"
+    },
+    "editor": {
+      "escapeHint": "Editor से बाहर निकलने के लिए Escape दबाएँ",
+      "size": {
+        "small": "छोटा",
+        "medium": "मध्यम",
+        "large": "बड़ा",
+        "fullscreen": "Full screen"
+      }
+    },
+    "submission": {
+      "submitSolution": "Solution submit करें",
+      "submittingWait": "Solution submit हो रहा है, कृपया इंतज़ार करें",
+      "draftSaved": "Draft save हो गया",
+      "minLength": "Submit करने के लिए कम से कम 10 characters लिखें",
+      "testSolution": "Solution test करें",
+      "testingWait": "Code test हो रहा है, कृपया इंतज़ार करें",
+      "codeTooShort": "Code कम से कम 10 characters का होना चाहिए",
+      "resetToOriginal": "Original पर reset करें"
+    },
+    "hints": {
+      "suggestedTrace": {
+        "tryTracing": "यह trace करके देखें:",
+        "traceInPythonTutor": "Python Tutor में trace करें"
+      }
+    },
+    "eipl": {
+      "sectionLabel": "यहाँ code का वर्णन करें"
+    },
+    "prompt": {
+      "sectionLabel": "यहाँ चित्र का वर्णन करें"
+    },
+    "mcq": {
+      "sectionLabel": "अपना उत्तर चुनें",
+      "submitAnswer": "उत्तर submit करें",
+      "checkingWait": "उत्तर जाँचा जा रहा है, कृपया इंतज़ार करें",
+      "selectFirst": "Submit करने से पहले कृपया एक उत्तर चुनें"
+    },
+    "probeableCode": {
+      "sectionLabel": "Function का behavior पता करें और उसका implementation दोबारा बनाएँ",
+      "instructions": "Function क्या करता है यह जानने के लिए अपनी पसंद के inputs try करें, फिर ऐसा code लिखें जो वही काम करे।"
+    },
+    "probeableSpec": {
+      "sectionLabel": "Specification पता करें और उसे बेहतर बनाएँ",
+      "describeFunction": "बताइए कि function क्या करता है",
+      "instructions": "Function क्या करता है यह जानने के लिए अपनी पसंद के inputs try करें, फिर उसे आसान भाषा में समझाएँ।"
+    },
+    "debugFix": {
+      "sectionLabel": "Buggy code ठीक करें"
+    },
+    "probe": {
+      "history": "History ({count})",
+      "historyAriaLabel": "Probe history देखें ({count} अलग entries)",
+      "probeHistory": "Probe history",
+      "probing": "Probe हो रहा है",
+      "alreadyProbed": "पहले ही probe किया जा चुका है",
+      "probe": "Probe",
+      "remainingShort": "{count} बाकी",
+      "exhaustedHint": "कोई probe बाकी नहीं है।",
+      "exhaustedRefill": "कोई probe बाकी नहीं है। और probes unlock करने के लिए {count} बार और submit करें।",
+      "exhaustedRefillOne": "कोई probe बाकी नहीं है। और probes unlock करने के लिए 1 बार और submit करें।",
+      "noProbesYet": "अभी तक कोई probe नहीं। Function का behavior जानने के लिए values डालें और Probe पर click करें।",
+      "tooltipDuplicate": "आप ये inputs पहले ही probe कर चुके हैं - परिणाम ऊपर दिखाया गया है",
+      "tooltipUnlimited": "Unlimited probes उपलब्ध हैं",
+      "tooltipExhausted": "कोई probe बाकी नहीं है",
+      "tooltipDefault": "इन inputs से oracle को query करें",
+      "srDuplicate": "ये inputs पहले ही probe किए जा चुके हैं। परिणाम: {result}",
+      "cachedResultAriaLabel": "Cached परिणाम: {result}",
+      "argsAriaLabel": "{name} के arguments",
+      "argsHelp": "Probes डालें।",
+      "lineError": {
+        "unknownKeyword": "अज्ञात argument {name}",
+        "duplicateArgument": "Argument {name} दो बार दिया गया है",
+        "positionalAfterKeyword": "{name}= के बाद positional argument; positional arguments पहले रखें",
+        "tooManyPositional": "{name} के लिए बहुत ज़्यादा arguments",
+        "emptyArgument": "Commas के बीच खाली argument"
+      },
+      "invalidType": {
+        "int": "पूर्ण संख्या होनी चाहिए (जैसे 5)",
+        "intRange": "पूर्ण संख्या बहुत बड़ी है (ज़्यादा से ज़्यादा 15 अंक)",
+        "float": "संख्या होनी चाहिए (जैसे 1.5)",
+        "bool": "true या false होना चाहिए",
+        "list": "list होनी चाहिए, जैसे [1, 2, 3]",
+        "listItems": "हर item {kind} होना चाहिए",
+        "dict": "dict होना चाहिए, जैसे {'{'}\"a\": 1{'}'}",
+        "dictItems": "Keys {key} और values {value} होनी चाहिए",
+        "literal": "यह valid Python value नहीं है"
+      }
+    },
+    "refute": {
+      "disprove": "गलत साबित करें:",
+      "testing": "Test हो रहा है",
+      "test": "Test",
+      "disproves": "✓ गलत साबित करता है",
+      "claimHolds": "claim सही है",
+      "submitCounterexample": "{call} को counterexample के रूप में submit करें",
+      "keepTrying": "कोशिश जारी रखें! ऐसा input ढूँढें जो claim को गलत साबित कर दे।"
+    },
+    "activity": {
+      "unknownType": "अज्ञात activity type: {type}",
+      "noFeedbackComponent": "इस activity type के लिए कोई feedback component उपलब्ध नहीं है: {type}"
+    },
+    "pytutor": {
+      "title": "Step-by-step debugger",
+      "srDescription": "Python Tutor पर चलने वाला interactive Python code debugger",
+      "sizeLabel": "आकार",
+      "sizeView": "{size} view",
+      "setSizeAriaLabel": "Window का आकार {size} करें",
+      "openNewTab": "नए tab में खोलें",
+      "openNewTabAriaLabel": "Python Tutor को नए tab में खोलें",
+      "closeEsc": "बंद करें (ESC)",
+      "closeModal": "Dialog बंद करें",
+      "loadingDebugger": "Debugger लोड हो रहा है...",
+      "pythonTutorVisualizer": "Python Tutor visualizer",
+      "switchTheme": "{theme} background पर जाएँ",
+      "codeTooLarge": "Code सीधे debug करने के लिए बहुत बड़ा है",
+      "urlLengthExceeded": "Code URL की length limit ({length} characters) से ज़्यादा है",
+      "copyCodeAndOpen": "Code copy करें और Python Tutor खोलें",
+      "loadingTimeout": "Loading timeout",
+      "connectionError": "Connection error",
+      "failedToLoad": "Debugger लोड नहीं हो सका",
+      "timeoutMessage": "Python Tutor लोड होने में बहुत समय ले रहा है। ऐसा धीमे internet या service की किसी समस्या की वजह से हो सकता है।",
+      "networkMessage": "Python Tutor से connect नहीं हो सका। कृपया अपना internet connection check करें।",
+      "openDirectly": "Python Tutor सीधे खोलें",
+      "iframeTitle": "Python Tutor code visualizer"
+    },
+    "hintButton": {
+      "buttonText": "Hints",
+      "menuAriaLabel": "Hints menu, {count} उपलब्ध",
+      "closeAriaLabel": "Hints menu बंद करें",
+      "availableHints": "उपलब्ध hints",
+      "noHintsConfigured": "इस समस्या के लिए कोई hint set नहीं है।",
+      "requiresAttempts": "{required} प्रयास चाहिए ({current}/{required})",
+      "toggleAriaLabel": "{title} on/off करें",
+      "lockedAriaLabel": "Locked",
+      "example": "उदाहरण:",
+      "attempts": "प्रयास: {count}",
+      "nextHintUnlocks": "अगला hint {count} प्रयासों के बाद unlock होगा",
+      "showOriginal": "Original दिखाएँ",
+      "clearAllHints": "सभी hints हटाएँ",
+      "hintTypes": {
+        "variable_fade": "Variable Fade",
+        "subgoal_highlight": "Subgoal Highlighting",
+        "suggested_trace": "Suggested Trace",
+        "structural": "Structural",
+        "implementation": "Implementation",
+        "edge_case": "Edge Case",
+        "default": "Hint"
+      }
+    },
+    "display": {
+      "runNumber": "Run {n}",
+      "noTerminalConfigured": "कोई terminal interaction set नहीं है।",
+      "callHeader": "Call",
+      "returnsHeader": "Returns",
+      "noFunctionCallsConfigured": "कोई function call set नहीं है।",
+      "terminalAriaLabel": "Terminal interaction display"
+    }
+  }
+}

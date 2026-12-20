@@ -1,0 +1,9 @@
+{
+  "common": {
+    "loading": "లోడ్ అవుతోంది...",
+    "cancel": "రద్దు చేయండి",
+    "close": "మూసివేయండి",
+    "tryAgain": "మళ్ళీ ప్రయత్నించండి",
+    "failedToLoad": "Component load అవ్వలేదు"
+  }
+}
