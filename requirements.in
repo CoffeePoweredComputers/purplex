@@ -39,14 +39,14 @@ hiredis>=2.3.2                       # C parser for faster redis protocol parsin
 # ---------------------------------------------------------------------------
 # Celery - Async Task Processing
 # ---------------------------------------------------------------------------
-celery[redis]>=5.3.4
+celery[redis]>=5.7.0
 flower>=2.0.1                        # Celery monitoring dashboard (used by start.sh)
 
 # ---------------------------------------------------------------------------
 # External Services
 # ---------------------------------------------------------------------------
 openai>=1.40.6,<3                    # OpenAI SDK (any OpenAI-compatible API). 3.x pulls in truststore, whose SSL handshake breaks under gevent monkey-patching: "SSLSocket.do_handshake() takes 1 positional argument but 2 were given"
-firebase-admin>=6.5.0                # Firebase Auth admin SDK
+firebase-admin>=7.8.0                # Firebase Auth admin SDK
 sentry-sdk[django]>=2.19.0          # Error tracking; config in settings/production.py
 
 # ---------------------------------------------------------------------------
@@ -56,12 +56,12 @@ requests>=2.33.0                     # SECURITY: 2.33.0 patches CVE-2026-25645 (
 httpx>=0.28.1
 httpcore>=1.0.9
 # SECURITY: 2.6.0 patches CVE-2025-50182, CVE-2025-50181, CVE-2025-66418, CVE-2025-66471
-urllib3>=2.6.0
+urllib3>=2.8.1
 
 # ---------------------------------------------------------------------------
 # Data Validation & Serialization
 # ---------------------------------------------------------------------------
-pydantic>=2.8.2
+pydantic>=2.14.4
 
 # ---------------------------------------------------------------------------
 # Utilities
