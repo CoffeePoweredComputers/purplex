@@ -71,12 +71,15 @@ def _refuse_launch(public_id: str, reason: str) -> InvalidLaunch:
     return InvalidLaunch("This launch is not valid. Reload the page to try again.")
 
 
-def start_session(embed, launch: Any) -> dict[str, Any]:
+def start_session(embed, launch: Any, language: Any = None) -> dict[str, Any]:
     """An identified session for the student a launch names.
 
     Args:
         embed: The active PL-mode embed the page belongs to.
         launch: The launch token the PrairieLearn page handed the iframe.
+        language: The page's interface language (``?lang=``); validated like
+            a demo visitor's, and only seeds the ``language_preference`` of a
+            student's new account: a returning student keeps theirs.
 
     Returns:
         ``{"token", "expires_in", "problem_slug", "identified": True}``.
@@ -85,7 +88,10 @@ def start_session(embed, launch: Any) -> dict[str, Any]:
         PLNotFound: PrairieLearn embeds are off, or the embed has no active
             integration or no problem set.
         InvalidLaunch: Anything wrong with the launch.
+        EmbedLanguageRejected: ``language`` is not in EMBED_LANGUAGES.
     """
+    from .session_service import embed_language
+
     integration = embed.pl_integration
     if (
         not enabled()
@@ -94,6 +100,7 @@ def start_session(embed, launch: Any) -> dict[str, Any]:
         or embed.problem_set is None
     ):
         raise PLNotFound("Embed not found")
+    visitor_language = embed_language(language)
 
     kid = pl_protocol.peek_kid(launch)
     key = PrairieLearnRepository.get_active_key(kid) if kid else None
@@ -109,7 +116,7 @@ def start_session(embed, launch: Any) -> dict[str, Any]:
     try:
         with transaction.atomic():
             account, created = PrairieLearnRepository.get_or_create_account(
-                integration, claims["uid"]
+                integration, claims["uid"], visitor_language
             )
             if not account.user.is_active:
                 raise _refuse_launch(embed.public_id, "account_inactive")

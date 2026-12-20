@@ -130,6 +130,41 @@ class TestLaunch:
         assert subs[0] == subs[1] != subs[2]
         assert PrairieLearnAccount.objects.count() == 2
 
+    def test_language_seeds_a_new_account_only(self, embed):
+        def start(language):
+            response = APIClient().post(
+                SESSION_URL,
+                {
+                    "public_id": embed.public_id,
+                    "launch": pl_launch(embed, uid="ada@example.edu"),
+                    "language": language,
+                },
+                format="json",
+            )
+            assert response.status_code == 201, response.data
+            sub = token_service.decode(response.data["token"])["sub"]
+            return User.objects.get(pk=int(sub))
+
+        assert start("es").profile.language_preference == "es"
+        # A returning student keeps the preference they have.
+        assert start("en").profile.language_preference == "es"
+        no_language = _start(embed, pl_launch(embed, uid="bob@example.edu"))
+        sub = token_service.decode(no_language.data["token"])["sub"]
+        assert User.objects.get(pk=int(sub)).profile.language_preference == "en"
+
+    def test_unsupported_language_is_refused(self, embed):
+        response = APIClient().post(
+            SESSION_URL,
+            {
+                "public_id": embed.public_id,
+                "launch": pl_launch(embed),
+                "language": "xx",
+            },
+            format="json",
+        )
+        assert response.status_code == 400
+        assert PrairieLearnAccount.objects.count() == 0
+
     def test_same_uid_in_another_integration_is_another_account(self, enabled):
         a, b = PrairieLearnEmbedFactory(), PrairieLearnEmbedFactory()
         sub_a = token_service.decode(

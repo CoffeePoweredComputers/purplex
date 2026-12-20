@@ -121,6 +121,52 @@ class TestSessionEndpoint:
         subs = {token_service.decode(t)["sub"] for t in tokens}
         assert len(subs) == 2
 
+    @pytest.mark.parametrize("mode", ["demo", "splice"])
+    @pytest.mark.parametrize("language", ["en", "es"])
+    def test_language_becomes_the_visitor_language_preference(
+        self, enabled, mode, language
+    ):
+        """The EiPL pipeline reads language_preference for its AI output."""
+        embed = EmbedFactory(mode=mode)
+        response = APIClient().post(
+            SESSION_URL,
+            {"public_id": embed.public_id, "language": language},
+            format="json",
+        )
+        assert response.status_code == 201
+        claims = token_service.decode(response.data["token"])
+        user = User.objects.get(pk=int(claims["sub"]))
+        assert user.profile.language_preference == language
+
+    @pytest.mark.parametrize("body", [{}, {"language": None}, {"language": ""}])
+    def test_absent_language_is_english(self, enabled, body):
+        embed = EmbedFactory()
+        response = APIClient().post(
+            SESSION_URL, {"public_id": embed.public_id, **body}, format="json"
+        )
+        assert response.status_code == 201
+        claims = token_service.decode(response.data["token"])
+        assert User.objects.get(pk=int(claims["sub"])).profile.language_preference == (
+            "en"
+        )
+
+    @pytest.mark.parametrize("language", ["fr", "ES", "es-MX", "xx", 5, ["es"]])
+    def test_unsupported_language_is_400_and_creates_no_visitor(
+        self, enabled, language
+    ):
+        """Refused, not silently replaced: "fr" is a valid profile language
+        but not one the embed offers."""
+        embed = EmbedFactory()
+        users_before = User.objects.count()
+        response = APIClient().post(
+            SESSION_URL,
+            {"public_id": embed.public_id, "language": language},
+            format="json",
+        )
+        assert response.status_code == 400
+        assert response.data["code"] == "validation_error"
+        assert User.objects.count() == users_before
+
     @pytest.mark.parametrize(
         "body", [{"public_id": "nope"}, {}, {"public_id": ["x"]}, {"public_id": 5}]
     )

@@ -149,7 +149,7 @@ class UserRepository(BaseRepository):
 
     @classmethod
     @transaction.atomic
-    def create_demo_user(cls) -> User:
+    def create_demo_user(cls, language: str = "en") -> User:
         """Create a throwaway account for one anonymous demo-embed visitor.
 
         No usable password, no Firebase account (``firebase_uid`` is
@@ -157,30 +157,35 @@ class UserRepository(BaseRepository):
         RFC 2606): auth_user.email is unique (migration 0006), so an empty
         email would collide from the second visitor on.
 
+        Args:
+            language: The visitor's language (``profile.language_preference``),
+                already validated by the caller.
+
         Returns:
             The new User, with ``profile.account_kind == "demo"``.
         """
         from purplex.users_app.models import AccountKind
 
-        return cls._create_embed_user(AccountKind.DEMO)
+        return cls._create_embed_user(AccountKind.DEMO, language)
 
     @classmethod
     @transaction.atomic
-    def create_prairielearn_user(cls) -> User:
+    def create_prairielearn_user(cls, language: str = "en") -> User:
         """Create the account of one identified PrairieLearn student.
 
         Like a demo account (no password, no Firebase account, a unique
         ``.invalid`` placeholder email, ``firebase_uid`` ``pl:<uuid>``) but
         ``account_kind="pl"``: kept, never purged, exported for research only
         with the student's RESEARCH_USE consent. The PrairieLearn uid is kept
-        on ``PrairieLearnAccount``, not here.
+        on ``PrairieLearnAccount``, not here. ``language`` seeds
+        ``profile.language_preference``, already validated by the caller.
         """
         from purplex.users_app.models import AccountKind
 
-        return cls._create_embed_user(AccountKind.PL)
+        return cls._create_embed_user(AccountKind.PL, language)
 
     @staticmethod
-    def _create_embed_user(kind: str) -> User:
+    def _create_embed_user(kind: str, language: str) -> User:
         from purplex.users_app.models import UserProfile
 
         uid = str(uuid.uuid4())
@@ -190,7 +195,10 @@ class UserRepository(BaseRepository):
         user.set_unusable_password()
         user.save()
         UserProfile.objects.create(
-            user=user, firebase_uid=f"{kind}:{uid}", account_kind=kind
+            user=user,
+            firebase_uid=f"{kind}:{uid}",
+            account_kind=kind,
+            language_preference=language,
         )
         return user
 

@@ -39,6 +39,13 @@ type RetriableConfig = InternalAxiosRequestConfig & { _embedRetried?: boolean }
 
 export interface EmbedSessionOptions {
   publicId: string
+  /**
+   * The visitor's language (embedLanguage.ts), sent when the session starts:
+   * the server keeps it as the visitor's language for AI feedback. Part of
+   * the stored token's key, so another language in the same tab is another
+   * visitor.
+   */
+  language?: string
   /** Axios instance to authorise; defaults to the global one. */
   http?: AxiosInstance
   /** Defaults to window.sessionStorage (null when unavailable). */
@@ -106,7 +113,8 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
     : options.storage === undefined
       ? defaultStorage()
       : options.storage
-  const storageKey = STORAGE_PREFIX + options.publicId
+  const storageKey =
+    STORAGE_PREFIX + options.publicId + (options.language ? `:${options.language}` : '')
 
   let current: string | null = read()
   let starting: Promise<string> | null = null
@@ -137,6 +145,9 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
   function start(): Promise<string> {
     if (!starting) {
       const body: Record<string, string> = { public_id: options.publicId }
+      if (options.language) {
+        body.language = options.language
+      }
       if (identified) {
         if (!launch) {
           return Promise.reject(new MissingLaunchError())

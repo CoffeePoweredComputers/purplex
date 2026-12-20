@@ -47,9 +47,9 @@ from .services.demo_limits import EmbedRefusal
 
 logger = logging.getLogger(__name__)
 
-# The session request is {"public_id": "<22 characters>"}, plus a launch
-# token (at most pl_protocol.MAX_TOKEN_CHARS) for a PrairieLearn embed;
-# anything much larger is not a real request.
+# The session request is {"public_id": "<22 characters>", "language": "es"},
+# plus a launch token (at most pl_protocol.MAX_TOKEN_CHARS) for a PrairieLearn
+# embed; anything much larger is not a real request.
 SESSION_MAX_BODY_BYTES = 6 * 1024
 
 # Tells the embed page it is a PrairieLearn embed (wait for a signed launch
@@ -163,7 +163,8 @@ def _refusal_response(refusal: EmbedRefusal) -> Response:
 
 
 class EmbedSessionView(APIView):
-    """POST /api/embed/session/ {"public_id": ..., "launch"?: ...}: start a visit.
+    """POST /api/embed/session/ {"public_id", "launch"?, "language"?}: start a
+    visit.
 
     A PrairieLearn embed needs ``launch``, the signed launch token the
     PrairieLearn page handed the iframe (in the body, never in a URL): a
@@ -176,6 +177,11 @@ class EmbedSessionView(APIView):
     signed token for ``Authorization: Embed <token>``. No Django session is
     created. POST only; bodies over SESSION_MAX_BODY_BYTES are refused before
     they are read.
+
+    ``language`` (optional, default "en") is the visitor's language for AI
+    feedback, one of session_service.EMBED_LANGUAGES; any other value is a
+    400. For a PrairieLearn student it only seeds a new account: an existing
+    account keeps the preference it has.
 
     404 while DEMO_EMBED_ENABLED is off or the embed is unknown or inactive;
     503 while the demo queue is backed up or Redis is down; 429 past the
@@ -198,7 +204,10 @@ class EmbedSessionView(APIView):
         data = request.data if isinstance(request.data, dict) else {}
         try:
             session = session_service.start_session(
-                data.get("public_id"), data.get("launch"), get_client_ip(request)
+                data.get("public_id"),
+                data.get("launch"),
+                get_client_ip(request),
+                language=data.get("language"),
             )
         except EmbedRefusal as refusal:
             return _refusal_response(refusal)

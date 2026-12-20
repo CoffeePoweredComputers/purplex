@@ -120,3 +120,13 @@ def test_every_url_refuses_an_embed_token_unless_allowlisted(token):
                 let_through.append((method.upper(), path, response.status_code))
     assert checked > 500
     assert not let_through, let_through
+
+
+def test_the_language_preference_endpoint_stays_off_the_allowlist(token):
+    """The visitor's language is set once, when the session starts; an embed
+    token cannot change it afterwards."""
+    assert "language_preference" not in EMBED_ALLOWED_VIEWS
+    response = embed_client(token).put(
+        "/api/user/me/language/", {"language_preference": "es"}, format="json"
+    )
+    assert response.status_code == 403

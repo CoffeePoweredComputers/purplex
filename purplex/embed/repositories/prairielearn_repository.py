@@ -35,9 +35,12 @@ class PrairieLearnRepository:
 
     @staticmethod
     def get_or_create_account(
-        integration: PrairieLearnIntegration, uid: str
+        integration: PrairieLearnIntegration, uid: str, language: str = "en"
     ) -> tuple[PrairieLearnAccount, bool]:
         """The student's account in ``integration``, created on first launch.
+
+        ``language`` is the new account's ``language_preference``; an
+        existing account is returned unchanged.
 
         Two first launches at once create one account: the loser of the
         unique (integration, uid) constraint reads the winner's.
@@ -51,7 +54,7 @@ class PrairieLearnRepository:
             return account, False
         try:
             with transaction.atomic():
-                user = UserRepository.create_prairielearn_user()
+                user = UserRepository.create_prairielearn_user(language)
                 account = PrairieLearnAccount.objects.create(
                     integration=integration, uid=uid, user=user
                 )

@@ -149,6 +149,28 @@ describe('createEmbedSession', () => {
     expect(calls[0].url).toBe(SESSION_URL)
   })
 
+  it('sends the visitor language when the session starts', async () => {
+    const { http, calls } = fakeHttp(api())
+    createEmbedSession({ publicId: 'pub1', language: 'es', http, storage: memoryStorage() }).install()
+    await http.get('/a/')
+    expect(calls[0].body).toEqual({ public_id: 'pub1', language: 'es' })
+  })
+
+  it('keeps tokens of different languages apart', async () => {
+    const storage = memoryStorage()
+    const first = fakeHttp(api())
+    createEmbedSession({ publicId: 'pub1', language: 'en', http: first.http, storage }).install()
+    await first.http.get('/a/')
+    expect(storage.getItem('purplex_embed_token:pub1:en')).toBe('tok-1')
+
+    // The same tab reopened in another language is another visitor.
+    const second = fakeHttp(api())
+    createEmbedSession({ publicId: 'pub1', language: 'es', http: second.http, storage }).install()
+    await second.http.get('/a/')
+    expect(second.calls[0].body).toEqual({ public_id: 'pub1', language: 'es' })
+    expect(storage.getItem('purplex_embed_token:pub1:es')).toBe('tok-2')
+  })
+
   it('works with blocked storage, keeping the token in memory', async () => {
     const { http, calls } = fakeHttp(api())
     createEmbedSession({ publicId: 'pub1', http, storage: blockedStorage }).install()
@@ -286,6 +308,24 @@ describe('identified (PrairieLearn) sessions', () => {
     expect(sessionCalls[0].url).not.toContain('pxl1')
     expect(calls.at(-1)?.authorization).toBe('Embed tok-pl')
     expect(storage.length).toBe(0)
+  })
+
+  it('sends the visitor language with the launch', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 201,
+      data: { token: 'tok-pl', expires_in: 7200, problem_slug: 'p' },
+    }))
+    const session = createEmbedSession({
+      publicId: 'pl1',
+      language: 'es',
+      http,
+      storage: null,
+      identified: true,
+    })
+    session.install()
+    session.setLaunch('pxl1.body.mac')
+    await session.token()
+    expect(calls[0].body).toEqual({ public_id: 'pl1', language: 'es', launch: 'pxl1.body.mac' })
   })
 
   it('does not start a new session on a 401', async () => {
