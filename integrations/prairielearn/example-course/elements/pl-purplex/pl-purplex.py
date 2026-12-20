@@ -14,6 +14,14 @@ Attributes:
     answers-name: Name of the submitted answer (default "purplex").
     weight: Weight of this element's score (default 1).
     height: Frame height in px (default 600).
+    auto-grade: Save and grade the question as soon as Purplex reports the
+        student's score, with PrairieLearn's Save and Save & Grade buttons
+        hidden (default true; "false" for the manual Save & Grade flow).
+        Every auto-grade is a graded submission: on an assessment with
+        limited attempts it spends one as soon as Purplex reports a score.
+    auto-grade-on: "any" (default): auto-grade any reported score; "full":
+        auto-grade only a full score (1.0); a lower score shows the buttons
+        again so the student can record it with Save & Grade.
 
 The shared secret and the Purplex address come from
 ``serverFilesCourse/purplex/config.json`` (see ``config.example.json``),
@@ -35,6 +43,9 @@ What happens:
   never in the iframe's address. ``pl-purplex.js`` hands it to the iframe by
   ``postMessage`` and writes the ``score_token`` of
   ``SPLICE.reportScoreAndState`` into the hidden input.
+- With ``auto-grade`` on, ``pl-purplex.js`` then presses PrairieLearn's own
+  Save & Grade button for the student (see the script for when it does not).
+  Nothing about trust changes: ``grade()`` below still decides the score.
 - ``parse()``: a missing token is a format error (no grade, no attempt).
 - ``grade()``: verifies the token with the shared secret against the uid,
   variant, embed and question PrairieLearn itself knows (never values from
@@ -74,7 +85,12 @@ _ATTRIBUTES = {
     "answers-name",
     "weight",
     "height",
+    "auto-grade",
+    "auto-grade-on",
 }
+AUTO_GRADE_ON = ("any", "full")
+_TRUE = {"true", "t", "1", "yes", "y", "on"}
+_FALSE = {"false", "f", "0", "no", "n", "off"}
 _ORIGIN_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$")
 _NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _SCORE_TOKEN_RE = re.compile(r"^pxs1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
@@ -168,6 +184,22 @@ class Attributes:
         self.height = _int_attribute(
             raw, "height", DEFAULT_HEIGHT, MIN_HEIGHT, MAX_HEIGHT
         )
+        self.auto_grade = _bool_attribute(raw, "auto-grade", True)
+        self.auto_grade_on = (raw.get("auto-grade-on") or "any").strip().lower()
+        if self.auto_grade_on not in AUTO_GRADE_ON:
+            raise ValueError(f'{ELEMENT}: auto-grade-on must be "any" or "full"')
+
+
+def _bool_attribute(raw: dict[str, str | None], name: str, default: bool) -> bool:
+    # The spellings PrairieLearn's own boolean attributes accept.
+    value = raw.get(name)
+    if value is None or value.strip() == "":
+        return default
+    if value.strip().lower() in _TRUE:
+        return True
+    if value.strip().lower() in _FALSE:
+        return False
+    raise ValueError(f'{ELEMENT}: {name} must be "true" or "false"')
 
 
 def _int_attribute(
@@ -272,9 +304,16 @@ def _question_panel(attrs: Attributes, data: dict[str, Any]) -> str:
     if not isinstance(previous, str) or not _SCORE_TOKEN_RE.match(previous):
         previous = ""
     src = f"{config['origin']}/embed/{quote(attrs.embed, safe='')}/"
+    # The script decides whether it can auto-grade on this page; until then
+    # (and without the script) the page reads as the manual flow.
+    auto = (
+        f" data-auto-grade='{html.escape(attrs.auto_grade_on)}'"
+        if attrs.auto_grade
+        else ""
+    )
     return (
         f"<div class='pl-purplex' data-origin='{html.escape(config['origin'])}'"
-        f" data-launch='{html.escape(launch)}'>"
+        f" data-launch='{html.escape(launch)}'{auto}>"
         f"<iframe class='pl-purplex-frame d-block w-100 border rounded' src='{html.escape(src)}'"
         f" title='Purplex problem' referrerpolicy='origin'"
         f" style='height: {attrs.height}px'></iframe>"

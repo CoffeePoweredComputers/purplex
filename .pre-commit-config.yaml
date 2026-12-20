@@ -75,7 +75,8 @@ repos:
         name: Stylelint CSS
         entry: npx --prefix purplex/client stylelint --allow-empty-input
         language: system
-        files: \.(vue|css)$
+        # The client's config (purplex/client/.stylelintrc.json), as in CI.
+        files: ^purplex/client/.*\.(vue|css)$
         pass_filenames: true
 
 ci:

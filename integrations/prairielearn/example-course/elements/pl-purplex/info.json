@@ -1,6 +1,7 @@
 {
   "controller": "pl-purplex.py",
   "dependencies": {
+    "elementStyles": ["pl-purplex.css"],
     "elementScripts": ["pl-purplex.js"]
   }
 }

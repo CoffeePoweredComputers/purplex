@@ -146,11 +146,39 @@ class TestAttributes:
             '<pl-purplex embed="e" answers-name="a b"></pl-purplex>',
             f'<pl-purplex embed="e" question="{"q" * 256}"></pl-purplex>',
             '<pl-other embed="e"></pl-other>',
+            '<pl-purplex embed="e" auto-grade="maybe"></pl-purplex>',
+            '<pl-purplex embed="e" auto-grade="2"></pl-purplex>',
+            '<pl-purplex embed="e" auto-grade-on="half"></pl-purplex>',
+            '<pl-purplex embed="e" auto-grade-on="1.0"></pl-purplex>',
         ],
     )
     def test_author_mistakes_are_errors(self, element, server_files, html):
         with pytest.raises(ValueError):
             element.prepare(html, element_data(server_files))
+
+    @pytest.mark.parametrize(
+        ("extra", "auto_grade", "auto_grade_on"),
+        [
+            ("", True, "any"),
+            ('auto-grade=""', True, "any"),
+            ('auto-grade="true"', True, "any"),
+            ('auto-grade="True"', True, "any"),
+            ('auto-grade="false"', False, "any"),
+            ('auto-grade="off"', False, "any"),
+            ('auto-grade="0"', False, "any"),
+            ('auto-grade-on="full"', True, "full"),
+            ('auto-grade-on="FULL"', True, "full"),
+            ('auto-grade-on="any"', True, "any"),
+            ('auto-grade="false" auto-grade-on="full"', False, "full"),
+        ],
+    )
+    def test_auto_grade_attributes(
+        self, element, server_files, extra, auto_grade, auto_grade_on
+    ):
+        html = f'<pl-purplex embed="e" {extra}></pl-purplex>'
+        element.prepare(html, element_data(server_files))
+        attrs = element.Attributes(html)
+        assert (attrs.auto_grade, attrs.auto_grade_on) == (auto_grade, auto_grade_on)
 
 
 # ─── render ────────────────────────────────────────────────────────
@@ -174,6 +202,34 @@ class TestRender:
         src = re.search(r"<iframe[^>]*src='([^']*)'", html).group(1)
         assert launch.split(".")[1] not in src
         assert "<input type='hidden' name='purplex' value=''>" in html
+
+    @pytest.mark.parametrize(
+        ("extra", "flag"),
+        [
+            ("", " data-auto-grade='any'>"),
+            ('auto-grade-on="full"', " data-auto-grade='full'>"),
+            ('auto-grade="false"', None),
+            ('auto-grade="false" auto-grade-on="full"', None),
+        ],
+    )
+    def test_question_panel_carries_the_auto_grade_flag(
+        self, element, server_files, extra, flag
+    ):
+        html = element.render(
+            f'<pl-purplex embed="pubEmbed01" {extra}></pl-purplex>',
+            element_data(server_files),
+        )
+        root = re.search(r"<div class='pl-purplex'[^>]*>", html).group(0)
+        if flag is None:
+            assert "data-auto-grade" not in root
+        else:
+            assert root.endswith(flag)
+        # Without the script the page reads as the manual flow.
+        assert "press <strong>Save &amp; Grade</strong>" in html
+
+    def test_closed_question_has_no_auto_grade_flag(self, element, server_files):
+        html = element.render(ELEMENT_HTML, element_data(server_files, editable=False))
+        assert "data-auto-grade" not in html
 
     def test_secret_never_reaches_the_page(self, element, server_files):
         html = element.render(ELEMENT_HTML, element_data(server_files))
