@@ -110,7 +110,7 @@ jaraco.context>=6.1.0
 # SECURITY: 46.0.5 patches CVE-2026-26007 (SECT curve subgroup validation)
 cryptography>=46.0.5
 # SECURITY: 0.6.3 patches CVE-2026-30922 (recursion DoS in ASN.1 decoder)
-pyasn1>=0.6.3
+pyasn1>=0.6.5
 # SECURITY: 6.5.5 patches CVE-2026-31958 (multipart DoS), GHSA-78cv (cookie injection)
 tornado>=6.5.5
 
