@@ -149,13 +149,17 @@ class UserRepository(BaseRepository):
 
     @classmethod
     @transaction.atomic
-    def create_demo_user(cls) -> User:
+    def create_demo_user(cls, language: str = "en") -> User:
         """Create a throwaway account for one anonymous demo-embed visitor.
 
         No usable password, no Firebase account (``firebase_uid`` is
         ``demo:<uuid>``), and a unique non-routable email (``.invalid``,
         RFC 2606): auth_user.email is unique (migration 0006), so an empty
         email would collide from the second visitor on.
+
+        Args:
+            language: The visitor's language (``profile.language_preference``),
+                already validated by the caller.
 
         Returns:
             The new User, with ``profile.account_kind == "demo"``.
@@ -169,7 +173,10 @@ class UserRepository(BaseRepository):
         user.set_unusable_password()
         user.save()
         UserProfile.objects.create(
-            user=user, firebase_uid=f"demo:{uid}", account_kind=AccountKind.DEMO
+            user=user,
+            firebase_uid=f"demo:{uid}",
+            account_kind=AccountKind.DEMO,
+            language_preference=language,
         )
         return user
 

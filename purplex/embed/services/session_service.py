@@ -43,6 +43,36 @@ class EmbedNotFound(EmbedRefusal):
     code = ErrorCode.NOT_FOUND
 
 
+# Languages an embed visitor may choose (``?lang=`` on the embed page, sent
+# as ``language`` when the session starts): the visitor's
+# ``language_preference``, so AI feedback comes back in that language. Keep in
+# step with EMBED_LOCALES in purplex/client/src/embed/embedLanguage.ts.
+EMBED_LANGUAGES = ("en", "es")
+DEFAULT_EMBED_LANGUAGE = "en"
+
+
+class EmbedLanguageRejected(EmbedRefusal):
+    status = 400
+    code = ErrorCode.VALIDATION_ERROR
+
+
+def embed_language(value: Any) -> str:
+    """The visitor language for a session request's ``language`` field.
+
+    Absent (None or "") gives DEFAULT_EMBED_LANGUAGE.
+
+    Raises:
+        EmbedLanguageRejected: Anything else that is not in EMBED_LANGUAGES.
+    """
+    if value is None or value == "":
+        return DEFAULT_EMBED_LANGUAGE
+    if not isinstance(value, str) or value not in EMBED_LANGUAGES:
+        raise EmbedLanguageRejected(
+            f"Unsupported language. Use one of: {', '.join(EMBED_LANGUAGES)}"
+        )
+    return value
+
+
 class EmbedInputRejected(EmbedRefusal):
     status = 400
     code = ErrorCode.EMBED_SCOPE
@@ -62,20 +92,25 @@ def is_embed_account(user) -> bool:
     return kind != AccountKind.FIREBASE
 
 
-def start_demo_session(public_id: Any, client_ip: str) -> dict[str, Any]:
+def start_demo_session(
+    public_id: Any, client_ip: str, language: Any = None
+) -> dict[str, Any]:
     """Create a throwaway demo user for a visitor of embed ``public_id``.
 
     Demo and SPLICE embeds alike (``ANONYMOUS_MODES``): a SPLICE visitor is
-    an anonymous demo visitor (``account_kind="demo"``).
+    an anonymous demo visitor (``account_kind="demo"``). The visitor's
+    ``language_preference`` is ``language`` (see ``embed_language``).
 
     Returns:
         ``{"token", "expires_in", "problem_slug"}``.
 
     Raises:
+        EmbedLanguageRejected: ``language`` is not in EMBED_LANGUAGES.
         EmbedNotFound: No active demo or SPLICE embed has this id.
         DemoUnavailable: The demo queue is backed up or Redis is down.
         DemoLimitReached: Too many sessions from this IP this hour.
     """
+    visitor_language = embed_language(language)
     embed = (
         EmbedRepository.get_active_by_public_id(public_id)
         if isinstance(public_id, str) and public_id
@@ -92,7 +127,7 @@ def start_demo_session(public_id: Any, client_ip: str) -> dict[str, Any]:
         )
     demo_limits.count_session(client_ip)
 
-    user = UserRepository.create_demo_user()
+    user = UserRepository.create_demo_user(language=visitor_language)
     token = token_service.mint(
         user.id,
         embed.public_id,
