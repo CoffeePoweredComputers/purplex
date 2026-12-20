@@ -158,13 +158,19 @@
                       class="code-block"
                       inert
                     >
+                      <!-- Stacked (small screen): as tall as the code. The
+                           key re-creates Ace, which reads its line limits
+                           only when it starts. -->
                       <Editor
+                        :key="stacked ? 'stacked' : 'side-by-side'"
                         :value="v.code"
                         :language="language ?? null"
                         :read-only="true"
                         height="100%"
                         width="100%"
                         :show-gutter="true"
+                        :min-lines="stacked ? 1 : null"
+                        :max-lines="stacked ? Infinity : null"
                       />
                     </div>
                     <pre
@@ -236,7 +242,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, toRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
 import { readPreference, savePreference } from '@/utils/preferenceStorage'
 import { useI18n } from 'vue-i18n'
 import Editor from '@/features/editor/Editor.vue'
@@ -291,6 +297,19 @@ const { modalContentRef } = useFocusTrap(toRef(() => props.isVisible))
 const localSelectedVersion = ref(props.selectedVersion ?? 0)
 const currentSize = ref<SizePreset>('medium')
 const versionAnnouncement = ref('')
+
+/**
+ * Small screen (the stylesheet's `width <= 768px`): code above tests, and the
+ * whole modal scrolls. The code box then takes the code's height instead of
+ * sharing a fixed height with the tests, which left it a sliver.
+ */
+const STACKED_QUERY = '(max-width: 768px)'
+const stacked = ref(false)
+let stackedQuery: MediaQueryList | null = null
+
+function onStackedChange(): void {
+  stacked.value = stackedQuery?.matches ?? false
+}
 
 const sizePresets = computed<SizePresetConfig[]>(() => [
   { name: 'small', label: t('feedback.correctnessModal.sizePresets.small'), icon: '◻', width: '800px', height: 'auto' },
@@ -434,6 +453,13 @@ onMounted(() => {
   if (savedSize && sizePresets.value.find(s => s.name === savedSize)) {
     currentSize.value = savedSize
   }
+  stackedQuery = window.matchMedia?.(STACKED_QUERY) ?? null
+  onStackedChange()
+  stackedQuery?.addEventListener('change', onStackedChange)
+})
+
+onBeforeUnmount(() => {
+  stackedQuery?.removeEventListener('change', onStackedChange)
 })
 </script>
 
@@ -1008,15 +1034,33 @@ ul.tests-list {
 }
 
 @media (width <= 768px) {
+  /*
+   * Stacked, the code and the tests do not fit in a short screen (a phone,
+   * an embed frame). The whole modal scrolls instead of squeezing them, and
+   * the header with its close button stays at the top. The code box takes
+   * the code's height (STACKED_QUERY in the script), and every test is
+   * listed in the modal's own scroll.
+   */
   .modal-overlay {
     padding: 0;
   }
 
   .modal-content {
     border-radius: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .modal-content > * {
+    flex-shrink: 0;
   }
 
   .modal-header {
+    position: sticky;
+    top: 0;
+
+    /* Above the code's screen-reader overlay (z-index 1) */
+    z-index: 2;
     padding: var(--spacing-sm) var(--spacing-md);
     flex-wrap: wrap;
     gap: var(--spacing-sm);
@@ -1035,8 +1079,25 @@ ul.tests-list {
     gap: var(--spacing-sm);
   }
 
+  .modal-body {
+    flex: none;
+    overflow: visible;
+  }
+
   .version-details {
     grid-template-columns: 1fr;
+  }
+
+  .version-panel,
+  .version-details,
+  .code-wrapper {
+    flex: none;
+    min-height: 0;
+  }
+
+  .tests-list {
+    flex: none;
+    overflow-y: visible;
   }
 
   .version-selector {

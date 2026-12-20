@@ -34,6 +34,7 @@ export const EMBEDS = {
   probeable: 'e2e-probeable',
   inactive: 'e2e-inactive',
   mcq: 'e2e-mcq',
+  javaPrompt: 'e2e-java-prompt',
   // SPLICE-mode embeds (anonymous like the demo; may be framed over http).
   spliceDebugfix: 'e2e-splice-debugfix',
   spliceMcq: 'e2e-splice-mcq',
