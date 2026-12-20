@@ -46,8 +46,8 @@ from .services.demo_limits import EmbedRefusal
 
 logger = logging.getLogger(__name__)
 
-# The session request is {"public_id": "<22 characters>"}; anything much
-# larger is not a real request.
+# The session request is {"public_id": "<22 characters>", "language": "es"};
+# anything much larger is not a real request.
 SESSION_MAX_BODY_BYTES = 1024
 
 # Local origins the cross-site test harness frames the embed from. Only
@@ -132,13 +132,18 @@ def _refusal_response(refusal: EmbedRefusal) -> Response:
 
 
 class EmbedSessionView(APIView):
-    """POST /api/embed/session/ {"public_id": ...}: start a demo visit.
+    """POST /api/embed/session/ {"public_id": ..., "language": ...}: start a
+    demo visit.
 
     Unauthenticated and CSRF-exempt (an APIView without SessionAuthentication
     never enforces CSRF): it creates a throwaway demo user and returns a
     signed token for ``Authorization: Embed <token>``. No Django session is
     created. POST only; bodies over SESSION_MAX_BODY_BYTES are refused before
     they are read.
+
+    ``language`` (optional, default "en") is the visitor's language for AI
+    feedback, one of session_service.EMBED_LANGUAGES; any other value is a
+    400.
 
     404 while DEMO_EMBED_ENABLED is off or the embed is unknown or inactive;
     503 while the demo queue is backed up or Redis is down; 429 past the
@@ -161,7 +166,9 @@ class EmbedSessionView(APIView):
         data = request.data if isinstance(request.data, dict) else {}
         try:
             session = session_service.start_demo_session(
-                data.get("public_id"), get_client_ip(request)
+                data.get("public_id"),
+                get_client_ip(request),
+                language=data.get("language"),
             )
         except EmbedRefusal as refusal:
             return _refusal_response(refusal)

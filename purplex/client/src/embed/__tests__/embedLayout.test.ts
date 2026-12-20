@@ -62,10 +62,11 @@ describe('embed.html theme script', () => {
     const matchMedia = (query: string) => ({
       matches: /prefers-color-scheme:\s*light/.test(query) ? systemLight : !systemLight,
     })
-    new Function('location', 'matchMedia', 'document', inline[0])(
+    new Function('location', 'matchMedia', 'document', 'navigator', inline[0])(
       { search },
       matchMedia,
-      documentStub
+      documentStub,
+      { languages: ['en-US'], language: 'en-US' }
     )
     return attribute
   }

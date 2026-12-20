@@ -142,6 +142,46 @@ The embed is light or dark following the visitor's system setting
 match a host page that is always light: `/embed/PUBLIC_ID/?theme=light`.
 Parameters combine: `?theme=dark&height=640`.
 
+### Language
+
+`?lang=<code>` in the embed address sets the language of the embed's
+interface: `/embed/PUBLIC_ID/?lang=es`. Codes:
+
+| Code | Language | Review status |
+|------|----------|---------------|
+| `en` | English | Source strings |
+| `es` | Spanish | The app's existing Spanish locale (it already had every string the embed shows) |
+
+Any other value (a code not in the list, `ES`, `es-MX`), or no `lang`: the
+first of the visitor's browser languages that is one of the codes (by its
+primary subtag, so a browser set to `es-MX` gets Spanish), else English. The
+embed sets `<html lang>` to the language in use before first paint, loads only
+that language's strings, and stores nothing (it never reads or writes the
+language saved by Purplex itself).
+
+The same language is sent when the visitor's session starts
+(`POST /api/embed/session/ {"public_id", "language"}`) and becomes the demo
+visitor's `language_preference`, so the AI-written parts of EiPL feedback (the
+segment descriptions of the comprehension analysis) come back in that
+language. The session endpoint answers 400 (`validation_error`) for a
+`language` outside the list; without one the visitor is English. The language
+cannot be changed during a visit (the language-preference endpoint is not in
+the embed's scope); reopening the embed with another `?lang=` in the same tab
+starts a new visitor.
+
+Problem content (title, description, code, hints, test cases) is authored in
+one language and is **not translated**: problems have no translation fields.
+A Spanish interface around an English problem is expected.
+
+Adding a language: give it a folder in
+`purplex/client/src/i18n/locales/<code>/` (an `index.ts` like `es`'s and an
+`embed.json`, with every string the embed shows; the
+`src/i18n/__tests__/embedLocales.test.ts` test lists any that are missing),
+then add the code to `EMBED_LOCALES` (`src/embed/embedLanguage.ts`), to the
+list in the first-paint script of `purplex/client/embed.html` (a unit test
+checks the two agree) and to `EMBED_LANGUAGES`
+(`purplex/embed/services/session_service.py`).
+
 `embed.js` (`purplex/client/public/embed.js`) takes the Purplex origin from
 the URL it was loaded from. It uses only messages whose `event.origin` is that
 origin and whose `event.source` is an iframe with `src`

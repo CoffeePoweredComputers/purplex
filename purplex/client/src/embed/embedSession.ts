@@ -32,6 +32,13 @@ type RetriableConfig = InternalAxiosRequestConfig & { _embedRetried?: boolean }
 
 export interface EmbedSessionOptions {
   publicId: string
+  /**
+   * The visitor's language (embedLanguage.ts), sent when the session starts:
+   * the server keeps it as the visitor's language for AI feedback. Part of
+   * the stored token's key, so another language in the same tab is another
+   * visitor.
+   */
+  language?: string
   /** Axios instance to authorise; defaults to the global one. */
   http?: AxiosInstance
   /** Defaults to window.sessionStorage (null when unavailable). */
@@ -64,7 +71,8 @@ function isSessionRequest(config: { url?: string } | undefined): boolean {
 export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
   const http = options.http ?? axios
   const storage = options.storage === undefined ? defaultStorage() : options.storage
-  const storageKey = STORAGE_PREFIX + options.publicId
+  const storageKey =
+    STORAGE_PREFIX + options.publicId + (options.language ? `:${options.language}` : '')
 
   let current: string | null = read()
   let starting: Promise<string> | null = null
@@ -94,7 +102,12 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
   function start(): Promise<string> {
     if (!starting) {
       starting = http
-        .post<SessionResponse>(SESSION_URL, { public_id: options.publicId })
+        .post<SessionResponse>(
+          SESSION_URL,
+          options.language
+            ? { public_id: options.publicId, language: options.language }
+            : { public_id: options.publicId }
+        )
         .then(response => {
           current = response.data.token
           write(current)
