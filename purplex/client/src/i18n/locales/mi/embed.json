@@ -2,11 +2,11 @@
   "embed": {
     "notice": {
       "title": "I mua i tō tīmatanga",
-      "body": "Ka tukuna ō whakautu ki tētahi ratonga AI kia mākahia. Kāore e whakamahia mō te rangahau, ā, ka mukua i muri i ngā rā e 30.",
+      "body": "Ka tukuna ō whakautu ki tētahi ratonga AI mō te grading. Kāore e whakamahia mō te rangahau, ā, ka mukua i muri i ngā rā e 30.",
       "start": "Tīmata"
     },
     "loading": "E uta ana te rapanga...",
-    "codeLabel": "Waehere",
+    "codeLabel": "Code",
     "tabs": {
       "label": "Rapanga me ngā hua",
       "problem": "Rapanga",
@@ -17,12 +17,12 @@
     },
     "unsupported": "Kāore anō kia taea te whakaatu i tēnei momo rapanga ki konei.",
     "errors": {
-      "limit": "Kua tae ki te tepe whakaaturanga mō tēnei rā.",
-      "unavailable": "E pukumahi ana te whakaaturanga ināianei. Whakamātau anō ā muri ake.",
+      "limit": "Kua tae ki te tepe o te demo mō tēnei rā.",
+      "unavailable": "E pukumahi ana te demo ināianei. Whakamātau anō ā muri ake.",
       "notFound": "Kāore tēnei rapanga e wātea ana.",
       "generic": "I hē tētahi mea. Whakamātau anō.",
-      "failed": "I rahua te māka. Whakamātau anō.",
-      "timeout": "He roa rawa te māka. Whakamātau anō ā muri ake."
+      "failed": "I rahua te grading. Whakamātau anō.",
+      "timeout": "He roa rawa te grading. Whakamātau anō ā muri ake."
     }
   }
 }
