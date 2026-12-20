@@ -69,7 +69,7 @@ python-dotenv>=1.0.0
 python-json-logger>=2.0.7
 # SECURITY: 2.12.0 patches CVE-2026-32597 (crit header bypass)
 PyJWT>=2.12.0
-pillow>=12.1.1                       # SECURITY: 12.1.1 patches CVE-2026-25990 (PSD OOB write)
+pillow>=13.0.0                       # SECURITY: 12.1.1 patches CVE-2026-25990 (PSD OOB write)
 whitenoise>=6.6.0                    # Serve static files in production
 
 # ---------------------------------------------------------------------------
