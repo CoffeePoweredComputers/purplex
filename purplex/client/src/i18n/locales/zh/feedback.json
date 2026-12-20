@@ -1,15 +1,15 @@
 {
   "feedback": {
     "loading": "正在生成反馈...",
-    "emptyState": "提交一个提示即可开始获得反馈！",
+    "emptyState": "提交你的 prompt，即可开始获得反馈！",
     "yourExplanation": "你的解释",
     "correctness": {
       "label": "正确性",
       "status": {
-        "notYetWorking": "尚未运行成功",
-        "notYetWorkingDesc": "没有任何版本通过测试",
+        "notYetWorking": "还不能正确运行",
+        "notYetWorkingDesc": "没有一个版本通过测试",
         "ambiguous": "可运行，但有歧义",
-        "ambiguousDesc": "有一个版本的理解与其他不同",
+        "ambiguousDesc": "有一个版本对它的理解不同",
         "clear": "清晰",
         "clearDesc": "所有版本都生成了可运行的代码"
       },
@@ -22,7 +22,7 @@
         "lockedDesc": "所有版本通过后解锁",
         "highLevel": "高层次",
         "highLevelDesc": "关注目的，而非实现",
-        "tooDetailed": "过于细节",
+        "tooDetailed": "过于细致",
         "tooDetailedDesc": "描述目标，而不是步骤"
       },
       "segments": "{count} 个片段",
@@ -35,9 +35,9 @@
       "nextProblem": "下一题"
     },
     "banner": {
-      "notWorking": "你的解释还没有生成可运行的代码。我们来看看代码试图做什么，以及在哪里出了错。",
-      "ambiguous": "你的解释可以有不同的理解方式。一种理解得到了可运行的代码，另一种没有。请尽量写得更具体。",
-      "tooDetailed": "你的解释侧重于单个步骤。请尝试描述代码整体上完成了什么，而不是逐行说明它如何运行。",
+      "notWorking": "根据你的解释还没能生成可运行的代码。我们来看看这段代码想做什么，以及它在哪里出了错。",
+      "ambiguous": "你的解释可以有不同的理解方式。按一种理解生成的代码能运行，按另一种则不能。请尽量写得更具体。",
+      "tooDetailed": "你的解释侧重于一个个具体步骤。请尝试描述代码整体上完成了什么，而不是逐行说明它怎么运行。",
       "complete": "题目完成！你的解释清晰且正确。"
     },
     "announcement": {
@@ -70,7 +70,7 @@
       "ariaLabel": "查看之前的提交。当前：第 {current} 次尝试，共 {total} 次，得分 {score}%",
       "attemptAriaLabel": "第 {number} 次尝试：{score}%，{total} 个测试中通过 {passed} 个",
       "bestAttempt": "，最佳尝试",
-      "testsPassedButAbstraction": "测试已通过，但抽象程度仍需改进"
+      "testsPassedButAbstraction": "测试已通过，但抽象程度还需改进"
     },
     "mcq": {
       "title": "答题结果",
@@ -99,17 +99,17 @@
       "counterexampleFound": "找到反例！",
       "notCounterexample": "不是反例",
       "score": "得分：{score}%",
-      "theClaim": "论断",
+      "theClaim": "Claim",
       "yourInput": "你的输入",
       "functionOutput": "函数输出",
       "executionError": "执行错误",
-      "whyThisWorks": "为什么这成立",
-      "whyThisDoesntWork": "为什么这不成立",
-      "disprovesClaimExplanation": "对于你的输入，函数返回了 {result}，这推翻了论断“{claim}”。",
-      "supportsClaimExplanation": "函数返回了 {result}，这仍然支持该论断。请尝试寻找能产生与“{claim}”相矛盾结果的输入。",
-      "disprovesClaim": "这推翻了该论断！",
-      "supportsClaim": "这支持该论断",
-      "noClaimSpecified": "未指定论断",
+      "whyThisWorks": "为什么这个输入有效",
+      "whyThisDoesntWork": "为什么这个输入无效",
+      "disprovesClaimExplanation": "对于你的输入，函数返回了 {result}，这推翻了 claim“{claim}”。",
+      "supportsClaimExplanation": "函数返回了 {result}，这仍然支持该 claim。请尝试寻找一个输入，使结果与“{claim}”相矛盾。",
+      "disprovesClaim": "这推翻了该 claim！",
+      "supportsClaim": "这支持该 claim",
+      "noClaimSpecified": "未指定 claim",
       "enterAndSubmit": "输入函数参数并提交，以寻找反例。"
     },
     "sse": {
@@ -121,16 +121,16 @@
     },
     "segmentModal": {
       "title": "理解层次分析",
-      "levelUnderstanding": "{level}理解",
+      "levelUnderstanding": "理解层次：{level}",
       "sizeLabel": "大小",
       "closeEsc": "关闭（ESC）",
       "closeModal": "关闭对话框",
       "relationalFeedback": "太棒了！你的 {count} 个片段体现了高层次的理解。",
-      "multiStructuralFeedback": "你的 {count} 个片段过于细节。请尝试用 {goal} 个或更少的片段描述整体目的。",
-      "explanationRelational": "你专注于整体目的。这体现了扎实的概念理解。",
-      "explanationMultiStructural": "你给出了逐行的细节。请尝试专注于主要目标。",
+      "multiStructuralFeedback": "你的 {count} 个片段过于细致。请尝试用不超过 {goal} 个片段描述整体目的。",
+      "explanationRelational": "你关注的是整体目的，这体现了扎实的概念理解。",
+      "explanationMultiStructural": "你给出了逐行的细节。请尝试把重点放在主要目标上。",
       "levelExcellent": "优秀",
-      "levelDetailed": "细节型",
+      "levelDetailed": "偏重细节",
       "levelUnknown": "未知",
       "sizePresets": {
         "small": "小",
@@ -155,10 +155,10 @@
       "testResults": "测试结果",
       "expected": "预期",
       "got": "实际",
-      "summaryHeadlineNone": "你的解释还没有生成可运行的代码。",
-      "summaryHeadlinePartial": "你的解释有歧义——它可以有不同的理解方式。",
+      "summaryHeadlineNone": "根据你的解释还没能生成可运行的代码。",
+      "summaryHeadlinePartial": "你的解释有歧义——它可以有不同的理解。",
       "summaryHeadlineAll": "太棒了！你的解释清晰而没有歧义。",
-      "summaryExplanationNone": "我根据你的解释生成了 {total} 个不同的代码版本，但没有一个通过全部测试。查看未通过的测试，看看你的描述缺少了什么。",
+      "summaryExplanationNone": "我根据你的解释生成了 {total} 个不同的代码版本，但没有一个通过全部测试。查看未通过的测试，看看你的描述漏掉了什么。",
       "summaryExplanationPartial": "我生成了 {total} 个代码版本，其中 {passing} 个通过。有一个版本对你的话理解不同，导致测试未通过。点击未通过的版本，看看哪里有歧义。",
       "summaryExplanationAll": "我根据你的解释生成了 {total} 个独立的代码版本，它们全部通过了每个测试。这说明你的描述准确地抓住了算法的逻辑。",
       "sizePresets": {

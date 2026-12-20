@@ -1,6 +1,8 @@
 # Telugu (te): embed strings
 
-Machine-drafted 2026-12-19, not yet reviewed by a native speaker.
+Machine draft (2026-12-19), not reviewed by a native speaker.
+
+## Scope
 
 This folder has only the strings the embed (`/embed/<public_id>/`) can show:
 the set that `src/i18n/__tests__/embedLocales.test.ts` traces from
@@ -12,17 +14,33 @@ Placeholders (`{count}`), the escaped braces in `problems.probe.invalidType.dict
 and code words (`true`, `false`, `dict`, `list`, `Python`, `Python Tutor`,
 `ESC`, `Escape`, `URL`, `AI`) are kept as in English.
 
-Please have a native speaker who knows programming review it before relying
-on it; the strings the drafter was least sure of are listed below.
+## Style: code-mixed on purpose
 
-Least sure (Telugu):
+The strings are written the way Telugu-speaking computing classes talk:
+Telugu sentences (grammar, case endings, verbs, everyday words) with the
+technical and platform terms left in English, in Latin script. For example
+"మీ solution ని submit చేయండి", "Test {n} fail అయింది".
 
-- `feedback.abstraction.*`: "సంగ్రహణ" for *abstraction*.
-- `problems.hintButton.hintTypes.*`: hint names "ఉప-లక్ష్య హైలైటింగ్", "సూచించిన ట్రేస్", "వేరియబుల్ ఫేడ్", "అంచు సందర్భం" (*edge case*).
-- `problems.probe.*`: *probe* transliterated as "ప్రోబ్"; "ఒరాకిల్" for *oracle*.
-- `feedback.refute.*`, `problems.refute.*`: "ప్రతి-ఉదాహరణ" (*counterexample*), "వాదన" (*claim*).
-- `problems.probe.lineError.positionalAfterKeyword`: "స్థాన ఆర్గ్యుమెంట్" (*positional argument*).
-- `problems.probeableSpec.sectionLabel`: "స్పెసిఫికేషన్" (*specification*).
-- `problems.display.returnsHeader`: "తిరిగి ఇచ్చేది" (*Returns*).
-- `feedback.correctness.label`: "సరైనత" (*correctness*).
-- English loanwords (కోడ్, టెస్ట్, ఫంక్షన్, ఇన్‌పుట్, డీబగ్) are used throughout.
+This is deliberate. Do not "fix" the English terms into Telugu coinages
+(e.g. సంగ్రహణ for *abstraction*, ప్రతి-ఉదాహరణ for *counterexample*) or into
+Telugu-script transliterations (కోడ్, టెస్ట్, ఫంక్షన్). Hint-type names
+(Variable Fade, Subgoal Highlighting, Suggested Trace, Edge Case) and
+problem-type names (EiPL, Debug-fix, Prompt, Probeable, Refute) stay in
+English.
+
+A reviewer should check that each sentence sounds natural, not that every
+word is Telugu.
+
+## Still unsure (phrasing)
+
+- `feedback.segmentModal.levelUnderstanding` with `levelExcellent` /
+  `levelDetailed` / `levelUnknown`: "{level} అవగాహన" with adjectival
+  "అద్భుతమైన" / "వివరణాత్మక" / "తెలియని" may read stiffly.
+- `feedback.tests.expected` vs `got`: "Expected:" kept in English next to
+  Telugu "వచ్చింది:"; a class might prefer both in English or both in Telugu.
+- `feedback.correctness.status.ambiguous*`, `correctnessModal.summaryHeadlinePartial`:
+  "అస్పష్టంగా" for *ambiguous*; some classes may just say "ambiguous".
+- `problems.refute.claimHolds`: "claim నిలుస్తుంది" for *claim holds*.
+- `problems.probe.invalidType.float`: "సంఖ్య" (number) next to "Integer" in
+  `int` / `intRange`.
+- `feedback.sse.connectionLost`: long, may want a shorter wording.

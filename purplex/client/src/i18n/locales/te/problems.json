@@ -3,169 +3,169 @@
     "problemSet": {
       "problemImage": "సమస్య చిత్రం",
       "problemImageAlt": "సమస్య చిత్రం",
-      "noImageConfigured": "ఈ సమస్యకు చిత్రం సెట్ చేయబడలేదు",
-      "terminalInteraction": "టెర్మినల్ ఇంటరాక్షన్",
-      "functionCallTable": "ఫంక్షన్ కాల్ పట్టిక",
+      "noImageConfigured": "ఈ సమస్యకు చిత్రం ఏదీ set చేయలేదు",
+      "terminalInteraction": "Terminal interaction",
+      "functionCallTable": "Function call table",
       "question": "ప్రశ్న",
-      "noQuestionText": "ప్రశ్న పాఠ్యం ఇవ్వబడలేదు. దయచేసి అడ్మిన్ ప్యానెల్‌లో వివరణను జోడించండి.",
-      "submissionResults": "సమర్పణ మరియు ఫలితాలు"
+      "noQuestionText": "ప్రశ్న text ఇవ్వలేదు. దయచేసి admin panel లో వివరణ జోడించండి.",
+      "submissionResults": "Submission మరియు ఫలితాలు"
     },
     "editor": {
-      "escapeHint": "ఎడిటర్ నుండి బయటకు రావడానికి Escape నొక్కండి",
+      "escapeHint": "Editor నుండి బయటకు రావడానికి Escape నొక్కండి",
       "size": {
         "small": "చిన్నది",
         "medium": "మధ్యస్థం",
         "large": "పెద్దది",
-        "fullscreen": "పూర్తి స్క్రీన్"
+        "fullscreen": "Full screen"
       }
     },
     "submission": {
-      "submitSolution": "పరిష్కారాన్ని సమర్పించండి",
-      "submittingWait": "పరిష్కారం సమర్పించబడుతోంది, దయచేసి వేచి ఉండండి",
-      "draftSaved": "డ్రాఫ్ట్ సేవ్ చేయబడింది",
-      "minLength": "సమర్పించడానికి కనీసం 10 అక్షరాలు నమోదు చేయండి",
-      "testSolution": "పరిష్కారాన్ని టెస్ట్ చేయండి",
-      "testingWait": "కోడ్ టెస్ట్ అవుతోంది, దయచేసి వేచి ఉండండి",
-      "codeTooShort": "కోడ్ కనీసం 10 అక్షరాలు ఉండాలి",
-      "resetToOriginal": "అసలుకు రీసెట్ చేయండి"
+      "submitSolution": "Solution submit చేయండి",
+      "submittingWait": "Solution submit అవుతోంది, దయచేసి వేచి ఉండండి",
+      "draftSaved": "Draft save అయింది",
+      "minLength": "Submit చేయడానికి కనీసం 10 అక్షరాలు రాయండి",
+      "testSolution": "Solution ని test చేయండి",
+      "testingWait": "Code test అవుతోంది, దయచేసి వేచి ఉండండి",
+      "codeTooShort": "Code కనీసం 10 అక్షరాలు ఉండాలి",
+      "resetToOriginal": "Original కి reset చేయండి"
     },
     "hints": {
       "suggestedTrace": {
-        "tryTracing": "ట్రేస్ చేసి చూడండి:",
-        "traceInPythonTutor": "Python Tutor లో ట్రేస్ చేయండి"
+        "tryTracing": "Trace చేసి చూడండి:",
+        "traceInPythonTutor": "Python Tutor లో trace చేయండి"
       }
     },
     "eipl": {
-      "sectionLabel": "కోడ్‌ను ఇక్కడ వివరించండి"
+      "sectionLabel": "Code ని ఇక్కడ వివరించండి"
     },
     "prompt": {
       "sectionLabel": "చిత్రాన్ని ఇక్కడ వివరించండి"
     },
     "mcq": {
       "sectionLabel": "మీ సమాధానాన్ని ఎంచుకోండి",
-      "submitAnswer": "సమాధానం సమర్పించండి",
-      "checkingWait": "సమాధానం తనిఖీ అవుతోంది, దయచేసి వేచి ఉండండి",
-      "selectFirst": "సమర్పించే ముందు దయచేసి ఒక సమాధానాన్ని ఎంచుకోండి"
+      "submitAnswer": "సమాధానం submit చేయండి",
+      "checkingWait": "సమాధానం check అవుతోంది, దయచేసి వేచి ఉండండి",
+      "selectFirst": "Submit చేసే ముందు దయచేసి ఒక సమాధానాన్ని ఎంచుకోండి"
     },
     "probeableCode": {
-      "sectionLabel": "ఫంక్షన్ ప్రవర్తనను కనుగొని, దాని అమలును మళ్ళీ రూపొందించండి",
-      "instructions": "ఫంక్షన్ ఏమి చేస్తుందో కనుగొనడానికి మీకు నచ్చిన ఇన్‌పుట్‌లను ప్రయత్నించండి, ఆపై అదే పని చేసే కోడ్ రాయండి."
+      "sectionLabel": "Function behavior కనుక్కొని, దాని implementation ని మళ్ళీ రాయండి",
+      "instructions": "Function ఏం చేస్తుందో తెలుసుకోవడానికి మీకు నచ్చిన inputs try చేయండి, తర్వాత అదే పని చేసే code రాయండి."
     },
     "probeableSpec": {
-      "sectionLabel": "స్పెసిఫికేషన్‌ను కనుగొని మెరుగుపరచండి",
-      "describeFunction": "ఫంక్షన్ ఏమి చేస్తుందో వివరించండి",
-      "instructions": "ఫంక్షన్ ఏమి చేస్తుందో కనుగొనడానికి మీకు నచ్చిన ఇన్‌పుట్‌లను ప్రయత్నించండి, ఆపై దానిని సరళమైన భాషలో వివరించండి."
+      "sectionLabel": "Specification ని కనుక్కొని మెరుగుపరచండి",
+      "describeFunction": "Function ఏం చేస్తుందో వివరించండి",
+      "instructions": "Function ఏం చేస్తుందో తెలుసుకోవడానికి మీకు నచ్చిన inputs try చేయండి, తర్వాత దాన్ని సరళమైన భాషలో వివరించండి."
     },
     "debugFix": {
-      "sectionLabel": "లోపం ఉన్న కోడ్‌ను సరిచేయండి"
+      "sectionLabel": "Bug ఉన్న code ని fix చేయండి"
     },
     "probe": {
-      "history": "చరిత్ర ({count})",
-      "historyAriaLabel": "ప్రోబ్ చరిత్రను చూడండి ({count} ప్రత్యేక నమోదులు)",
-      "probeHistory": "ప్రోబ్ చరిత్ర",
-      "probing": "ప్రోబ్ అవుతోంది",
-      "alreadyProbed": "ఇప్పటికే ప్రోబ్ చేయబడింది",
-      "probe": "ప్రోబ్",
+      "history": "History ({count})",
+      "historyAriaLabel": "Probe history చూడండి ({count} వేర్వేరు entries)",
+      "probeHistory": "Probe history",
+      "probing": "Probe అవుతోంది",
+      "alreadyProbed": "ఇప్పటికే probe చేశారు",
+      "probe": "Probe",
       "remainingShort": "{count} మిగిలాయి",
-      "exhaustedHint": "ప్రోబ్‌లు ఏవీ మిగిలి లేవు.",
-      "exhaustedRefill": "ప్రోబ్‌లు ఏవీ మిగిలి లేవు. మరిన్ని ప్రోబ్‌లను అన్‌లాక్ చేయడానికి మరో {count} సార్లు సమర్పించండి.",
-      "exhaustedRefillOne": "ప్రోబ్‌లు ఏవీ మిగిలి లేవు. మరిన్ని ప్రోబ్‌లను అన్‌లాక్ చేయడానికి మరో 1 సారి సమర్పించండి.",
-      "noProbesYet": "ఇంకా ప్రోబ్‌లు లేవు. ఫంక్షన్ ప్రవర్తనను కనుగొనడానికి విలువలను నమోదు చేసి ప్రోబ్‌పై క్లిక్ చేయండి.",
-      "tooltipDuplicate": "మీరు ఈ ఇన్‌పుట్‌లను ఇప్పటికే ప్రోబ్ చేశారు - ఫలితం పైన చూపబడింది",
-      "tooltipUnlimited": "అపరిమిత ప్రోబ్‌లు అందుబాటులో ఉన్నాయి",
-      "tooltipExhausted": "ప్రోబ్‌లు ఏవీ మిగిలి లేవు",
-      "tooltipDefault": "ఈ ఇన్‌పుట్‌లతో ఒరాకిల్‌ను అడగండి",
-      "srDuplicate": "ఈ ఇన్‌పుట్‌లు ఇప్పటికే ప్రోబ్ చేయబడ్డాయి. ఫలితం: {result}",
-      "cachedResultAriaLabel": "నిల్వ చేసిన ఫలితం: {result}",
-      "argsAriaLabel": "{name} కోసం ఆర్గ్యుమెంట్‌లు",
-      "argsHelp": "ప్రోబ్‌లను నమోదు చేయండి.",
+      "exhaustedHint": "Probes ఏవీ మిగల్లేదు.",
+      "exhaustedRefill": "Probes ఏవీ మిగల్లేదు. ఇంకా probes unlock చేయడానికి మరో {count} సార్లు submit చేయండి.",
+      "exhaustedRefillOne": "Probes ఏవీ మిగల్లేదు. ఇంకా probes unlock చేయడానికి మరో 1 సారి submit చేయండి.",
+      "noProbesYet": "ఇంకా probes లేవు. Function behavior తెలుసుకోవడానికి values enter చేసి Probe మీద click చేయండి.",
+      "tooltipDuplicate": "మీరు ఈ inputs ని ఇప్పటికే probe చేశారు - ఫలితం పైన ఉంది",
+      "tooltipUnlimited": "Unlimited probes అందుబాటులో ఉన్నాయి",
+      "tooltipExhausted": "Probes ఏవీ మిగల్లేదు",
+      "tooltipDefault": "ఈ inputs తో oracle ని అడగండి",
+      "srDuplicate": "ఈ inputs ని ఇప్పటికే probe చేశారు. ఫలితం: {result}",
+      "cachedResultAriaLabel": "Cached result: {result}",
+      "argsAriaLabel": "{name} కోసం arguments",
+      "argsHelp": "Probes enter చేయండి.",
       "lineError": {
-        "unknownKeyword": "తెలియని ఆర్గ్యుమెంట్ {name}",
-        "duplicateArgument": "ఆర్గ్యుమెంట్ {name} రెండుసార్లు ఇవ్వబడింది",
-        "positionalAfterKeyword": "{name}= తర్వాత స్థాన ఆర్గ్యుమెంట్; స్థాన ఆర్గ్యుమెంట్‌లను ముందు ఉంచండి",
-        "tooManyPositional": "{name} కు చాలా ఎక్కువ ఆర్గ్యుమెంట్‌లు",
-        "emptyArgument": "కామాల మధ్య ఖాళీ ఆర్గ్యుమెంట్"
+        "unknownKeyword": "తెలియని argument {name}",
+        "duplicateArgument": "Argument {name} రెండుసార్లు ఇచ్చారు",
+        "positionalAfterKeyword": "{name}= తర్వాత positional argument వచ్చింది; positional arguments ని ముందు పెట్టండి",
+        "tooManyPositional": "{name} కి arguments మరీ ఎక్కువ ఉన్నాయి",
+        "emptyArgument": "Commas మధ్య ఖాళీ argument"
       },
       "invalidType": {
-        "int": "పూర్ణ సంఖ్య అయి ఉండాలి (ఉదా. 5)",
-        "intRange": "పూర్ణ సంఖ్య చాలా పెద్దది (గరిష్ఠంగా 15 అంకెలు)",
+        "int": "Integer అయి ఉండాలి (ఉదా. 5)",
+        "intRange": "Integer మరీ పెద్దగా ఉంది (గరిష్ఠంగా 15 అంకెలు)",
         "float": "సంఖ్య అయి ఉండాలి (ఉదా. 1.5)",
         "bool": "true లేదా false అయి ఉండాలి",
         "list": "list అయి ఉండాలి, ఉదా. [1, 2, 3]",
-        "listItems": "ప్రతి అంశం {kind} అయి ఉండాలి",
+        "listItems": "ప్రతి item {kind} అయి ఉండాలి",
         "dict": "dict అయి ఉండాలి, ఉదా. {'{'}\"a\": 1{'}'}",
-        "dictItems": "కీలు {key}, విలువలు {value} అయి ఉండాలి",
-        "literal": "చెల్లుబాటు అయ్యే Python విలువ కాదు"
+        "dictItems": "Keys {key}, values {value} అయి ఉండాలి",
+        "literal": "Valid Python value కాదు"
       }
     },
     "refute": {
       "disprove": "తప్పని నిరూపించండి:",
-      "testing": "టెస్ట్ అవుతోంది",
-      "test": "టెస్ట్",
+      "testing": "Test అవుతోంది",
+      "test": "Test",
       "disproves": "✓ తప్పని నిరూపిస్తుంది",
-      "claimHolds": "వాదన నిలుస్తుంది",
-      "submitCounterexample": "{call} ను ప్రతి-ఉదాహరణగా సమర్పించండి",
-      "keepTrying": "ప్రయత్నిస్తూ ఉండండి! వాదనను తప్పు చేసే ఇన్‌పుట్‌ను కనుగొనండి."
+      "claimHolds": "claim నిలుస్తుంది",
+      "submitCounterexample": "{call} ని counterexample గా submit చేయండి",
+      "keepTrying": "ప్రయత్నిస్తూ ఉండండి! Claim ని తప్పు చేసే input ని కనుక్కోండి."
     },
     "activity": {
-      "unknownType": "తెలియని కార్యాచరణ రకం: {type}",
-      "noFeedbackComponent": "ఈ కార్యాచరణ రకానికి ఫీడ్‌బ్యాక్ కాంపోనెంట్ అందుబాటులో లేదు: {type}"
+      "unknownType": "తెలియని activity type: {type}",
+      "noFeedbackComponent": "ఈ activity type కి feedback component లేదు: {type}"
     },
     "pytutor": {
-      "title": "దశలవారీ డీబగ్గర్",
-      "srDescription": "Python Tutor ఆధారిత ఇంటరాక్టివ్ Python కోడ్ డీబగ్గర్",
+      "title": "Step-by-step debugger",
+      "srDescription": "Python Tutor ఆధారంగా పని చేసే interactive Python code debugger",
       "sizeLabel": "పరిమాణం",
-      "sizeView": "{size} వీక్షణ",
-      "setSizeAriaLabel": "విండో పరిమాణాన్ని {size} గా సెట్ చేయండి",
-      "openNewTab": "కొత్త ట్యాబ్‌లో తెరవండి",
-      "openNewTabAriaLabel": "Python Tutor ను కొత్త ట్యాబ్‌లో తెరవండి",
+      "sizeView": "{size} view",
+      "setSizeAriaLabel": "Window size ని {size} కి set చేయండి",
+      "openNewTab": "కొత్త tab లో తెరవండి",
+      "openNewTabAriaLabel": "Python Tutor ని కొత్త tab లో తెరవండి",
       "closeEsc": "మూసివేయండి (ESC)",
-      "closeModal": "డైలాగ్‌ను మూసివేయండి",
-      "loadingDebugger": "డీబగ్గర్ లోడ్ అవుతోంది...",
-      "pythonTutorVisualizer": "Python Tutor విజువలైజర్",
-      "switchTheme": "{theme} నేపథ్యానికి మారండి",
-      "codeTooLarge": "నేరుగా డీబగ్ చేయడానికి కోడ్ చాలా పెద్దది",
-      "urlLengthExceeded": "కోడ్ URL పొడవు పరిమితిని ({length} అక్షరాలు) మించిపోయింది",
-      "copyCodeAndOpen": "కోడ్‌ను కాపీ చేసి Python Tutor తెరవండి",
-      "loadingTimeout": "లోడింగ్ సమయం ముగిసింది",
-      "connectionError": "కనెక్షన్ లోపం",
-      "failedToLoad": "డీబగ్గర్‌ను లోడ్ చేయడం సాధ్యం కాలేదు",
-      "timeoutMessage": "Python Tutor లోడ్ కావడానికి చాలా సమయం పడుతోంది. నెమ్మదైన ఇంటర్నెట్ లేదా సేవా సమస్యల వల్ల ఇలా జరగవచ్చు.",
-      "networkMessage": "Python Tutor కు కనెక్ట్ కాలేకపోయాము. దయచేసి మీ ఇంటర్నెట్ కనెక్షన్‌ను తనిఖీ చేయండి.",
-      "openDirectly": "Python Tutor ను నేరుగా తెరవండి",
-      "iframeTitle": "Python Tutor కోడ్ విజువలైజర్"
+      "closeModal": "Dialog ని మూసివేయండి",
+      "loadingDebugger": "Debugger లోడ్ అవుతోంది...",
+      "pythonTutorVisualizer": "Python Tutor Visualizer",
+      "switchTheme": "{theme} background కి మారండి",
+      "codeTooLarge": "నేరుగా debug చేయడానికి code మరీ పెద్దగా ఉంది",
+      "urlLengthExceeded": "Code, URL length limit ని ({length} అక్షరాలు) దాటిపోయింది",
+      "copyCodeAndOpen": "Code copy చేసి Python Tutor తెరవండి",
+      "loadingTimeout": "Loading timeout",
+      "connectionError": "Connection error",
+      "failedToLoad": "Debugger load అవ్వలేదు",
+      "timeoutMessage": "Python Tutor load అవ్వడానికి చాలా సమయం పడుతోంది. Internet నెమ్మదిగా ఉండటం వల్ల లేదా service సమస్యల వల్ల ఇలా జరగవచ్చు.",
+      "networkMessage": "Python Tutor కి connect అవ్వలేకపోయాం. దయచేసి మీ internet connection check చేయండి.",
+      "openDirectly": "Python Tutor ని నేరుగా తెరవండి",
+      "iframeTitle": "Python Tutor code visualizer"
     },
     "hintButton": {
-      "buttonText": "సూచనలు",
-      "menuAriaLabel": "సూచనల మెనూ, {count} అందుబాటులో ఉన్నాయి",
-      "closeAriaLabel": "సూచనల మెనూను మూసివేయండి",
-      "availableHints": "అందుబాటులో ఉన్న సూచనలు",
-      "noHintsConfigured": "ఈ సమస్యకు సూచనలు సెట్ చేయబడలేదు.",
-      "requiresAttempts": "{required} ప్రయత్నాలు అవసరం ({current}/{required})",
-      "toggleAriaLabel": "{title} ఆన్/ఆఫ్ చేయండి",
-      "lockedAriaLabel": "లాక్ చేయబడింది",
+      "buttonText": "Hints",
+      "menuAriaLabel": "Hints menu, {count} అందుబాటులో ఉన్నాయి",
+      "closeAriaLabel": "Hints menu మూసివేయండి",
+      "availableHints": "అందుబాటులో ఉన్న hints",
+      "noHintsConfigured": "ఈ సమస్యకు hints ఏవీ set చేయలేదు.",
+      "requiresAttempts": "{required} ప్రయత్నాలు కావాలి ({current}/{required})",
+      "toggleAriaLabel": "{title} on/off చేయండి",
+      "lockedAriaLabel": "Lock అయి ఉంది",
       "example": "ఉదాహరణ:",
       "attempts": "ప్రయత్నాలు: {count}",
-      "nextHintUnlocks": "తదుపరి సూచన {count} ప్రయత్నాల తర్వాత అన్‌లాక్ అవుతుంది",
-      "showOriginal": "అసలుది చూపించండి",
-      "clearAllHints": "అన్ని సూచనలను తీసివేయండి",
+      "nextHintUnlocks": "తదుపరి hint {count} ప్రయత్నాల తర్వాత unlock అవుతుంది",
+      "showOriginal": "Original చూపించండి",
+      "clearAllHints": "అన్ని hints తీసివేయండి",
       "hintTypes": {
-        "variable_fade": "వేరియబుల్ ఫేడ్",
-        "subgoal_highlight": "ఉప-లక్ష్య హైలైటింగ్",
-        "suggested_trace": "సూచించిన ట్రేస్",
-        "structural": "నిర్మాణాత్మక",
-        "implementation": "అమలు",
-        "edge_case": "అంచు సందర్భం",
-        "default": "సూచన"
+        "variable_fade": "Variable Fade",
+        "subgoal_highlight": "Subgoal Highlighting",
+        "suggested_trace": "Suggested Trace",
+        "structural": "Structural",
+        "implementation": "Implementation",
+        "edge_case": "Edge Case",
+        "default": "Hint"
       }
     },
     "display": {
-      "runNumber": "రన్ {n}",
-      "noTerminalConfigured": "ఏ టెర్మినల్ ఇంటరాక్షన్‌లూ సెట్ చేయబడలేదు.",
-      "callHeader": "కాల్",
-      "returnsHeader": "తిరిగి ఇచ్చేది",
-      "noFunctionCallsConfigured": "ఏ ఫంక్షన్ కాల్‌లూ సెట్ చేయబడలేదు.",
-      "terminalAriaLabel": "టెర్మినల్ ఇంటరాక్షన్ ప్రదర్శన"
+      "runNumber": "Run {n}",
+      "noTerminalConfigured": "Terminal interactions ఏవీ set చేయలేదు.",
+      "callHeader": "Call",
+      "returnsHeader": "Returns",
+      "noFunctionCallsConfigured": "Function calls ఏవీ set చేయలేదు.",
+      "terminalAriaLabel": "Terminal interaction display"
     }
   }
 }

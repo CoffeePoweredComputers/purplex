@@ -1,6 +1,8 @@
 # Mandarin Chinese, Simplified (zh): embed strings
 
-Machine-drafted 2026-12-19, not yet reviewed by a native speaker.
+Machine draft (2026-12-19), not reviewed by a native speaker.
+
+## Scope
 
 This folder has only the strings the embed (`/embed/<public_id>/`) can show:
 the set that `src/i18n/__tests__/embedLocales.test.ts` traces from
@@ -12,14 +14,33 @@ Placeholders (`{count}`), the escaped braces in `problems.probe.invalidType.dict
 and code words (`true`, `false`, `dict`, `list`, `Python`, `Python Tutor`,
 `ESC`, `Escape`, `URL`, `AI`) are kept as in English.
 
-Please have a native speaker who knows programming review it before relying
-on it; the strings the drafter was least sure of are listed below.
+## Code-mixed by design
 
-Least sure (Chinese):
+The strings are written the way a Chinese CS course would write them, not as
+pure Chinese:
 
-- `feedback.abstraction.*`: "抽象程度" for *abstraction*.
-- `feedback.refute.*`, `problems.refute.*`: "论断" for *claim* (alternatives: 断言, 命题), "推翻" for *disprove*.
-- `problems.probe.*`: "探测" for *probe*, "预言机" for *oracle*.
-- `problems.hintButton.hintTypes.*`: "子目标高亮", "建议追踪", "变量淡化" (hint names).
-- `feedback.abstraction.segments` and `feedback.segmentModal.*`: "片段" for *segment*; "{level}理解" word order.
-- `problems.hintButton.toggleAriaLabel`, `problems.pytutor.sizeView`, `problems.pytutor.setSizeAriaLabel`, `problems.pytutor.switchTheme`: the inserted value is English or an English-derived label, so these read mixed.
+- Standard Chinese CS words stay Chinese: 代码, 函数, 输入, 输出, 测试,
+  测试用例, 提交, 参数, 返回值, 调试, 反例, 抽象, 提示 (hint), 得分.
+- Terms with no widely used Chinese equivalent stay in English, on purpose:
+  probe, oracle, claim (Refute), prompt (EiPL/Prompt submission, kept apart
+  from 提示 = hint), trace (Suggested Trace sense), bug, and the hint-type
+  names Variable Fade, Subgoal Highlighting, Suggested Trace, Edge Case.
+  Reviewers should not replace these with coinages (the first draft had
+  探测, 预言机, 论断, 变量淡化, 子目标高亮, 建议追踪).
+- Convention: one half-width space between Chinese and Latin words or
+  numbers (使用 probe, 第 {n} 次运行), none next to full-width punctuation.
+
+## Still unsure (phrasing)
+
+- `feedback.abstraction.segments`, `feedback.segmentModal.*`: 片段 for
+  *segment* of an explanation (alternative: 段, or English segment).
+- `feedback.segmentModal.levelDetailed`, `feedback.abstraction.status.tooDetailed`:
+  偏重细节 / 过于细致.
+- `problems.probeableSpec.sectionLabel`: 规格说明 for *specification* may read
+  stiff (alternative: 函数说明, or spec).
+- `problems.probe.probing`, `problems.probe.alreadyProbed`: probe used as a verb
+  (正在 probe, 已 probe 过).
+- `problems.pytutor.switchTheme`: the inserted theme name is English
+  (切换到 light 背景).
+- `problems.hintButton.hintTypes.structural`, `.implementation`: kept as
+  结构 / 实现; no English name is used for these.
