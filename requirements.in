@@ -11,7 +11,7 @@
 # Django Framework
 # ---------------------------------------------------------------------------
 # SECURITY: 5.2.12 fixes CVE-2026-25674 (race condition), CVE-2026-25673 (URLField DoS)
-django>=5.2.12,<6.0
+django>=5.2.20,<6.0
 djangorestframework>=3.15.2          # 3.15.2 patches CVE-2024-21520 (XSS)
 django-cors-headers>=4.4.0
 django-redis>=5.4.0
