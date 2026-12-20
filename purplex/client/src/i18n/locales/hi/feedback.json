@@ -1,0 +1,176 @@
+{
+  "feedback": {
+    "loading": "फ़ीडबैक तैयार हो रहा है...",
+    "emptyState": "फ़ीडबैक पाने के लिए एक प्रॉम्प्ट सबमिट करें!",
+    "yourExplanation": "आपकी व्याख्या",
+    "correctness": {
+      "label": "शुद्धता",
+      "status": {
+        "notYetWorking": "अभी काम नहीं कर रहा",
+        "notYetWorkingDesc": "कोई भी संस्करण टेस्ट पास नहीं कर सका",
+        "ambiguous": "काम करता है, पर अस्पष्ट है",
+        "ambiguousDesc": "एक संस्करण ने इसे अलग तरह से समझा",
+        "clear": "स्पष्ट",
+        "clearDesc": "सभी संस्करणों ने काम करने वाला कोड बनाया"
+      },
+      "metric": "{passing}/{total} पास"
+    },
+    "abstraction": {
+      "label": "अमूर्तता",
+      "status": {
+        "locked": "लॉक है",
+        "lockedDesc": "सभी संस्करण पास होने पर खुलेगा",
+        "highLevel": "उच्च-स्तरीय",
+        "highLevelDesc": "उद्देश्य पर केंद्रित, कार्यान्वयन पर नहीं",
+        "tooDetailed": "बहुत विस्तृत",
+        "tooDetailedDesc": "लक्ष्य बताइए, चरण नहीं"
+      },
+      "segments": "{count} खंड",
+      "segmentThreshold": "(लक्ष्य {threshold})"
+    },
+    "nextStep": {
+      "viewAnalysis": "विश्लेषण देखें",
+      "seeWhatFailed": "देखें क्या विफल हुआ",
+      "reviewAbstraction": "अमूर्तता की समीक्षा करें",
+      "nextProblem": "अगली समस्या"
+    },
+    "banner": {
+      "notWorking": "आपकी व्याख्या से अभी काम करने वाला कोड नहीं बना। आइए देखें कि कोड ने क्या करने की कोशिश की और कहाँ गलती हुई।",
+      "ambiguous": "आपकी व्याख्या को अलग-अलग तरीकों से समझा जा सकता है। एक अर्थ से कोड चला, पर दूसरे से नहीं। थोड़ा और स्पष्ट लिखने की कोशिश करें।",
+      "tooDetailed": "आपकी व्याख्या अलग-अलग चरणों पर केंद्रित है। यह बताने की कोशिश करें कि कोड कुल मिलाकर क्या हासिल करता है, न कि वह पंक्ति-दर-पंक्ति कैसे काम करता है।",
+      "complete": "समस्या पूरी हुई! आपकी व्याख्या स्पष्ट और सही है।"
+    },
+    "announcement": {
+      "correctnessOpened": "शुद्धता विश्लेषण डायलॉग खुला",
+      "correctnessClosed": "शुद्धता विश्लेषण डायलॉग बंद हुआ",
+      "abstractionLocked": "अमूर्तता लॉक है। पहले सभी शुद्धता टेस्ट पूरे करें।",
+      "abstractionOpened": "अमूर्तता विवरण डायलॉग खुला"
+    },
+    "tests": {
+      "debug": "डीबग",
+      "passing": "{count} पास",
+      "failing": "{count} विफल",
+      "failingGroup": "विफल टेस्ट ({count})",
+      "passingGroup": "पास हुए टेस्ट ({count})",
+      "expected": "अपेक्षित:",
+      "got": "मिला:",
+      "ladderLabel": "क्रम में टेस्ट",
+      "pipPassed": "टेस्ट {n} पास",
+      "pipFailed": "टेस्ट {n} विफल",
+      "pipLocked": "टेस्ट {n} लॉक है",
+      "unlockHint": "टेस्ट {n} पास होने पर खुलेगा",
+      "gotInline": "मिला",
+      "expectedInline": "अपेक्षित",
+      "lockedRow": "{count} और टेस्ट · टेस्ट {n} पास होने पर खुलेंगे",
+      "lockedRowOne": "1 और टेस्ट · टेस्ट {n} पास होने पर खुलेगा"
+    },
+    "attempts": {
+      "label": "पिछले सबमिशन:",
+      "headerLabel": "प्रयास:",
+      "ariaLabel": "पिछले सबमिशन देखें। वर्तमान: प्रयास {current} / {total}, स्कोर {score}%",
+      "attemptAriaLabel": "प्रयास {number}: {score}%, {total} में से {passed} टेस्ट पास हुए",
+      "bestAttempt": ", सबसे अच्छा प्रयास",
+      "testsPassedButAbstraction": "टेस्ट पास हो गए, पर अमूर्तता में सुधार चाहिए"
+    },
+    "mcq": {
+      "title": "उत्तर का परिणाम",
+      "checking": "आपका उत्तर जाँचा जा रहा है...",
+      "correct": "सही!",
+      "partiallyCorrect": "आंशिक रूप से सही",
+      "incorrect": "गलत",
+      "score": "स्कोर: {score}%",
+      "yourAnswer": "आपका उत्तर",
+      "correctAnswer": "सही उत्तर",
+      "explanation": "व्याख्या",
+      "noResult": "परिणाम देखने के लिए एक उत्तर चुनें और सबमिट करें।"
+    },
+    "codeSubmission": {
+      "runningTests": "टेस्ट चल रहे हैं...",
+      "yourSubmission": "आपका सबमिशन",
+      "generatedCode": "बनाया गया कोड",
+      "submitToSeeResults": "टेस्ट परिणाम देखने के लिए अपना समाधान सबमिट करें",
+      "debugTestCase": "टेस्ट केस डीबग करें: {call}",
+      "testResults": "टेस्ट परिणाम",
+      "probeLoading": "लोड हो रहा है..."
+    },
+    "refute": {
+      "title": "प्रति-उदाहरण का परिणाम",
+      "checkingInput": "आपका इनपुट जाँचा जा रहा है...",
+      "counterexampleFound": "प्रति-उदाहरण मिल गया!",
+      "notCounterexample": "प्रति-उदाहरण नहीं है",
+      "score": "स्कोर: {score}%",
+      "theClaim": "दावा",
+      "yourInput": "आपका इनपुट",
+      "functionOutput": "फ़ंक्शन का आउटपुट",
+      "executionError": "निष्पादन त्रुटि",
+      "whyThisWorks": "यह क्यों काम करता है",
+      "whyThisDoesntWork": "यह क्यों काम नहीं करता",
+      "disprovesClaimExplanation": "आपके इनपुट के लिए फ़ंक्शन ने {result} लौटाया, जो दावे \"{claim}\" को गलत साबित करता है।",
+      "supportsClaimExplanation": "फ़ंक्शन ने {result} लौटाया, जो अब भी दावे का समर्थन करता है। ऐसा इनपुट खोजने की कोशिश करें जिसका परिणाम \"{claim}\" का खंडन करे।",
+      "disprovesClaim": "यह दावे को गलत साबित करता है!",
+      "supportsClaim": "यह दावे का समर्थन करता है",
+      "noClaimSpecified": "कोई दावा नहीं दिया गया",
+      "enterAndSubmit": "प्रति-उदाहरण खोजने के लिए फ़ंक्शन के आर्ग्युमेंट दर्ज करें और सबमिट करें।"
+    },
+    "sse": {
+      "taskTimeout": "2 मिनट बाद भी सर्वर से कोई जवाब नहीं मिला। कार्य अटका हुआ हो सकता है।",
+      "processing": "प्रोसेस हो रहा है...",
+      "taskFailed": "कार्य विफल रहा",
+      "connectionLost": "कनेक्शन टूट गया, दोबारा जुड़ने के अधिकतम प्रयास पूरे हो गए",
+      "submissionFailed": "सबमिशन विफल रहा"
+    },
+    "segmentModal": {
+      "title": "समझ के स्तर का विश्लेषण",
+      "levelUnderstanding": "{level} समझ",
+      "sizeLabel": "आकार",
+      "closeEsc": "बंद करें (ESC)",
+      "closeModal": "डायलॉग बंद करें",
+      "relationalFeedback": "बहुत बढ़िया! आपके {count} खंड उच्च-स्तरीय समझ दिखाते हैं।",
+      "multiStructuralFeedback": "आपके {count} खंड बहुत विस्तृत हैं। समग्र उद्देश्य को {goal} या उससे कम खंडों में बताने की कोशिश करें।",
+      "explanationRelational": "आपने समग्र उद्देश्य पर ध्यान दिया। यह मज़बूत वैचारिक समझ दिखाता है।",
+      "explanationMultiStructural": "आपने पंक्ति-दर-पंक्ति विवरण दिया। इसके बजाय मुख्य लक्ष्य पर ध्यान देने की कोशिश करें।",
+      "levelExcellent": "उत्कृष्ट",
+      "levelDetailed": "विस्तृत",
+      "levelUnknown": "अज्ञात",
+      "sizePresets": {
+        "small": "छोटा",
+        "medium": "मध्यम",
+        "large": "बड़ा",
+        "fullscreen": "पूर्ण स्क्रीन"
+      }
+    },
+    "correctnessModal": {
+      "title": "शुद्धता विश्लेषण",
+      "versionPass": "{passing}/{total} संस्करण पास",
+      "sizeLabel": "आकार",
+      "closeEsc": "बंद करें (ESC)",
+      "closeModal": "डायलॉग बंद करें",
+      "viewVersion": "संस्करण देखें:",
+      "codeVersions": "कोड संस्करण",
+      "passing": "पास",
+      "failing": "विफल",
+      "generatedCode": "बनाया गया कोड",
+      "allTestsPass": "सभी टेस्ट पास",
+      "failingCount": "{count} विफल",
+      "testResults": "टेस्ट परिणाम",
+      "expected": "अपेक्षित",
+      "got": "मिला",
+      "summaryHeadlineNone": "आपकी व्याख्या से अभी काम करने वाला कोड नहीं बना।",
+      "summaryHeadlinePartial": "आपकी व्याख्या अस्पष्ट है — इसे अलग-अलग तरह से समझा जा सकता है।",
+      "summaryHeadlineAll": "बहुत बढ़िया! आपकी व्याख्या स्पष्ट और असंदिग्ध है।",
+      "summaryExplanationNone": "मैंने आपकी व्याख्या से {total} अलग-अलग कोड संस्करण बनाए, पर किसी ने भी सभी टेस्ट पास नहीं किए। आपके विवरण में क्या छूट गया है, यह देखने के लिए विफल टेस्ट देखें।",
+      "summaryExplanationPartial": "मैंने {total} कोड संस्करण बनाए और {passing} पास हुए। एक संस्करण ने आपके शब्दों को अलग तरह से समझा, जिससे टेस्ट विफल हुए। क्या अस्पष्ट था, यह देखने के लिए विफल संस्करण पर क्लिक करें।",
+      "summaryExplanationAll": "मैंने आपकी व्याख्या से {total} स्वतंत्र कोड संस्करण बनाए, और सभी ने हर टेस्ट पास किया। इसका मतलब है कि आपके विवरण ने एल्गोरिदम के तर्क को सटीक रूप से पकड़ा है।",
+      "sizePresets": {
+        "small": "छोटा",
+        "medium": "मध्यम",
+        "large": "बड़ा",
+        "fullscreen": "पूर्ण स्क्रीन"
+      }
+    },
+    "segmentMapping": {
+      "yourExplanation": "आपकी व्याख्या",
+      "referenceCode": "संदर्भ कोड"
+    }
+  }
+}

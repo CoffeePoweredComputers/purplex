@@ -17,7 +17,7 @@
 import type { SupportedLocale } from '@/i18n'
 import { log } from '@/utils/logger'
 
-export const EMBED_LOCALES = ['en', 'es'] as const
+export const EMBED_LOCALES = ['en', 'es', 'hi', 'te', 'zh', 'mi'] as const
 
 export type EmbedLocale = (typeof EMBED_LOCALES)[number] & SupportedLocale
 
