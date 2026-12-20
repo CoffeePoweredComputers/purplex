@@ -22,7 +22,16 @@
       "notFound": "该题目不可用。",
       "generic": "出了点问题，请重试。",
       "failed": "评分失败，请重试。",
-      "timeout": "评分耗时过长，请稍后再试。"
+      "timeout": "评分耗时过长，请稍后再试。",
+      "launch": "此页面无法确认你的身份。请重新加载页面后重试。",
+      "expired": "你的会话已结束。请重新加载页面以继续。"
+    },
+    "pl": {
+      "consentBody": "你的答案和分数会记录在你的 PrairieLearn 账户下，这样你的作业会计入课程成绩。",
+      "aiRequired": "评分该题目需要此项。",
+      "researchOptional": "可选：无论是否勾选，你的作业和分数都会计入。",
+      "waiting": "正在连接 PrairieLearn...",
+      "noLaunch": "请从该题目的 PrairieLearn 页面打开它。"
     }
   }
 }
