@@ -1,0 +1,9 @@
+{
+  "common": {
+    "loading": "加载中...",
+    "cancel": "取消",
+    "close": "关闭",
+    "tryAgain": "重试",
+    "failedToLoad": "组件加载失败"
+  }
+}

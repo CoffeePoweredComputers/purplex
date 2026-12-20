@@ -12,17 +12,19 @@ import {
 describe('embedLocaleFromSearch', () => {
   it.each([
     ['?lang=es', [], 'es'],
-    ['?lang=mi', ['es'], 'es'],
-    ['?lang=mi', ['de'], 'en'],
+    ['?lang=hi', ['en-US'], 'hi'],
+    ['?lang=te', [], 'te'],
+    ['?lang=zh', [], 'zh'],
+    ['?lang=mi', ['es'], 'mi'],
     ['?lang=en', ['es-ES'], 'en'],
     ['?theme=dark&lang=es&height=600', [], 'es'],
     // Not one of the codes: the browser decides, else English.
     ['?lang=fr', ['es-MX', 'en'], 'es'],
     ['?lang=ES', [], 'en'],
     ['?lang=es-MX', [], 'en'],
-    ['?lang=', ['es-419'], 'es'],
-    ['', ['fr-FR', 'en-GB', 'es'], 'en'],
-    ['', ['ES-mx'], 'es'],
+    ['?lang=', ['zh-CN'], 'zh'],
+    ['', ['fr-FR', 'mi-NZ', 'en'], 'mi'],
+    ['', ['TE-in'], 'te'],
     ['', ['fr', 'de'], 'en'],
     ['', [], 'en'],
   ])('%s with browser %j gives %s', (search, browser, expected) => {
@@ -33,7 +35,7 @@ describe('embedLocaleFromSearch', () => {
 describe('browserLanguages', () => {
   it('prefers navigator.languages and falls back to navigator.language', () => {
     expect(browserLanguages({ languages: ['es-ES', 'en'], language: 'es-ES' })).toEqual(['es-ES', 'en'])
-    expect(browserLanguages({ languages: [], language: 'es' })).toEqual(['es'])
+    expect(browserLanguages({ languages: [], language: 'hi' })).toEqual(['hi'])
     expect(browserLanguages({ languages: [], language: '' })).toEqual([])
   })
 })
@@ -80,7 +82,7 @@ describe('applyEmbedLocale', () => {
   ])('stays in English on %s', async (_name, loader) => {
     const t = target()
     const root = { setAttribute: vi.fn() }
-    await expect(applyEmbedLocale(t, 'es', loader, root)).resolves.toBe('en')
+    await expect(applyEmbedLocale(t, 'hi', loader, root)).resolves.toBe('en')
     expect(t.setLocaleMessage).not.toHaveBeenCalled()
     expect(t.locale.value).toBe('en')
     expect(root.setAttribute).toHaveBeenCalledWith('lang', 'en')
@@ -124,10 +126,10 @@ describe('embed.html lang script', () => {
   it.each([
     ['?lang=es', ['en-US']],
     ['?lang=mi', []],
-    ['?lang=mi', ['es-AR']],
-    ['?lang=fr', ['de-DE', 'en']],
+    ['?lang=zh', ['hi']],
+    ['?lang=fr', ['te-IN', 'en']],
     ['?lang=ES', ['de']],
-    ['', ['es-ES']],
+    ['', ['zh-CN']],
     ['', ['fr-FR', 'es']],
     ['', ['fr']],
     ['', []],
@@ -138,6 +140,6 @@ describe('embed.html lang script', () => {
   })
 
   it('falls back to navigator.language when navigator.languages is missing', () => {
-    expect(run('', { language: 'es-CL' })).toBe('es')
+    expect(run('', { language: 'hi-IN' })).toBe('hi')
   })
 })

@@ -1,0 +1,171 @@
+{
+  "problems": {
+    "problemSet": {
+      "problemImage": "题目图片",
+      "problemImageAlt": "题目图片",
+      "noImageConfigured": "此题目未配置图片",
+      "terminalInteraction": "终端交互",
+      "functionCallTable": "函数调用表",
+      "question": "题目",
+      "noQuestionText": "未提供题目文本。请在管理面板中添加描述。",
+      "submissionResults": "提交与结果"
+    },
+    "editor": {
+      "escapeHint": "按 Escape 键离开编辑器",
+      "size": {
+        "small": "小",
+        "medium": "中",
+        "large": "大",
+        "fullscreen": "全屏"
+      }
+    },
+    "submission": {
+      "submitSolution": "提交解答",
+      "submittingWait": "正在提交解答，请稍候",
+      "draftSaved": "草稿已保存",
+      "minLength": "至少输入 10 个字符才能提交",
+      "testSolution": "测试解答",
+      "testingWait": "正在测试代码，请稍候",
+      "codeTooShort": "代码至少需要 10 个字符",
+      "resetToOriginal": "恢复原始代码"
+    },
+    "hints": {
+      "suggestedTrace": {
+        "tryTracing": "试着追踪：",
+        "traceInPythonTutor": "在 Python Tutor 中追踪"
+      }
+    },
+    "eipl": {
+      "sectionLabel": "在这里描述这段代码"
+    },
+    "prompt": {
+      "sectionLabel": "在这里描述这张图片"
+    },
+    "mcq": {
+      "sectionLabel": "选择你的答案",
+      "submitAnswer": "提交答案",
+      "checkingWait": "正在检查答案，请稍候",
+      "selectFirst": "提交前请先选择一个答案"
+    },
+    "probeableCode": {
+      "sectionLabel": "发现函数行为并重现其实现",
+      "instructions": "尝试你选择的输入来发现函数的作用，然后编写能重现它的代码。"
+    },
+    "probeableSpec": {
+      "sectionLabel": "发现并改进规格说明",
+      "describeFunction": "描述这个函数的作用",
+      "instructions": "尝试你选择的输入来发现函数的作用，然后用通俗的语言解释它。"
+    },
+    "debugFix": {
+      "sectionLabel": "修复有错误的代码"
+    },
+    "probe": {
+      "history": "历史（{count}）",
+      "historyAriaLabel": "查看探测历史（{count} 条不同记录）",
+      "probeHistory": "探测历史",
+      "probing": "正在探测",
+      "alreadyProbed": "已探测过",
+      "probe": "探测",
+      "remainingShort": "剩余 {count} 次",
+      "exhaustedHint": "没有剩余的探测次数。",
+      "exhaustedRefill": "没有剩余的探测次数。再提交 {count} 次即可解锁更多探测。",
+      "exhaustedRefillOne": "没有剩余的探测次数。再提交 1 次即可解锁更多探测。",
+      "noProbesYet": "还没有探测。输入值并点击“探测”来发现函数的行为。",
+      "tooltipDuplicate": "你已经探测过这些输入——结果显示在上方",
+      "tooltipUnlimited": "探测次数不限",
+      "tooltipExhausted": "没有剩余的探测次数",
+      "tooltipDefault": "用这些输入询问预言机",
+      "srDuplicate": "这些输入已经探测过。结果：{result}",
+      "cachedResultAriaLabel": "缓存的结果：{result}",
+      "argsAriaLabel": "{name} 的参数",
+      "argsHelp": "输入探测。",
+      "lineError": {
+        "unknownKeyword": "未知参数 {name}",
+        "duplicateArgument": "参数 {name} 给了两次",
+        "positionalAfterKeyword": "位置参数出现在 {name}= 之后；请把位置参数放在前面",
+        "tooManyPositional": "{name} 的参数过多",
+        "emptyArgument": "逗号之间有空参数"
+      },
+      "invalidType": {
+        "int": "必须是整数（例如 5）",
+        "intRange": "整数太大（最多 15 位）",
+        "float": "必须是数字（例如 1.5）",
+        "bool": "必须是 true 或 false",
+        "list": "必须是 list，例如 [1, 2, 3]",
+        "listItems": "每一项都必须是 {kind}",
+        "dict": "必须是 dict，例如 {'{'}\"a\": 1{'}'}",
+        "dictItems": "键必须是 {key}，值必须是 {value}",
+        "literal": "不是有效的 Python 值"
+      }
+    },
+    "refute": {
+      "disprove": "推翻：",
+      "testing": "测试中",
+      "test": "测试",
+      "disproves": "✓ 推翻",
+      "claimHolds": "论断成立",
+      "submitCounterexample": "提交 {call} 作为反例",
+      "keepTrying": "继续努力！找到一个使论断不成立的输入。"
+    },
+    "activity": {
+      "unknownType": "未知的活动类型：{type}",
+      "noFeedbackComponent": "此活动类型没有可用的反馈组件：{type}"
+    },
+    "pytutor": {
+      "title": "逐步调试器",
+      "srDescription": "由 Python Tutor 提供的交互式 Python 代码调试器",
+      "sizeLabel": "大小",
+      "sizeView": "{size}视图",
+      "setSizeAriaLabel": "将窗口大小设为{size}",
+      "openNewTab": "在新标签页中打开",
+      "openNewTabAriaLabel": "在新标签页中打开 Python Tutor",
+      "closeEsc": "关闭（ESC）",
+      "closeModal": "关闭对话框",
+      "loadingDebugger": "正在加载调试器...",
+      "pythonTutorVisualizer": "Python Tutor 可视化工具",
+      "switchTheme": "切换到{theme}背景",
+      "codeTooLarge": "代码太大，无法直接调试",
+      "urlLengthExceeded": "代码超出了 URL 长度限制（{length} 个字符）",
+      "copyCodeAndOpen": "复制代码并打开 Python Tutor",
+      "loadingTimeout": "加载超时",
+      "connectionError": "连接错误",
+      "failedToLoad": "调试器加载失败",
+      "timeoutMessage": "Python Tutor 加载时间过长。这可能是网络较慢或服务出现问题所致。",
+      "networkMessage": "无法连接到 Python Tutor。请检查你的网络连接。",
+      "openDirectly": "直接打开 Python Tutor",
+      "iframeTitle": "Python Tutor 代码可视化工具"
+    },
+    "hintButton": {
+      "buttonText": "提示",
+      "menuAriaLabel": "提示菜单，{count} 个可用",
+      "closeAriaLabel": "关闭提示菜单",
+      "availableHints": "可用提示",
+      "noHintsConfigured": "此题目未配置提示。",
+      "requiresAttempts": "需要 {required} 次尝试（{current}/{required}）",
+      "toggleAriaLabel": "切换{title}",
+      "lockedAriaLabel": "已锁定",
+      "example": "示例：",
+      "attempts": "尝试次数：{count}",
+      "nextHintUnlocks": "下一个提示将在 {count} 次尝试后解锁",
+      "showOriginal": "显示原始内容",
+      "clearAllHints": "清除所有提示",
+      "hintTypes": {
+        "variable_fade": "变量淡化",
+        "subgoal_highlight": "子目标高亮",
+        "suggested_trace": "建议追踪",
+        "structural": "结构",
+        "implementation": "实现",
+        "edge_case": "边界情况",
+        "default": "提示"
+      }
+    },
+    "display": {
+      "runNumber": "运行 {n}",
+      "noTerminalConfigured": "未配置终端交互。",
+      "callHeader": "调用",
+      "returnsHeader": "返回值",
+      "noFunctionCallsConfigured": "未配置函数调用。",
+      "terminalAriaLabel": "终端交互显示"
+    }
+  }
+}

@@ -47,7 +47,7 @@ class EmbedNotFound(EmbedRefusal):
 # as ``language`` when the session starts): the visitor's
 # ``language_preference``, so AI feedback comes back in that language. Keep in
 # step with EMBED_LOCALES in purplex/client/src/embed/embedLanguage.ts.
-EMBED_LANGUAGES = ("en", "es")
+EMBED_LANGUAGES = ("en", "es", "hi", "te", "zh", "mi")
 DEFAULT_EMBED_LANGUAGE = "en"
 
 

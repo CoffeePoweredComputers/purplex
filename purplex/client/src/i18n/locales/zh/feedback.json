@@ -1,0 +1,176 @@
+{
+  "feedback": {
+    "loading": "正在生成反馈...",
+    "emptyState": "提交一个提示即可开始获得反馈！",
+    "yourExplanation": "你的解释",
+    "correctness": {
+      "label": "正确性",
+      "status": {
+        "notYetWorking": "尚未运行成功",
+        "notYetWorkingDesc": "没有任何版本通过测试",
+        "ambiguous": "可运行，但有歧义",
+        "ambiguousDesc": "有一个版本的理解与其他不同",
+        "clear": "清晰",
+        "clearDesc": "所有版本都生成了可运行的代码"
+      },
+      "metric": "{passing}/{total} 通过"
+    },
+    "abstraction": {
+      "label": "抽象程度",
+      "status": {
+        "locked": "已锁定",
+        "lockedDesc": "所有版本通过后解锁",
+        "highLevel": "高层次",
+        "highLevelDesc": "关注目的，而非实现",
+        "tooDetailed": "过于细节",
+        "tooDetailedDesc": "描述目标，而不是步骤"
+      },
+      "segments": "{count} 个片段",
+      "segmentThreshold": "（目标 {threshold}）"
+    },
+    "nextStep": {
+      "viewAnalysis": "查看分析",
+      "seeWhatFailed": "查看失败原因",
+      "reviewAbstraction": "查看抽象程度",
+      "nextProblem": "下一题"
+    },
+    "banner": {
+      "notWorking": "你的解释还没有生成可运行的代码。我们来看看代码试图做什么，以及在哪里出了错。",
+      "ambiguous": "你的解释可以有不同的理解方式。一种理解得到了可运行的代码，另一种没有。请尽量写得更具体。",
+      "tooDetailed": "你的解释侧重于单个步骤。请尝试描述代码整体上完成了什么，而不是逐行说明它如何运行。",
+      "complete": "题目完成！你的解释清晰且正确。"
+    },
+    "announcement": {
+      "correctnessOpened": "已打开正确性分析对话框",
+      "correctnessClosed": "已关闭正确性分析对话框",
+      "abstractionLocked": "抽象程度已锁定。请先通过所有正确性测试。",
+      "abstractionOpened": "已打开抽象程度详情对话框"
+    },
+    "tests": {
+      "debug": "调试",
+      "passing": "{count} 个通过",
+      "failing": "{count} 个未通过",
+      "failingGroup": "未通过的测试（{count}）",
+      "passingGroup": "通过的测试（{count}）",
+      "expected": "预期：",
+      "got": "实际：",
+      "ladderLabel": "按顺序排列的测试",
+      "pipPassed": "测试 {n} 已通过",
+      "pipFailed": "测试 {n} 未通过",
+      "pipLocked": "测试 {n} 已锁定",
+      "unlockHint": "测试 {n} 通过后解锁",
+      "gotInline": "实际",
+      "expectedInline": "预期",
+      "lockedRow": "还有 {count} 个测试 · 测试 {n} 通过后解锁",
+      "lockedRowOne": "还有 1 个测试 · 测试 {n} 通过后解锁"
+    },
+    "attempts": {
+      "label": "之前的提交：",
+      "headerLabel": "尝试：",
+      "ariaLabel": "查看之前的提交。当前：第 {current} 次尝试，共 {total} 次，得分 {score}%",
+      "attemptAriaLabel": "第 {number} 次尝试：{score}%，{total} 个测试中通过 {passed} 个",
+      "bestAttempt": "，最佳尝试",
+      "testsPassedButAbstraction": "测试已通过，但抽象程度仍需改进"
+    },
+    "mcq": {
+      "title": "答题结果",
+      "checking": "正在检查你的答案...",
+      "correct": "正确！",
+      "partiallyCorrect": "部分正确",
+      "incorrect": "错误",
+      "score": "得分：{score}%",
+      "yourAnswer": "你的答案",
+      "correctAnswer": "正确答案",
+      "explanation": "解析",
+      "noResult": "选择一个答案并提交以查看结果。"
+    },
+    "codeSubmission": {
+      "runningTests": "正在运行测试...",
+      "yourSubmission": "你的提交",
+      "generatedCode": "生成的代码",
+      "submitToSeeResults": "提交你的解答以查看测试结果",
+      "debugTestCase": "调试测试用例：{call}",
+      "testResults": "测试结果",
+      "probeLoading": "加载中..."
+    },
+    "refute": {
+      "title": "反例结果",
+      "checkingInput": "正在检查你的输入...",
+      "counterexampleFound": "找到反例！",
+      "notCounterexample": "不是反例",
+      "score": "得分：{score}%",
+      "theClaim": "论断",
+      "yourInput": "你的输入",
+      "functionOutput": "函数输出",
+      "executionError": "执行错误",
+      "whyThisWorks": "为什么这成立",
+      "whyThisDoesntWork": "为什么这不成立",
+      "disprovesClaimExplanation": "对于你的输入，函数返回了 {result}，这推翻了论断“{claim}”。",
+      "supportsClaimExplanation": "函数返回了 {result}，这仍然支持该论断。请尝试寻找能产生与“{claim}”相矛盾结果的输入。",
+      "disprovesClaim": "这推翻了该论断！",
+      "supportsClaim": "这支持该论断",
+      "noClaimSpecified": "未指定论断",
+      "enterAndSubmit": "输入函数参数并提交，以寻找反例。"
+    },
+    "sse": {
+      "taskTimeout": "2 分钟后服务器仍无响应。任务可能已卡住。",
+      "processing": "处理中...",
+      "taskFailed": "任务失败",
+      "connectionLost": "连接已断开，已达到最大重连次数",
+      "submissionFailed": "提交失败"
+    },
+    "segmentModal": {
+      "title": "理解层次分析",
+      "levelUnderstanding": "{level}理解",
+      "sizeLabel": "大小",
+      "closeEsc": "关闭（ESC）",
+      "closeModal": "关闭对话框",
+      "relationalFeedback": "太棒了！你的 {count} 个片段体现了高层次的理解。",
+      "multiStructuralFeedback": "你的 {count} 个片段过于细节。请尝试用 {goal} 个或更少的片段描述整体目的。",
+      "explanationRelational": "你专注于整体目的。这体现了扎实的概念理解。",
+      "explanationMultiStructural": "你给出了逐行的细节。请尝试专注于主要目标。",
+      "levelExcellent": "优秀",
+      "levelDetailed": "细节型",
+      "levelUnknown": "未知",
+      "sizePresets": {
+        "small": "小",
+        "medium": "中",
+        "large": "大",
+        "fullscreen": "全屏"
+      }
+    },
+    "correctnessModal": {
+      "title": "正确性分析",
+      "versionPass": "{passing}/{total} 个版本通过",
+      "sizeLabel": "大小",
+      "closeEsc": "关闭（ESC）",
+      "closeModal": "关闭对话框",
+      "viewVersion": "查看版本：",
+      "codeVersions": "代码版本",
+      "passing": "通过",
+      "failing": "未通过",
+      "generatedCode": "生成的代码",
+      "allTestsPass": "全部测试通过",
+      "failingCount": "{count} 个未通过",
+      "testResults": "测试结果",
+      "expected": "预期",
+      "got": "实际",
+      "summaryHeadlineNone": "你的解释还没有生成可运行的代码。",
+      "summaryHeadlinePartial": "你的解释有歧义——它可以有不同的理解方式。",
+      "summaryHeadlineAll": "太棒了！你的解释清晰而没有歧义。",
+      "summaryExplanationNone": "我根据你的解释生成了 {total} 个不同的代码版本，但没有一个通过全部测试。查看未通过的测试，看看你的描述缺少了什么。",
+      "summaryExplanationPartial": "我生成了 {total} 个代码版本，其中 {passing} 个通过。有一个版本对你的话理解不同，导致测试未通过。点击未通过的版本，看看哪里有歧义。",
+      "summaryExplanationAll": "我根据你的解释生成了 {total} 个独立的代码版本，它们全部通过了每个测试。这说明你的描述准确地抓住了算法的逻辑。",
+      "sizePresets": {
+        "small": "小",
+        "medium": "中",
+        "large": "大",
+        "fullscreen": "全屏"
+      }
+    },
+    "segmentMapping": {
+      "yourExplanation": "你的解释",
+      "referenceCode": "参考代码"
+    }
+  }
+}

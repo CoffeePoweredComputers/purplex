@@ -122,7 +122,7 @@ class TestSessionEndpoint:
         assert len(subs) == 2
 
     @pytest.mark.parametrize("mode", ["demo", "splice"])
-    @pytest.mark.parametrize("language", ["en", "es"])
+    @pytest.mark.parametrize("language", ["en", "es", "hi", "te", "zh", "mi"])
     def test_language_becomes_the_visitor_language_preference(
         self, enabled, mode, language
     ):
