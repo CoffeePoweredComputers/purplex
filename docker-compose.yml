@@ -204,7 +204,7 @@ services:
 
   # Vue.js Frontend - Development
   frontend-dev:
-    image: node:20-alpine
+    image: node:22-alpine
     profiles:
       - development
     container_name: purplex_frontend_dev
