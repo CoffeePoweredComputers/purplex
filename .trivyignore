@@ -13,3 +13,11 @@ CVE-2026-23949
 # wheel 0.45.1 in a location pip --force-reinstall does not replace.
 # Our requirements.txt pins wheel>=0.46.2. Remove once the base image updates.
 CVE-2026-24049
+
+# setuptools: path traversal in setuptools.package_index (PackageIndex).
+# Reported against setuptools 70.3.0, which is not installed: Trivy reads it
+# from pip's own SBOM (pip/_vendor/bom.cdx.json), because pip vendors
+# pkg_resources from setuptools 70.3.0. pip does not vendor package_index;
+# the only package_index.py in the image is the base image's setuptools
+# 79.0.1, which is fixed. Remove once pip vendors pkg_resources >= 78.1.1.
+CVE-2025-47273

@@ -10,8 +10,9 @@
 # ---------------------------------------------------------------------------
 # Django Framework
 # ---------------------------------------------------------------------------
-# SECURITY: 5.2.12 fixes CVE-2026-25674 (race condition), CVE-2026-25673 (URLField DoS)
-django>=5.2.12,<6.0
+# SECURITY: 5.2.20 fixes CVE-2026-132092 (critical) and CVE-2026-124827
+#           (RasterField file write); 5.2.12 fixed CVE-2026-25674, CVE-2026-25673
+django>=5.2.20,<6.0
 djangorestframework>=3.15.2          # 3.15.2 patches CVE-2024-21520 (XSS)
 django-cors-headers>=4.4.0
 django-redis>=5.4.0
@@ -69,7 +70,10 @@ python-dotenv>=1.0.0
 python-json-logger>=2.0.7
 # SECURITY: 2.12.0 patches CVE-2026-32597 (crit header bypass)
 PyJWT>=2.12.0
-pillow>=12.1.1                       # SECURITY: 12.1.1 patches CVE-2026-25990 (PSD OOB write)
+# SECURITY: 13.0.0 patches 29 CVEs incl. CVE-2026-112393/112398/112403/112900/96639
+#           (heap overflows, Ghostscript argument injection) and bundles a fixed
+#           libopenjp2 (GHSA-78g4-xqwv-q3g8)
+pillow>=13.0.0
 whitenoise>=6.6.0                    # Serve static files in production
 
 # ---------------------------------------------------------------------------
@@ -109,10 +113,15 @@ jaraco.context>=6.1.0
 # ---------------------------------------------------------------------------
 # SECURITY: 46.0.5 patches CVE-2026-26007 (SECT curve subgroup validation)
 cryptography>=46.0.5
-# SECURITY: 0.6.3 patches CVE-2026-30922 (recursion DoS in ASN.1 decoder)
-pyasn1>=0.6.3
-# SECURITY: 6.5.5 patches CVE-2026-31958 (multipart DoS), GHSA-78cv (cookie injection)
-tornado>=6.5.5
+# SECURITY: 0.6.5 patches CVE-2026-119194..119197 (decoder DoS); 0.6.3 CVE-2026-30922
+pyasn1>=0.6.5
+# SECURITY: 2026.10.18 patches CVE-2026-144304 (distrusts eMudhra intermediate CA)
+certifi>=2026.10.18
+# SECURITY: 6.6.1 patches CVE-2026-115927, CVE-2026-116577, CVE-2026-116578,
+#           CVE-2026-126347; 6.5.5 patched CVE-2026-31958, GHSA-78cv
+tornado>=6.6.1
+# SECURITY: 1.45.2 patches CVE-2026-126360 (via google-api-core)
+opentelemetry-api>=1.45.2
 
 
 # ---------------------------------------------------------------------------
