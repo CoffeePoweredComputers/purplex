@@ -1,0 +1,70 @@
+# Dependabot version updates. Security updates are switched on in the repo
+# settings and use the same ecosystems, ignore rules and groups below.
+# No auto-merge: every PR is reviewed and merged by hand.
+version: 2
+
+updates:
+  # Python. requirements.in is the source of truth; requirements.txt is
+  # generated from it by `make lock` (uv pip compile --universal).
+  # Dependabot edits requirements.in AND regenerates requirements.txt itself,
+  # but its resolve is not universal: it drops environment markers
+  # (e.g. `; sys_platform == 'win32'`) and writes extras into pins
+  # (e.g. `celery[redis]==`). Before merging a Dependabot Python PR, check
+  # out its branch, run `make lock`, and commit the result so
+  # requirements.txt matches what `make lock` produces.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      python-minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # openai>=3 pulls in truststore, whose SSL handshake breaks under
+      # gevent monkey-patching ("SSLSocket.do_handshake() takes 1 positional
+      # argument but 2 were given"). Keep openai below 3.
+      - dependency-name: "openai"
+        versions: [">=3"]
+      # Stay on the Django 5.2 LTS line.
+      - dependency-name: "django"
+        versions: [">=6"]
+
+  # Frontend (yarn.lock).
+  - package-ecosystem: "npm"
+    directory: "/purplex/client"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      actions-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Base images of the app image (Dockerfile), nginx image (Dockerfile.nginx)
+  # and sandbox image (docker/sandbox/Dockerfile). A change to the sandbox
+  # image only takes effect after `python manage.py build_sandbox_image`
+  # is run in the dind daemon on the server.
+  - package-ecosystem: "docker"
+    directories:
+      - "/"
+      - "/docker/sandbox"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      docker-minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # The interpreter minor must match requirements.txt
+      # (--python-version 3.11); move to a new Python minor deliberately.
+      - dependency-name: "python"
+        versions: [">=3.12"]
