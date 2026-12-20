@@ -503,7 +503,8 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     await page.getByRole('link', { name: 'purplex-debug-fix', exact: true }).click();
     await expect(page.locator('.pl-purplex')).toBeVisible();
     await expect(gradeButton(page)).toBeHidden();
-    await launched(page);
+    // The development owner is the same account every run: consent may
+    // already be on record, so the frame may open on the problem directly.
     await submitInFrame(page, FIXED_SUM_TO_N);
     await expect(latestSubmission(page)).toContainText('Purplex score: 100%.', {
       timeout: GRADING_TIMEOUT,
