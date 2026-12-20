@@ -25,7 +25,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY . .
 
   # Build frontend
-FROM node:20-alpine as frontend
+FROM node:22-alpine as frontend
 WORKDIR /app
 COPY purplex/client/package.json purplex/client/yarn.lock ./
 RUN yarn install --frozen-lockfile
