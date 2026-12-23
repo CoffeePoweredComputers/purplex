@@ -475,9 +475,6 @@
       "probeSettings": {
         "title": "Probe Settings",
         "sectionDescription": "Configure how students can query the oracle function to discover its behavior.",
-        "showFunctionSignature": "Show Function Signature",
-        "studentsSeeTypes": "Students see types",
-        "typesHidden": "Types hidden",
         "probeMode": "Probe Mode",
         "probeLimits": "Probe Limits",
         "budget": "Budget",

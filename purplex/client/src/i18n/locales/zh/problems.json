@@ -50,8 +50,6 @@
     "probeableCode": {
       "sectionLabel": "探索函数行为并复现其实现",
       "instructions": "用你自己选择的输入试一试，弄清这个函数做什么，然后编写能复现它的代码。",
-      "typesHidden": "类型已隐藏：请通过 probe 弄清每个 parameter 和返回值的类型，因为你的代码必须声明它们。",
-      "typesHiddenC": "你的函数在每个 array 之后紧接着用一个 int 接收它的长度；返回的 array 则把长度存入最后一个 parameter int* out_len。",
       "starterComment": "在这里写你的代码"
     },
     "probeableSpec": {

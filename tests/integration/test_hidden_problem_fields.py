@@ -95,13 +95,14 @@ CASES = {
     "probeable_code": Case(
         ProbeableCodeProblemFactory,
         solution_shown=False,
-        signature_shown=False,
+        signature_shown=True,
+        # The retired option, as older problems stored it: ignored.
         kwargs={"show_function_signature": False},
     ),
     "probeable_spec": Case(
         ProbeableSpecProblemFactory,
         solution_shown=False,
-        signature_shown=False,
+        signature_shown=True,
         kwargs={
             "show_function_signature": False,
             "segmentation_config": {"enabled": False},

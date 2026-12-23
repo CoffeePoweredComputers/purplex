@@ -218,7 +218,7 @@ class EmbedProblemView(APIView):
     """GET /api/embed/problem/: the one problem this embed shows.
 
     The same payload the student problem-set view sends for this problem
-    (handler configs included, hidden test cases, a hidden signature and an
+    (handler configs included, hidden test cases, an unshown signature and an
     unshown reference solution left out). Embed tokens only; 404 while
     DEMO_EMBED_ENABLED is off.
     """

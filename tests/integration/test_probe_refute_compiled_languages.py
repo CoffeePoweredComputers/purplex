@@ -335,21 +335,11 @@ class TestProbe:
         call.assert_not_called()
         unlimited.assert_not_called()
 
-    @pytest.mark.parametrize("value", [2**31, "5", True])
-    def test_hidden_signature_names_no_type(
-        self, authenticated_client, unlimited, factory, language, value
-    ):
-        problem = compiled(factory, language, show_function_signature=False)
-        response = probe(authenticated_client, problem, {"x": value})
-        assert response.status_code == 400
-        assert response.data["error"] == "That value is not valid for parameter 'x'"
-
-    @pytest.mark.parametrize("shown", [True, False])
     @pytest.mark.parametrize("error_type", ["CompileError", "InvalidInput"])
     def test_failed_calls_are_safe_and_free(
-        self, authenticated_client, unlimited, factory, language, shown, error_type
+        self, authenticated_client, unlimited, factory, language, error_type
     ):
-        problem = compiled(factory, language, show_function_signature=shown)
+        problem = compiled(factory, language)
         error = COMPILER_TEXT if error_type == "CompileError" else "x: expected an int"
         outcome = {"ok": False, "error_type": error_type, "error": error}
         with patch(ORACLE_CALL, return_value=outcome):
@@ -357,20 +347,13 @@ class TestProbe:
         assert response.status_code == 200
         assert response.data["success"] is False
         assert "SECRET" not in response.data["error"]
-        if not shown:
-            assert "int" not in response.data["error"].replace("inputs", "")
         unlimited.assert_not_called()
 
-    def test_config_withholds_types_only_when_hidden(self, factory, language):
-        shown = compiled(factory, language)
-        hidden = compiled(factory, language, show_function_signature=False)
-        handler = get_handler(shown.problem_type)
-        config = handler.get_problem_config(shown)["probe"]
-        assert config["function_signature"] == shown.function_signature
+    def test_config_sends_the_types(self, factory, language):
+        problem = compiled(factory, language)
+        config = get_handler(problem.problem_type).get_problem_config(problem)["probe"]
+        assert config["function_signature"] == problem.function_signature
         assert config["parameters"] == [{"name": "x", "type": "int"}]
-        config = handler.get_problem_config(hidden)["probe"]
-        assert config["function_signature"] is None
-        assert config["parameters"] == [{"name": "x", "type": ""}]
 
 
 # --- Refute --------------------------------------------------------------------
@@ -612,25 +595,6 @@ class TestPipelines:
         )
         assert service.test_solution.call_args.args[0] == code
         self.assert_ran(service, result, language)
-
-    @pytest.mark.parametrize("shown", [True, False])
-    @pytest.mark.parametrize(
-        ("factory", "task"),
-        [
-            (ProbeableCodeProblemFactory, execute_probeable_code_pipeline),
-            (ProbeableSpecProblemFactory, execute_eipl_pipeline),
-        ],
-        ids=["probeable_code", "probeable_spec"],
-    )
-    def test_sandbox_is_told_when_the_signature_is_hidden(
-        self, language, settings, factory, task, shown
-    ):
-        problem = self.problem(factory, language)
-        problem.show_function_signature = shown
-        problem.save()
-        service = grading_sandbox(language)
-        run_pipeline(task, problem, ANY_ABOVE[language], service, settings)
-        assert service.test_solution.call_args.kwargs["reveal_signature"] is shown
 
     def test_probeable_spec_runs_one_generated_version(self, language, settings):
         problem = self.problem(ProbeableSpecProblemFactory, language)

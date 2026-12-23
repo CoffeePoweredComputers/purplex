@@ -385,7 +385,6 @@ class ProbeableCodeProblemSerializer(
             "updated_at",
             "version",
             # ProbeableCode-specific fields
-            "show_function_signature",
             "probe_mode",
             "max_probes",
             "cooldown_attempts",
@@ -1031,7 +1030,6 @@ class AdminProbeableSpecProblemSerializer(
             "function_signature",
             "function_name",
             # ProbeableSpec-specific fields
-            "show_function_signature",
             "probe_mode",
             "max_probes",
             "cooldown_attempts",

@@ -1156,7 +1156,7 @@ expected_counterexample = models.JSONField(
 
 | Aspect | Specification |
 |--------|---------------|
-| **Display** | Function signature (optional), oracle query interface, code editor |
+| **Display** | Function signature, oracle query interface, code editor |
 | **Input** | Probe queries (sync) + code submission (async) |
 | **Validation** | Code must be syntactically valid |
 | **Pipeline** | Async - executes student code in Docker against test cases |
@@ -1167,7 +1167,6 @@ expected_counterexample = models.JSONField(
 
 **Model fields**:
 ```python
-show_function_signature = models.BooleanField(default=True)
 probe_mode = models.CharField(
     choices=[("block", "Block after limit"), ("cooldown", "Cooldown refill"), ("explore", "Unlimited")],
     default="explore"
@@ -1190,7 +1189,7 @@ cooldown_refill = models.PositiveIntegerField(default=5)
 
 | Aspect | Specification |
 |--------|---------------|
-| **Display** | Function signature (optional), oracle interface, text area |
+| **Display** | Function signature, oracle interface, text area |
 | **Input** | Probe queries (sync) + NL explanation submission (async) |
 | **Validation** | Explanation length requirements |
 | **Pipeline** | Async - LLM generates code from explanation, tests in Docker |

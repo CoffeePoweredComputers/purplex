@@ -200,8 +200,7 @@ The problem set decides what a student sees after each submission, for every MCQ
 
 **Key Fields**:
 - `reference_solution` - Hidden oracle implementation
-- `function_signature` - Function signature with type hints
-- `show_function_signature` - Whether to show signature to student
+- `function_signature` - Function signature with type hints; always shown to students (see the note below)
 - `probe_mode` - How probe limits are enforced: `block`, `cooldown`, or `explore`
 - `max_probes` - Initial probe budget (ignored for 'explore' mode)
 - `cooldown_attempts` - Submission attempts before probe refill (cooldown mode)
@@ -233,8 +232,7 @@ The problem set decides what a student sees after each submission, for every MCQ
 
 **Key Fields**:
 - `reference_solution` - Hidden oracle implementation
-- `function_signature` - Function signature with type hints
-- `show_function_signature` - Whether to show signature to student
+- `function_signature` - Function signature with type hints; always shown to students (see the note below)
 - `probe_mode` - How probe limits are enforced: `block`, `cooldown`, or `explore`
 - `max_probes` - Initial probe budget (ignored for 'explore' mode)
 - `cooldown_attempts` - Submission attempts before probe refill (cooldown mode)
@@ -255,6 +253,19 @@ The problem set decides what a student sees after each submission, for every MCQ
 - **Incomplete**: Tests fail
 
 **Handler**: `ProbeableSpecHandler` in `handlers/probeable_spec/handler.py`
+
+### Probeable problems always show the signature
+
+Students see the full signature, types included, in Probeable Code and Probeable
+Spec, in every language (decision of 2026-12-23). The papers these types follow
+always give the argument types (Pawagi & Kumar, ICER 2024; Denny et al., ITiCSE
+2025; Kumar et al., ACE 2026; Tang et al., ACE 2026), and the C studies show the
+full header. In Java and C nobody can write code that compiles, or a valid probe,
+without the types.
+
+The former instructor option `show_function_signature` is retired: problems that
+stored it as off show the signature, and the API ignores the key. The database
+column is kept but nothing reads it.
 
 ---
 
