@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { h } from 'vue'
+import { h, ref, type Ref } from 'vue'
 import { testI18n } from '@/test/setup'
 import embedMessages from '@/i18n/locales/en/embed.json'
 import EmbedApp from '../EmbedApp.vue'
@@ -24,7 +24,11 @@ testI18n.global.mergeLocaleMessage('en', embedMessages)
 
 const EmbedProblemStub = {
   name: 'EmbedProblem',
-  props: { problem: { type: Object, required: true }, bridge: { type: Object, required: true } },
+  props: {
+    problem: { type: Object, required: true },
+    bridge: { type: Object, required: true },
+    scoreToken: { type: Function, required: false, default: undefined },
+  },
   render(this: { problem: { slug: string } }) {
     return h('div', { class: 'problem-stub' }, this.problem.slug)
   },
@@ -131,5 +135,114 @@ describe('EmbedApp', () => {
     await flushPromises()
     expect(wrapper.find('.problem-stub').exists()).toBe(true)
     expect(bridge.requestFrameHeight.mock.calls).toEqual([[700]])
+  })
+})
+
+describe('EmbedApp in a PrairieLearn embed', () => {
+  const launch: Ref<string | null> = ref(null)
+  const status = (aiRequired: boolean, aiGranted: boolean, decided: boolean) => ({
+    ai_processing: { required: aiRequired, granted: aiGranted },
+    research_use: { granted: false, decided },
+  })
+
+  function mountPl(session: Record<string, unknown>, launchTimeout = 20_000) {
+    Object.assign(bridge, { launch })
+    return mount(EmbedApp, {
+      props: { session: { grantConsent: vi.fn(), ...session }, mode: 'pl', launchTimeout },
+      global: { stubs: { EmbedProblem: EmbedProblemStub } },
+    })
+  }
+
+  afterEach(() => {
+    launch.value = null
+    vi.useRealTimers()
+  })
+
+  it('shows no demo notice and waits for the launch', () => {
+    const consentStatus = vi.fn()
+    const wrapper = mountPl({ setLaunch: vi.fn(), consentStatus })
+    expect(wrapper.text()).toContain('Connecting to PrairieLearn...')
+    expect(wrapper.text()).not.toContain('not used for research')
+    expect(consentStatus).not.toHaveBeenCalled()
+  })
+
+  it('opens the session from the launch and asks the consent the student has not given', async () => {
+    const setLaunch = vi.fn()
+    const consentStatus = vi.fn().mockResolvedValue(status(true, false, false))
+    const recordConsent = vi.fn().mockResolvedValue(status(true, true, true))
+    const scoreToken = vi.fn()
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p1', problem_type: 'eipl' } })
+    const wrapper = mountPl({ setLaunch, consentStatus, recordConsent, scoreToken })
+
+    launch.value = 'pxl1.a.b'
+    await flushPromises()
+    expect(setLaunch).toHaveBeenCalledWith('pxl1.a.b')
+    expect(wrapper.find('input[name="ai_processing"]').exists()).toBe(true)
+    expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
+    const button = wrapper.find('button[type="submit"]')
+    // AI processing is needed for this problem: Continue waits for it.
+    expect(button.attributes('disabled')).toBeDefined()
+
+    await wrapper.find('input[name="ai_processing"]').setValue(true)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    // Research left unticked: recorded as a refusal, and the work goes on.
+    expect(recordConsent).toHaveBeenCalledWith({ ai_processing: true, research_use: false })
+    const stub = wrapper.findComponent(EmbedProblemStub)
+    expect(stub.exists()).toBe(true)
+    expect(stub.props('scoreToken')).toBe(scoreToken)
+  })
+
+  it('asks nothing of a student who already answered', async () => {
+    const recordConsent = vi.fn()
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p1', problem_type: 'debug_fix' } })
+    const wrapper = mountPl({
+      setLaunch: vi.fn(),
+      consentStatus: vi.fn().mockResolvedValue(status(false, false, true)),
+      recordConsent,
+    })
+    launch.value = 'pxl1.a.b'
+    await flushPromises()
+    expect(recordConsent).not.toHaveBeenCalled()
+    expect(wrapper.find('.problem-stub').exists()).toBe(true)
+  })
+
+  it('asks only about research when the problem needs no AI', async () => {
+    const recordConsent = vi.fn().mockResolvedValue(status(false, false, true))
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p1', problem_type: 'debug_fix' } })
+    const wrapper = mountPl({
+      setLaunch: vi.fn(),
+      consentStatus: vi.fn().mockResolvedValue(status(false, false, false)),
+      recordConsent,
+    })
+    launch.value = 'pxl1.a.b'
+    await flushPromises()
+    expect(wrapper.find('input[name="ai_processing"]').exists()).toBe(false)
+    await wrapper.find('input[name="research_use"]').setValue(true)
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(recordConsent).toHaveBeenCalledWith({ research_use: true })
+  })
+
+  it('says the launch was not accepted', async () => {
+    const wrapper = mountPl({
+      setLaunch: vi.fn(),
+      consentStatus: vi.fn().mockRejectedValue(refusal(403, 'invalid_launch')),
+    })
+    launch.value = 'pxl1.a.b'
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toBe(
+      'This page could not confirm who you are. Reload the page to try again.'
+    )
+  })
+
+  it('tells the visitor to open it from PrairieLearn when no launch comes', async () => {
+    vi.useFakeTimers()
+    const wrapper = mountPl({ setLaunch: vi.fn(), consentStatus: vi.fn() }, 1000)
+    await vi.advanceTimersByTimeAsync(1001)
+    expect(wrapper.find('[role="alert"]').text()).toBe(
+      'Open this problem from its PrairieLearn page.'
+    )
   })
 })

@@ -99,6 +99,14 @@ export default defineConfig({
         viewport: { width: 1440, height: 900 },
       },
     },
+    // A real PrairieLearn in Docker (e2e/prairielearn/prairielearn.sh) with
+    // the example course and the pl-purplex element. Not in the per-PR run:
+    // see .github/workflows/prairielearn-e2e.yml.
+    {
+      name: 'prairielearn',
+      testDir: './e2e/prairielearn',
+      use: chromeDesktop,
+    },
     // Real Celery workers, not eager: the "embed real workers" CI job only.
     {
       name: 'embed-worker',

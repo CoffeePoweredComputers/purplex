@@ -1,0 +1,307 @@
+{
+  "_comment": "Shared test vectors for purplex/embed/pl_protocol.py (protocol v1). Both Purplex and the pl-purplex PrairieLearn element must pass them. The secrets are for these vectors only.",
+  "version": 1,
+  "secret": "test-secret-do-not-use-in-production-0123456789abcdef",
+  "kid": "kidTEST01",
+  "derived_keys_hex": {
+    "launch": "a3f78abd2f85d1982997824883eef5a7edb96ae87e4510d311a1341151004f48",
+    "score": "d9c1bd4bbf0bf869c13f407c7951333c9beb57f138b26a7a81db16c0e99c0c15"
+  },
+  "launch": {
+    "input": {
+      "embed": "plEmbedPublicId00001",
+      "uid": "student1@example.edu",
+      "variant": "1234567890",
+      "question": "purplex/sum-to-n",
+      "course_instance": "CS101-Fall",
+      "assessment": "hw3",
+      "nonce": "nonceAAAAAAAAAAAAAAAAAA",
+      "iat": 1766102400,
+      "ttl": 300
+    },
+    "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDI3MDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQxQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6IjEyMzQ1Njc4OTAifQ.VXMP2Omopg6kE0FT3bNU9DTZOyfI0y2N6aZwoUwi1_k",
+    "verify_now": 1766102410,
+    "claims": {
+      "assessment": "hw3",
+      "course_instance": "CS101-Fall",
+      "embed": "plEmbedPublicId00001",
+      "exp": 1766102700,
+      "iat": 1766102400,
+      "kid": "kidTEST01",
+      "nonce": "nonceAAAAAAAAAAAAAAAAAA",
+      "question": "purplex/sum-to-n",
+      "uid": "student1@example.edu",
+      "v": 1,
+      "variant": "1234567890"
+    }
+  },
+  "score": {
+    "input": {
+      "score": 85,
+      "submission": "0b8f5a52-4a7c-4f37-9d67-4d3d1c0a8b11",
+      "iat": 1766102520
+    },
+    "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+    "verify_now": 1766102530,
+    "expect": {
+      "embed": "plEmbedPublicId00001",
+      "uid": "student1@example.edu",
+      "variant": "1234567890",
+      "question": "purplex/sum-to-n",
+      "course_instance": "CS101-Fall",
+      "assessment": "hw3"
+    },
+    "claims": {
+      "assessment": "hw3",
+      "course_instance": "CS101-Fall",
+      "embed": "plEmbedPublicId00001",
+      "iat": 1766102520,
+      "kid": "kidTEST01",
+      "nonce": "nonceAAAAAAAAAAAAAAAAAA",
+      "question": "purplex/sum-to-n",
+      "score": 85,
+      "submission": "0b8f5a52-4a7c-4f37-9d67-4d3d1c0a8b11",
+      "uid": "student1@example.edu",
+      "v": 1,
+      "variant": "1234567890"
+    }
+  },
+  "invalid_launches": [
+    {
+      "name": "tampered uid",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDI3MDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQyQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6IjEyMzQ1Njc4OTAifQ.VXMP2Omopg6kE0FT3bNU9DTZOyfI0y2N6aZwoUwi1_k",
+      "now": 1766102410,
+      "reason": "signature"
+    },
+    {
+      "name": "tampered variant",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDI3MDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQxQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6Ijk5OSJ9.VXMP2Omopg6kE0FT3bNU9DTZOyfI0y2N6aZwoUwi1_k",
+      "now": 1766102410,
+      "reason": "signature"
+    },
+    {
+      "name": "tampered exp",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDMwMDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQxQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6IjEyMzQ1Njc4OTAifQ.VXMP2Omopg6kE0FT3bNU9DTZOyfI0y2N6aZwoUwi1_k",
+      "now": 1766102410,
+      "reason": "signature"
+    },
+    {
+      "name": "tampered mac",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDI3MDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQxQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6IjEyMzQ1Njc4OTAifQ.VHMP2Omopg6kE0FT3bNU9DTZOyfI0y2N6aZwoUwi1_k",
+      "now": 1766102410,
+      "reason": "signature"
+    },
+    {
+      "name": "wrong key, same kid",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDI3MDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQxQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6IjEyMzQ1Njc4OTAifQ._MjUrWZJqlopvowkKKe_mbJswujsv3Eyp7GukrDmxi8",
+      "now": 1766102410,
+      "reason": "signature"
+    },
+    {
+      "name": "unknown kid",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDI3MDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkT1RIRVIiLCJub25jZSI6Im5vbmNlQUFBQUFBQUFBQUFBQUFBQUFBIiwicXVlc3Rpb24iOiJwdXJwbGV4L3N1bS10by1uIiwidWlkIjoic3R1ZGVudDFAZXhhbXBsZS5lZHUiLCJ2IjoxLCJ2YXJpYW50IjoiMTIzNDU2Nzg5MCJ9.62ig_Z6fbLfweAI2B-cd7wSm7P_hGMVpr9xd95NBAzE",
+      "now": 1766102410,
+      "reason": "kid"
+    },
+    {
+      "name": "expired",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDI3MDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQxQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6IjEyMzQ1Njc4OTAifQ.VXMP2Omopg6kE0FT3bNU9DTZOyfI0y2N6aZwoUwi1_k",
+      "now": 1766102760,
+      "reason": "expired"
+    },
+    {
+      "name": "issued in the future",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDI3MDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQxQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6IjEyMzQ1Njc4OTAifQ.VXMP2Omopg6kE0FT3bNU9DTZOyfI0y2N6aZwoUwi1_k",
+      "now": 1766102339,
+      "reason": "not_yet_valid"
+    },
+    {
+      "name": "valid for too long",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDMwMDEsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQxQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6IjEyMzQ1Njc4OTAifQ.SgEY9qY8P3UIZhYgWVVp7gK0_XmaE-eUw7F1cJ7a-co",
+      "now": 1766102410,
+      "reason": "lifetime"
+    },
+    {
+      "name": "score token given as launch",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102410,
+      "reason": "prefix"
+    },
+    {
+      "name": "not three parts",
+      "token": "pxl1.abc",
+      "now": 1766102410,
+      "reason": "malformed"
+    }
+  ],
+  "invalid_scores": [
+    {
+      "name": "tampered score",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6MTAwLCJzdWJtaXNzaW9uIjoiMGI4ZjVhNTItNGE3Yy00ZjM3LTlkNjctNGQzZDFjMGE4YjExIiwidWlkIjoic3R1ZGVudDFAZXhhbXBsZS5lZHUiLCJ2IjoxLCJ2YXJpYW50IjoiMTIzNDU2Nzg5MCJ9.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "signature"
+    },
+    {
+      "name": "tampered mac",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.Fv45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "signature"
+    },
+    {
+      "name": "wrong key, same kid",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.ZFnZ6PZutqH94sLsO3hXUJv6VvCregIxb_8Hs6vl5y0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "signature"
+    },
+    {
+      "name": "signed with the launch key",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.IU9-p7lCJMhLVMpPOzjiwkrdRRX1nd4gVPyEeFJGjtE",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "signature"
+    },
+    {
+      "name": "another student",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student2@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "mismatch"
+    },
+    {
+      "name": "another variant",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "42",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "mismatch"
+    },
+    {
+      "name": "another question",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/other",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "mismatch"
+    },
+    {
+      "name": "another course instance",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Spring",
+        "assessment": "hw3"
+      },
+      "reason": "mismatch"
+    },
+    {
+      "name": "another assessment",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "exam1"
+      },
+      "reason": "mismatch"
+    },
+    {
+      "name": "another embed",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00002",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "mismatch"
+    },
+    {
+      "name": "too old",
+      "token": "pxs1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJpYXQiOjE3NjYxMDI1MjAsImtpZCI6ImtpZFRFU1QwMSIsIm5vbmNlIjoibm9uY2VBQUFBQUFBQUFBQUFBQUFBQUEiLCJxdWVzdGlvbiI6InB1cnBsZXgvc3VtLXRvLW4iLCJzY29yZSI6ODUsInN1Ym1pc3Npb24iOiIwYjhmNWE1Mi00YTdjLTRmMzctOWQ2Ny00ZDNkMWMwYThiMTEiLCJ1aWQiOiJzdHVkZW50MUBleGFtcGxlLmVkdSIsInYiOjEsInZhcmlhbnQiOiIxMjM0NTY3ODkwIn0.F_45_2dSoSr5_cwx1rU5mGxf7Ou8MA8BoY7-9EiHxH0",
+      "now": 1766188921,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "expired"
+    },
+    {
+      "name": "launch token given as score",
+      "token": "pxl1.eyJhc3Nlc3NtZW50IjoiaHczIiwiY291cnNlX2luc3RhbmNlIjoiQ1MxMDEtRmFsbCIsImVtYmVkIjoicGxFbWJlZFB1YmxpY0lkMDAwMDEiLCJleHAiOjE3NjYxMDI3MDAsImlhdCI6MTc2NjEwMjQwMCwia2lkIjoia2lkVEVTVDAxIiwibm9uY2UiOiJub25jZUFBQUFBQUFBQUFBQUFBQUFBQSIsInF1ZXN0aW9uIjoicHVycGxleC9zdW0tdG8tbiIsInVpZCI6InN0dWRlbnQxQGV4YW1wbGUuZWR1IiwidiI6MSwidmFyaWFudCI6IjEyMzQ1Njc4OTAifQ.VXMP2Omopg6kE0FT3bNU9DTZOyfI0y2N6aZwoUwi1_k",
+      "now": 1766102530,
+      "expect": {
+        "embed": "plEmbedPublicId00001",
+        "uid": "student1@example.edu",
+        "variant": "1234567890",
+        "question": "purplex/sum-to-n",
+        "course_instance": "CS101-Fall",
+        "assessment": "hw3"
+      },
+      "reason": "prefix"
+    }
+  ]
+}

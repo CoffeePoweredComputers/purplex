@@ -1,0 +1,6 @@
+/* pl-purplex: PrairieLearn's Save and Save & Grade buttons while auto-grade
+   is on. pl-purplex.js adds the class to those buttons only, and removes it
+   whenever it cannot auto-grade. */
+.pl-purplex-hidden-control {
+  display: none !important;
+}

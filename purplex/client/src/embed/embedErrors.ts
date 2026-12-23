@@ -4,15 +4,25 @@
  * The API answers demo refusals with a status and a machine-readable `code`
  * (purplex/embed/services/demo_limits.py): 429 `demo_limit_reached` when a
  * cap is hit, 503 `demo_unavailable` when the demo queue is backed up or
- * Redis is down.
+ * Redis is down. PrairieLearn embeds add 403 `invalid_launch` (the launch
+ * did not verify) and 401 (the session ended; it cannot be renewed without a
+ * new launch, so the visitor reloads the page).
  */
-export type EmbedProblemKind = 'limit' | 'unavailable' | 'notFound' | 'generic'
+export type EmbedProblemKind =
+  | 'limit'
+  | 'unavailable'
+  | 'notFound'
+  | 'launch'
+  | 'expired'
+  | 'generic'
 
 /** i18n key of the message for each kind. */
 export const EMBED_MESSAGE_KEYS: Record<EmbedProblemKind, string> = {
   limit: 'embed.errors.limit',
   unavailable: 'embed.errors.unavailable',
   notFound: 'embed.errors.notFound',
+  launch: 'embed.errors.launch',
+  expired: 'embed.errors.expired',
   generic: 'embed.errors.generic',
 }
 
@@ -33,6 +43,12 @@ export function embedProblemKind(error: unknown): EmbedProblemKind {
   }
   if (status === 404) {
     return 'notFound'
+  }
+  if (code === 'invalid_launch') {
+    return 'launch'
+  }
+  if (status === 401) {
+    return 'expired'
   }
   return 'generic'
 }

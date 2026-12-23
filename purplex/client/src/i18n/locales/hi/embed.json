@@ -22,7 +22,16 @@
       "notFound": "यह समस्या उपलब्ध नहीं है।",
       "generic": "कुछ गड़बड़ हो गई। कृपया फिर से कोशिश करें।",
       "failed": "Grading fail हो गई। कृपया फिर से कोशिश करें।",
-      "timeout": "Grading में बहुत समय लग रहा है। कृपया बाद में फिर से कोशिश करें।"
+      "timeout": "Grading में बहुत समय लग रहा है। कृपया बाद में फिर से कोशिश करें।",
+      "launch": "यह page पुष्टि नहीं कर सका कि आप कौन हैं। फिर से कोशिश करने के लिए page reload करें।",
+      "expired": "आपका session खत्म हो गया है। जारी रखने के लिए page reload करें।"
+    },
+    "pl": {
+      "consentBody": "आपके जवाब और score आपके PrairieLearn account में record होते हैं, ताकि आपका काम आपके course में गिना जाए।",
+      "aiRequired": "इस समस्या की grading के लिए ज़रूरी है।",
+      "researchOptional": "वैकल्पिक: आपका काम और score दोनों ही स्थितियों में गिने जाएँगे।",
+      "waiting": "PrairieLearn से connect हो रहा है...",
+      "noLaunch": "यह समस्या इसके PrairieLearn page से खोलें।"
     }
   }
 }

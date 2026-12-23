@@ -8,7 +8,8 @@
  * choice saved by the app; the frame height comes from `?height=`
  * (embedLayout.ts); the interface language from `?lang=` or the browser
  * (embedLanguage.ts), and the visitor's session asks the server for feedback
- * in that language.
+ * in that language. A PrairieLearn embed is marked by the server with
+ * <meta name="purplex-embed-mode" content="pl"> (purplex/embed/views.py).
  */
 import { createApp } from 'vue'
 import './style.css'
@@ -32,10 +33,18 @@ i18n.global.mergeLocaleMessage('en', embedMessages)
 
 setPageTheme(themeFromSearch(window.location.search) ?? 'auto')
 
+/** "pl" when the server marked the page as a PrairieLearn embed. */
+function modeFromPage(): 'demo' | 'pl' {
+  const meta = document.querySelector('meta[name="purplex-embed-mode"]')
+  return meta?.getAttribute('content') === 'pl' ? 'pl' : 'demo'
+}
+
 const locale = embedLocaleFromSearch(window.location.search, browserLanguages())
 
+const mode = modeFromPage()
 const session = createEmbedSession({
   publicId: publicIdFromPath(window.location.pathname),
+  identified: mode === 'pl',
   language: locale,
 })
 session.install()
@@ -43,6 +52,7 @@ setSSETokenSource(session.sseToken)
 
 const app = createApp(EmbedApp, {
   session,
+  mode,
   frameHeight: frameHeightFromSearch(window.location.search),
 }).use(i18n)
 

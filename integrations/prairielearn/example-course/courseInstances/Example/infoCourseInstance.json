@@ -1,0 +1,12 @@
+{
+  "uuid": "69376ce4-a17e-4d60-a00c-fbb85937743a",
+  "longName": "Example course instance",
+  "publishing": {
+    "startDate": "2020-01-01T00:00:01",
+    "endDate": "2400-01-01T00:00:00"
+  },
+  "selfEnrollment": {
+    "enabled": true,
+    "restrictToInstitution": false
+  }
+}

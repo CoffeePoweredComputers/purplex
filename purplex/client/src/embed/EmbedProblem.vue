@@ -213,6 +213,8 @@ import { useEmbedSubmission } from './useEmbedSubmission'
 const props = defineProps<{
   problem: ActivityProblem
   bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent' | 'hostState'>
+  /** PrairieLearn embeds: fetches the signed score of a graded submission. */
+  scoreToken?: (submissionId: string) => Promise<string | null>
 }>()
 
 /** Prompt's display data: terminal runs or a function-call table. */
@@ -287,7 +289,7 @@ const {
   problem: submissionProblem,
   submit,
   dispose,
-} = useEmbedSubmission({ bridge: props.bridge })
+} = useEmbedSubmission({ bridge: props.bridge, scoreToken: props.scoreToken })
 
 // A graded attempt may unlock hints; in a narrow frame, show its results.
 watch(feedback, (graded) => {

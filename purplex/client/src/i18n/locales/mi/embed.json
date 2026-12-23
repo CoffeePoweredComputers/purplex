@@ -22,7 +22,16 @@
       "notFound": "Kāore tēnei rapanga e wātea ana.",
       "generic": "I hē tētahi mea. Whakamātau anō.",
       "failed": "I rahua te grading. Whakamātau anō.",
-      "timeout": "He roa rawa te grading. Whakamātau anō ā muri ake."
+      "timeout": "He roa rawa te grading. Whakamātau anō ā muri ake.",
+      "launch": "Kāore i taea e tēnei whārangi te whakaū ko wai koe. Utaina anō te whārangi kia whakamātau anō.",
+      "expired": "Kua mutu tō session. Utaina anō te whārangi kia haere tonu."
+    },
+    "pl": {
+      "consentBody": "Ka tuhia ō whakautu me ō score ki raro i tō pūkete PrairieLearn, kia tatauria ai tō mahi mō tō akoranga.",
+      "aiRequired": "E hiahiatia ana mō te grading o tēnei rapanga.",
+      "researchOptional": "Kōwhiringa noa: ka tatauria tō mahi me tō score ahakoa he aha.",
+      "waiting": "E hono ana ki PrairieLearn...",
+      "noLaunch": "Whakatuwherahia tēnei rapanga mai i tōna whārangi PrairieLearn."
     }
   }
 }

@@ -1,6 +1,13 @@
 import axios, { type AxiosAdapter, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { CONSENT_URL, createEmbedSession, SESSION_URL, SSE_TOKEN_URL } from '../embedSession'
+import {
+  CONSENT_URL,
+  createEmbedSession,
+  MissingLaunchError,
+  SCORE_URL,
+  SESSION_URL,
+  SSE_TOKEN_URL,
+} from '../embedSession'
 
 interface Call {
   method: string
@@ -276,5 +283,98 @@ describe('createEmbedSession', () => {
     uninstall()
     await http.get('/a/')
     expect(calls).toEqual([expect.objectContaining({ url: '/a/', authorization: null })])
+  })
+})
+
+describe('identified (PrairieLearn) sessions', () => {
+  it('starts from the launch, in the body, once, and keeps the token in memory only', async () => {
+    const storage = memoryStorage()
+    const { http, calls } = fakeHttp(call =>
+      call.url === SESSION_URL
+        ? { status: 201, data: { token: 'tok-pl', expires_in: 7200, problem_slug: 'p' } }
+        : { status: 200, data: { ok: true } }
+    )
+    const session = createEmbedSession({ publicId: 'pl1', http, storage, identified: true })
+    session.install()
+
+    await expect(session.token()).rejects.toBeInstanceOf(MissingLaunchError)
+    session.setLaunch('pxl1.body.mac')
+    expect(await session.token()).toBe('tok-pl')
+    await http.get('/api/embed/problem/')
+
+    const sessionCalls = calls.filter(call => call.url === SESSION_URL)
+    expect(sessionCalls).toHaveLength(1)
+    expect(sessionCalls[0].body).toEqual({ public_id: 'pl1', launch: 'pxl1.body.mac' })
+    expect(sessionCalls[0].url).not.toContain('pxl1')
+    expect(calls.at(-1)?.authorization).toBe('Embed tok-pl')
+    expect(storage.length).toBe(0)
+  })
+
+  it('sends the visitor language with the launch', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 201,
+      data: { token: 'tok-pl', expires_in: 7200, problem_slug: 'p' },
+    }))
+    const session = createEmbedSession({
+      publicId: 'pl1',
+      language: 'es',
+      http,
+      storage: null,
+      identified: true,
+    })
+    session.install()
+    session.setLaunch('pxl1.body.mac')
+    await session.token()
+    expect(calls[0].body).toEqual({ public_id: 'pl1', language: 'es', launch: 'pxl1.body.mac' })
+  })
+
+  it('does not start a new session on a 401', async () => {
+    let problemCalls = 0
+    const { http, calls } = fakeHttp(call => {
+      if (call.url === SESSION_URL) {
+        return { status: 201, data: { token: 'tok-pl', expires_in: 7200, problem_slug: 'p' } }
+      }
+      problemCalls += 1
+      return { status: 401, data: { code: 'invalid_token' } }
+    })
+    const session = createEmbedSession({ publicId: 'pl1', http, storage: null, identified: true })
+    session.install()
+    session.setLaunch('pxl1.body.mac')
+
+    await expect(http.get('/api/embed/problem/')).rejects.toMatchObject({
+      response: { status: 401 },
+    })
+    expect(problemCalls).toBe(1)
+    expect(calls.filter(call => call.url === SESSION_URL)).toHaveLength(1)
+  })
+
+  it('reads and records consent and fetches score tokens', async () => {
+    const status = {
+      ai_processing: { required: true, granted: true },
+      research_use: { granted: false, decided: true },
+    }
+    const { http, calls } = fakeHttp(call => {
+      if (call.url === SESSION_URL) {
+        return { status: 201, data: { token: 'tok-pl', expires_in: 7200, problem_slug: 'p' } }
+      }
+      if (call.url === SCORE_URL) {
+        return { status: 200, data: { score: 1, score_token: 'pxs1.t.m' } }
+      }
+      return { status: call.method === 'POST' ? 201 : 200, data: status }
+    })
+    const session = createEmbedSession({ publicId: 'pl1', http, storage: null, identified: true })
+    session.install()
+    session.setLaunch('pxl1.body.mac')
+
+    expect(await session.consentStatus()).toEqual(status)
+    expect(await session.recordConsent({ ai_processing: true, research_use: false })).toEqual(
+      status
+    )
+    expect(await session.scoreToken('sub-1')).toBe('pxs1.t.m')
+
+    const consentPost = calls.find(call => call.url === CONSENT_URL && call.method === 'POST')
+    expect(consentPost?.body).toEqual({ ai_processing: true, research_use: false })
+    const scorePost = calls.find(call => call.url === SCORE_URL)
+    expect(scorePost?.body).toEqual({ submission_id: 'sub-1' })
   })
 })

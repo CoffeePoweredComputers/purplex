@@ -5,7 +5,10 @@
  * the API records demo submissions under the embed's problem set), then the
  * task's SSE stream. The graded result becomes feedback props and a score
  * reported to the host page through the bridge, with the state a SPLICE host
- * keeps (embedState.ts).
+ * keeps (embedState.ts). In a PrairieLearn embed (`scoreToken` given) the
+ * score is reported once its signed score token has been fetched, with the
+ * token; if that fails the score is reported without one (the host then
+ * cannot give credit for it).
  */
 import axios, { type AxiosInstance } from 'axios'
 import { ref } from 'vue'
@@ -34,6 +37,8 @@ export interface EmbedSubmissionOptions {
   bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent'>
   http?: AxiosInstance
   stream?: StreamService
+  /** PrairieLearn embeds: the signed score token of a graded submission. */
+  scoreToken?: (submissionId: string) => Promise<string | null>
 }
 
 export function useEmbedSubmission(options: EmbedSubmissionOptions) {
@@ -65,9 +70,25 @@ export function useEmbedSubmission(options: EmbedSubmissionOptions) {
     }
     feedback.value = mapped
     const score = scoreOf(result)
-    bridge.reportScore(score, 100, { state: buildEmbedState(target, result, rawInput) })
+    const state = buildEmbedState(target, result, rawInput)
+    const submissionId = result.submission_id
+    if (!options.scoreToken || !submissionId) {
+      bridge.reportScore(score, 100, { state })
+      bridge.sendEvent('graded', { score })
+      finish(null)
+      return
+    }
     bridge.sendEvent('graded', { score })
     finish(null)
+    options
+      .scoreToken(submissionId)
+      .catch(error => {
+        log.warn('Embed score token unavailable', error)
+        return null
+      })
+      .then(scoreToken => {
+        bridge.reportScore(score, 100, { state, scoreToken: scoreToken ?? undefined })
+      })
   }
 
   /**

@@ -22,7 +22,16 @@
       "notFound": "This problem is not available.",
       "generic": "Something went wrong. Please try again.",
       "failed": "Grading failed. Please try again.",
-      "timeout": "Grading is taking too long. Please try again later."
+      "timeout": "Grading is taking too long. Please try again later.",
+      "launch": "This page could not confirm who you are. Reload the page to try again.",
+      "expired": "Your session has ended. Reload the page to continue."
+    },
+    "pl": {
+      "waiting": "Connecting to PrairieLearn...",
+      "noLaunch": "Open this problem from its PrairieLearn page.",
+      "consentBody": "Your answers and scores are recorded under your PrairieLearn account, so your work counts for your course.",
+      "aiRequired": "Needed to grade this problem.",
+      "researchOptional": "Optional: your work and score count either way."
     }
   }
 }

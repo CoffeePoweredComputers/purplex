@@ -75,6 +75,9 @@ class ErrorCode:
     # The embed token may not reach this endpoint or this problem.
     EMBED_SCOPE = "embed_scope"
     INPUT_TOO_LARGE = "input_too_large"
+    # A PrairieLearn launch that is unsigned, forged, expired, replayed or
+    # for another embed: no identified session is created.
+    INVALID_LAUNCH = "invalid_launch"
 
 
 def error_response(

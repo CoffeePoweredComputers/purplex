@@ -1,0 +1,15 @@
+{
+  "name": "PX 101",
+  "title": "Purplex problems in PrairieLearn (example)",
+  "comment": "questionsReceiveUserData is read in development mode only; on a PrairieLearn server, a course owner ticks 'Allow questions to access user identity' on the course settings page instead.",
+  "options": {
+    "questionsReceiveUserData": true
+  },
+  "topics": [
+    {
+      "name": "Purplex",
+      "color": "purple1",
+      "description": "Problems shown from Purplex and graded there."
+    }
+  ]
+}

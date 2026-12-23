@@ -153,8 +153,10 @@ class ProbeOracleView(APIView):
             )
 
         # Demo visitors' probes are capped (per visitor, per IP, daily) and
-        # run in the oracle's separate demo pool.
-        demo = embed_scope_of(request) is not None
+        # run in the oracle's separate demo pool. Identified PrairieLearn
+        # students probe like enrolled students.
+        scope = embed_scope_of(request)
+        demo = scope is not None and scope.anonymous
         if demo:
             try:
                 demo_limits.count_probe(request.user.id, get_client_ip(request))
@@ -427,7 +429,8 @@ class RefuteTestView(APIView):
 
         # Demo visitors' tests count against the demo probe caps and run in
         # the oracle's separate demo pool, like their probes.
-        demo = embed_scope_of(request) is not None
+        scope = embed_scope_of(request)
+        demo = scope is not None and scope.anonymous
         if demo:
             try:
                 demo_limits.count_probe(request.user.id, get_client_ip(request))

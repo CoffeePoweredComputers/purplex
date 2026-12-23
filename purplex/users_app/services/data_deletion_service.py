@@ -274,8 +274,14 @@ class DataDeletionService:
         Raises on failure so the caller can decide whether to proceed
         with local deletion or abort (GDPR Art. 17 requires complete erasure).
         """
+        from ..models import AccountKind
+
         profile = getattr(user, "profile", None)
         if not profile or not profile.firebase_uid:
+            return False
+        # Embed accounts (demo, PrairieLearn) have no Firebase account: their
+        # firebase_uid is a local placeholder ("pl:<uuid>").
+        if profile.account_kind != AccountKind.FIREBASE:
             return False
 
         from ..utils.firebase import get_firebase_service

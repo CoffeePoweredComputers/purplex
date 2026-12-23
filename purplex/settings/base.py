@@ -315,6 +315,14 @@ DEMO_RETENTION_DAYS = config.get_int("DEMO_RETENTION_DAYS", 30)
 EMBED_TOKEN_SECRET = config.get("EMBED_TOKEN_SECRET", "")
 EMBED_TOKEN_TTL_SECONDS = 2 * 60 * 60
 
+# PrairieLearn embeds (docs/integrations/PRAIRIELEARN.md): identified students
+# arriving through a signed launch, whose scores Purplex signs for
+# PrairieLearn to record. Off by default; needs DEMO_EMBED_ENABLED too (the
+# switch for every embed). While off, PrairieLearn launches and tokens are
+# refused. Their submissions run on the default queue with the normal limits,
+# never on the demo worker or under the demo caps.
+PRAIRIELEARN_EMBED_ENABLED = config.get_bool("PRAIRIELEARN_EMBED_ENABLED", False)
+
 # Demo caps, counted in Redis (rate-limit client, db 2). A cap that is hit
 # answers 429 with code "demo_limit_reached"; if Redis cannot be reached the
 # demo refuses (503) instead of running uncounted. Normal users are unaffected.
