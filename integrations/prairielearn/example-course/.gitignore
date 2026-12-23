@@ -1,0 +1,4 @@
+# Keeps the development secret out of the Purplex repository. Do not copy
+# this file into a real course: there config.json must be committed (to a
+# private repository), or PrairieLearn never sees it.
+serverFilesCourse/purplex/config.json

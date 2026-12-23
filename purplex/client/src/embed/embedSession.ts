@@ -13,12 +13,19 @@
  *   new visitor before the retry.
  * - Storage can throw (blocked third-party storage in an iframe): every read
  *   and write is guarded and the token then lives in memory only.
+ *
+ * Identified (PrairieLearn) sessions (`identified: true`): the session starts
+ * from the signed launch the host page handed over (`setLaunch`), sent in the
+ * request body, never in a URL. A launch is single-use, so the token is kept
+ * in memory only (a reload brings a new launch) and a 401 is not retried with
+ * a new session: the visitor is told to reload the page.
  */
 import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios'
 
 export const SESSION_URL = '/api/embed/session/'
 export const CONSENT_URL = '/api/embed/consent/'
 export const PROBLEM_URL = '/api/embed/problem/'
+export const SCORE_URL = '/api/embed/score/'
 export const SSE_TOKEN_URL = '/api/auth/sse-token/'
 const STORAGE_PREFIX = 'purplex_embed_token:'
 
@@ -43,6 +50,19 @@ export interface EmbedSessionOptions {
   http?: AxiosInstance
   /** Defaults to window.sessionStorage (null when unavailable). */
   storage?: Storage | null
+  /** A PrairieLearn embed: sessions start from a signed launch. */
+  identified?: boolean
+}
+
+/** What an identified visitor has decided (GET/POST /api/embed/consent/). */
+export interface EmbedConsentStatus {
+  ai_processing: { required: boolean; granted: boolean }
+  research_use: { granted: boolean; decided: boolean }
+}
+
+export interface EmbedConsentChoices {
+  ai_processing?: boolean
+  research_use?: boolean
 }
 
 export interface EmbedSession {
@@ -54,6 +74,22 @@ export interface EmbedSession {
   sseToken: () => Promise<string | null>
   /** Attach the token to every request of the instance and retry 401s once. */
   install: () => () => void
+  /** Identified sessions: the signed launch from the host page. */
+  setLaunch: (launch: string) => void
+  /** Identified sessions: the visitor's consent decisions. */
+  consentStatus: () => Promise<EmbedConsentStatus>
+  /** Identified sessions: record the visitor's answers on the consent screen. */
+  recordConsent: (choices: EmbedConsentChoices) => Promise<EmbedConsentStatus>
+  /** Identified sessions: the signed score of one graded submission, or null. */
+  scoreToken: (submissionId: string) => Promise<string | null>
+}
+
+/** Raised when an identified session is needed before the launch arrived. */
+export class MissingLaunchError extends Error {
+  constructor() {
+    super('No launch from the host page')
+    this.name = 'MissingLaunchError'
+  }
 }
 
 function defaultStorage(): Storage | null {
@@ -70,7 +106,13 @@ function isSessionRequest(config: { url?: string } | undefined): boolean {
 
 export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
   const http = options.http ?? axios
-  const storage = options.storage === undefined ? defaultStorage() : options.storage
+  const identified = options.identified === true
+  // An identified token is tied to one launch: never kept across reloads.
+  const storage = identified
+    ? null
+    : options.storage === undefined
+      ? defaultStorage()
+      : options.storage
   const storageKey =
     STORAGE_PREFIX + options.publicId + (options.language ? `:${options.language}` : '')
 
@@ -78,6 +120,7 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
   let starting: Promise<string> | null = null
   let restarting: Promise<string> | null = null
   let consented = false
+  let launch: string | null = null
 
   function read(): string | null {
     try {
@@ -101,13 +144,20 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
 
   function start(): Promise<string> {
     if (!starting) {
+      const body: Record<string, string> = { public_id: options.publicId }
+      if (options.language) {
+        body.language = options.language
+      }
+      if (identified) {
+        if (!launch) {
+          return Promise.reject(new MissingLaunchError())
+        }
+        // Single-use: never sent twice.
+        body.launch = launch
+        launch = null
+      }
       starting = http
-        .post<SessionResponse>(
-          SESSION_URL,
-          options.language
-            ? { public_id: options.publicId, language: options.language }
-            : { public_id: options.publicId }
-        )
+        .post<SessionResponse>(SESSION_URL, body)
         .then(response => {
           current = response.data.token
           write(current)
@@ -173,6 +223,7 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
       async (error: AxiosError) => {
         const config = error.config as RetriableConfig | undefined
         if (
+          !identified &&
           error.response?.status === 401 &&
           config &&
           !config._embedRetried &&
@@ -191,5 +242,37 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
     }
   }
 
-  return { token, grantConsent, sseToken, install }
+  function setLaunch(value: string): void {
+    if (!current && !starting) {
+      launch = value
+    }
+  }
+
+  async function consentStatus(): Promise<EmbedConsentStatus> {
+    const response = await http.get<EmbedConsentStatus>(CONSENT_URL)
+    return response.data
+  }
+
+  async function recordConsent(choices: EmbedConsentChoices): Promise<EmbedConsentStatus> {
+    const response = await http.post<EmbedConsentStatus>(CONSENT_URL, choices)
+    return response.data
+  }
+
+  async function scoreToken(submissionId: string): Promise<string | null> {
+    const response = await http.post<{ score_token?: string }>(SCORE_URL, {
+      submission_id: submissionId,
+    })
+    return response.data?.score_token ?? null
+  }
+
+  return {
+    token,
+    grantConsent,
+    sseToken,
+    install,
+    setLaunch,
+    consentStatus,
+    recordConsent,
+    scoreToken,
+  }
 }

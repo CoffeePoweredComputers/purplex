@@ -43,9 +43,10 @@ class ActivitySubmissionView(APIView):
 
     Embed visitors (``request.auth`` is an EmbedScope) may submit only to
     their embed's problem, naming no course or problem set (the row is
-    recorded under the embed's problem set), with an answer of at most
-    DEMO_MAX_INPUT_BYTES; their submissions are counted against the demo caps
-    before the row is created and run on the demo Celery queue.
+    recorded under the embed's problem set). Anonymous (demo, SPLICE) visitors
+    also have an answer of at most DEMO_MAX_INPUT_BYTES, are counted against
+    the demo caps before the row is created, and run on the demo Celery
+    queue; identified PrairieLearn students have the normal limits and queue.
     """
 
     permission_classes = [IsAuthenticated]
@@ -134,8 +135,9 @@ class ActivitySubmissionView(APIView):
             if getattr(django_settings, "PRIVACY_ENABLE_AI_CONSENT_GATE", False):
                 ConsentService.check_ai_consent(request.user)
 
-        # Demo caps: counted before the submission row exists.
-        if embed_scope is not None:
+        # Demo caps: counted before the submission row exists. Identified
+        # (PrairieLearn) students are not demo visitors: no demo caps.
+        if embed_scope is not None and embed_scope.anonymous:
             try:
                 embed_sessions.reserve_submission(embed_scope, get_client_ip(request))
             except EmbedRefusal as refusal:
@@ -188,6 +190,10 @@ class ActivitySubmissionView(APIView):
                 activated_hints=activated_hints,
                 is_late=is_late,
             )
+            if embed_scope is not None:
+                # A PrairieLearn student's work earns credit only in the
+                # launch it was made in.
+                embed_sessions.record_submission(embed_scope, submission)
 
             # Build context for handler
             handler_context = {
@@ -199,9 +205,11 @@ class ActivitySubmissionView(APIView):
                 "request_id": request_id,
                 "activated_hints": activated_hints,
             }
-            if embed_scope is not None:
+            if embed_scope is not None and embed_scope.anonymous:
                 # Demo work runs only on the celery-demo worker, and in-process
                 # oracle runs (Refute) only in the oracle's demo pool.
+                # Identified PrairieLearn students' credit-bearing work runs on
+                # the default queue and pool, like enrolled students'.
                 handler_context["celery_queue"] = settings.DEMO_CELERY_QUEUE
                 handler_context["demo"] = True
 

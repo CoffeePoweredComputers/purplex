@@ -1,0 +1,76 @@
+<!doctype html>
+<!--
+  Host profile "pl-mock": stands in for a PrairieLearn question page with the
+  pl-purplex element. A real element renders the signed launch into the page
+  server-side; this mock takes it from the URL fragment (#launch=<token>),
+  which the browser never sends to any server and never puts in a Referer.
+  It
+  - frames /embed/<public_id>/ (no embed.js);
+  - on the iframe's SPLICE.getState, answers it (state null) and then hands
+    over the launch with {subject: "purplex.launch", launch}, posted to the
+    iframe with target origin = the Purplex origin;
+  - records every SPLICE.reportScoreAndState with its score_token, which the
+    element's grade() would verify.
+  Messages are taken only from the iframe's own window and the Purplex origin.
+
+  Query: ?embed=<public_id>[&app=<Purplex origin>]   Fragment: #launch=<token>
+
+  window.__host for the tests:
+  - scores: {score, state, score_token} of every SPLICE.reportScoreAndState
+  - subjects / messages: every message the iframe posted
+  - launches: how many launches were handed over
+  - loads: how many times the iframe fired its load event
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Embed host: pl-mock</title>
+  <style>
+    body { margin: 16px; font-family: sans-serif; }
+    iframe { display: block; width: 100%; height: 560px; border: 0; outline: 1px solid; }
+  </style>
+</head>
+<body>
+  <h1>Host page (PrairieLearn question mock)</h1>
+  <div id="slot"></div>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var app = params.get('app') || 'http://localhost:5173';
+      var embed = params.get('embed') || '';
+      var launch = new URLSearchParams(location.hash.slice(1)).get('launch') || '';
+
+      window.__host = { scores: [], subjects: [], messages: [], launches: 0, loads: 0 };
+
+      var frame = document.createElement('iframe');
+      frame.id = 'purplex-embed';
+      frame.title = 'Purplex problem';
+      frame.addEventListener('load', function () { window.__host.loads += 1; });
+
+      window.addEventListener('message', function (event) {
+        if (event.origin !== app || event.source !== frame.contentWindow) { return; }
+        var data = event.data;
+        if (!data || typeof data.subject !== 'string') { return; }
+        window.__host.subjects.push(data.subject);
+        window.__host.messages.push(data);
+
+        if (data.subject === 'SPLICE.getState') {
+          event.source.postMessage(
+            { subject: 'SPLICE.getState.response', message_id: data.message_id, state: null }, app);
+          if (launch) {
+            window.__host.launches += 1;
+            event.source.postMessage({ subject: 'purplex.launch', launch: launch }, app);
+          }
+        } else if (data.subject === 'SPLICE.reportScoreAndState') {
+          window.__host.scores.push({
+            score: data.score, state: data.state, score_token: data.score_token
+          });
+        }
+      });
+
+      frame.src = app + '/embed/' + encodeURIComponent(embed) + '/';
+      document.getElementById('slot').appendChild(frame);
+    })();
+  </script>
+</body>
+</html>

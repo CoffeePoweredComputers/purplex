@@ -4,6 +4,7 @@
     "cancel": "రద్దు చేయండి",
     "close": "మూసివేయండి",
     "tryAgain": "మళ్ళీ ప్రయత్నించండి",
-    "failedToLoad": "Component load అవ్వలేదు"
+    "failedToLoad": "Component load అవ్వలేదు",
+    "continue": "కొనసాగించండి"
   }
 }

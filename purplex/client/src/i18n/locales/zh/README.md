@@ -6,9 +6,12 @@ Machine draft (2026-12-19), not reviewed by a native speaker.
 
 This folder has only the strings the embed (`/embed/<public_id>/`) can show:
 the set that `src/i18n/__tests__/embedLocales.test.ts` traces from
-`src/embed-main.ts` (282 keys on 2026-12-19). Every other key falls back to
-English (vue-i18n `fallbackLocale`). `admin.json` and `auth.json` are empty
-on purpose; the files mirror `../es/` so the locale loads like any other.
+`src/embed-main.ts` (282 keys on 2026-12-19, plus the 12 strings of the
+PrairieLearn embed's consent and launch screens, added when that merged).
+Every other key falls back to English (vue-i18n `fallbackLocale`).
+`admin.json` is empty on purpose and `auth.json` holds only the four consent
+strings the PrairieLearn screen reuses; the files mirror `../es/` so the
+locale loads like any other.
 
 Placeholders (`{count}`), the escaped braces in `problems.probe.invalidType.dict`
 and code words (`true`, `false`, `dict`, `list`, `Python`, `Python Tutor`,

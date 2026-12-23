@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { effectScope } from 'vue'
 import {
   LTI_FRAME_RESIZE,
+  MAX_LAUNCH_CHARS,
   normaliseScore,
+  PURPLEX_LAUNCH,
   SPLICE_GET_STATE,
   SPLICE_GET_STATE_RESPONSE,
   SPLICE_REPORT_SCORE_AND_STATE,
@@ -252,5 +254,58 @@ describe('useEmbedBridge', () => {
     })
     const bridge = useEmbedBridge({ win: frame.win })
     expect(() => bridge.reportScore(1, 2)).not.toThrow()
+  })
+})
+
+describe('useEmbedBridge: PrairieLearn launch', () => {
+  it('ignores a launch unless asked to accept one', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win })
+    frame.deliver({ subject: PURPLEX_LAUNCH, launch: 'pxl1.a.b' })
+    expect(bridge.launch.value).toBeNull()
+    bridge.reportScore(1, 1)
+    expect(frame.parent.postMessage).toHaveBeenLastCalledWith(expect.anything(), '*')
+  })
+
+  it('keeps the first launch from the parent and then posts only to its origin', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win, acceptLaunch: true })
+    // Before the launch: '*' (nothing secret yet).
+    expect(frame.parent.postMessage).toHaveBeenLastCalledWith(expect.anything(), '*')
+
+    frame.deliver({ subject: PURPLEX_LAUNCH, launch: 'pxl1.first.mac' })
+    frame.deliver({ subject: PURPLEX_LAUNCH, launch: 'pxl1.second.mac' })
+    expect(bridge.launch.value).toBe('pxl1.first.mac')
+
+    bridge.reportScore(4, 5, { scoreToken: 'pxs1.tok.mac' })
+    const [message, origin] = frame.parent.postMessage.mock.calls.at(-1) as [Posted, string]
+    expect(origin).toBe('https://host.example')
+    expect(message.subject).toBe(SPLICE_REPORT_SCORE_AND_STATE)
+    expect(message.score).toBe(0.8)
+    expect(message.score_token).toBe('pxs1.tok.mac')
+  })
+
+  it('takes a launch only from the parent window and only when well formed', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win, acceptLaunch: true })
+    frame.deliver({ subject: PURPLEX_LAUNCH, launch: 'pxl1.x.y' }, {})
+    frame.deliver({ subject: PURPLEX_LAUNCH, launch: 42 })
+    frame.deliver({ subject: PURPLEX_LAUNCH, launch: '' })
+    frame.deliver({ subject: PURPLEX_LAUNCH, launch: 'x'.repeat(MAX_LAUNCH_CHARS + 1) })
+    frame.deliver({ subject: 'purplex.other', launch: 'pxl1.x.y' })
+    expect(bridge.launch.value).toBeNull()
+  })
+
+  it('still answers getState while accepting a launch', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win, acceptLaunch: true })
+    const [getState] = frame.posted()
+    frame.deliver({ subject: PURPLEX_LAUNCH, launch: 'pxl1.x.y' })
+    frame.deliver({
+      subject: SPLICE_GET_STATE_RESPONSE,
+      message_id: getState.message_id,
+      state: { v: 1 },
+    })
+    expect(bridge.hostState.value).toEqual({ v: 1 })
   })
 })

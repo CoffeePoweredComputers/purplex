@@ -13,8 +13,8 @@ from django.urls.exceptions import Resolver404
 from django.urls.resolvers import RoutePattern
 
 from purplex.embed.scope import EMBED_ALLOWED_VIEWS, EMBED_SESSION_VIEW
-from tests.embed_helpers import embed_client, visitor
-from tests.factories import EmbedFactory
+from tests.embed_helpers import embed_client, pl_visitor, visitor
+from tests.factories import EmbedFactory, PrairieLearnEmbedFactory
 
 pytestmark = [pytest.mark.integration, pytest.mark.django_db]
 
@@ -74,12 +74,16 @@ def all_url_samples():
     return samples
 
 
-@pytest.fixture(params=["demo", "splice"])
+@pytest.fixture(params=["demo", "splice", "pl"])
 def token(settings, request):
-    """A valid visitor token of a demo, then of a SPLICE embed."""
+    """A valid visitor token of a demo, of a SPLICE, then of a PrairieLearn
+    embed (an identified student's)."""
     settings.DEMO_EMBED_ENABLED = True
-    embed = EmbedFactory(mode=request.param)
-    _, token = visitor(embed)
+    settings.PRAIRIELEARN_EMBED_ENABLED = True
+    if request.param == "pl":
+        _, token = pl_visitor(PrairieLearnEmbedFactory())
+    else:
+        _, token = visitor(EmbedFactory(mode=request.param))
     # The token is valid: it reaches its own problem.
     response = embed_client(token).get("/api/embed/problem/")
     assert response.status_code == 200

@@ -22,7 +22,16 @@
       "notFound": "Este problema no está disponible.",
       "generic": "Algo salió mal. Inténtalo de nuevo.",
       "failed": "La calificación falló. Inténtalo de nuevo.",
-      "timeout": "La calificación está tardando demasiado. Inténtalo de nuevo más tarde."
+      "timeout": "La calificación está tardando demasiado. Inténtalo de nuevo más tarde.",
+      "launch": "Esta página no pudo confirmar quién eres. Recarga la página para intentarlo de nuevo.",
+      "expired": "Tu sesión ha terminado. Recarga la página para continuar."
+    },
+    "pl": {
+      "waiting": "Conectando con PrairieLearn...",
+      "noLaunch": "Abre este problema desde su página de PrairieLearn.",
+      "consentBody": "Tus respuestas y puntuaciones se registran con tu cuenta de PrairieLearn, para que tu trabajo cuente en tu curso.",
+      "aiRequired": "Necesario para calificar este problema.",
+      "researchOptional": "Opcional: tu trabajo y tu puntuación cuentan de todos modos."
     }
   }
 }

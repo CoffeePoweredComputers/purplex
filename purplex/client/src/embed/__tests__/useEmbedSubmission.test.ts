@@ -133,3 +133,49 @@ describe('useEmbedSubmission', () => {
     expect(http.post).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('useEmbedSubmission in a PrairieLearn embed', () => {
+  function setupPl(scoreToken: (id: string) => Promise<string | null>) {
+    const bridge = { reportScore: vi.fn(), sendEvent: vi.fn() }
+    const http = { post: vi.fn(accepted) } as unknown as AxiosInstance
+    const connectToSubmission = vi.fn((_id: string, onSuccess: (r: UnifiedSubmissionResult) => void) => {
+      setTimeout(() => onSuccess(RESULT))
+      return Promise.resolve(vi.fn())
+    })
+    const tokens = vi.fn(scoreToken)
+    const submission = useEmbedSubmission({
+      bridge,
+      http,
+      stream: { connectToSubmission },
+      scoreToken: tokens,
+    })
+    return { submission, bridge, tokens }
+  }
+
+  it('reports the score with its signed token for that submission', async () => {
+    const { submission, bridge, tokens } = setupPl(() => Promise.resolve('pxs1.t.m'))
+    await submission.submit(PROBLEM, 'adds two numbers')
+    await vi.waitFor(() => expect(bridge.reportScore).toHaveBeenCalled())
+
+    expect(tokens).toHaveBeenCalledWith('s1')
+    expect(bridge.reportScore).toHaveBeenCalledTimes(1)
+    expect(bridge.reportScore).toHaveBeenCalledWith(
+      67,
+      100,
+      expect.objectContaining({ scoreToken: 'pxs1.t.m' })
+    )
+  })
+
+  it('still reports the score, without a token, when none can be had', async () => {
+    const { submission, bridge } = setupPl(() => Promise.reject(new Error('403')))
+    await submission.submit(PROBLEM, 'adds two numbers')
+    await vi.waitFor(() => expect(bridge.reportScore).toHaveBeenCalled())
+
+    expect(bridge.reportScore).toHaveBeenCalledWith(
+      67,
+      100,
+      expect.objectContaining({ scoreToken: undefined })
+    )
+    expect(submission.feedback.value).not.toBeNull()
+  })
+})

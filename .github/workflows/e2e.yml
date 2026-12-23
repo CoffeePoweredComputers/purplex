@@ -102,6 +102,8 @@ jobs:
       # 127.0.0.1, so the per-IP and hourly caps are raised; the per-visitor
       # cap is tiny so a test can run into it (e2e/embed/demo.spec.ts).
       DEMO_EMBED_ENABLED: ${{ matrix.embed && 'true' || 'false' }}
+      # PrairieLearn embeds (e2e/embed/prairielearn.spec.ts), embed entry only.
+      PRAIRIELEARN_EMBED_ENABLED: ${{ matrix.embed && 'true' || 'false' }}
       DEMO_SUBMISSIONS_PER_VISITOR: '2'
       DEMO_SUBMISSIONS_PER_IP_PER_DAY: '1000'
       DEMO_SESSIONS_PER_IP_PER_HOUR: '1000'

@@ -5,8 +5,8 @@ Simple, maintainable Server-Sent Events streaming.
 No authentication code - uses standard Django authentication.
 
 A user may only stream their own tasks (task_ownership_service). Streams end
-after SSE_MAX_STREAM_SECONDS, or DEMO_SSE_MAX_STREAM_SECONDS for embed
-visitors.
+after SSE_MAX_STREAM_SECONDS, or DEMO_SSE_MAX_STREAM_SECONDS for anonymous
+embed visitors.
 """
 
 import json
@@ -22,7 +22,7 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.cache import never_cache
 
-from purplex.embed.services.session_service import is_embed_account
+from purplex.embed.services.session_service import is_anonymous_account
 from purplex.problems_app.services.task_ownership_service import user_owns_task
 from purplex.users_app.authentication import PurplexAuthentication
 
@@ -34,7 +34,7 @@ POLL_SECONDS = 15
 
 def max_stream_seconds(user) -> int:
     """How long a stream for ``user`` may stay open."""
-    if is_embed_account(user):
+    if is_anonymous_account(user):
         return settings.DEMO_SSE_MAX_STREAM_SECONDS
     return settings.SSE_MAX_STREAM_SECONDS
 
