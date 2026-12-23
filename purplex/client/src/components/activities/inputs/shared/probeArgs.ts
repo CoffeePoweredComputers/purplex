@@ -3,10 +3,15 @@
  *
  * Splits the argument list on top-level commas, maps positional and keyword
  * arguments onto the signature's parameters, and parses each value as a
- * Python literal checked against its declared type. Pure functions, no Vue.
+ * literal of the problem's language checked against its declared type. Used by
+ * the probe panel and by Refute.
  */
 import type { ProbeParameter } from '../../types'
-import { hasUnsafeInt, parsePythonLiteral, type PyNode, toValue } from './pythonLiteral'
+import { getLanguageInfo } from '../../../../composables/useProgrammingLanguages'
+import { fitsInt32, signatureTypeLabel } from '../../../../utils/signatureForm'
+import { isPythonLanguage } from '../../../../utils/valueFormat'
+import { parseCFamilyLiteral } from './cFamilyLiteral'
+import { hasUnsafeInt, type LiteralNode, parsePythonLiteral, toValue } from './pythonLiteral'
 
 /** Canonical primitive parameter types that probe inputs are validated against. */
 export type PrimitiveType = 'int' | 'float' | 'bool' | 'str'
@@ -176,7 +181,7 @@ export function stableStringify(value: unknown): string {
 }
 
 /** Mirrors _matches_primitive: bool is not an int, an int is accepted for float. */
-function matchesPrimitive(node: PyNode, kind: PrimitiveType): boolean {
+function matchesPrimitive(node: LiteralNode, kind: PrimitiveType): boolean {
   switch (kind) {
     case 'int':
       return node.k === 'int'
@@ -218,8 +223,66 @@ function parseContainer(text: string, spec: ContainerType): ParsedProbeInput {
     : { value: text, error: 'listItems', errorParams: { kind: item } }
 }
 
+/** An array, whose items may not be arrays themselves (Java and C problems). */
+function isFlat(node: LiteralNode): boolean {
+  return node.k !== 'list' || node.items.every(item => item.k !== 'list')
+}
+
 /**
- * Parse a raw probe input string according to its declared parameter type.
+ * parseInputValue for Java and C. Same rules as for Python where they apply (a
+ * str may be typed without quotes), with that language's literals: ints fit 32
+ * bits and arrays have one dimension. The types are the canonical ones.
+ */
+function parseCFamilyValue(text: string, type: string | null | undefined, language: string): ParsedProbeInput {
+  const node = parseCFamilyLiteral(text, language)
+  const fail = (error: ProbeInputError, errorParams?: Record<string, string>): ParsedProbeInput =>
+    ({ value: text, error, errorParams })
+  // Bare text, unless it starts like a literal or is the null these problems never take
+  const bareText = (): ParsedProbeInput =>
+    /^["'{[]|^(null|NULL)$/.test(text) ? fail('literal') : { value: text, error: null }
+
+  const primitive = normalizePrimitiveType(type)
+  if (primitive === 'str') {
+    return node?.k === 'str' ? { value: node.v, error: null } : bareText()
+  }
+  if (primitive) {
+    if (!node || !matchesPrimitive(node, primitive)) {
+      return fail(primitive)
+    }
+    return primitive === 'int' && !fitsInt32(toValue(node) as number)
+      ? fail('intRange')
+      : { value: toValue(node), error: null }
+  }
+
+  const container = normalizeContainerType(type)
+  if (container?.container === 'list') {
+    if (node?.k !== 'list') {
+      return fail('list')
+    }
+    const { item } = container
+    if (item && !node.items.every(n => matchesPrimitive(n, item))) {
+      return fail('listItems', { kind: signatureTypeLabel(item, language) })
+    }
+    if (item === 'int' && !node.items.every(n => fitsInt32(toValue(n) as number))) {
+      return fail('intRange')
+    }
+    return { value: toValue(node), error: null }
+  }
+
+  // Hidden type: any literal, else the bare text; the server checks the type
+  if (!node) {
+    return bareText()
+  }
+  if (!isFlat(node)) {
+    return fail('literal')
+  }
+  return hasUnsafeInt(node) ? fail('intRange') : { value: toValue(node), error: null }
+}
+
+/**
+ * Parse a raw probe input string according to its declared parameter type, as
+ * a literal of `language` (Python when absent; see parseCFamilyValue for Java
+ * and C). For Python:
  *
  * Primitive types (int/float/bool/str) are validated strictly; a str is either a
  * quoted Python string literal or, unquoted, the bare text as typed.
@@ -228,8 +291,15 @@ function parseContainer(text: string, spec: ContainerType): ParsedProbeInput {
  * Python literal and fall back to the raw text, unless the text starts like a
  * literal (a bracket or a quote) and does not parse as one.
  */
-export function parseInputValue(rawValue: string, type: string | null | undefined): ParsedProbeInput {
+export function parseInputValue(
+  rawValue: string,
+  type: string | null | undefined,
+  language?: string | null,
+): ParsedProbeInput {
   const text = rawValue.trim()
+  if (!isPythonLanguage(language)) {
+    return parseCFamilyValue(text, type, language as string)
+  }
 
   switch (normalizePrimitiveType(type)) {
     case 'int':
@@ -273,6 +343,54 @@ export function parseInputValue(rawValue: string, type: string | null | undefine
   }
 }
 
+/** Parsed values by parameter name, and the errors of the fields that have text. */
+export interface ParsedInputs {
+  values: Record<string, unknown>
+  errors: Record<string, Pick<ParsedProbeInput, 'error' | 'errorParams'>>
+}
+
+/** Parse the raw text of every parameter. */
+export function parseInputs(
+  parameters: ProbeParameter[],
+  raw: Record<string, string>,
+  language?: string | null,
+): ParsedInputs {
+  const values: ParsedInputs['values'] = {}
+  const errors: ParsedInputs['errors'] = {}
+  for (const param of parameters) {
+    const rawValue = raw[param.name] ?? ''
+    const { value, error, errorParams } = parseInputValue(rawValue, param.type, language)
+    values[param.name] = value
+    if (error && rawValue !== '') {
+      errors[param.name] = { error, errorParams }
+    }
+  }
+  return { values, errors }
+}
+
+/** Errors whose text differs where ints have 32 bits and lists are arrays. */
+const C_FAMILY_MESSAGES: Partial<Record<ProbeInputError, string>> = {
+  intRange: 'int32Range',
+  list: 'array',
+}
+
+/** Translated type errors, by parameter name. */
+export function describeInputErrors(
+  errors: ParsedInputs['errors'],
+  language: string | null | undefined,
+  t: (key: string, params: Record<string, string>) => string,
+): Record<string, string> {
+  const label = getLanguageInfo(language)?.label ?? language ?? ''
+  const messages: Record<string, string> = {}
+  for (const [name, { error, errorParams }] of Object.entries(errors)) {
+    if (error) {
+      const key = isPythonLanguage(language) ? error : C_FAMILY_MESSAGES[error] ?? error
+      messages[name] = t(`problems.probe.invalidType.${key}`, { language: label, ...errorParams })
+    }
+  }
+  return messages
+}
+
 /** Line-level problem in the argument list, independent of any one parameter's value. */
 export interface ArgsLineError {
   code: 'unknownKeyword' | 'duplicateArgument' | 'positionalAfterKeyword' | 'tooManyPositional' | 'emptyArgument'
@@ -286,7 +404,7 @@ export interface ArgsLineError {
 const KEYWORD_ARG = /^([\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*)\s*=(?!=)([\s\S]*)$/u
 
 /**
- * Map a call's argument list text (Python-style, positional or keyword) to raw
+ * Map a call's argument list text (positional or keyword, in every language) to raw
  * per-parameter strings.
  *
  * Positional arguments fill parameters in signature order; `name=value` sets that

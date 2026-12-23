@@ -49,7 +49,8 @@
     },
     "probeableCode": {
       "sectionLabel": "Function behavior కనుక్కొని, దాని implementation ని మళ్ళీ రాయండి",
-      "instructions": "Function ఏం చేస్తుందో తెలుసుకోవడానికి మీకు నచ్చిన inputs try చేయండి, తర్వాత అదే పని చేసే code రాయండి."
+      "instructions": "Function ఏం చేస్తుందో తెలుసుకోవడానికి మీకు నచ్చిన inputs try చేయండి, తర్వాత అదే పని చేసే code రాయండి.",
+      "starterComment": "మీ code ఇక్కడ రాయండి"
     },
     "probeableSpec": {
       "sectionLabel": "Specification ని కనుక్కొని మెరుగుపరచండి",
@@ -89,13 +90,15 @@
       "invalidType": {
         "int": "Integer అయి ఉండాలి (ఉదా. 5)",
         "intRange": "Integer మరీ పెద్దగా ఉంది (గరిష్ఠంగా 15 అంకెలు)",
+        "int32Range": "-2147483648, 2147483647 మధ్య ఉండాలి",
         "float": "సంఖ్య అయి ఉండాలి (ఉదా. 1.5)",
         "bool": "true లేదా false అయి ఉండాలి",
         "list": "list అయి ఉండాలి, ఉదా. [1, 2, 3]",
+        "array": "array అయి ఉండాలి, ఉదా. {'{'}1, 2, 3{'}'}",
         "listItems": "ప్రతి item {kind} అయి ఉండాలి",
         "dict": "dict అయి ఉండాలి, ఉదా. {'{'}\"a\": 1{'}'}",
         "dictItems": "Keys {key}, values {value} అయి ఉండాలి",
-        "literal": "Valid Python value కాదు"
+        "literal": "Valid {language} value కాదు"
       }
     },
     "refute": {
