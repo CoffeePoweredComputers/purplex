@@ -42,6 +42,8 @@ class ProbeableCodeHandler(ActivityHandler):
     MIN_CODE_LENGTH = 10
     MAX_CODE_LENGTH = 10000
 
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
+
     @property
     def type_name(self) -> str:
         return "probeable_code"

@@ -11,16 +11,22 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from django.conf import settings
-
 from purplex.utils.redis_client import get_rate_limit_client
 
+from ..languages import DEFAULT_LANGUAGE, ValueType, language_for
+from ..languages.literals import (
+    C_LITERALS,
+    JAVA_LITERALS,
+    LiteralError,
+    LiteralSyntax,
+    render_literal,
+)
 from ..languages.signature import (
     normalize_container_type,
     normalize_primitive_type,
     parse_function_signature,
+    value_type,
 )
-from .oracle_sandbox import run_oracle_sandboxed
 
 if TYPE_CHECKING:
     from purplex.problems_app.models import ProbeableCodeProblem
@@ -46,31 +52,11 @@ ORACLE_MEMORY_ERROR = (
 )
 ORACLE_INPUT_TOO_LARGE_ERROR = "Probe inputs are too large."
 ORACLE_BUSY_ERROR = "The oracle is busy right now. Try again in a moment."
-
-
-# Oracle children demo visitors' probes may run at once per worker process,
-# in their own pool: demo traffic never waits on, or holds, students' slots.
-DEMO_MAX_CONCURRENT = 1
-
-
-def get_sandbox_limits(*, demo: bool = False) -> dict[str, Any]:
-    """Return run_oracle_sandboxed limit kwargs from settings.PROBE_SANDBOX.
-
-    The settings dict (purplex/settings/base.py) is the single source of the
-    values; every key is required. With ``demo``, the run uses the separate
-    "demo" pool of DEMO_MAX_CONCURRENT slots.
-    """
-    config = settings.PROBE_SANDBOX
-    return {
-        "timeout_s": config["TIMEOUT_SECONDS"],
-        "cpu_s": config["CPU_SECONDS"],
-        "memory_mb": config["MEMORY_MB"],
-        "max_input_bytes": config["MAX_INPUT_BYTES"],
-        "max_concurrent": DEMO_MAX_CONCURRENT if demo else config["MAX_CONCURRENT"],
-        "queue_timeout_s": config["QUEUE_TIMEOUT_SECONDS"],
-        "pool": "demo" if demo else "default",
-    }
-
+# The reference solution itself does not compile. Never the compiler's text: it
+# quotes the source, which is the answer to the problem.
+ORACLE_COMPILE_ERROR = (
+    "The oracle for this problem is not working. Please tell your instructor."
+)
 
 # Indefinite article per canonical kind, for error messages.
 _KIND_ARTICLES: dict[str, str] = {
@@ -101,7 +87,7 @@ class ProbeService:
             user_id: ID of the user making the probe
             probe_input: Dictionary of input parameter values
             demo: An anonymous demo visitor's probe: the oracle runs in the
-                separate demo pool (get_sandbox_limits).
+                separate demo pool (see OracleService).
 
         Returns:
             Dict with success, result, error, and probe_status fields
@@ -123,6 +109,8 @@ class ProbeService:
             probe_input,
             reveal_types=getattr(problem, "show_function_signature", True),
             demo=demo,
+            language=language_for(problem).key,
+            signature=getattr(problem, "function_signature", None),
         )
 
         if result["success"]:
@@ -159,6 +147,7 @@ class ProbeService:
             problem.function_signature,
             probe_input,
             reveal_types=getattr(problem, "show_function_signature", True),
+            language=language_for(problem).key,
         )
 
     @classmethod
@@ -331,12 +320,14 @@ class ProbeService:
         *,
         reveal_types: bool = True,
         demo: bool = False,
+        language: str = DEFAULT_LANGUAGE,
+        signature: str | None = None,
     ) -> dict[str, Any]:
         """
         Execute the oracle (reference_solution) with provided arguments.
 
-        Runs in a separate, resource-limited process (see oracle_sandbox) so a
-        slow or memory-hungry oracle cannot stall the web worker.
+        Runs isolated and resource-limited (see OracleService) so a slow or
+        memory-hungry oracle cannot stall the web worker.
 
         Args:
             reference_code: The reference solution code
@@ -345,13 +336,23 @@ class ProbeService:
             reveal_types: When False (signature hidden), oracle exceptions are
                 replaced by HIDDEN_ORACLE_ERROR so their text cannot leak
                 parameter types.
-            demo: Run in the demo pool (get_sandbox_limits).
+            demo: Run in the demo pool (see OracleService).
+            language: The problem's programming language key.
+            signature: The problem's canonical signature; a compiled language
+                needs it.
 
         Returns:
             Dict with 'success', 'result', 'error' keys.
         """
-        outcome = run_oracle_sandboxed(
-            reference_code, function_name, args, **get_sandbox_limits(demo=demo)
+        from .oracle_service import OracleService
+
+        outcome = OracleService.call(
+            reference_code,
+            function_name,
+            args,
+            language=language,
+            signature=signature,
+            demo=demo,
         )
         if outcome["ok"]:
             return {"success": True, "result": outcome["result"], "error": None}
@@ -369,6 +370,8 @@ class ProbeService:
             message = ORACLE_INPUT_TOO_LARGE_ERROR
         elif error_type == "Busy":
             message = ORACLE_BUSY_ERROR
+        elif error_type == "CompileError":
+            message = ORACLE_COMPILE_ERROR
         elif not reveal_types:
             logger.info("Oracle %s hidden from student: %s", error_type, error)
             message = HIDDEN_ORACLE_ERROR
@@ -554,8 +557,63 @@ def _container_description(spec: dict[str, Any]) -> str:
     return f"a {kind}"
 
 
+# How the compiled languages write each argument. Used only to check that a
+# value can be written at all (a C string cannot hold NUL); the oracle receives
+# its arguments as data, never as these literals.
+_COMPILED_LITERALS: dict[str, LiteralSyntax] = {
+    "java": JAVA_LITERALS,
+    "c": C_LITERALS,
+}
+
+# What each portable type is called in messages for Java and C problems.
+_COMPILED_DESCRIPTIONS: dict[ValueType, str] = {
+    ValueType.INT: "an int",
+    ValueType.FLOAT: "a double",
+    ValueType.BOOL: "true or false",
+    ValueType.STR: "a string",
+    ValueType.LIST_OF_INT: "an array of int",
+    ValueType.LIST_OF_FLOAT: "an array of double",
+    ValueType.LIST_OF_BOOL: "an array of true and false",
+    ValueType.LIST_OF_STR: "an array of strings",
+}
+
+
+def _compiled_type_error(type_hint: str, value: Any, language: str) -> str | None:
+    """Why ``value`` cannot be passed to a Java or C function, or None.
+
+    Args:
+        type_hint: The parameter's canonical type hint.
+        value: The JSON-decoded probe value.
+        language: ``"java"`` or ``"c"``.
+
+    Returns:
+        The end of a sentence that starts with the parameter's name: the
+        expected type when the shape is wrong, or what does not fit (a 32-bit
+        overflow, a NUL in a C string) when only the value is.
+    """
+    kind = value_type(type_hint)
+    if kind not in _COMPILED_DESCRIPTIONS:
+        return None  # authoring rejects these; the oracle call reports it
+    primitive = normalize_primitive_type(type_hint)
+    if primitive is not None:
+        right_shape = _matches_primitive(value, primitive)
+    else:
+        right_shape = _matches_container(value, normalize_container_type(type_hint))
+    if not right_shape:
+        return f"must be {_COMPILED_DESCRIPTIONS[kind]}"
+    try:
+        render_literal(_COMPILED_LITERALS[language], kind, value)
+    except LiteralError as error:
+        return f"is not valid: {error}"
+    return None
+
+
 def validate_probe_input(
-    signature: str, probe_input: dict[str, Any], *, reveal_types: bool = True
+    signature: str,
+    probe_input: dict[str, Any],
+    *,
+    reveal_types: bool = True,
+    language: str = DEFAULT_LANGUAGE,
 ) -> tuple[bool, str | None]:
     """
     Validate probe input against function signature.
@@ -567,18 +625,23 @@ def validate_probe_input(
     normalize_container_type) is checked for shape and primitive items.
     Other hints (Any, Optional, nested item types, classes) are not checked.
 
+    Java and C problems use the same name checks, then the value rules of
+    ``languages/literals.py`` that their harnesses apply: 32-bit ints, exact
+    floats, no NUL in a C string.
+
     Args:
         signature: The function signature
         probe_input: Dictionary of parameter name -> value
         reveal_types: When False, type-mismatch messages do not name the
             expected type (used when the signature is hidden from students).
+        language: The problem's programming language key.
 
     Returns:
         Tuple of (is_valid, error_message)
     """
     params = parse_function_signature(signature)
 
-    if not params:
+    if not params and language == DEFAULT_LANGUAGE:
         # Can't validate without signature info
         return True, None
 
@@ -599,6 +662,13 @@ def validate_probe_input(
     for param in params:
         name = param["name"]
         value = probe_input[name]
+        if language != DEFAULT_LANGUAGE:
+            problem_text = _compiled_type_error(param["type"], value, language)
+            if problem_text is None:
+                continue
+            if not reveal_types:
+                return False, f"That value is not valid for parameter '{name}'"
+            return False, f"Parameter '{name}' {problem_text}"
         kind = normalize_primitive_type(param["type"])
         if kind is not None:
             if _matches_primitive(value, kind):

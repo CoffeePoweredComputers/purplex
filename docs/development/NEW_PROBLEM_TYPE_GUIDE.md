@@ -1121,8 +1121,8 @@ bug_hints = models.JSONField(
 |--------|---------------|
 | **Display** | Code viewer (reference_solution) + claim text |
 | **Input** | JSON object with function arguments (e.g., `{"x": -5}`) |
-| **Validation** | JSON must include all function parameters |
-| **Pipeline** | Synchronous - executes in-process with restricted globals |
+| **Validation** | JSON must give every function parameter a value of its declared type |
+| **Pipeline** | Synchronous - one oracle call (`OracleService.call`); the claim predicate is a Python expression evaluated on the host |
 | **Grading** | Binary: claim disproven = complete, not disproven = incomplete |
 | **Feedback** | Function result, whether claim was disproven |
 

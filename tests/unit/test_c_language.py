@@ -68,7 +68,14 @@ class TestRegistryEntry:
             for problem_type in get_registered_types()
             if "c" in get_handler(problem_type).SUPPORTED_LANGUAGES
         }
-        assert supported == {"debug_fix", "eipl", "prompt"}
+        assert supported == {
+            "debug_fix",
+            "eipl",
+            "prompt",
+            "probeable_code",
+            "probeable_spec",
+            "refute",
+        }
 
 
 class TestIdentifiers:

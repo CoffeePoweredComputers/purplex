@@ -40,7 +40,7 @@ pytestmark = [
 
 PIPELINE = "purplex.problems_app.tasks.pipeline"
 ORACLE_SOURCE = "purplex.problems_app.services.oracle_sandbox.run_oracle_sandboxed"
-PROBE_ORACLE = "purplex.problems_app.services.probe_service.run_oracle_sandboxed"
+PROBE_ORACLE = "purplex.problems_app.services.oracle_sandbox.run_oracle_sandboxed"
 DESCRIPTION = "It returns twice the number it is given."
 
 

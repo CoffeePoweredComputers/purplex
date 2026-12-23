@@ -345,7 +345,7 @@ Used by: MCQ, Refute
 - Processing completes during HTTP request
 - `SubmissionOutcome.complete = True`
 - Result returned immediately
-- For Refute: Uses restricted sandbox with safe builtins (no file/network access)
+- For Refute: One `OracleService.call` for the function, then the claim predicate with safe builtins
 
 ### Asynchronous (Celery)
 

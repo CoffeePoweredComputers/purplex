@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Purplex is an educational coding challenge platform with AI-powered problem generation, real-time Docker-based code execution (Python, plus Java and C for Debug-fix, EiPL and Prompt problems; see `docs/development/JAVA_C_PROBLEMS.md`), and comprehensive progress tracking. It features an EiPL (Explain in Plain Language) submission system and a multi-modal hint system (Variable Fade, Subgoal Highlighting, Suggested Trace).
+Purplex is an educational coding challenge platform with AI-powered problem generation, real-time Docker-based code execution (Python, Java and C for every problem type that runs code; see `docs/development/JAVA_C_PROBLEMS.md`), and comprehensive progress tracking. It features an EiPL (Explain in Plain Language) submission system and a multi-modal hint system (Variable Fade, Subgoal Highlighting, Suggested Trace).
 
 ## Tech Stack
 
@@ -92,6 +92,10 @@ COMPOSE_PROFILES=development docker-compose build web-dev celery-dev
 4. Code executed in isolated Docker container
 5. Results stored, progress updated
 6. Frontend receives the result over Server-Sent Events (`sseService`, tracked per problem by `useSubmissionTracking`)
+
+### Oracle Calls (Probeable Code, Probeable Spec, Refute)
+
+Probes and counterexample tests call the instructor's reference solution inside the web request, not through Celery. `OracleService.call` (`problems_app/services/oracle_service.py`) is the only entry point, for all three languages; `tests/unit/test_oracle_entry_point.py` fails if another module starts an oracle. `ORACLE_TRANSPORT` chooses where Python oracles run (`docker` or `process`). See "Oracle calls" in `docs/development/JAVA_C_PROBLEMS.md`.
 
 ### Frontend Structure (`purplex/client/`)
 
