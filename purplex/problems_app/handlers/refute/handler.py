@@ -361,7 +361,7 @@ class RefuteHandler(ActivityHandler):
                 # Evaluate predicate - True means claim holds, False means disproven
                 # nosec B307: eval used with restricted builtins (no file/network access)
                 claim_holds = eval(
-                    claim_predicate, {"__builtins__": PREDICATE_BUILTINS}, context
+                    claim_predicate, {"__builtins__": dict(PREDICATE_BUILTINS)}, context
                 )  # nosec B307
                 return not claim_holds  # Return True if claim is disproven
 
