@@ -126,16 +126,31 @@ class OracleService:
         lang = get_language(language)
         if lang.key != DEFAULT_LANGUAGE:
             return _call_compiled(lang, code, function_name, args, signature, limits)
-        if settings.ORACLE_TRANSPORT == "docker":
-            run = run_oracle_in_container
-        elif settings.ORACLE_TRANSPORT == "process":
-            run = oracle_sandbox.run_oracle_sandboxed
-        else:
-            raise ValueError(f"Unknown ORACLE_TRANSPORT: {settings.ORACLE_TRANSPORT!r}")
-        return run(code, function_name, args, **limits)
+        return run_python_oracle(
+            settings.ORACLE_TRANSPORT, code, function_name, args, limits
+        )
 
 
 # --- Python ---------------------------------------------------------------------
+
+
+def run_python_oracle(
+    transport: str,
+    code: str,
+    function_name: str,
+    args: dict[str, Any],
+    limits: dict[str, Any],
+) -> dict[str, Any]:
+    """Call a Python oracle over ``transport`` ("docker" or "process").
+
+    ``OracleService.call`` passes the configured transport; the
+    ``oracle_parity_check`` command compares the two.
+    """
+    if transport == "docker":
+        return run_oracle_in_container(code, function_name, args, **limits)
+    if transport == "process":
+        return oracle_sandbox.run_oracle_sandboxed(code, function_name, args, **limits)
+    raise ValueError(f"Unknown ORACLE_TRANSPORT: {transport!r}")
 
 
 @lru_cache(maxsize=1)
