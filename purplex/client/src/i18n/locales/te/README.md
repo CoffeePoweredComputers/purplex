@@ -7,10 +7,12 @@ Machine draft (2026-12-19), not reviewed by a native speaker.
 This folder has only the strings the embed (`/embed/<public_id>/`) can show:
 the set that `src/i18n/__tests__/embedLocales.test.ts` traces from
 `src/embed-main.ts` (282 keys on 2026-12-19). Every other key falls back to
-English (vue-i18n `fallbackLocale`). `admin.json` and `auth.json` are empty
-on purpose; the files mirror `../es/` so the locale loads like any other.
+English (vue-i18n `fallbackLocale`). `auth.json` is empty on
+purpose and `admin.json` has one string, the note about the Refute claim
+predicate in Java and C problems; the files mirror `../es/` so the locale loads like any other.
 
 Placeholders (`{count}`), the escaped braces in `problems.probe.invalidType.dict`
+and `.array`,
 and code words (`true`, `false`, `dict`, `list`, `Python`, `Python Tutor`,
 `ESC`, `Escape`, `URL`, `AI`) are kept as in English.
 

@@ -49,7 +49,8 @@
     },
     "probeableCode": {
       "sectionLabel": "Tūhuratia te Whanonga o te Function, ka Tuhi Anō i Tōna Code",
-      "instructions": "Whakamātauria ētahi input e pai ana ki a koe kia kitea te mahi a te function, kātahi ka tuhi code e mahi ana i taua mahi anō."
+      "instructions": "Whakamātauria ētahi input e pai ana ki a koe kia kitea te mahi a te function, kātahi ka tuhi code e mahi ana i taua mahi anō.",
+      "starterComment": "tuhia tō code ki konei"
     },
     "probeableSpec": {
       "sectionLabel": "Tūhuratia, whakapaitia hoki te specification",
@@ -89,13 +90,15 @@
       "invalidType": {
         "int": "Me noho hei tau tōpū (hei tauira 5)",
         "intRange": "He nui rawa te tau tōpū (15 mati te nuinga)",
+        "int32Range": "Me noho i waenga i te -2147483648 me te 2147483647",
         "float": "Me noho hei tau (hei tauira 1.5)",
         "bool": "Me noho hei true, hei false rānei",
         "list": "Me noho hei list, pērā i [1, 2, 3]",
+        "array": "Me noho hei array, pērā i {'{'}1, 2, 3{'}'}",
         "listItems": "Me noho ia tūemi hei {kind}",
         "dict": "Me noho hei dict, pērā i {'{'}\"a\": 1{'}'}",
         "dictItems": "Me noho ngā kī hei {key}, ngā uara hei {value}",
-        "literal": "Ehara i te uara Python tika"
+        "literal": "Ehara i te uara {language} tika"
       }
     },
     "refute": {

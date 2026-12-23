@@ -49,7 +49,8 @@
     },
     "probeableCode": {
       "sectionLabel": "探索函数行为并复现其实现",
-      "instructions": "用你自己选择的输入试一试，弄清这个函数做什么，然后编写能复现它的代码。"
+      "instructions": "用你自己选择的输入试一试，弄清这个函数做什么，然后编写能复现它的代码。",
+      "starterComment": "在这里写你的代码"
     },
     "probeableSpec": {
       "sectionLabel": "探索并完善规格说明",
@@ -89,13 +90,15 @@
       "invalidType": {
         "int": "必须是整数（例如 5）",
         "intRange": "整数太大（最多 15 位）",
+        "int32Range": "必须在 -2147483648 到 2147483647 之间",
         "float": "必须是数字（例如 1.5）",
         "bool": "必须是 true 或 false",
         "list": "必须是 list，例如 [1, 2, 3]",
+        "array": "必须是 array，例如 {'{'}1, 2, 3{'}'}",
         "listItems": "每一项都必须是 {kind}",
         "dict": "必须是 dict，例如 {'{'}\"a\": 1{'}'}",
         "dictItems": "键必须是 {key}，值必须是 {value}",
-        "literal": "不是有效的 Python 值"
+        "literal": "不是有效的 {language} 值"
       }
     },
     "refute": {

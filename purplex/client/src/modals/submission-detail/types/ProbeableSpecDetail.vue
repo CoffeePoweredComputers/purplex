@@ -8,7 +8,7 @@
       <h4 class="section-label">
         {{ $t('admin.submissions.detail.functionSignature') }}
       </h4>
-      <code class="signature-box">{{ typeData.function_signature }}</code>
+      <code class="signature-box">{{ signatureForDisplay(typeData.function_signature, submission.programming_language) }}</code>
     </div>
 
     <!-- NL prompt (student writes explanation like EiPL) -->
@@ -27,12 +27,17 @@
 </template>
 
 <script setup lang="ts">
+import { loadProgrammingLanguages } from '../../../composables/useProgrammingLanguages';
+import { signatureForDisplay } from '../../../utils/signatureForm';
 import type { ProbeableTypeData } from '@/types';
 
 defineProps<{
   typeData: ProbeableTypeData;
-  submission: { raw_input?: string };
+  submission: { raw_input?: string; programming_language?: string | null };
 }>();
+
+// The signature is rendered from the language metadata
+void loadProgrammingLanguages();
 </script>
 
 <style scoped>

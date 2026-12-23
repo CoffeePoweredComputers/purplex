@@ -49,7 +49,8 @@
     },
     "probeableCode": {
       "sectionLabel": "Function का behavior पता करें और उसका implementation दोबारा बनाएँ",
-      "instructions": "Function क्या करता है यह जानने के लिए अपनी पसंद के inputs try करें, फिर ऐसा code लिखें जो वही काम करे।"
+      "instructions": "Function क्या करता है यह जानने के लिए अपनी पसंद के inputs try करें, फिर ऐसा code लिखें जो वही काम करे।",
+      "starterComment": "अपना code यहाँ लिखें"
     },
     "probeableSpec": {
       "sectionLabel": "Specification पता करें और उसे बेहतर बनाएँ",
@@ -89,13 +90,15 @@
       "invalidType": {
         "int": "पूर्ण संख्या होनी चाहिए (जैसे 5)",
         "intRange": "पूर्ण संख्या बहुत बड़ी है (ज़्यादा से ज़्यादा 15 अंक)",
+        "int32Range": "-2147483648 और 2147483647 के बीच होना चाहिए",
         "float": "संख्या होनी चाहिए (जैसे 1.5)",
         "bool": "true या false होना चाहिए",
         "list": "list होनी चाहिए, जैसे [1, 2, 3]",
+        "array": "array होना चाहिए, जैसे {'{'}1, 2, 3{'}'}",
         "listItems": "हर item {kind} होना चाहिए",
         "dict": "dict होना चाहिए, जैसे {'{'}\"a\": 1{'}'}",
         "dictItems": "Keys {key} और values {value} होनी चाहिए",
-        "literal": "यह valid Python value नहीं है"
+        "literal": "यह valid {language} value नहीं है"
       }
     },
     "refute": {

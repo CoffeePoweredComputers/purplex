@@ -192,6 +192,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ProbeHistoryEntry, ProbeParameter } from '../../types'
 import { useFocusTrap } from '@/composables/useFocusTrap'
+import { parameterForDisplay } from '../../../../utils/signatureForm'
 import { stableStringify } from './probeArgs'
 
 const { t } = useI18n()
@@ -214,9 +215,14 @@ interface Props {
   cachedResult: unknown
   formatFunctionCall: (input: Record<string, unknown>) => string
   formatOutput: (output: unknown) => string
+  /** Programming language of the problem (Python when absent) */
+  language?: string | null
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  probeStatusText: '',
+  language: null,
+})
 
 const emit = defineEmits<{
   (e: 'execute-probe'): void
@@ -243,7 +249,7 @@ const hasErrors = computed(() => !!props.lineError || Object.keys(props.inputErr
 // Parameter names are not secret, so they show even when the signature is hidden
 // Types show only when the signature is visible: the backend sends '' otherwise
 const argsPlaceholder = computed(() =>
-  props.probeParams.map(p => (p.type ? `${p.name}: ${p.type}` : p.name)).join(', ')
+  props.probeParams.map(p => parameterForDisplay(p, props.language)).join(', ')
 )
 
 // Keep the DOM in step when the line changes from outside (e.g. reset on a new

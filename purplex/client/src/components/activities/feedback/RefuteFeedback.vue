@@ -131,6 +131,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionHistoryItem } from '../types'
+import { callForDisplay } from '../../../utils/signatureForm'
+import { formatValue, isPythonLanguage } from '../../../utils/valueFormat'
 
 const { t } = useI18n()
 
@@ -158,6 +160,8 @@ interface Props {
   submissionHistory?: SubmissionHistoryItem[]
   /** Title for the feedback section */
   title?: string
+  /** Programming language of the problem (Python when absent) */
+  programmingLanguage?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -167,6 +171,7 @@ const props = withDefaults(defineProps<Props>(), {
   isNavigating: false,
   submissionHistory: () => [],
   title: '',
+  programmingLanguage: null,
 })
 
 defineEmits<{
@@ -183,11 +188,15 @@ const claimText = computed(() => props.refuteResult?.claim_text ?? t('feedback.r
 const formattedInput = computed(() => {
   const args = props.refuteResult?.input_args
   if (!args) {return '{}'}
+  if (!isPythonLanguage(props.programmingLanguage)) {
+    return callForDisplay(args, props.refuteResult?.function_signature ?? '', props.programmingLanguage)
+  }
   return JSON.stringify(args, null, 2)
 })
 
 const formattedResult = computed(() => {
   const result = props.refuteResult?.result_value
+  if (!isPythonLanguage(props.programmingLanguage)) {return formatValue(result, props.programmingLanguage)}
   if (result === undefined || result === null) {return 'null'}
   if (typeof result === 'string') {return `"${result}"`}
   if (typeof result === 'object') {return JSON.stringify(result)}
