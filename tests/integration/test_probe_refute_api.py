@@ -135,16 +135,16 @@ class TestReferenceSolutionPayload:
         assert payload["feedback_config"]["show_segmentation"] is False
         assert payload["reference_solution"] is None
 
-    def test_probeable_spec_with_segmentation_keeps_code_for_mapping(
+    def test_probeable_spec_with_segmentation_oracle_is_withheld(
         self, authenticated_client
     ):
-        # Segment analysis maps the student's words onto the reference code.
+        # Segment analysis gets the code with the result of a passed submission.
         problem = ProbeableSpecProblemFactory(
             segmentation_config={"enabled": True}, is_active=True
         )
         payload = self._problem_payload(authenticated_client, problem)
         assert payload["feedback_config"]["show_segmentation"] is True
-        assert payload["reference_solution"] == "def discover(x):\n    return x ** 2"
+        assert payload["reference_solution"] is None
 
     def test_eipl_code_to_explain_is_sent(self, authenticated_client):
         problem = EiplProblemFactory(is_active=True)
