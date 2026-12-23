@@ -56,9 +56,10 @@ sections "Demo queue (embedded demo)", "Client IP" and "Framing".
    comes back over SSE (a demo stream closes after 600 s with a `timeout`
    event).
 
-All problem types the embed page knows are served (EiPL, Prompt, Debug-fix in
-Python/Java/C, Probeable Code, Probeable Spec, MCQ, Refute). Probes of
-Probeable problems run the oracle in the app container in a separate slot per
+All problem types the embed page knows are served (EiPL, Prompt, Debug-fix,
+Probeable Code, Probeable Spec and Refute in Python/Java/C, and MCQ). Probes of
+Probeable problems and Refute's counterexample tests are started by the app
+container and run in the main sandbox (not `dind-demo`), in a separate slot per
 gunicorn worker, with their own caps.
 
 ## Creating an embed
