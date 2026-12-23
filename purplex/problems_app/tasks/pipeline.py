@@ -356,6 +356,7 @@ def run_code_submission(
     *,
     language: str = DEFAULT_LANGUAGE,
     signature: str | None = None,
+    reveal_signature: bool = True,
 ) -> dict[str, Any]:
     """Charge one submission and run it against its test cases.
 
@@ -366,7 +367,8 @@ def run_code_submission(
     ``language`` and ``signature`` are the problem's programming language and
     canonical signature; a compiled language needs the signature. A compile
     error comes back as a run where every test failed with the compiler
-    message as its error.
+    message as its error; with ``reveal_signature`` False (the problem hides its
+    signature from students) that message does not state the signature.
 
     Raises:
         ExecutionRateLimitedError: the user is over the limit; nothing ran.
@@ -386,8 +388,22 @@ def run_code_submission(
                 enforce_rate_limit=False,
                 language=language,
                 signature=signature,
+                reveal_signature=reveal_signature,
             )
         )
+
+
+def displayed_output(row: dict[str, Any]) -> Any:
+    """What a result row's call returned, for storage and display.
+
+    ``None`` is a value here (a function that returned null or None) and is
+    kept, so it is not shown as an empty string. A test that failed with an
+    error returned nothing: ``""``.
+    """
+    output = row.get("actual_output")
+    if output is None and row.get("error"):
+        return ""
+    return output
 
 
 def test_variation_helper(
@@ -432,6 +448,8 @@ def test_variation_helper(
                 enforce_rate_limit=False,
                 language=problem.programming_language,
                 signature=problem.function_signature,
+                # Only Probeable problems can hide it.
+                reveal_signature=getattr(problem, "show_function_signature", True),
             )
         )
 
@@ -734,11 +752,7 @@ def save_submission_helper(
                 test_case_id = test_result.get("test_case_id")
                 if test_case_id:
                     # Get actual output - handle False and other falsy values correctly
-                    actual_output = test_result.get("actual_output")
-                    if actual_output is None:
-                        actual_output = test_result.get("output")
-                    if actual_output is None:
-                        actual_output = ""
+                    actual_output = displayed_output(test_result)
 
                     test_execution_data.append(
                         {
@@ -1550,9 +1564,7 @@ def execute_debug_fix_pipeline(
             for test_result in test_results_list:
                 test_case_id = test_result.get("test_case_id")
                 if test_case_id:
-                    actual_output = test_result.get("actual_output")
-                    if actual_output is None:
-                        actual_output = test_result.get("output", "")
+                    actual_output = displayed_output(test_result)
 
                     test_execution_data.append(
                         {
@@ -1810,6 +1822,7 @@ def execute_probeable_code_pipeline(
             user_id,
             language=problem.programming_language,
             signature=problem.function_signature,
+            reveal_signature=problem.show_function_signature,
         )
 
         publish_progress(
@@ -1903,9 +1916,7 @@ def execute_probeable_code_pipeline(
             for test_result in test_results_list:
                 test_case_id = test_result.get("test_case_id")
                 if test_case_id:
-                    actual_output = test_result.get("actual_output")
-                    if actual_output is None:
-                        actual_output = test_result.get("output", "")
+                    actual_output = displayed_output(test_result)
 
                     test_execution_data.append(
                         {

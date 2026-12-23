@@ -40,6 +40,7 @@
           type="text"
           required
           :placeholder="$t('admin.editors.refute.claimPredicatePlaceholder')"
+          :aria-describedby="editor.isDefaultLanguage.value ? undefined : 'claim_predicate_language_note'"
           @input="editor.refuteConfig.setClaimPredicate(($event.target as HTMLInputElement).value)"
         >
         <div
@@ -55,6 +56,13 @@
           v-html="$t('admin.editors.refute.predicateHint', { true: '<code>True</code>', result: '<code>result</code>' })"
         />
         <!-- eslint-enable vue/no-v-html -->
+        <p
+          v-if="!editor.isDefaultLanguage.value"
+          id="claim_predicate_language_note"
+          class="field-hint language-note"
+        >
+          {{ $t('admin.editors.refute.predicateLanguageNote') }}
+        </p>
       </div>
 
       <div class="predicate-examples">
@@ -107,20 +115,26 @@
 
       <div class="form-group">
         <label for="function_signature">{{ $t('admin.editors.refute.functionSignatureLabel') }}</label>
-        <input
-          id="function_signature"
-          :value="editor.form.form.function_signature"
-          type="text"
-          required
-          :placeholder="$t('admin.editors.refute.functionSignaturePlaceholder')"
-          @input="updateField('function_signature', ($event.target as HTMLInputElement).value)"
-        >
-        <!-- eslint-disable vue/no-v-html -- trusted i18n translation with inline code examples -->
-        <p
-          class="field-hint"
-          v-html="$t('admin.editors.refute.functionSignatureHint', { example: '<code>f(x: int, y: str) -&gt; bool</code>' })"
+        <template v-if="editor.isDefaultLanguage.value">
+          <input
+            id="function_signature"
+            :value="editor.form.form.function_signature"
+            type="text"
+            required
+            :placeholder="$t('admin.editors.refute.functionSignaturePlaceholder')"
+            @input="updateField('function_signature', ($event.target as HTMLInputElement).value)"
+          >
+          <!-- eslint-disable vue/no-v-html -- trusted i18n translation with inline code examples -->
+          <p
+            class="field-hint"
+            v-html="$t('admin.editors.refute.functionSignatureHint', { example: '<code>f(x: int, y: str) -&gt; bool</code>' })"
+          />
+          <!-- eslint-enable vue/no-v-html -->
+        </template>
+        <SignatureForm
+          v-else
+          :editor="editor"
         />
-        <!-- eslint-enable vue/no-v-html -->
       </div>
 
       <div class="form-group">
@@ -134,8 +148,8 @@
             :height="'250px'"
             :width="'100%'"
             :show-gutter="true"
-            :mode="'python'"
-            :lang="'python'"
+            :language="editor.programmingLanguage.value ?? 'python'"
+            :placeholder="editor.codePlaceholder.value"
             @update:value="editor.form.updateReferenceSolution($event)"
           />
         </div>
@@ -150,6 +164,7 @@ import type { ProblemEditorEmits, ProblemEditorProps } from './types'
 import { log } from '@/utils/logger'
 import Editor from '@/features/editor/Editor.vue'
 import BasicInfoSection from './shared/BasicInfoSection.vue'
+import SignatureForm from './shared/SignatureForm.vue'
 import EditorToolbar from './shared/EditorToolbar.vue'
 
 // Props and emits
@@ -367,6 +382,10 @@ onMounted(() => {
   padding: 2px 6px;
   border-radius: var(--radius-xs);
   font-size: var(--font-size-xs);
+}
+
+.field-hint.language-note {
+  color: var(--color-text-primary);
 }
 
 /* Predicate Examples */

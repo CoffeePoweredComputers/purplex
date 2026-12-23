@@ -122,7 +122,7 @@ describe('useProgrammingLanguages', () => {
 
     it('lists the languages each problem type supports', () => {
       expect(languagesForProblemType('debug_fix')).toEqual(['python', 'java', 'c'])
-      expect(languagesForProblemType('refute')).toEqual(['python'])
+      expect(languagesForProblemType('mcq')).toEqual(['python'])
       expect(languagesForProblemType('unknown')).toEqual([])
     })
   })

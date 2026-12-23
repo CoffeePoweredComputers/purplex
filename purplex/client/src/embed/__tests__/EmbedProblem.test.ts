@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, nextTick, ref, type Ref } from 'vue'
 import { testI18n } from '@/test/setup'
 import embedMessages from '@/i18n/locales/en/embed.json'
+import { starterCode } from '../../components/activities/inputs/shared/starterCode'
+import { loadProgrammingLanguages, resetProgrammingLanguagesCache } from '../../composables/useProgrammingLanguages'
+import { LANGUAGE_METADATA } from '../../test/languageMetadata'
 import EmbedProblem from '../EmbedProblem.vue'
 import { NARROW_FRAME_QUERY } from '../embedLayout'
 
@@ -395,6 +398,29 @@ describe('EmbedProblem', () => {
       hostState.value = stored('fixed', { problem_type: 'debug_fix' })
       await nextTick()
       expect(value(wrapper)).toBe('fixed')
+    })
+
+    it('replaces the untouched starter function of a Java Probeable Code problem', async () => {
+      resetProgrammingLanguagesCache()
+      const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: LANGUAGE_METADATA })
+      await loadProgrammingLanguages()
+      const problem = {
+        ...PROBLEM,
+        problem_type: 'probeable_code',
+        programming_language: 'java',
+        probe_config: { function_signature: 'def f(n: int) -> int:' },
+      }
+      const starter = starterCode(problem, testI18n.global.t)
+      expect(starter).toContain('public static int f(int n)')
+
+      const hostState = ref<unknown>(null)
+      const { wrapper } = mountProblem(problem, FeedbackStub, hostState)
+      await wrapper.findComponent({ name: 'InputSelector' }).vm.$emit('update:modelValue', starter)
+      hostState.value = stored('my java', { problem_type: 'probeable_code' })
+      await nextTick()
+      expect(value(wrapper)).toBe('my java')
+      get.mockRestore()
+      resetProgrammingLanguagesCache()
     })
 
     it('never overwrites what the visitor already typed', async () => {

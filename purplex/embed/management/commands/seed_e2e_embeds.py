@@ -37,6 +37,12 @@ E2E_EMBEDS = {
     "e2e-java-eipl": ("e2e-java-eipl-1", True),
     "e2e-java-prompt": ("e2e-java-prompt-1", True),
     "e2e-c-eipl": ("e2e-c-eipl-1", True),
+    "e2e-java-probeable": ("e2e-java-probeable-code-1", True),
+    "e2e-c-probeable": ("e2e-c-probeable-code-1", True),
+    "e2e-java-probeable-spec": ("e2e-java-probeable-spec-1", True),
+    "e2e-c-probeable-spec": ("e2e-c-probeable-spec-1", True),
+    "e2e-java-refute": ("e2e-java-refute-1", True),
+    "e2e-c-refute": ("e2e-c-refute-1", True),
 }
 
 # SPLICE-mode embeds (e2e/embed/splice.spec.ts): public_id -> problem slug.

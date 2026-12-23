@@ -49,7 +49,10 @@
     },
     "probeableCode": {
       "sectionLabel": "Function का behavior पता करें और उसका implementation दोबारा बनाएँ",
-      "instructions": "Function क्या करता है यह जानने के लिए अपनी पसंद के inputs try करें, फिर ऐसा code लिखें जो वही काम करे।"
+      "instructions": "Function क्या करता है यह जानने के लिए अपनी पसंद के inputs try करें, फिर ऐसा code लिखें जो वही काम करे।",
+      "typesHidden": "Types छिपे हुए हैं: probe करके हर parameter और result का type पता करें, क्योंकि आपके code में उन्हें declare करना ज़रूरी है।",
+      "typesHiddenC": "आपका function किसी array की length को उस array के ठीक बाद एक int के रूप में लेता है, और return किया गया array अपनी length आख़िरी parameter int* out_len में रखता है।",
+      "starterComment": "अपना code यहाँ लिखें"
     },
     "probeableSpec": {
       "sectionLabel": "Specification पता करें और उसे बेहतर बनाएँ",
@@ -89,13 +92,16 @@
       "invalidType": {
         "int": "पूर्ण संख्या होनी चाहिए (जैसे 5)",
         "intRange": "पूर्ण संख्या बहुत बड़ी है (ज़्यादा से ज़्यादा 15 अंक)",
+        "int32Range": "-2147483648 और 2147483647 के बीच होना चाहिए",
         "float": "संख्या होनी चाहिए (जैसे 1.5)",
         "bool": "true या false होना चाहिए",
         "list": "list होनी चाहिए, जैसे [1, 2, 3]",
+        "array": "array होना चाहिए, जैसे {example}",
+        "arrayItems": "हर item {kind} होना चाहिए, जैसे {example}",
         "listItems": "हर item {kind} होना चाहिए",
         "dict": "dict होना चाहिए, जैसे {'{'}\"a\": 1{'}'}",
         "dictItems": "Keys {key} और values {value} होनी चाहिए",
-        "literal": "यह valid Python value नहीं है"
+        "literal": "यह valid {language} value नहीं है"
       }
     },
     "refute": {
@@ -105,7 +111,8 @@
       "disproves": "✓ गलत साबित करता है",
       "claimHolds": "claim सही है",
       "submitCounterexample": "{call} को counterexample के रूप में submit करें",
-      "keepTrying": "कोशिश जारी रखें! ऐसा input ढूँढें जो claim को गलत साबित कर दे।"
+      "keepTrying": "कोशिश जारी रखें! ऐसा input ढूँढें जो claim को गलत साबित कर दे।",
+      "argAriaLabel": "{name} के लिए value डालें (type: {type})"
     },
     "activity": {
       "unknownType": "अज्ञात activity type: {type}",

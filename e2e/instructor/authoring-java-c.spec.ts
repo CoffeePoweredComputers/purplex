@@ -20,6 +20,7 @@ import {
   uniqueTitle,
 } from '../helpers/instructor';
 import { navigateAs } from '../helpers/navigation';
+import { apiAs } from '../helpers/api';
 
 /** Set an Ace editor's text through Ace itself (index 0 = reference, 1 = buggy). */
 async function setAce(page: Page, index: number, text: string) {
@@ -183,7 +184,14 @@ test.describe('Java and C authoring', () => {
     );
   });
 
-  for (const type of ['debug_fix', 'eipl', 'prompt']) {
+  for (const type of [
+    'debug_fix',
+    'eipl',
+    'prompt',
+    'probeable_code',
+    'probeable_spec',
+    'refute',
+  ]) {
     test(`${type} offers Python, Java and C`, async ({ page }) => {
       await goToNewProblem(page, type);
       const options = page.locator('#programming_language option');
@@ -191,24 +199,119 @@ test.describe('Java and C authoring', () => {
     });
   }
 
-  test('switching a Java problem to Refute drops Java', async ({ page }) => {
+  test('switching a Java problem keeps Java where the type supports it', async ({ page }) => {
     await goToNewProblem(page, 'debug_fix');
     await page.locator('#programming_language').selectOption('java');
 
     await page.locator('#problem_type').selectOption({ label: 'Refute: Find Counterexample' });
+    await expect(page.locator('#programming_language')).toHaveValue('java');
+
+    await page.locator('#problem_type').selectOption({ label: 'Multiple Choice Question' });
     await expect(page.locator('#programming_language')).toHaveCount(0);
 
     await page.locator('#problem_type').selectOption({ label: 'Debug and Fix Code' });
     await expect(page.locator('#programming_language')).toHaveValue('python');
   });
 
-  for (const type of ['probeable_code', 'probeable_spec', 'refute']) {
-    test(`${type} offers no language choice (Python only)`, async ({ page }) => {
-      await goToNewProblem(page, type);
-      // The form has loaded: the title field is there, the selector is not.
-      await expect(page.locator('#title')).toBeVisible();
-      await expect(page.locator('#programming_language')).toHaveCount(0);
-      await expect(page.locator('#signature_rendered')).toHaveCount(0);
+  test('mcq offers no language choice (no code to run)', async ({ page }) => {
+    await goToNewProblem(page, 'mcq');
+    // The form has loaded: the title field is there, the selector is not.
+    await expect(page.locator('#title')).toBeVisible();
+    await expect(page.locator('#programming_language')).toHaveCount(0);
+    await expect(page.locator('#signature_rendered')).toHaveCount(0);
+  });
+
+  test('author a Java Probeable Code problem, which can then be probed', async ({ page }) => {
+    test.setTimeout(90_000);
+    const title = uniqueTitle('E2E Java Probeable');
+
+    await goToNewProblem(page, 'probeable_code');
+    await page.locator('#programming_language').selectOption('java');
+    await fillBasicInfo(page, { title, description: 'Discover the method' });
+
+    await page.locator('#function_signature').fill('triple');
+    await page.getByRole('button', { name: '+ Add parameter' }).click();
+    await page.getByRole('textbox', { name: 'Name of parameter 1' }).fill('x');
+    await page.getByRole('combobox', { name: 'Type of parameter 1' }).selectOption('int');
+    await page.locator('#signature_return_type').selectOption('int');
+    await expect(page.locator('#signature_rendered')).toHaveValue(
+      'public static int triple(int x)',
+    );
+    await setAce(page, 0, JAVA_REFERENCE);
+
+    await page.getByRole('button', { name: '+ Add Test' }).click();
+    const params = page.locator('.test-case').last().locator('.param-input');
+    await expect(params).toHaveCount(2);
+    await params.nth(0).fill('4');
+    await params.nth(1).fill('12');
+
+    const saveResponse = page.waitForResponse(
+      (resp) => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: /save/i }).click();
+    const response = await saveResponse;
+    const body = await response.json();
+    expect(response.status(), JSON.stringify(body)).toBe(201);
+    createdSlugs.push(body.slug);
+
+    const data = await verifyProblemExists(page, body.slug);
+    expect(data.problem_type).toBe('probeable_code');
+    expect(data.programming_language).toBe('java');
+    expect(data.function_signature).toBe('def triple(x: int) -> int:');
+
+    // The saved problem's oracle compiles and answers.
+    const probed = await apiAs(page, 'instructor', 'POST', `/api/problems/${body.slug}/probe/`, {
+      input: { x: 5 },
     });
-  }
+    expect(probed.status, JSON.stringify(probed.data)).toBe(200);
+    expect(probed.data).toMatchObject({ success: true, result: 15, error: null });
+  });
+
+  test('a Java Refute problem saves once its predicate is Python and its reference compiles', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await goToNewProblem(page, 'refute');
+    await page.locator('#programming_language').selectOption('java');
+    await fillBasicInfo(page, {
+      title: uniqueTitle('E2E Java Refute'),
+      description: 'Find a counterexample',
+    });
+    await page.getByPlaceholder(/always returns a positive/i).fill('triple is always larger');
+    const predicate = page.getByPlaceholder(/result > 0/i);
+    await predicate.fill('result > x && x < 100');
+
+    await page.locator('#function_signature').fill('triple');
+    await page.getByRole('button', { name: '+ Add parameter' }).click();
+    await page.getByRole('textbox', { name: 'Name of parameter 1' }).fill('x');
+    await page.getByRole('combobox', { name: 'Type of parameter 1' }).selectOption('int');
+    await page.locator('#signature_return_type').selectOption('int');
+    await setAce(page, 0, JAVA_REFERENCE);
+
+    const save = async () => {
+      const saveResponse = page.waitForResponse(
+        (resp) => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
+      );
+      await page.getByRole('button', { name: /save/i }).click();
+      return saveResponse;
+    };
+    const refused = await save();
+    expect(refused.status()).toBe(400);
+    expect(JSON.stringify(await refused.json())).toContain('must be a Python expression');
+
+    // Refute has no Test All Cases, so saving compiles the reference solution.
+    await predicate.fill('result > x and x < 100');
+    await setAce(page, 0, JAVA_REFERENCE.replace(';', ''));
+    const broken = await save();
+    expect(broken.status()).toBe(400);
+    expect(JSON.stringify(await broken.json())).toContain("';' expected");
+    await expect(page.getByText(/reference solution does not compile/i).first()).toBeVisible();
+
+    await setAce(page, 0, JAVA_REFERENCE);
+    const saved = await save();
+    const body = await saved.json();
+    expect(saved.status(), JSON.stringify(body)).toBe(201);
+    createdSlugs.push(body.slug);
+    expect((await verifyProblemExists(page, body.slug)).programming_language).toBe('java');
+  });
 });
