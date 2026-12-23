@@ -60,7 +60,7 @@ def _ensure_refute_problem(problem: Any) -> "RefuteProblem":
 _SIGNATURE_NAME_RE = re.compile(r"\s*(?:def\s+)?(\w+)\s*\(")
 
 
-def _function_name(refute: "RefuteProblem") -> str:
+def reference_function_name(refute: "RefuteProblem") -> str:
     """Name of the reference function to call.
 
     Java and C take the canonical signature's name. A Python signature may
@@ -274,7 +274,7 @@ class RefuteHandler(ActivityHandler):
         """Call the problem's function with the student's arguments."""
         return _safe_execute(
             refute.reference_solution,
-            _function_name(refute),
+            reference_function_name(refute),
             args,
             demo=demo,
             language=language_for(refute).key,
@@ -572,7 +572,7 @@ class RefuteHandler(ActivityHandler):
                 # Include claim and function info for frontend rendering
                 "claim_text": refute.claim_text,
                 "function_signature": refute.function_signature,
-                "function_name": _function_name(refute),
+                "function_name": reference_function_name(refute),
             },
             "input": {
                 "type": "json",

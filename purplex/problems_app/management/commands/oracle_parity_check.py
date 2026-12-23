@@ -15,12 +15,12 @@ Usage:
 """
 
 import json
-import re
 from collections.abc import Iterator
 from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError
 
+from purplex.problems_app.handlers.refute.handler import reference_function_name
 from purplex.problems_app.languages import DEFAULT_LANGUAGE
 from purplex.problems_app.languages.signature import parse_function_signature
 from purplex.problems_app.models import (
@@ -32,9 +32,6 @@ from purplex.problems_app.services.oracle_service import (
     oracle_limits,
     run_python_oracle,
 )
-
-# Refute signatures may leave out "def".
-_SIGNATURE_NAME_RE = re.compile(r"\s*(?:def\s+)?(\w+)\s*\(")
 
 
 def canonical(value: Any) -> Any:
@@ -104,8 +101,12 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(summary))
 
     def _same(self, problem: Any, call: dict[str, Any], limits: dict) -> bool:
-        match = _SIGNATURE_NAME_RE.match(problem.function_signature)
-        name = getattr(problem, "function_name", "") or (match and match.group(1)) or ""
+        # The function students' probes and counterexamples call.
+        name = (
+            reference_function_name(problem)
+            if isinstance(problem, RefuteProblem)
+            else problem.function_name
+        )
         outcomes = {
             transport: run_python_oracle(
                 transport, problem.reference_solution, name, call, limits

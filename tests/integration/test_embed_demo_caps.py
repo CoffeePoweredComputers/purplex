@@ -376,7 +376,7 @@ ORACLE_SOURCE = "purplex.problems_app.services.oracle_sandbox.run_oracle_sandbox
 
 
 class TestRefuteDemoPool:
-    """Refute runs the instructor's function in-process (oracle sandbox) for
+    """Refute calls the instructor's function (OracleService) in the request for
     both its test step and its submission: demo visitors' runs use the demo
     pool, and their tests count against the demo probe caps."""
 

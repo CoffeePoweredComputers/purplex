@@ -771,6 +771,13 @@ class Command(BaseCommand):
         #   p=2  e2e-java-prompt-1    maxOf, function table
         #   p=3  e2e-c-debugfix-1     sumArray, loop starts at 1
         #   p=4  e2e-c-eipl-1         countZeros
+        #   p=5  e2e-java-probeable-code-1  repeatWord, probe then code
+        #   p=6  e2e-c-probeable-code-1     countAbove, probe then code
+        #   p=7  e2e-java-probeable-spec-1  isMultiple, probe then explain
+        #   p=8  e2e-c-probeable-spec-1     largestOf, probe then explain
+        #   p=9  e2e-java-refute-1          doubled, claim result > n
+        #   p=10 e2e-c-refute-1             lastOf, claim result is the largest
+        #   p=11 e2e-python-refute-1        halve, the same flow in Python
         # ------------------------------------------------------------------
         self._seed_compiled_languages(course, admin, now)
 
@@ -924,7 +931,7 @@ class Command(BaseCommand):
                 "\nE2E seed data ready!\n"
                 f"  Categories: 2\n"
                 f"  Problems: {len(all_problems)} (7 by instructor + 4 by admin)"
-                " + 7 probeable workflow problems\n"
+                " + 8 probeable workflow problems + 12 language problems\n"
                 f"  Problem Sets: 6 (4 assigned to CS101-2024, 2 unassigned)\n"
                 f"  CourseProblemSet linkages: 4\n"
                 f"  Hints: 3 (variable_fade, subgoal_highlight, suggested_trace)\n"
@@ -1161,7 +1168,8 @@ class Command(BaseCommand):
         self._report("CourseProblemSet", "e2e-probeable -> CS101-2024", created)
 
     def _seed_compiled_languages(self, course, owner, now):
-        """Seed the e2e-languages problem set: Java and C problems.
+        """Seed the e2e-languages problem set: Java and C problems, and one
+        Python Refute problem (the other Python types have open sets already).
 
         Owned by ``admin``, not ``instructor``: the instructor's problem list
         is paginated (25 per page, newest first) and specs expect the oldest
@@ -1177,9 +1185,12 @@ class Command(BaseCommand):
             CourseProblemSet,
             DebugFixProblem,
             EiplProblem,
+            ProbeableCodeProblem,
+            ProbeableSpecProblem,
             ProblemSet,
             ProblemSetMembership,
             PromptProblem,
+            RefuteProblem,
             TestCase,
         )
 
@@ -1337,6 +1348,161 @@ class Command(BaseCommand):
                     ([[4, 5]], 0, True),
                     ([[]], 0, False),
                 ],
+            ),
+            (
+                ProbeableCodeProblem,
+                "e2e-java-probeable-code-1",
+                {
+                    "title": "E2E Java: Probe repeatWord",
+                    "description": "Discover what this method does, then write it.",
+                    "programming_language": "java",
+                    "function_signature": (
+                        "def repeatWord(word: str, times: int) -> str"
+                    ),
+                    "function_name": "repeatWord",
+                    "reference_solution": (
+                        "public static String repeatWord(String word, int times) {\n"
+                        "    return word.repeat(Math.max(0, times));\n"
+                        "}"
+                    ),
+                    "show_function_signature": True,
+                    "probe_mode": "explore",
+                },
+                [
+                    (["ab", 2], "abab", True),
+                    (["x", 0], "", True),
+                    (["x", -1], "", False),
+                ],
+            ),
+            (
+                ProbeableCodeProblem,
+                "e2e-c-probeable-code-1",
+                {
+                    "title": "E2E C: Probe countAbove",
+                    "description": "Discover what this function does, then write it.",
+                    "programming_language": "c",
+                    "function_signature": (
+                        "def countAbove(nums: list[int], limit: int) -> int"
+                    ),
+                    "function_name": "countAbove",
+                    "reference_solution": (
+                        "int countAbove(const int* nums, int nums_len, int limit) {\n"
+                        "    int count = 0;\n"
+                        "    for (int i = 0; i < nums_len; i++) {\n"
+                        "        if (nums[i] > limit) {\n"
+                        "            count++;\n"
+                        "        }\n"
+                        "    }\n"
+                        "    return count;\n"
+                        "}"
+                    ),
+                    "show_function_signature": True,
+                    "probe_mode": "explore",
+                },
+                [
+                    ([[1, 5, 9], 4], 2, True),
+                    ([[4, 4], 4], 0, True),
+                    ([[], 0], 0, False),
+                ],
+            ),
+            (
+                ProbeableSpecProblem,
+                "e2e-java-probeable-spec-1",
+                {
+                    "title": "E2E Java: Explain isMultiple",
+                    "description": "Discover what this method does, then explain it.",
+                    "programming_language": "java",
+                    "function_signature": "def isMultiple(n: int, of: int) -> bool",
+                    "function_name": "isMultiple",
+                    "reference_solution": (
+                        "public static boolean isMultiple(int n, int of) {\n"
+                        "    return of != 0 && n % of == 0;\n"
+                        "}"
+                    ),
+                    "show_function_signature": True,
+                    "probe_mode": "explore",
+                    "segmentation_config": {"enabled": False},
+                },
+                [([6, 3], True, True), ([7, 3], False, True), ([7, 0], False, False)],
+            ),
+            (
+                ProbeableSpecProblem,
+                "e2e-c-probeable-spec-1",
+                {
+                    "title": "E2E C: Explain largestOf",
+                    "description": "Discover what this function does, then explain it.",
+                    "programming_language": "c",
+                    "function_signature": "def largestOf(nums: list[int]) -> int",
+                    "function_name": "largestOf",
+                    "reference_solution": (
+                        "int largestOf(const int* nums, int nums_len) {\n"
+                        "    int best = nums_len > 0 ? nums[0] : 0;\n"
+                        "    for (int i = 1; i < nums_len; i++) {\n"
+                        "        if (nums[i] > best) {\n"
+                        "            best = nums[i];\n"
+                        "        }\n"
+                        "    }\n"
+                        "    return best;\n"
+                        "}"
+                    ),
+                    "show_function_signature": True,
+                    "probe_mode": "explore",
+                    "segmentation_config": {"enabled": False},
+                },
+                [([[3, 8, 5]], 8, True), ([[-2, -7]], -2, True), ([[]], 0, False)],
+            ),
+            (
+                RefuteProblem,
+                "e2e-java-refute-1",
+                {
+                    "title": "E2E Java: Refute doubled",
+                    "question_text": "Find an input that disproves the claim below.",
+                    "claim_text": "doubled always returns a larger number",
+                    "claim_predicate": "result > n",
+                    "programming_language": "java",
+                    "function_signature": "def doubled(n: int) -> int",
+                    "reference_solution": (
+                        "public static int doubled(int n) {\n    return n * 2;\n}"
+                    ),
+                    "expected_counterexample": {"n": -1},
+                    "grading_mode": "deterministic",
+                },
+                [],
+            ),
+            (
+                RefuteProblem,
+                "e2e-c-refute-1",
+                {
+                    "title": "E2E C: Refute lastOf",
+                    "question_text": "Find an input that disproves the claim below.",
+                    "claim_text": "lastOf always returns the largest number",
+                    "claim_predicate": "len(nums) == 0 or result == max(nums)",
+                    "programming_language": "c",
+                    "function_signature": "def lastOf(nums: list[int]) -> int",
+                    "reference_solution": (
+                        "int lastOf(const int* nums, int nums_len) {\n"
+                        "    return nums_len > 0 ? nums[nums_len - 1] : 0;\n"
+                        "}"
+                    ),
+                    "expected_counterexample": {"nums": [2, 1]},
+                    "grading_mode": "deterministic",
+                },
+                [],
+            ),
+            (
+                RefuteProblem,
+                "e2e-python-refute-1",
+                {
+                    "title": "E2E Python: Refute halve",
+                    "question_text": "Find an input that disproves the claim below.",
+                    "claim_text": "halve always returns a smaller number",
+                    "claim_predicate": "result < n",
+                    "function_signature": "def halve(n: int) -> int",
+                    "reference_solution": "def halve(n):\n    return n // 2",
+                    "expected_counterexample": {"n": 0},
+                    "grading_mode": "deterministic",
+                },
+                [],
             ),
         ]
 

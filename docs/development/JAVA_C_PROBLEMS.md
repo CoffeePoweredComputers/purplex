@@ -126,8 +126,8 @@ input.
 
 **Compile cache.** The compiled reference solution and harness are kept in
 Redis for 7 days. The key is a hash of everything that affects the result
-(sandbox image, language, harness version, function name, signature, reference
-source), so an edited problem compiles again; entries are authenticated with an
+(sandbox image, language, generated harness, compiler command, function name,
+signature, reference source), so an edited problem compiles again; entries are authenticated with an
 HMAC. A missing, damaged or oversized entry only costs a compile.
 
 **`ORACLE_TRANSPORT`.** Where **Python** oracles run: `docker` (a pooled sandbox

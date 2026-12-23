@@ -95,7 +95,7 @@ COMPOSE_PROFILES=development docker-compose build web-dev celery-dev
 
 ### Oracle Calls (Probeable Code, Probeable Spec, Refute)
 
-Probes and counterexample tests call the instructor's reference solution inside the web request, not through Celery. `OracleService.call` (`problems_app/services/oracle_service.py`) is the only entry point, for all three languages; `tests/unit/test_oracle_entry_point.py` fails if another module starts an oracle. `ORACLE_TRANSPORT` chooses where Python oracles run (`docker` or `process`). See "Oracle calls" in `docs/development/JAVA_C_PROBLEMS.md`.
+Probes and counterexample tests call the instructor's reference solution inside the web request, not through Celery. `OracleService.call` (`problems_app/services/oracle_service.py`) is the only entry point, for all three languages; `tests/unit/test_oracle_architecture.py` fails if another module starts an oracle. `ORACLE_TRANSPORT` chooses where Python oracles run (`docker` or `process`). See "Oracle calls" in `docs/development/JAVA_C_PROBLEMS.md`.
 
 ### Frontend Structure (`purplex/client/`)
 

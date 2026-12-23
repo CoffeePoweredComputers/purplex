@@ -12,7 +12,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from purplex.problems_app.handlers import get_handler
-from purplex.problems_app.handlers.refute.handler import _function_name, _safe_execute
+from purplex.problems_app.handlers.refute.handler import (
+    _safe_execute,
+    reference_function_name,
+)
 from purplex.problems_app.models import RefuteProblem
 from purplex.problems_app.services.probe_service import (
     ProbeService,
@@ -406,4 +409,4 @@ class TestRefuteFunctionName:
     def test_name(self, signature, reference, language, name):
         problem = refute_problem(signature, language)
         problem.reference_solution = reference
-        assert _function_name(problem) == name
+        assert reference_function_name(problem) == name

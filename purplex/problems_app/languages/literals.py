@@ -15,6 +15,7 @@ own ``LiteralSyntax`` next to them. Pure module: no Django, no ORM.
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from .base import ValueType
@@ -65,6 +66,22 @@ def _describe(value: Any) -> str:
     return f"{type(value).__name__} {text}"
 
 
+def _float_of_int(value: int) -> float | None:
+    """The float a JSON integer stands for; None when it is not exactly one.
+
+    JavaScript writes a double from 2**53 up as its shortest digits padded
+    with zeros: 2.0**60 arrives as 1152921504606847000, which is not the
+    double's exact value but names no other double.
+    """
+    try:
+        converted = float(value)
+    except OverflowError:
+        return None
+    if int(converted) == value or Decimal(repr(converted)) == value:
+        return converted
+    return None
+
+
 def check_value(value_type: ValueType, value: Any) -> Any:
     """Check a JSON value against a declared type.
 
@@ -78,7 +95,7 @@ def check_value(value_type: ValueType, value: Any) -> Any:
 
     Raises:
         LiteralError: The value does not have the declared type, an int is
-            outside 32 bits, an int for a float is not exactly representable,
+            outside 32 bits, an int for a float is not a float's value,
             or the type is not one compiled languages support.
     """
     if value_type is ValueType.INT:
@@ -93,11 +110,8 @@ def check_value(value_type: ValueType, value: Any) -> Any:
         if type(value) is float:
             return value
         if type(value) is int:
-            try:
-                converted = float(value)
-            except OverflowError:
-                converted = None
-            if converted is None or int(converted) != value:
+            converted = _float_of_int(value)
+            if converted is None:
                 raise LiteralError(f"{value} cannot be represented exactly as a float")
             return converted
         raise LiteralError(f"expected a float, got {_describe(value)}")
