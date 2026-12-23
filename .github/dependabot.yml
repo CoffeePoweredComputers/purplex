@@ -68,3 +68,7 @@ updates:
       # (--python-version 3.11); move to a new Python minor deliberately.
       - dependency-name: "python"
         versions: [">=3.12"]
+      # The frontend build and CI (NODE_VERSION) require Node 22; move to a
+      # new Node major deliberately, in both places at once.
+      - dependency-name: "node"
+        versions: [">=23"]

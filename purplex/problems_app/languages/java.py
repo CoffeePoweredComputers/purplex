@@ -8,6 +8,10 @@ record as soon as the test finishes, so a timeout or crash later in the run
 does not lose the tests that already finished. Test inputs are written into
 ``Main.java`` as typed literals (``literals.py``); expected outputs never are.
 
+An oracle call (``build_oracle_job``) has its own ``Main.java``: it makes one
+call (``RunMode.CALL``) and reads the arguments at run time
+(``oracle_wire.py``), so it holds no input and depends on the signature only.
+
 Students and the LLM often write more than bare methods. The policy, applied
 the same way to student code, reference solutions and generated code:
 
@@ -26,21 +30,30 @@ Blanking keeps every newline, so compiler line numbers in ``Solution.java``
 are still the line numbers the student typed.
 """
 
-import json
 import math
 import re
 from itertools import pairwise
 from typing import Any
 
-from .base import Language, RunMode, SandboxJob, ValueType, register_language
+from .base import (
+    HIDDEN_SIGNATURE_MISMATCH,
+    ORACLE_RESULT_TOO_LARGE,
+    Language,
+    RunMode,
+    SandboxJob,
+    ValueType,
+    register_language,
+)
 from .literals import (
     JAVA_HARNESS_TYPE_NAMES,
     JAVA_LITERALS,
     JAVA_TYPE_NAMES,
     LiteralError,
     check_value,
+    display_string,
     render_literal,
 )
+from .oracle_wire import encode_arguments
 from .signature import parse_function_signature, parse_return_type, value_type
 
 _COMMENT_PREFIX = "//"
@@ -83,6 +96,13 @@ COMPILE_ARGV: tuple[str, ...] = (
     HARNESS_FILE,
 )
 RUN_ARGV: tuple[str, ...] = ("java", *JVM_FLAGS, "-cp", ".", "Main")
+# Without the JVM's explanation of a NullPointerException: students see the
+# message, and it names the reference solution's helpers, fields and variables.
+ORACLE_RUN_ARGV: tuple[str, ...] = (
+    "java",
+    "-XX:-ShowCodeDetailsInExceptionMessages",
+    *RUN_ARGV[1:],
+)
 
 # The sandbox result protocol, as defined in docker_execution_service (this
 # pure module cannot import it; a unit test keeps the copies equal).
@@ -278,8 +298,7 @@ def _format_value(value: Any) -> str:
             )
         return repr(value)
     if isinstance(value, str):
-        # JSON's escapes (\", \\, \n, \uXXXX, ...) are also Java's.
-        return json.dumps(value)
+        return display_string(value)
     if isinstance(value, (list, tuple)):
         return "{" + ", ".join(_format_value(item) for item in value) + "}"
     return repr(value)
@@ -558,7 +577,10 @@ _HARNESS_HEAD = r"""public final class Main {
         }
     }
 
-    // JSON string in ASCII: quote, backslash, control characters and
+"""
+
+# The rest of a Main.java: values as JSON text (constants MAX_RESULT and HEX).
+_JSON_METHODS = r"""    // JSON string in ASCII: quote, backslash, control characters and
     // everything from 0x7f up are written as four-digit hex escapes.
     private static void quote(java.lang.StringBuilder out, java.lang.String text) {
         out.append('"');
@@ -667,7 +689,9 @@ _HARNESS_HEAD = r"""public final class Main {
         return out.append(']').toString();
     }
 
-    public static void main(java.lang.String[] args) {
+"""
+
+_MAIN_METHOD = r"""    public static void main(java.lang.String[] args) {
         java.lang.Runtime.getRuntime().addShutdownHook(new java.lang.Thread(Main::emit));
 __CALLS__
         emit();
@@ -772,7 +796,8 @@ def _harness(
         )
         calls.append(_TEST_CALL.replace("__INDEX__", index_text))
     head = (
-        _HARNESS_HEAD.replace("__MARKER__", RESULT_MARKER)
+        (_HARNESS_HEAD + _JSON_METHODS + _MAIN_METHOD)
+        .replace("__MARKER__", RESULT_MARKER)
         .replace("__RECORD_MARKER__", RECORD_MARKER)
         .replace("__MAX_RESULT__", str(MAX_RESULT_BYTES))
         .replace("__MAX_ERROR__", str(MAX_ERROR_CHARS))
@@ -803,6 +828,210 @@ def _checked_harness(
     return harness
 
 
+# --- Oracle calls -----------------------------------------------------------------
+
+# Main.java for one call. Fully qualified names, and no backslash followed by
+# "u", for the reasons given at _HARNESS_HEAD. The record goes to file
+# descriptor 3, which the driver opens for this process.
+_ORACLE_HEAD = r"""public final class Main {
+    private static final int MAX_RESULT = __MAX_RESULT__;
+    private static final int MAX_ERROR = __MAX_ERROR__;
+    private static final char[] HEX = "0123456789abcdef".toCharArray();
+    private static byte[] input;
+    private static int next = 0;
+
+    private Main() {
+    }
+
+    private static void send(java.lang.String record) {
+        try (java.io.FileOutputStream out =
+                new java.io.FileOutputStream("/proc/self/fd/3")) {
+            out.write(record.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        } catch (java.io.IOException e) {
+            // Nothing else can carry the record.
+        }
+    }
+
+    private static java.lang.String errorRecord(java.lang.String type, java.lang.String text) {
+        java.lang.StringBuilder out = new java.lang.StringBuilder("{\"error\":");
+        quote(out, text.length() > MAX_ERROR ? text.substring(0, MAX_ERROR) : text);
+        out.append(",\"error_type\":");
+        quote(out, type);
+        return out.append('}').toString();
+    }
+
+    private static java.lang.String thrownRecord(java.lang.Throwable thrown) {
+        java.lang.String name = thrown.getClass().getName();
+        java.lang.String text = null;
+        try {
+            text = thrown.toString();
+        } catch (java.lang.Throwable ignored) {
+            // An exception whose toString throws.
+        }
+        int start = java.lang.Math.max(name.lastIndexOf('.'), name.lastIndexOf('$')) + 1;
+        return errorRecord(name.substring(start), text == null ? name : text);
+    }
+
+    private static java.lang.String valueRecord(java.lang.String json) {
+        if (json == null || json.length() > MAX_RESULT) {
+            return errorRecord("SerializationError", "__TOO_LARGE__");
+        }
+        return "{\"value\":" + json + "}";
+    }
+
+    // The next line of the input, without its newline.
+    private static java.lang.String token() {
+        int end = next;
+        while (input[end] != '\n') {
+            end++;
+        }
+        java.lang.String text = new java.lang.String(
+            input, next, end - next, java.nio.charset.StandardCharsets.US_ASCII);
+        next = end + 1;
+        return text;
+    }
+
+    private static int readInt() {
+        return java.lang.Integer.parseInt(token());
+    }
+
+    private static double readDouble() {
+        return java.lang.Double.longBitsToDouble(
+            java.lang.Long.parseUnsignedLong(token(), 16));
+    }
+
+    private static boolean readBoolean() {
+        return token().equals("1");
+    }
+
+    private static java.lang.String readString() {
+        java.lang.String hex = token();
+        byte[] bytes = new byte[hex.length() / 2];
+        for (int i = 0; i < bytes.length; i++) {
+            bytes[i] = (byte) java.lang.Integer.parseInt(hex.substring(2 * i, 2 * i + 2), 16);
+        }
+        return new java.lang.String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static int[] readInts() {
+        int[] items = new int[readInt()];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = readInt();
+        }
+        return items;
+    }
+
+    private static double[] readDoubles() {
+        double[] items = new double[readInt()];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = readDouble();
+        }
+        return items;
+    }
+
+    private static boolean[] readBooleans() {
+        boolean[] items = new boolean[readInt()];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = readBoolean();
+        }
+        return items;
+    }
+
+    private static java.lang.String[] readStrings() {
+        java.lang.String[] items = new java.lang.String[readInt()];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = readString();
+        }
+        return items;
+    }
+
+"""
+
+# halt skips shutdown hooks and threads the called code left running.
+_ORACLE_MAIN = r"""    private static java.lang.String call() {
+__READS__
+        try {
+            __TYPE__ result = Solution.__NAME__(__ARGS__);
+            return valueRecord(json(result));
+        } catch (java.lang.Throwable thrown) {
+            return thrownRecord(thrown);
+        }
+    }
+
+    public static void main(java.lang.String[] args) {
+        java.lang.String record;
+        try {
+            input = java.lang.System.in.readAllBytes();
+            record = call();
+        } catch (java.lang.OutOfMemoryError full) {
+            // Thrown again while the record of the first one was written.
+            record = errorRecord("OutOfMemoryError", "java.lang.OutOfMemoryError");
+        } catch (java.lang.Throwable broken) {
+            record = errorRecord("SandboxError", "The arguments could not be read");
+        }
+        send(record);
+        java.lang.Runtime.getRuntime().halt(0);
+    }
+}
+"""
+
+_READERS: dict[ValueType, str] = {
+    ValueType.INT: "readInt()",
+    ValueType.FLOAT: "readDouble()",
+    ValueType.BOOL: "readBoolean()",
+    ValueType.STR: "readString()",
+    ValueType.LIST_OF_INT: "readInts()",
+    ValueType.LIST_OF_FLOAT: "readDoubles()",
+    ValueType.LIST_OF_BOOL: "readBooleans()",
+    ValueType.LIST_OF_STR: "readStrings()",
+}
+
+
+def _oracle_harness(
+    function_name: str, params: list[tuple[str, ValueType]], returns: ValueType
+) -> str:
+    """Main.java for one call whose arguments are read at run time."""
+    reads = "\n".join(
+        f"        {JAVA_HARNESS_TYPE_NAMES[kind]} arg{position} = {_READERS[kind]};"
+        for position, (_, kind) in enumerate(params)
+    )
+    return (
+        (_ORACLE_HEAD + _JSON_METHODS + _ORACLE_MAIN)
+        .replace("__MAX_RESULT__", str(MAX_RESULT_BYTES))
+        .replace("__MAX_ERROR__", str(MAX_ERROR_CHARS))
+        .replace("__TOO_LARGE__", ORACLE_RESULT_TOO_LARGE)
+        .replace("__READS__", reads)
+        .replace("__TYPE__", JAVA_HARNESS_TYPE_NAMES[returns])
+        .replace("__NAME__", function_name)
+        .replace("__ARGS__", ", ".join(f"arg{i}" for i in range(len(params))))
+    )
+
+
+def _build_oracle_job(code: str, function_name: str, signature: str) -> SandboxJob:
+    """The Java job for one oracle call (``Language.build_oracle_job``).
+
+    Raises:
+        ValueError: The function name or signature is not usable in Java.
+    """
+    if not _is_identifier(function_name):
+        raise ValueError(f"{function_name!r} cannot be used as a Java method name")
+    _, params, returns = _parse(signature)
+    return SandboxJob(
+        student_file=STUDENT_FILE,
+        student_source=_solution_source(code),
+        harness_file=HARNESS_FILE,
+        harness_source=_oracle_harness(function_name, params, returns),
+        compile_argv=COMPILE_ARGV,
+        run_argv=ORACLE_RUN_ARGV,
+        mode=RunMode.CALL,
+    )
+
+
+def _encode_oracle_args(signature: str, args: dict[str, Any]) -> str:
+    _, params, _ = _parse(signature)
+    return encode_arguments(params, args)
+
+
 def _build_sandbox_job(
     code: str, function_name: str, signature: str, all_inputs: list[list]
 ) -> SandboxJob:
@@ -827,7 +1056,9 @@ def _build_sandbox_job(
     )
 
 
-def _explain_compile_error(message: str, signature: str) -> str:
+def _explain_compile_error(
+    message: str, signature: str, *, reveal_signature: bool = True
+) -> str:
     """Make javac errors in the generated harness readable.
 
     An error in Main.java means the student's method does not fit the
@@ -838,6 +1069,9 @@ def _explain_compile_error(message: str, signature: str) -> str:
     hidden tests included. Errors in Solution.java are the student's own and
     are kept as they are. A class-file limit hit in Main.java ("code too
     large") is the test inputs' fault, not the student's, and says so.
+
+    Without ``reveal_signature`` nothing the harness's errors say is kept:
+    they state the declared types.
     """
     lines = message.splitlines()
     if not any(_harness_diagnostic(line) for line in lines):
@@ -866,6 +1100,8 @@ def _explain_compile_error(message: str, signature: str) -> str:
     kept: list[str] = []
     seen: set[tuple[str, ...]] = set()
     for in_harness, block in blocks:
+        if in_harness and not reveal_signature:
+            continue
         if in_harness:
             if tuple(block) in seen:
                 continue
@@ -875,12 +1111,19 @@ def _explain_compile_error(message: str, signature: str) -> str:
         expected = _render_signature(signature)
     except ValueError:
         expected = signature
-    header = f"Your function must have the signature {expected}"
-    if any(
-        in_harness and _NON_STATIC_RE.match(block[0]) for in_harness, block in blocks
-    ):
-        header += "\nThe method must be static: add the static keyword to it"
-    return header + "\n" + "\n".join(kept)
+    not_static = [
+        _NON_STATIC_RE.match(block[0]) is not None
+        for in_harness, block in blocks
+        if in_harness
+    ]
+    headers = []
+    if reveal_signature:
+        headers.append(f"Your function must have the signature {expected}")
+    elif not all(not_static):
+        headers.append(HIDDEN_SIGNATURE_MISMATCH)
+    if any(not_static):
+        headers.append("The method must be static: add the static keyword to it")
+    return "\n".join(headers + kept)
 
 
 def _check_problem(
@@ -967,5 +1210,7 @@ JAVA = register_language(
         build_sandbox_job=_build_sandbox_job,
         explain_compile_error=_explain_compile_error,
         check_problem=_check_problem,
+        build_oracle_job=_build_oracle_job,
+        encode_oracle_args=_encode_oracle_args,
     )
 )

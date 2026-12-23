@@ -49,7 +49,10 @@
     },
     "probeableCode": {
       "sectionLabel": "Function behavior కనుక్కొని, దాని implementation ని మళ్ళీ రాయండి",
-      "instructions": "Function ఏం చేస్తుందో తెలుసుకోవడానికి మీకు నచ్చిన inputs try చేయండి, తర్వాత అదే పని చేసే code రాయండి."
+      "instructions": "Function ఏం చేస్తుందో తెలుసుకోవడానికి మీకు నచ్చిన inputs try చేయండి, తర్వాత అదే పని చేసే code రాయండి.",
+      "typesHidden": "Types దాచబడ్డాయి: probe చేసి ప్రతి parameter మరియు result యొక్క type కనుక్కోండి, ఎందుకంటే మీ code లో వాటిని declare చేయాలి.",
+      "typesHiddenC": "మీ function ఒక array యొక్క length ని ఆ array తర్వాత వెంటనే int గా తీసుకుంటుంది, return చేసిన array తన length ని చివరి parameter int* out_len లో ఉంచుతుంది.",
+      "starterComment": "మీ code ఇక్కడ రాయండి"
     },
     "probeableSpec": {
       "sectionLabel": "Specification ని కనుక్కొని మెరుగుపరచండి",
@@ -89,13 +92,16 @@
       "invalidType": {
         "int": "Integer అయి ఉండాలి (ఉదా. 5)",
         "intRange": "Integer మరీ పెద్దగా ఉంది (గరిష్ఠంగా 15 అంకెలు)",
+        "int32Range": "-2147483648, 2147483647 మధ్య ఉండాలి",
         "float": "సంఖ్య అయి ఉండాలి (ఉదా. 1.5)",
         "bool": "true లేదా false అయి ఉండాలి",
         "list": "list అయి ఉండాలి, ఉదా. [1, 2, 3]",
+        "array": "array అయి ఉండాలి, ఉదా. {example}",
+        "arrayItems": "ప్రతి item {kind} అయి ఉండాలి, ఉదా. {example}",
         "listItems": "ప్రతి item {kind} అయి ఉండాలి",
         "dict": "dict అయి ఉండాలి, ఉదా. {'{'}\"a\": 1{'}'}",
         "dictItems": "Keys {key}, values {value} అయి ఉండాలి",
-        "literal": "Valid Python value కాదు"
+        "literal": "Valid {language} value కాదు"
       }
     },
     "refute": {
@@ -105,7 +111,8 @@
       "disproves": "✓ తప్పని నిరూపిస్తుంది",
       "claimHolds": "claim నిలుస్తుంది",
       "submitCounterexample": "{call} ని counterexample గా submit చేయండి",
-      "keepTrying": "ప్రయత్నిస్తూ ఉండండి! Claim ని తప్పు చేసే input ని కనుక్కోండి."
+      "keepTrying": "ప్రయత్నిస్తూ ఉండండి! Claim ని తప్పు చేసే input ని కనుక్కోండి.",
+      "argAriaLabel": "{name} కోసం value ఇవ్వండి (type: {type})"
     },
     "activity": {
       "unknownType": "తెలియని activity type: {type}",

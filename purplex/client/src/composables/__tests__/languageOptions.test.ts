@@ -47,8 +47,8 @@ describe('languageOptionsForProblemType', () => {
 
   it('offers only Python for Python-only types', async () => {
     await serve(LANGUAGE_METADATA)
-    expect(keys('refute')).toEqual(['python'])
-    expect(keys('refute', 'python')).toEqual(['python'])
+    expect(keys('mcq')).toEqual(['python'])
+    expect(keys('mcq', 'python')).toEqual(['python'])
   })
 
   it('offers only Python when no other language is enabled', async () => {

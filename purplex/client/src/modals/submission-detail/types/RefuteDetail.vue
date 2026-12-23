@@ -18,7 +18,7 @@
       <h4 class="section-label">
         {{ $t('admin.submissions.detail.functionSignature') }}
       </h4>
-      <code class="signature-box">{{ typeData.function_signature }}</code>
+      <code class="signature-box">{{ signatureForDisplay(typeData.function_signature, submission.programming_language) }}</code>
     </div>
 
     <!-- Student's input (counterexample) -->
@@ -27,7 +27,7 @@
         {{ $t('admin.submissions.detail.studentsCounterexampleInput') }}
       </h4>
       <div class="input-box">
-        <code>{{ submission.raw_input }}</code>
+        <code>{{ counterexample }}</code>
       </div>
     </div>
 
@@ -44,12 +44,34 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
+import { loadProgrammingLanguages } from '../../../composables/useProgrammingLanguages';
+import { callForDisplay, signatureForDisplay } from '../../../utils/signatureForm';
+import { isPythonLanguage } from '../../../utils/valueFormat';
 import type { RefuteTypeData } from '@/types';
 
-defineProps<{
+const props = defineProps<{
   typeData: RefuteTypeData;
-  submission: { raw_input?: string; is_correct?: boolean };
+  submission: { raw_input?: string; is_correct?: boolean; programming_language?: string | null };
 }>();
+
+// The signature is rendered from the language metadata
+void loadProgrammingLanguages();
+
+/** The submitted arguments: the JSON as sent for Python, a call in Java and C. */
+const counterexample = computed(() => {
+  const raw = props.submission.raw_input ?? '';
+  const language = props.submission.programming_language;
+  if (isPythonLanguage(language)) {return raw;}
+  try {
+    const input: unknown = JSON.parse(raw);
+    return input && typeof input === 'object' && !Array.isArray(input)
+      ? callForDisplay(input as Record<string, unknown>, props.typeData.function_signature, language)
+      : raw;
+  } catch {
+    return raw;
+  }
+});
 </script>
 
 <style scoped>

@@ -31,6 +31,7 @@
       :cached-result="cachedResult"
       :format-function-call="formatFunctionCall"
       :format-output="formatOutput"
+      :language="problem?.programming_language"
       @execute-probe="executeProbe"
       @update-args="setArgsLine"
     />

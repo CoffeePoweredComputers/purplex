@@ -52,6 +52,8 @@ class ProbeableSpecHandler(ActivityHandler):
     # One version, graded and shown like probeable_code's student code.
     variation_count = 1
 
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
+
     @property
     def type_name(self) -> str:
         return "probeable_spec"

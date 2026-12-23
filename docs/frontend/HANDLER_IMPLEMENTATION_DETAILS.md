@@ -369,7 +369,7 @@ from purplex.problems_app.handlers import (
 - Students find input that disproves a claim about a function
 - Executes function with student input to check claim
 - Uses `claim_predicate` for evaluation (with legacy pattern matching fallback)
-- **Sync processing** (restricted in-process execution)
+- **Sync processing** (one `OracleService.call` in the request)
 
 ## Pipeline Integration
 

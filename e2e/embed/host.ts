@@ -33,6 +33,10 @@ export const EMBEDS = {
   debugfix: 'e2e-debugfix',
   cDebugfix: 'e2e-c-debugfix',
   probeable: 'e2e-probeable',
+  probeableSpec: 'e2e-probeable-spec',
+  refute: 'e2e-refute',
+  javaProbeable: 'e2e-java-probeable',
+  cRefute: 'e2e-c-refute',
   inactive: 'e2e-inactive',
   mcq: 'e2e-mcq',
   javaPrompt: 'e2e-java-prompt',
@@ -132,7 +136,9 @@ export async function startEmbed(frame: Frame): Promise<void> {
   });
   await frame.getByRole('button', { name: 'Start' }).click();
   await expect(frame.locator('.embed-problem')).toBeVisible({ timeout: 15_000 });
-  await expect(frame.locator('#submitButton')).toBeVisible();
+  // Refute offers its Submit only once a counterexample was found: there the
+  // Test button is what shows the problem is ready.
+  await expect(frame.locator('#submitButton, .refute-input .test-btn')).toBeVisible();
 }
 
 /** What the host page has recorded so far. */

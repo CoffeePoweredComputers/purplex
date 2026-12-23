@@ -26,9 +26,11 @@
             v-model="inputs[param.name]"
             type="text"
             class="param-input"
-            :placeholder="param.type"
+            :placeholder="typeLabel(param.type)"
             :disabled="testing || disabled"
-            :aria-label="`Enter value for ${param.name} (type: ${param.type})`"
+            :aria-label="$t('problems.refute.argAriaLabel', { name: param.name, type: typeLabel(param.type) })"
+            :aria-invalid="inputErrors[param.name] ? 'true' : undefined"
+            :aria-describedby="inputErrors[param.name] ? `param-error-${param.name}` : undefined"
             @keydown.enter="!testing && hasValidInputs && testInput()"
           >
         </template>
@@ -37,14 +39,27 @@
         <span
           class="fn-result"
           :class="{
-            'has-result': lastResult !== null,
+            'has-result': currentAttempt,
             'result-flash': showResultFlash,
-            'is-disproven': lastDisproven
+            'is-disproven': currentAttempt?.disproven
           }"
         >
-          {{ lastResult !== null ? formatOutput(lastResult) : '?' }}
+          {{ currentAttempt ? formatOutput(currentAttempt.result) : '?' }}
         </span>
       </div>
+
+      <ul
+        class="param-errors"
+        aria-live="polite"
+      >
+        <li
+          v-for="(message, name) in inputErrors"
+          :id="`param-error-${name}`"
+          :key="name"
+        >
+          {{ name }}: {{ message }}
+        </li>
+      </ul>
 
       <button
         class="test-btn"
@@ -103,7 +118,7 @@
       @click="submitCounterexample"
     >
       <span v-if="!disabled">
-        {{ $t('problems.refute.submitCounterexample', { call: formatCall(counterexample!) }) }}
+        {{ $t('problems.refute.submitCounterexample', { call: formatCall(counterexample!.input) }) }}
       </span>
       <div
         v-else
@@ -135,14 +150,13 @@
  * Uses function-call style interface similar to ProbePanel.
  */
 import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import axios from 'axios'
-import type { ActivityProblem } from '../types'
+import type { ActivityProblem, ProbeParameter } from '../types'
+import { signatureTypeLabel } from '../../../utils/signatureForm'
+import { formatCall as formatLanguageCall, formatValue, isPythonLanguage } from '../../../utils/valueFormat'
+import { describeInputErrors, parseInputs, parseSignatureParams, stableStringify } from './shared/probeArgs'
 import { log } from '@/utils/logger'
-
-interface FunctionParam {
-  name: string
-  type: string
-}
 
 interface TestAttempt {
   input: Record<string, unknown>
@@ -166,6 +180,8 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
   (e: 'submit'): void
 }>()
+
+const { t } = useI18n()
 
 // State
 const inputs = reactive<Record<string, string>>({})
@@ -196,10 +212,13 @@ const functionName = computed(() =>
   extractFunctionName(functionSignature.value)
 )
 
-const parameters = computed<FunctionParam[]>(() => {
-  const params = inputConfig.value.parameters as FunctionParam[] | undefined
+// Programming language of the values (Python when absent)
+const language = computed(() => props.problem.programming_language ?? null)
+
+const parameters = computed<ProbeParameter[]>(() => {
+  const params = inputConfig.value.parameters as ProbeParameter[] | undefined
   if (params && params.length > 0) {return params}
-  return parseParameters(functionSignature.value)
+  return parseSignatureParams(functionSignature.value)
 })
 
 // Initialize inputs for each parameter
@@ -212,21 +231,24 @@ watch(parameters, (params) => {
 }, { immediate: true })
 
 // Computed
+const parsedInputs = computed(() => parseInputs(parameters.value, inputs, language.value))
+
+const inputErrors = computed(() => describeInputErrors(parsedInputs.value.errors, language.value, t))
+
 const hasValidInputs = computed(() => {
-  return parameters.value.every(p => {
+  const allFilled = parameters.value.every(p => {
     const val = inputs[p.name]?.trim()
     return val && val.length > 0
   })
+  return allFilled && Object.keys(parsedInputs.value.errors).length === 0
 })
 
-const lastResult = computed(() => {
-  if (attempts.value.length === 0) {return null}
-  return attempts.value[0].result
-})
-
-const lastDisproven = computed(() => {
-  if (attempts.value.length === 0) {return false}
-  return attempts.value[0].disproven
+// The attempt with the arguments now in the call: once they are edited, the
+// result of the previous call is not theirs
+const currentAttempt = computed<TestAttempt | null>(() => {
+  if (!hasValidInputs.value) {return null}
+  const current = stableStringify(parsedInputs.value.values)
+  return attempts.value.find(a => stableStringify(a.input) === current) || null
 })
 
 const counterexample = computed<TestAttempt | null>(() => {
@@ -241,85 +263,13 @@ function extractFunctionName(signature: string): string {
   return match ? match[1] : 'f'
 }
 
-function parseParameters(signature: string): FunctionParam[] {
-  const match = signature.match(/\(([^)]*)\)/)
-  if (!match) {return []}
-
-  const paramsStr = match[1].trim()
-  if (!paramsStr) {return []}
-
-  return paramsStr.split(',').map(p => {
-    const parts = p.trim().split(':')
-    return {
-      name: parts[0].trim(),
-      type: parts[1]?.trim() || 'Any'
-    }
-  })
-}
-
-function parseInputValue(value: string, type: string): unknown {
-  const trimmed = value.trim()
-
-  // Handle common types
-  if (type.toLowerCase().includes('int')) {
-    const num = parseInt(trimmed, 10)
-    return isNaN(num) ? trimmed : num
-  }
-  if (type.toLowerCase().includes('float')) {
-    const num = parseFloat(trimmed)
-    return isNaN(num) ? trimmed : num
-  }
-  if (type.toLowerCase().includes('bool')) {
-    if (trimmed.toLowerCase() === 'true') {return true}
-    if (trimmed.toLowerCase() === 'false') {return false}
-    return trimmed
-  }
-  if (type.toLowerCase().includes('str')) {
-    // Remove quotes if present
-    if ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-        (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
-      return trimmed.slice(1, -1)
-    }
-    return trimmed
-  }
-  if (type.toLowerCase().includes('list') || trimmed.startsWith('[')) {
-    try {
-      return JSON.parse(trimmed)
-    } catch {
-      return trimmed
-    }
-  }
-  if (type.toLowerCase().includes('dict') || trimmed.startsWith('{')) {
-    try {
-      return JSON.parse(trimmed)
-    } catch {
-      return trimmed
-    }
-  }
-
-  // Try to parse as JSON, fallback to string
-  try {
-    return JSON.parse(trimmed)
-  } catch {
-    return trimmed
-  }
-}
-
-function buildInputArgs(): Record<string, unknown> {
-  const args: Record<string, unknown> = {}
-  parameters.value.forEach(p => {
-    args[p.name] = parseInputValue(inputs[p.name], p.type)
-  })
-  return args
-}
-
 async function testInput() {
   if (testing.value || !hasValidInputs.value) {return}
 
   testing.value = true
   testError.value = null
 
-  const inputArgs = buildInputArgs()
+  const inputArgs = { ...parsedInputs.value.values }
 
   try {
     const response = await axios.post(
@@ -376,7 +326,14 @@ function submitCounterexample() {
   emit('submit')
 }
 
+function typeLabel(type: string): string {
+  return isPythonLanguage(language.value) ? type : signatureTypeLabel(type, language.value as string)
+}
+
 function formatCall(input: Record<string, unknown>): string {
+  if (!isPythonLanguage(language.value)) {
+    return formatLanguageCall(functionName.value, parameters.value.map(p => input[p.name]), language.value)
+  }
   const args = parameters.value.map(p => {
     const val = input[p.name]
     return `${p.name}=${formatOutput(val)}`
@@ -385,6 +342,7 @@ function formatCall(input: Record<string, unknown>): string {
 }
 
 function formatOutput(value: unknown): string {
+  if (!isPythonLanguage(language.value)) {return formatValue(value, language.value)}
   if (value === null) {return 'None'}
   if (value === undefined) {return '?'}
   if (typeof value === 'string') {return `"${value}"`}
@@ -511,6 +469,7 @@ function formatOutput(value: unknown): string {
   color: var(--color-text-muted);
   font-style: italic;
   min-width: 40px;
+  overflow-wrap: anywhere;
   text-align: center;
   transition: all 0.3s ease;
 }
@@ -533,6 +492,20 @@ function formatOutput(value: unknown): string {
   0% { transform: scale(1); }
   30% { transform: scale(1.15); }
   100% { transform: scale(1); }
+}
+
+/* Per-parameter errors, as in ProbePanel */
+.param-errors {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--color-error);
+  font-size: var(--font-size-xs);
+  text-align: left;
+}
+
+.param-errors:not(:empty) {
+  margin-bottom: var(--spacing-xs);
 }
 
 /* Test Button */

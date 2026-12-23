@@ -17,6 +17,7 @@ from rest_framework.views import APIView
 from purplex.embed.services import demo_limits
 from purplex.embed.services.session_service import embed_scope_of
 from purplex.problems_app.handlers import get_handler
+from purplex.problems_app.languages import language_for
 from purplex.problems_app.repositories.problem_repository import ProblemRepository
 from purplex.problems_app.services.course_service import CourseService
 from purplex.problems_app.services.probe_service import (
@@ -413,7 +414,9 @@ class RefuteTestView(APIView):
 
         # Validate against function signature
         is_valid, error_msg = validate_probe_input(
-            problem.function_signature, test_input
+            problem.function_signature,
+            test_input,
+            language=language_for(problem).key,
         )
         if not is_valid:
             return Response(

@@ -11,6 +11,15 @@
     <p class="probe-instructions">
       {{ $t('problems.probeableCode.instructions') }}
     </p>
+    <p
+      v-if="typesHidden"
+      class="probe-instructions hidden-types-note"
+    >
+      {{ $t('problems.probeableCode.typesHidden') }}
+      <template v-if="problem.programming_language === 'c'">
+        {{ $t('problems.probeableCode.typesHiddenC') }}
+      </template>
+    </p>
 
     <!-- Probe Panel -->
     <ProbePanel
@@ -31,6 +40,7 @@
       :cached-result="cachedResult"
       :format-function-call="formatFunctionCall"
       :format-output="formatOutput"
+      :language="problem?.programming_language"
       @execute-probe="executeProbe"
       @update-args="setArgsLine"
     />
@@ -53,8 +63,7 @@
       <Editor
         ref="editorRef"
         v-model:value="inputValue"
-        lang="python"
-        mode="python"
+        :language="problem?.programming_language ?? 'python'"
         height="300px"
         width="100%"
         :show-gutter="true"
@@ -102,11 +111,13 @@
  * - Probe panel: Query the oracle (reference solution) with inputs
  * - Code editor: Write implementation that matches the discovered behavior
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Editor from '@/features/editor/Editor.vue'
 import ProbePanel from './shared/ProbePanel.vue'
+import { starterCode } from './shared/starterCode'
 import { useProbeState } from './shared/useProbeState'
+import { isPythonLanguage } from '../../../utils/valueFormat'
 import type { ActivityProblem } from '../types'
 
 interface Props {
@@ -139,6 +150,7 @@ const {
   probeHistory,
   argsLine,
   functionName,
+  functionSignature,
   parameters,
   canProbe,
   probeCountDisplay,
@@ -163,11 +175,30 @@ const sectionLabel = computed(() => {
 
 const placeholder = computed(() => props.problem?.input_config?.placeholder || '')
 
+// Java and C code has to declare the types that a hidden signature withholds
+const typesHidden = computed(() =>
+  !isPythonLanguage(props.problem?.programming_language) && !functionSignature.value
+)
+
 // Code editor logic
 const inputValue = computed({
   get: () => props.modelValue,
   set: (value: string) => emit('update:modelValue', value),
 })
+
+// Java and C start from the function with its declared types, which code in
+// those languages must match (Python starts empty). The rendered signature
+// needs the language metadata, so it may arrive after mount.
+const starter = computed(() => starterCode(props.problem, t))
+
+function insertStarter() {
+  if (!props.modelValue && starter.value) {
+    emit('update:modelValue', starter.value)
+  }
+}
+
+onMounted(insertStarter)
+watch([() => props.problem?.slug, starter], insertStarter)
 
 const isValid = computed(() => {
   const minLength = props.problem?.input_config?.min_length ?? 10
@@ -220,6 +251,10 @@ function handleSubmit() {
   font-size: var(--font-size-sm);
   line-height: 1.5;
   text-align: left;
+}
+
+.hidden-types-note {
+  color: var(--color-text-primary);
 }
 
 /* Divider between probe panel and editor */

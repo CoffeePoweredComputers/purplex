@@ -1,1 +1,9 @@
-{}
+{
+  "admin": {
+    "editors": {
+      "refute": {
+        "predicateLanguageNote": "Java, C problems లో కూడా claim predicate ఒక Python expression. Function result, arguments దానికి Python values గా అందుతాయి: true అంటే True, array అంటే list."
+      }
+    }
+  }
+}
