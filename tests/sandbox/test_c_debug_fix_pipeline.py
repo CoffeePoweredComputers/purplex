@@ -111,6 +111,7 @@ def rows(result):
 
 class TestCDebugFixPipeline:
     def test_correct_fix(self, submit):
+        pytest.fail("TEMPORARY: proves that this job gates Test Summary")
         result, submission = submit(CORRECT_FIX)
 
         assert result["score"] == 100
