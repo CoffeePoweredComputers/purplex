@@ -96,6 +96,30 @@ class TestStudentPayloads:
         assert response.json()["error"] == f"Parameter 'xs' must be {kind}"
 
 
+class TestOracleErrors:
+    def test_the_exception_text_is_shown_and_the_source_is_not(
+        self, authenticated_client, factory
+    ):
+        problem = factory(
+            function_signature=SIGNATURE,
+            function_name="f",
+            reference_solution=(
+                "def f(xs, label):\n    zq_marker = label\n    return xs[5]"
+            ),
+            show_function_signature=False,
+            is_active=True,
+        )
+        response = authenticated_client.post(
+            f"/api/problems/{problem.slug}/probe/",
+            {"input": {"xs": [1], "label": "a"}},
+            format="json",
+        )
+        assert response.status_code == 200
+        assert response.json()["success"] is False
+        assert response.json()["error"] == "list index out of range"
+        assert "zq_marker" not in response.content.decode()
+
+
 class TestSavingTheRetiredKey:
     """Older clients and imports still send the key: accepted and ignored."""
 

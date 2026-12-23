@@ -327,7 +327,7 @@ class TestStudentEndpoints:
 
 @probeable_types
 class TestProbeEndpoints:
-    """Probe replies must not send the reference solution."""
+    """Probe replies must not name the types of a hidden signature."""
 
     @pytest.fixture(autouse=True)
     def _no_limits(self, settings):
@@ -353,12 +353,11 @@ class TestProbeEndpoints:
             response.content.decode(), CASES[problem_type], "probe_oracle"
         )
 
-    def test_failing_oracle_sends_its_message_only(self, world, problem_type):
-        """The exception's text is the function's behaviour; its source is not."""
+    def test_failing_oracle_hides_its_error(self, world, problem_type):
+        """An exception raised by the reference solution can quote it."""
         world.problem.reference_solution = (
             "def target(alpha):\n"
-            f"    {SOLUTION_MARKER} = alpha\n"
-            "    raise ValueError('alpha is out of range')"
+            f"    raise TypeError('{SOLUTION_MARKER} needs complex, not int')"
         )
         world.problem.save()
         response = world.client.post(
@@ -368,10 +367,23 @@ class TestProbeEndpoints:
         )
         assert response.status_code == 200
         assert response.json()["success"] is False
-        assert response.json()["error"] == "alpha is out of range"
         assert_no_hidden_field(
             response.content.decode(), CASES[problem_type], "probe_oracle"
         )
+
+
+@probeable_types
+class TestShownSignature:
+    def test_detail_sends_a_signature_the_instructor_shows(self, user, problem_type):
+        problem = CASES[problem_type].build()
+        problem.show_function_signature = True
+        problem.save()
+        problem_set = ProblemSetMembershipFactory(problem=problem).problem_set
+        client = APIClient()
+        client.force_authenticate(user=user)
+        payload = detail_payload(World(client, problem, problem_set, None))
+        assert payload["function_signature"] == SIGNATURE
+        assert payload["reference_solution"] is None
 
 
 class TestDetailSendsNoOtherAnswer:
