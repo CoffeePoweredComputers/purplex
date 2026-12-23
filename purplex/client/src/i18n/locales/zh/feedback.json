@@ -90,8 +90,7 @@
       "generatedCode": "生成的代码",
       "submitToSeeResults": "提交你的解答以查看测试结果",
       "debugTestCase": "调试测试用例：{call}",
-      "testResults": "测试结果",
-      "probeLoading": "加载中..."
+      "testResults": "测试结果"
     },
     "refute": {
       "title": "反例结果",

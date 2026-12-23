@@ -90,8 +90,7 @@
       "generatedCode": "Código Generado",
       "submitToSeeResults": "Envía tu solución para ver los resultados de las pruebas",
       "debugTestCase": "Depurar caso de prueba: {call}",
-      "testResults": "Resultados de Pruebas",
-      "probeLoading": "Cargando..."
+      "testResults": "Resultados de Pruebas"
     },
     "refute": {
       "title": "Resultado del Contraejemplo",

@@ -270,6 +270,8 @@ A cap that is hit answers 429 with `code: "demo_limit_reached"` and a `limit`
 field (`ip_sessions`, `sessions`, `visitor_submissions`, `ip_submissions`,
 `daily_submissions`, `visitor_probes`, `ip_probes`, `daily_probes`); the page
 shows "Demo limit reached for today." A refused request counts against no cap.
+For questions to the client this message replaces the problem's own rule line
+("Unlimited questions", ...), and the ask-first reminder is not shown.
 
 ## Switching on in production
 

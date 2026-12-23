@@ -1229,7 +1229,7 @@ export default {
             }
         },
 
-        async submit() {
+        async submit(probeReminder) {
             const currentProblemSlug = this.getCurrentProblem().slug;
             if (this.submissionTracking.isSubmitting(currentProblemSlug)) {return;}
 
@@ -1278,7 +1278,8 @@ export default {
                     problem_set_slug: this.$route.params.slug,
                     raw_input: rawInput,
                     activated_hints: activatedHints,
-                    course_id: this.courseId || undefined
+                    course_id: this.courseId || undefined,
+                    probe_reminder: probeReminder
                 };
 
                 this.logger.info('Submitting activity solution', { problemSlug: currentProblemSlug });

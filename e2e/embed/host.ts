@@ -34,6 +34,8 @@ export const EMBEDS = {
   cDebugfix: 'e2e-c-debugfix',
   probeable: 'e2e-probeable',
   probeableSpec: 'e2e-probeable-spec',
+  probeableRefill: 'e2e-probeable-refill',
+  probeableReminder: 'e2e-probeable-reminder',
   refute: 'e2e-refute',
   javaProbeable: 'e2e-java-probeable',
   cRefute: 'e2e-c-refute',

@@ -100,6 +100,7 @@ class DataExportService:
                 "is_correct": s.is_correct,
                 "comprehension_level": s.comprehension_level,
                 "execution_status": s.execution_status,
+                "probe_context": s.probe_context,
                 "submitted_at": s.submitted_at.isoformat(),
                 "time_spent": str(s.time_spent) if s.time_spent else None,
             }

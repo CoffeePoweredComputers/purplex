@@ -90,8 +90,7 @@
       "generatedCode": "Generated code",
       "submitToSeeResults": "Test results देखने के लिए अपना solution submit करें",
       "debugTestCase": "Test case debug करें: {call}",
-      "testResults": "Test results",
-      "probeLoading": "लोड हो रहा है..."
+      "testResults": "Test results"
     },
     "refute": {
       "title": "Counterexample का परिणाम",

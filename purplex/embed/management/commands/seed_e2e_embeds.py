@@ -33,6 +33,8 @@ E2E_EMBEDS = {
     "e2e-prompt-terminal": ("e2e-prompt-terminal-1", True),
     "e2e-prompt-table": ("e2e-prompt-table-1", True),
     "e2e-probeable-spec": ("e2e-probeable-spec-1", True),
+    "e2e-probeable-refill": ("e2e-probeable-refill", True),
+    "e2e-probeable-reminder": ("e2e-probeable-reminder", True),
     "e2e-refute": ("e2e-refute-1", True),
     "e2e-java-eipl": ("e2e-java-eipl-1", True),
     "e2e-java-prompt": ("e2e-java-prompt-1", True),

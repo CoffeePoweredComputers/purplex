@@ -74,8 +74,8 @@ class TestProbeExecuteEventRecording:
         mock_execute.return_value = {
             "success": False,
             "result": None,
-            "error": "Probe limit reached",
-            "probe_status": {"mode": "block", "remaining": 0, "used": 10},
+            "error": "No questions left",
+            "probe_status": {"mode": "timed", "remaining": 0, "used": 10},
         }
 
         api_client.force_authenticate(user=user)

@@ -11,6 +11,7 @@ from ..languages import (
     default_function_name,
     get_language,
 )
+from ..probe_modes import probe_settings_errors
 from ..repositories import (
     ProblemCategoryRepository,
     ProblemRepository,
@@ -546,6 +547,23 @@ class AdminProblemService:
                     f"The reference solution does not compile:\n{message}"
                 ]
         return errors
+
+    @staticmethod
+    def validate_probe_settings(
+        attrs: dict, problem: Optional["Problem"] = None
+    ) -> dict[str, str]:
+        """Check a probeable problem's probe settings as they will be saved.
+
+        Args:
+            attrs: Validated fields being written, possibly partial.
+            problem: The problem being updated, or ``None`` on create.
+
+        Returns:
+            Field name to error message; empty when the settings are valid.
+        """
+        return probe_settings_errors(
+            lambda field: attrs.get(field, getattr(problem, field, None))
+        )
 
     @staticmethod
     def validate_test_case_for_language(

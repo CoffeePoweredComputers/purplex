@@ -32,6 +32,21 @@ class ActivityEventRepository:
         return ActivityEvent.objects.get(idempotency_key=key)
 
     @classmethod
+    def count_answered_probes(
+        cls, user_id: int, problem_id: int, since: datetime | None
+    ) -> int:
+        """Count a user's answered probes of a problem after ``since`` (None: ever)."""
+        events = ActivityEvent.objects.filter(
+            user_id=user_id,
+            problem_id=problem_id,
+            event_type="probe.execute",
+            payload__success=True,
+        )
+        if since is not None:
+            events = events.filter(timestamp__gt=since)
+        return events.count()
+
+    @classmethod
     def anonymize_for_user(cls, user: "User") -> int:
         """SET_NULL on user FK for all events belonging to user.
 

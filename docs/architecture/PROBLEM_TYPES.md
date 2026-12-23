@@ -172,28 +172,26 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 
 ---
 
-### Probeable Code (Oracle Discovery -> Code)
+### Probeable Code (Ask the Client -> Code)
 
 **Status**: Implemented
 **Type Identifier**: `probeable_code`
 **Base Class**: `SpecProblem`
 **Processing Model**: Asynchronous (Celery)
 
-**Purpose**: Students discover function behavior by querying an oracle, then implement the function.
+**Purpose**: The statement is a client's request that leaves things out. Students ask the client questions, then write the code. A question ("probe" in code, URLs and event names) is a function call; the answer is the value the reference solution returns.
 
 **Key Fields**:
-- `reference_solution` - Hidden oracle implementation
+- `reference_solution` - The client: hidden from students, it answers their questions (the "oracle")
 - `function_signature` - Function signature with type hints; always shown to students (see the note below)
-- `probe_mode` - How probe limits are enforced: `block`, `cooldown`, or `explore`
-- `max_probes` - Initial probe budget (ignored for 'explore' mode)
-- `cooldown_attempts` - Submission attempts before probe refill (cooldown mode)
-- `cooldown_refill` - Probes granted after cooldown (cooldown mode)
+- `probe_mode`, `max_probes`, `refill_seconds`, `cooldown_attempts`,
+  `cooldown_refill`, `probe_first_reminder` - see [Probe modes](#probe-modes)
 
 **Pipeline**:
-1. Hidden reference implementation acts as oracle
-2. Students can "probe" with inputs to see outputs (sync API)
-3. Probe limit enforced based on probe_mode
-4. After discovery, student writes implementation
+1. Students ask about inputs and see the reference solution's output (sync API)
+2. Questions are limited by `probe_mode`; submitting never is
+3. Student writes the code
+4. The code is checked for syntax when submitted
 5. Implementation tested against hidden test cases in Docker
 
 **Grading Logic**:
@@ -204,30 +202,28 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 
 ---
 
-### Probeable Spec (Oracle Discovery -> NL)
+### Probeable Spec (Ask the Client -> Specification)
 
 **Status**: Implemented
 **Type Identifier**: `probeable_spec`
 **Base Class**: `SpecProblem`
 **Processing Model**: Asynchronous (Celery)
 
-**Purpose**: Students discover function behavior by querying an oracle, then write a natural language specification.
+**Purpose**: Like Probeable Code, but students write the specification in natural language.
 
 **Key Fields**:
-- `reference_solution` - Hidden oracle implementation
+- `reference_solution` - The client: hidden from students, it answers their questions (the "oracle")
 - `function_signature` - Function signature with type hints; always shown to students (see the note below)
-- `probe_mode` - How probe limits are enforced: `block`, `cooldown`, or `explore`
-- `max_probes` - Initial probe budget (ignored for 'explore' mode)
-- `cooldown_attempts` - Submission attempts before probe refill (cooldown mode)
-- `cooldown_refill` - Probes granted after cooldown (cooldown mode)
+- `probe_mode`, `max_probes`, `refill_seconds`, `cooldown_attempts`,
+  `cooldown_refill`, `probe_first_reminder` - see [Probe modes](#probe-modes)
 - `segmentation_config` - Segmentation analysis settings
 - `segmentation_threshold` - Max segments for high-level comprehension
 
 **Pipeline**:
-1. Same oracle probing mechanism as Probeable Code (sync API)
-2. Probe limit enforced based on probe_mode
-3. Instead of writing code, student writes NL description
-4. LLM generates code from description (reuses EiPL pipeline)
+1. Same questions as Probeable Code (sync API)
+2. Questions are limited by `probe_mode`; submitting never is
+3. Instead of code, the student writes a specification
+4. LLM generates code from it (reuses EiPL pipeline)
 5. Generated code tested against hidden test cases
 
 **Grading Logic**: Same as EiPL (tests + optional segmentation)
@@ -236,6 +232,56 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 - **Incomplete**: Tests fail
 
 **Handler**: `ProbeableSpecHandler` in `handlers/probeable_spec/handler.py`
+
+### Probe modes
+
+Purplex is formative: every limit is on the questions, always refills, and
+never touches a score or the Submit button. Decision of 2026-12-23. The author
+picks the mode per problem; students always see the rule in the probe panel.
+
+| Mode | Editor label | Rule | Settings |
+|------|--------------|------|----------|
+| `explore` (default) | Unlimited | no limit | none |
+| `timed` | Timed refill | up to `max_probes`; one comes back every `refill_seconds` | `max_probes`, `refill_seconds` (10 to 1800) |
+| `cooldown` | Submit to refill | `max_probes`; every `cooldown_attempts` graded submissions give `cooldown_refill` back | `max_probes`, `cooldown_attempts`, `cooldown_refill` |
+
+- A question the client could not answer (an error, a timeout) is not charged.
+- `block`, which never gave probes back, was removed. Stored problems were
+  migrated to `explore`, and `block` sent by an old client or an import is
+  saved as `explore`.
+- Counters live in Redis for 7 days (`services/probe_service.py`). `timed` is a
+  token bucket worked out from stored state and the clock, in one Lua script, so
+  parallel requests cannot overspend. If Redis is down, probes are allowed.
+- `GET /api/problems/<slug>/probe/status/` returns `mode`, `remaining`, `used`,
+  `can_probe`, `message`, `reminder_due` and the settings of the mode; `timed`
+  adds `seconds_to_next_probe` (null when full). The page counts down by itself.
+
+`probe_first_reminder` (off by default): a student who submits without a new
+answered question since their last submission gets one confirmation. The page
+sends `probe_reminder` (`not_shown`, `accepted` or `declined`) with the
+submission; the server never refuses because of it.
+
+### What is recorded about probes
+
+| Where | What | Consent |
+|-------|------|---------|
+| `ActivityEvent` `probe.execute`, `payload.rules` (schema_version 2) | the mode and its settings when the question was asked | operational: the reminder counts these events |
+| `Submission.probe_context` | the mode, its settings and `probe_first_reminder` when submitted | none: author configuration |
+| `Submission.probe_context`: `probes_since_last_submission`, `reminder` | what the student did | only with `BEHAVIORAL_TRACKING` |
+
+### Writing a client's request
+
+The papers present these problems as a vague client whose request has to be
+clarified, not as a black box to reverse-engineer (Denny et al., ITiCSE 2025,
+Section 3; Kumar et al., ACE 2026, Section 5.1).
+
+- Leave out decisions a client would have to make: edge cases, ties, empty or
+  invalid input, order, rounding. "Return the smallest even number" says nothing
+  about a list without one.
+- The signature is always shown, so names and types give nothing away that you
+  meant to hide.
+- A student must be able to settle each open point with a question: check that
+  some input shows the difference, and cover it with a test case.
 
 ### Probeable problems always show the signature
 

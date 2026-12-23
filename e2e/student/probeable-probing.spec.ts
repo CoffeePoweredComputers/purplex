@@ -3,7 +3,7 @@
  *
  * Problem set e2e-probeable (seed_e2e_data._seed_probeable_workflows):
  *   p=2 e2e-probeable-locked  clamp(n: int) -> max(0, min(n, 10)), explore mode
- *   p=3 e2e-probeable-errors  recip(x: int) -> 10 // x, block mode, 3 probes
+ *   p=3 e2e-probeable-errors  recip(x: int) -> 10 // x, timed refill, 3 probes
  *   p=4 e2e-probeable-hidden  recip(x: int), explore mode; stored the retired "hide the signature" option
  *   p=7 e2e-probeable-list    tag(items: list[str], prefix: str), explore mode
  *
@@ -142,7 +142,7 @@ test.describe('A Probing the oracle', () => {
     await expect(result).toHaveClass(/is-cached/);
     await expect(result).toHaveText('7');
     await expect(button).toHaveClass(/is-duplicate/);
-    await expect(button).toContainText('Already probed');
+    await expect(button).toContainText('Already asked');
     await expect(button).toBeDisabled();
     await expect(page.locator(probe.badge)).toHaveCount(0);
 
@@ -207,7 +207,7 @@ test.describe('A Probing the oracle', () => {
 
     const modal = page.locator(probe.historyModal);
     await expect(modal).toBeVisible();
-    await expect(modal.locator('#history-modal-title')).toHaveText('Probe History');
+    await expect(modal.locator('#history-modal-title')).toHaveText('Questions You Asked');
 
     const rows = page.locator(probe.historyRow);
     await expect(rows).toHaveCount(3);
@@ -264,7 +264,7 @@ test.describe('A Probing the oracle', () => {
     await fillProbeArgs(page, '7');
     await expect(page.locator(probe.result)).toHaveClass(/is-cached/);
     await expect(page.locator(probe.result)).toHaveText('7');
-    await expect(page.locator(probe.button)).toContainText('Already probed');
+    await expect(page.locator(probe.button)).toContainText('Already asked');
   });
 
   test('A7 explore mode never runs out of probes', async ({ page }) => {
@@ -431,7 +431,7 @@ test.describe('A Probing the oracle', () => {
     await expect(lineError).toHaveCount(0);
     await expect(result).toHaveClass(/is-cached/);
     await expect(result).toHaveText('7');
-    await expect(button).toContainText('Already probed');
+    await expect(button).toContainText('Already asked');
 
     await fillProbeArgs(page, 'n=7, n=8');
     await expectArgError(page, 'line', 'Argument n given twice');

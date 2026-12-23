@@ -4,7 +4,7 @@
  * Manages probe state, API calls, and utility functions for probeable activities.
  * Used by both ProbeableCodeInput and ProbeableSpecInput.
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import axios from 'axios'
 import type { ActivityProblem, ProbeHistoryEntry, ProbeParameter, ProbeStatus } from '../../types'
@@ -16,7 +16,9 @@ import {
   parseSignatureParams,
   stableStringify,
 } from './probeArgs'
+import { balanceAfter, describeRule } from './probeRule'
 import { formatCall, formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
+import { EMBED_MESSAGE_KEYS, embedProblemKind } from '../../../../embed/embedErrors'
 
 export interface UseProbeStateOptions {
   /** Whether a submission is in flight; status is re-fetched when it ends (cooldown refills). */
@@ -33,6 +35,11 @@ export function useProbeState(
   const probeError = ref<string | null>(null)
   const probeHistory = ref<ProbeHistoryEntry[]>([])
   const probeStatus = ref<ProbeStatus | null>(null)
+  // The clock a timed refill counts down on, and when the status came in
+  const statusReceivedAt = ref(0)
+  const now = ref(0)
+  // A demo visitor used up the demo's own daily cap, whatever the problem's rule says
+  const demoLimitReached = ref(false)
   const probeInputs = reactive<Record<string, string>>({})
   // The argument list as typed in the call line, and its line-level error
   const argsLine = ref('')
@@ -56,6 +63,22 @@ export function useProbeState(
   // Function name is available from probe config or problem
   const functionName = computed(() => probeConfig.value?.function_name || getProblem()?.function_name || 'f')
 
+  // What is left right now: a timed refill moves on without asking the server
+  const balance = computed(() =>
+    probeStatus.value ? balanceAfter(probeStatus.value, now.value - statusReceivedAt.value) : null
+  )
+
+  // The rule in force, always shown. Hidden only under the demo's own limit,
+  // which the error line states ("Unlimited questions" would contradict it).
+  const probeRule = computed(() =>
+    demoLimitReached.value
+      ? ''
+      : describeRule(probeStatus.value, probeConfig.value, balance.value?.secondsToNext ?? null, t)
+  )
+
+  // Whether submitting now should first remind the student to ask
+  const reminderDue = computed(() => !!probeStatus.value?.reminder_due && !demoLimitReached.value)
+
   // Probe count display for UI
   const probeCountDisplay = computed(() => {
     if (!probeStatus.value) {
@@ -64,7 +87,7 @@ export function useProbeState(
     if (probeStatus.value.mode === 'explore') {
       return '∞'
     }
-    const remaining = probeStatus.value.remaining ?? 0
+    const remaining = balance.value?.remaining ?? 0
     return t('problems.probe.remainingShort', { count: remaining })
   })
 
@@ -87,34 +110,23 @@ export function useProbeState(
     if (!probeStatus.value) {
       return true
     }
+    if (probeStatus.value.mode === 'timed') {
+      return (balance.value?.remaining ?? 0) > 0
+    }
     return probeStatus.value.can_probe
   })
 
-  const probeStatusText = computed(() => {
-    if (!probeStatus.value) {
-      return t('feedback.codeSubmission.probeLoading')
-    }
-    return probeStatus.value.message
-  })
-
-  // Hint shown only when probes are exhausted: the badge already carries the
-  // count otherwise. Built from the structured status fields so it is
-  // translated; the backend's English message is only a fallback.
+  // Hint shown only when a cooldown budget is used up: how many submissions
+  // bring questions back. (The rule line counts down a timed refill.)
   const probeStatusHint = computed(() => {
     const status = probeStatus.value
-    if (!status || status.can_probe) {
+    const toRefill = status?.submissions_to_next_refill
+    if (!status || status.can_probe || typeof toRefill !== 'number') {
       return ''
     }
-    const toRefill = status.submissions_to_next_refill
-    if (status.mode === 'cooldown' && typeof toRefill === 'number') {
-      return toRefill === 1
-        ? t('problems.probe.exhaustedRefillOne')
-        : t('problems.probe.exhaustedRefill', { count: toRefill })
-    }
-    if (status.mode === 'block' || status.mode === 'cooldown') {
-      return t('problems.probe.exhaustedHint')
-    }
-    return status.message || ''
+    return toRefill === 1
+      ? t('problems.probe.exhaustedRefillOne')
+      : t('problems.probe.exhaustedRefill', { count: toRefill })
   })
 
   const probeStatusClass = computed(() => {
@@ -124,7 +136,7 @@ export function useProbeState(
     if (probeStatus.value.mode === 'explore') {
       return 'status-explore'
     }
-    if (probeStatus.value.can_probe) {
+    if (canProbe.value) {
       return 'status-available'
     }
     return 'status-exhausted'
@@ -185,8 +197,30 @@ export function useProbeState(
     await loadProbeHistory()
   })
 
+  // Tick once a second while a question is on its way back
+  let ticker: ReturnType<typeof setInterval> | undefined
+  function stopTicking() {
+    clearInterval(ticker)
+    ticker = undefined
+  }
+  watch(() => typeof balance.value?.secondsToNext === 'number', (counting) => {
+    stopTicking()
+    if (counting) {
+      ticker = setInterval(() => { now.value = Date.now() }, 1000)
+    }
+  })
+  onBeforeUnmount(stopTicking)
+
+  function setStatus(status: ProbeStatus) {
+    statusReceivedAt.value = now.value = Date.now()
+    probeStatus.value = status
+  }
+
   // Watch for problem changes
   watch(() => getProblem()?.slug, async () => {
+    probeStatus.value = null
+    probeError.value = null
+    demoLimitReached.value = false
     await loadProbeStatus()
     await loadProbeHistory()
     // Reset inputs
@@ -210,7 +244,7 @@ export function useProbeState(
     try {
       const p = getProblem()
       const response = await axios.get(`/api/problems/${p.slug}/probe/status/`)
-      probeStatus.value = response.data
+      setStatus(response.data)
     } catch (_error) {
       // Failed to load probe status - will use defaults
     }
@@ -222,7 +256,7 @@ export function useProbeState(
       const response = await axios.get(`/api/problems/${p.slug}/probe/history/`)
       probeHistory.value = response.data.history || []
       if (response.data.probe_status) {
-        probeStatus.value = response.data.probe_status
+        setStatus(response.data.probe_status)
       }
     } catch (_error) {
       // Failed to load probe history - will start with empty history
@@ -261,16 +295,23 @@ export function useProbeState(
         if (probeHistory.value.length > 20) {
           probeHistory.value = probeHistory.value.slice(0, 20)
         }
-      } else {
-        probeError.value = response.data.error || 'Probe failed'
+      } else if (response.data.probe_status?.can_probe !== false) {
+        probeError.value = response.data.error || t('problems.probe.askFailed')
       }
+      // else: no question left (asked in another tab); the status below says so
 
       // Update probe status
       if (response.data.probe_status) {
-        probeStatus.value = response.data.probe_status
+        setStatus(response.data.probe_status)
       }
     } catch (error: unknown) {
-      probeError.value = axios.isAxiosError(error) ? (error.response?.data?.error || 'Failed to probe oracle') : 'Failed to probe oracle'
+      demoLimitReached.value = embedProblemKind(error) === 'limit'
+      if (demoLimitReached.value) {
+        probeError.value = t(EMBED_MESSAGE_KEYS.limit)
+      } else {
+        const serverError = axios.isAxiosError(error) ? error.response?.data?.error : null
+        probeError.value = serverError || t('problems.probe.askFailed')
+      }
     } finally {
       probing.value = false
     }
@@ -322,8 +363,9 @@ export function useProbeState(
     probeCountDisplay,
     parameters,
     canProbe,
-    probeStatusText,
+    probeRule,
     probeStatusHint,
+    reminderDue,
     probeStatusClass,
     hasValidInputs,
     inputErrors,

@@ -5,14 +5,20 @@
         v-if="visible"
         class="dialog-overlay"
         @click.self="$emit('cancel')"
+        @keydown.escape="$emit('cancel')"
       >
         <div
+          ref="modalContentRef"
           class="dialog"
           role="alertdialog"
+          aria-modal="true"
           :aria-label="title"
+          :aria-describedby="messageId"
         >
           <h3>{{ title }}</h3>
-          <p>{{ message }}</p>
+          <p :id="messageId">
+            {{ message }}
+          </p>
           <div class="dialog-actions">
             <button
               class="btn btn-secondary"
@@ -35,8 +41,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, toRef, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useFocusTrap } from '@/composables/useFocusTrap';
 
 const { t } = useI18n();
 
@@ -54,6 +61,10 @@ const props = withDefaults(defineProps<Props>(), {
   confirmVariant: 'danger',
   loading: false,
 });
+
+// Focus moves to Cancel, stays in the dialog, and returns where it was
+const { modalContentRef } = useFocusTrap(toRef(props, 'visible'));
+const messageId = useId();
 
 const resolvedConfirmLabel = computed(() => props.confirmLabel ?? t('common.confirm'));
 

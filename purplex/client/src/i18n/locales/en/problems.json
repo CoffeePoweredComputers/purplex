@@ -157,38 +157,53 @@
       "selectFirst": "Please select an answer before submitting"
     },
     "probeableCode": {
-      "sectionLabel": "Discover Function Behavior and Replicate Implementation",
-      "instructions": "Try inputs of your choice to discover what the function does, then write code that reproduces it.",
+      "sectionLabel": "Ask the Client, Then Write the Code",
+      "instructions": "The client's request leaves things out. Ask what they want for inputs of your choice, then write the code. Asking never lowers your score.",
       "starterComment": "write your code here"
     },
     "probeableSpec": {
-      "sectionLabel": "Discover and improve the specification",
-      "describeFunction": "Describe What the Function Does",
-      "instructions": "Try inputs of your choice to discover what the function does, then explain it in plain language."
+      "sectionLabel": "Ask the Client, Then Write the Specification",
+      "describeFunction": "Write the Specification",
+      "instructions": "The client's request leaves things out. Ask what they want for inputs of your choice, then write the specification in plain language. Asking never lowers your score."
     },
     "debugFix": {
       "sectionLabel": "Fix the buggy code"
     },
     "probe": {
       "history": "History ({count})",
-      "historyAriaLabel": "View probe history ({count} unique entries)",
-      "probeHistory": "Probe History",
-      "probing": "Probing",
-      "alreadyProbed": "Already probed",
-      "probe": "Probe",
+      "historyAriaLabel": "View your questions ({count} different questions)",
+      "probeHistory": "Questions You Asked",
+      "probing": "Asking",
+      "alreadyProbed": "Already asked",
+      "probe": "Ask the client",
       "remainingShort": "{count} left",
-      "exhaustedHint": "No probes remaining.",
-      "exhaustedRefill": "No probes remaining. Submit {count} more times to unlock more probes.",
-      "exhaustedRefillOne": "No probes remaining. Submit 1 more time to unlock more probes.",
-      "noProbesYet": "No probes yet. Enter values and click Probe to discover function behavior.",
-      "tooltipDuplicate": "You already probed these inputs - result shown above",
-      "tooltipUnlimited": "Unlimited probes available",
-      "tooltipExhausted": "No probes remaining",
-      "tooltipDefault": "Query the oracle with these inputs",
-      "srDuplicate": "These inputs were already probed. Result: {result}",
-      "cachedResultAriaLabel": "Cached result: {result}",
+      "exhaustedRefill": "No questions left. Submit {count} more times to ask more.",
+      "exhaustedRefillOne": "No questions left. Submit 1 more time to ask more.",
+      "noProbesYet": "No questions yet. Enter values and ask the client what they want.",
+      "tooltipDuplicate": "You already asked this - the answer is shown above",
+      "tooltipUnlimited": "Unlimited questions",
+      "tooltipExhausted": "No questions left",
+      "tooltipDefault": "Ask the client about these inputs",
+      "srDuplicate": "You already asked this. Answer: {result}",
+      "cachedResultAriaLabel": "Earlier answer: {result}",
       "argsAriaLabel": "Arguments for {name}",
-      "argsHelp": "Enter probes.",
+      "argsHelp": "Press Enter to ask.",
+      "srAvailable": "You can ask the client again.",
+      "askFailed": "The client could not be reached. Try again.",
+      "rule": {
+        "unlimited": "Unlimited questions",
+        "timed": "1 question; it comes back after {interval} | {count} questions; one comes back every {interval}",
+        "next": "{rule} (next in {time})",
+        "cooldown": "1 question; submitting gives {refill} back | {count} questions; submitting gives {refill} back",
+        "cooldownEvery": "1 question; every {attempts} submissions give {refill} back | {count} questions; every {attempts} submissions give {refill} back",
+        "seconds": "{count} s",
+        "minutes": "{count} min"
+      },
+      "reminder": {
+        "title": "Ask the client first?",
+        "message": "You have not asked the client anything since your last attempt. Submit anyway?",
+        "confirm": "Submit anyway"
+      },
       "lineError": {
         "unknownKeyword": "Unknown argument {name}",
         "duplicateArgument": "Argument {name} given twice",

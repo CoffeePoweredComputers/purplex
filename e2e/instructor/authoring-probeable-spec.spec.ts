@@ -69,8 +69,8 @@ test.describe('Probeable Spec Problem Authoring', () => {
   test('segmentation config section is visible', async ({ page }) => {
     await goToNewProblem(page, 'probeable_spec');
 
-    // ProbeableSpec has both Probe Settings and Segmentation
-    await expect(page.locator('text=Probe Settings')).toBeVisible();
+    // ProbeableSpec has both probe settings and Segmentation
+    await expect(page.locator('text=Questions to the Client')).toBeVisible();
     await expect(page.locator('text=Segmentation Configuration')).toBeVisible();
   });
 

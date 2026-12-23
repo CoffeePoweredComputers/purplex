@@ -90,8 +90,7 @@
       "generatedCode": "Code i hangaia",
       "submitToSeeResults": "Submit i tō otinga kia kite ai i ngā hua test",
       "debugTestCase": "Debug i te test case: {call}",
-      "testResults": "Ngā Hua Test",
-      "probeLoading": "E uta ana..."
+      "testResults": "Ngā Hua Test"
     },
     "refute": {
       "title": "Hua o te Counterexample",

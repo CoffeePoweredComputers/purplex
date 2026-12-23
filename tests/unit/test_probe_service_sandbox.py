@@ -67,18 +67,21 @@ class TestOracleMapping:
 
 
 class TestExecuteProbe:
-    def test_timeout_does_not_charge_budget(self):
+    @pytest.mark.parametrize("mode", ["explore", "timed", "cooldown"])
+    def test_timeout_does_not_charge_budget(self, mode):
         problem = SimpleNamespace(
             id=1,
             reference_solution="def f(x):\n    return x",
             function_name="f",
+            probe_mode=mode,
+            max_probes=3,
+            refill_seconds=60,
+            cooldown_attempts=1,
+            cooldown_refill=1,
         )
-        status = {"mode": "block", "remaining": 3, "can_probe": True}
+        before = ProbeService.get_probe_status(problem, 7)
         with (
             patch(SANDBOX, return_value=TIMEOUT),
-            patch.object(
-                ProbeService, "check_probe_limit", return_value=(True, status)
-            ),
             patch.object(ProbeService, "_record_probe") as record,
         ):
             result = ProbeService.execute_probe(
@@ -87,6 +90,7 @@ class TestExecuteProbe:
         record.assert_not_called()
         assert result["success"] is False
         assert result["error"] == ORACLE_TIMEOUT_ERROR
+        assert result["probe_status"] == before
 
 
 class TestRefuteSafeExecute:

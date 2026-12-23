@@ -348,18 +348,16 @@ from purplex.problems_app.handlers import (
 
 ### ProbeableCodeHandler (`probeable_code`)
 
-- Students discover hidden function behavior via oracle probes
-- Probe limit enforced based on `probe_mode`
-- Students write code implementing the discovered behavior
+- Students ask the client (the reference solution) questions, then write the code
+- Questions are limited by `probe_mode`; submissions never are
 - Tests against hidden test cases
-- No traditional hints - probing is the discovery mechanism
+- No traditional hints - the questions take their place
 - **Async processing** via Celery (Docker execution)
 
 ### ProbeableSpecHandler (`probeable_spec`)
 
-- Combines probe discovery with NL explanation (like EiPL)
-- Students probe oracle to discover behavior, then write NL explanation
-- LLM generates code from explanation (reuses EiPL pipeline)
+- Students ask the client questions, then write a specification (graded like EiPL)
+- LLM generates code from the specification (reuses EiPL pipeline)
 - Supports segmentation for comprehension analysis
 - **Async processing** via Celery
 

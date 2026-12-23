@@ -447,6 +447,57 @@ def enrolled_course_with_submission(db, instructor, user):
 
 
 # =============================================================================
+# Probe data in Redis
+# =============================================================================
+
+
+@pytest.fixture(scope="session")
+def _probe_run_namespace():
+    """Prefix of every probe key this run writes; the keys go when it ends.
+
+    Each pytest-xdist worker has its own session, so its own prefix.
+    """
+    import redis
+
+    from purplex.utils import redis_client
+
+    namespace = f"test-{uuid.uuid4().hex[:12]}:"
+    yield namespace
+    client = redis_client._rate_limit_client
+    if client is None:  # no test used Redis
+        return
+    try:
+        keys = list(client.scan_iter(match=f"{namespace}*"))
+        if keys:
+            client.delete(*keys)
+    except redis.ConnectionError:
+        pass  # no Redis here, so nothing was written
+
+
+@pytest.fixture(autouse=True)
+def _probe_key_namespace(monkeypatch, _probe_run_namespace):
+    """Give every test its own probe history and counters in Redis.
+
+    The keys are made of database ids, which repeat between test runs (and in
+    the developer's own database) while Redis is shared and outlives them.
+    """
+    from purplex.problems_app.services import probe_service
+
+    test_id = uuid.uuid4().hex[:12]
+    for name in (
+        "PROBE_COUNT_PREFIX",
+        "SUBMISSION_COUNT_PREFIX",
+        "PROBE_HISTORY_PREFIX",
+        "PROBE_BUCKET_PREFIX",
+    ):
+        monkeypatch.setattr(
+            probe_service,
+            name,
+            f"{_probe_run_namespace}{test_id}:{getattr(probe_service, name)}",
+        )
+
+
+# =============================================================================
 # Embed (demo) fixtures
 # =============================================================================
 

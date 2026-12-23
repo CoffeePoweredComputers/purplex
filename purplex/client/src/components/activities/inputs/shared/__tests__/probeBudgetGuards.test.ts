@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe('useProbeState budget guards', () => {
   it('does not post a probe for inputs that were already probed', async () => {
-    vi.mocked(axios.get).mockResolvedValue({ data: { can_probe: true, mode: 'block', remaining: 3 } })
+    vi.mocked(axios.get).mockResolvedValue({ data: { can_probe: true, mode: 'cooldown', remaining: 3 } })
     vi.mocked(axios.post).mockResolvedValue({ data: { success: true, result: 10 } })
     const state = withSetup(() => useProbeState(problem))
     await flushPromises()
@@ -65,6 +65,7 @@ function mountPanel(overrides: Record<string, unknown>) {
       probeStatusClass: 'status-available',
       probeCountDisplay: '2 left',
       probeStatusText: '',
+      probeRule: 'Unlimited questions',
       probeParams: [{ name: 'x', type: 'int' }],
       argsLine: '5',
       lineError: null,
@@ -96,7 +97,7 @@ describe('ProbePanel duplicate and exhausted states', () => {
 
   it('shows the duplicate state while probes remain', () => {
     const button = mountPanel({}).find('.probe-btn')
-    expect(button.text()).toContain('Already probed')
+    expect(button.text()).toContain('Already asked')
     expect(button.classes()).toContain('is-duplicate')
     expect(button.find('.probe-count-badge').exists()).toBe(false)
   })
@@ -108,7 +109,7 @@ describe('ProbePanel duplicate and exhausted states', () => {
       probeCountDisplay: '0 left',
     })
     const button = wrapper.find('.probe-btn')
-    expect(button.text()).not.toContain('Already probed')
+    expect(button.text()).not.toContain('Already asked')
     expect(button.classes()).not.toContain('is-duplicate')
     expect(button.attributes('disabled')).toBeDefined()
     const badge = button.find('.probe-count-badge')

@@ -113,8 +113,10 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
         c.probeableCodeConfig.loadConfig({
           probe_mode: data.probe_mode,
           max_probes: data.max_probes,
+          refill_seconds: data.refill_seconds,
           cooldown_attempts: data.cooldown_attempts,
           cooldown_refill: data.cooldown_refill,
+          probe_first_reminder: data.probe_first_reminder,
         });
       }
     },
@@ -128,8 +130,10 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
         c.probeableSpecConfig.loadConfig({
           probe_mode: data.probe_mode,
           max_probes: data.max_probes,
+          refill_seconds: data.refill_seconds,
           cooldown_attempts: data.cooldown_attempts,
           cooldown_refill: data.cooldown_refill,
+          probe_first_reminder: data.probe_first_reminder,
         });
       }
       // Segmentation config (probeable_spec also supports segmentation)

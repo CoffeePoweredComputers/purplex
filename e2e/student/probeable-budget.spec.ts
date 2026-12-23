@@ -2,7 +2,8 @@
  * E2E Tests: probe budgets on probeable_code problems.
  *
  * Problem set e2e-probeable (seed_e2e_data._seed_probeable_workflows):
- *   p=0 e2e-probeable-block    add(a, b), probe_mode "block",    max_probes 3
+ *   p=0 e2e-probeable-timed    add(a, b), probe_mode "timed",    max_probes 3,
+ *                              one probe back every 10 minutes
  *   p=1 e2e-probeable-cooldown add(a, b), probe_mode "cooldown", max_probes 2,
  *                              refill 2 probes after 1 submission
  *   p=6 e2e-probeable-cooldown-2 add(a, b), probe_mode "cooldown", max_probes 1,
@@ -14,7 +15,7 @@
  * UI facts this spec relies on (ProbePanel.vue / useProbeState.ts):
  *   - The remaining-count badge is rendered inside the Probe button only while
  *     the current inputs are not a previous probe. After a probe the inputs
- *     keep their values, so the button switches to "Already probed"; the spec
+ *     keep their values, so the button switches to "Already asked"; the spec
  *     enters new values before it reads the badge.
  *   - A duplicate input is answered from the client-side history: no request.
  *   - The arguments are typed into one call line (#probe-args) as `a=1, b=2`;
@@ -28,9 +29,12 @@ import { probe } from '../helpers/selectors';
 import { expectArgsEditable, fillProbeArgs } from '../helpers/probe';
 
 const SET_URL = '/courses/CS101-2024/problem-set/e2e-probeable';
-const BLOCK_URL = `${SET_URL}?p=0`;
+const TIMED_URL = `${SET_URL}?p=0`;
 const COOLDOWN_URL = `${SET_URL}?p=1`;
 const COOLDOWN_2_URL = `${SET_URL}?p=6`;
+const RULE = '.probe-panel .probe-rule';
+const COUNTING_RULE =
+  /^3 questions; one comes back every 10 min \(next in (10:00|9:\d\d)\)$/;
 const ADD_SOLUTION = 'def add(a, b):\n    return a + b';
 
 function isProbePost(resp: Response, slug: string): boolean {
@@ -86,14 +90,14 @@ async function expectBadge(page: Page, remaining: number, statusClass: string): 
 }
 
 // ---------------------------------------------------------------------------
-// A8: block mode
+// A8: timed refill (one question back every 10 minutes: none during a test)
 // ---------------------------------------------------------------------------
-test.describe('Probe budget: block mode', () => {
-  test('A8 block mode spends the budget and blocks probing, and a fresh load shows the exhausted state', async ({
+test.describe('Probe budget: timed refill', () => {
+  test('A8 timed refill spends the budget and pauses probing, and a fresh load shows the exhausted state', async ({
     page,
   }) => {
-    const slug = 'e2e-probeable-block';
-    await navigateAsFreshStudent(page, 'a8-block', BLOCK_URL);
+    const slug = 'e2e-probeable-timed';
+    await navigateAsFreshStudent(page, 'a8-timed', TIMED_URL);
     await waitForProbePanel(page);
 
     const probePosts: string[] = [];
@@ -103,7 +107,8 @@ test.describe('Probe budget: block mode', () => {
       }
     });
 
-    // Fresh user: full budget, no hint, no history.
+    // Fresh user: full budget, the rule, no hint, no history.
+    await expect(page.locator(RULE)).toHaveText('3 questions; one comes back every 10 min');
     await expectBadge(page, 3, 'status-available');
     await expect(page.locator(probe.hint)).toHaveCount(0);
     await expect(page.locator(probe.historyButton)).toHaveCount(0);
@@ -124,7 +129,7 @@ test.describe('Probe budget: block mode', () => {
     const postsBeforeDuplicate = probePosts.length;
     await fillArgs(page, '1', '2');
     const button = page.locator(probe.button);
-    await expect(button).toHaveText(/Already probed/);
+    await expect(button).toHaveText(/Already asked/);
     await expect(button).toHaveClass(/is-duplicate/);
     await expect(button).toBeDisabled();
     await expect(page.locator(probe.result)).toHaveText('3');
@@ -142,10 +147,10 @@ test.describe('Probe budget: block mode', () => {
     const third = await probeAdd(page, slug, '3', '3', '6');
     expect(third.probe_status.can_probe).toBe(false);
     expect(third.probe_status.remaining).toBe(0);
-    expect(third.probe_status.mode).toBe('block');
+    expect(third.probe_status.mode).toBe('timed');
 
     // Exhausted state without a reload.
-    await expect(page.locator(probe.hint)).toHaveText('No probes remaining.');
+    await expect(page.locator(RULE)).toHaveText(COUNTING_RULE);
     await expect(page.locator(probe.button)).toBeDisabled();
     await expectArgsEditable(page, false);
     await expect(page.locator(probe.historyButton)).toHaveText('History (3)');
@@ -154,10 +159,10 @@ test.describe('Probe budget: block mode', () => {
     // Checked before the in-page badge so it is verified even if that fails.
     const freshTab = await page.context().newPage();
     try {
-      await freshTab.goto(BLOCK_URL, { waitUntil: 'networkidle' });
+      await freshTab.goto(TIMED_URL, { waitUntil: 'networkidle' });
       await waitForProbePanel(freshTab);
       await expectBadge(freshTab, 0, 'status-exhausted');
-      await expect(freshTab.locator(probe.hint)).toHaveText('No probes remaining.');
+      await expect(freshTab.locator(RULE)).toHaveText(COUNTING_RULE);
       await expect(freshTab.locator(probe.button)).toBeDisabled();
       await expectArgsEditable(freshTab, false);
       await expect(freshTab.locator(probe.result)).toHaveText('6');
@@ -185,8 +190,8 @@ test.describe('Probe budget: block mode', () => {
   test('A8 a duplicate probe confirmed with Enter sends no request and spends no budget', async ({
     page,
   }) => {
-    const slug = 'e2e-probeable-block';
-    await navigateAsFreshStudent(page, 'a8-dup-enter', BLOCK_URL);
+    const slug = 'e2e-probeable-timed';
+    await navigateAsFreshStudent(page, 'a8-dup-enter', TIMED_URL);
     await waitForProbePanel(page);
 
     const probePosts: string[] = [];
@@ -202,7 +207,7 @@ test.describe('Probe budget: block mode', () => {
 
     // The inputs still hold (1, 2): the panel shows the cached result.
     const button = page.locator(probe.button);
-    await expect(button).toHaveText(/Already probed/);
+    await expect(button).toHaveText(/Already asked/);
     await expect(button).toBeDisabled();
     await expect(page.locator(probe.result)).toHaveClass(/is-cached/);
     await expect(page.locator(probe.result)).toHaveText('3');
@@ -219,12 +224,12 @@ test.describe('Probe budget: block mode', () => {
     expect(probePosts.length).toBe(1);
   });
 
-  test('A8b block budgets are per user: a second student starts with the full budget', async ({
+  test('A8b timed budgets are per user: a second student starts with the full budget', async ({
     page,
     browser,
   }) => {
-    const slug = 'e2e-probeable-block';
-    await navigateAsFreshStudent(page, 'a8b-first', BLOCK_URL);
+    const slug = 'e2e-probeable-timed';
+    await navigateAsFreshStudent(page, 'a8b-first', TIMED_URL);
     await waitForProbePanel(page);
     await expectBadge(page, 3, 'status-available');
     const first = await probeAdd(page, slug, '5', '6', '11');
@@ -239,7 +244,7 @@ test.describe('Probe budget: block mode', () => {
       const other = freshStudent('a8b-second');
       await injectUser(otherPage, other);
       await enrollUser(otherPage, other);
-      await otherPage.goto(BLOCK_URL, { waitUntil: 'networkidle' });
+      await otherPage.goto(TIMED_URL, { waitUntil: 'networkidle' });
       await waitForProbePanel(otherPage);
       await expectBadge(otherPage, 3, 'status-available');
       await expect(otherPage.locator(probe.hint)).toHaveCount(0);
@@ -264,10 +269,11 @@ test.describe('Probe budget: cooldown mode', () => {
     // Grading runs the submission in the Docker sandbox.
     test.setTimeout(90_000);
     const slug = 'e2e-probeable-cooldown';
-    const refillHint = 'No probes remaining. Submit 1 more time to unlock more probes.';
+    const refillHint = 'No questions left. Submit 1 more time to ask more.';
     await navigateAsFreshStudent(page, 'a9-cooldown', COOLDOWN_URL);
     await waitForProbePanel(page);
 
+    await expect(page.locator(RULE)).toHaveText('2 questions; submitting gives 2 back');
     await expectBadge(page, 2, 'status-available');
     await expect(page.locator(probe.hint)).toHaveCount(0);
 
@@ -333,14 +339,14 @@ test.describe('Probe budget: cooldown mode', () => {
     expect(only.probe_status.remaining).toBe(0);
     expect(only.probe_status.submissions_to_next_refill).toBe(2);
     await expect(page.locator(probe.hint)).toHaveText(
-      'No probes remaining. Submit 2 more times to unlock more probes.',
+      'No questions left. Submit 2 more times to ask more.',
     );
     await expectArgsEditable(page, false);
 
     // First submission: one more is still needed, and the budget stays empty.
     await submitCodeAndWait(page, ADD_SOLUTION);
     await expect(page.locator(probe.hint)).toHaveText(
-      'No probes remaining. Submit 1 more time to unlock more probes.',
+      'No questions left. Submit 1 more time to ask more.',
     );
     await expectArgsEditable(page, false);
     await expect(page.locator(probe.button)).toBeDisabled();
@@ -357,7 +363,7 @@ test.describe('Probe budget: cooldown mode', () => {
     expect(refilled.probe_status.remaining).toBe(0);
     expect(refilled.probe_status.submissions_to_next_refill).toBe(2);
     await expect(page.locator(probe.hint)).toHaveText(
-      'No probes remaining. Submit 2 more times to unlock more probes.',
+      'No questions left. Submit 2 more times to ask more.',
     );
   });
 });

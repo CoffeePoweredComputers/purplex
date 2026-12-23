@@ -13,8 +13,9 @@ from django.db import transaction
 if TYPE_CHECKING:
     from purplex.problems_app.models import Course, Problem, ProblemSet
 
+from purplex.problems_app.probe_modes import PROBEABLE_TYPES
 from purplex.problems_app.repositories.hint_repository import HintRepository
-from purplex.problems_app.services import ProgressService
+from purplex.problems_app.services import ProbeService, ProgressService
 
 from .grading_service import GradingService
 from .models import SegmentationAnalysis, Submission, TestExecution
@@ -41,6 +42,7 @@ class SubmissionService:
         activated_hints: list[dict] | None = None,
         celery_task_id: str | None = None,
         is_late: bool = False,
+        probe_reminder: str | None = None,
     ) -> Submission:
         """
         Create submission WITHOUT @transaction.atomic decorator.
@@ -59,6 +61,12 @@ class SubmissionService:
         - Pass celery_task_id to associate submission with Celery task
         - The unique constraint on celery_task_id prevents duplicate submissions on retry
         """
+        probe_context = {}
+        if submission_type in PROBEABLE_TYPES:
+            probe_context = ProbeService.submission_context(
+                problem, user, probe_reminder
+            )
+
         # Create main submission using repository
         submission = SubmissionRepository.create(
             user=user,
@@ -77,6 +85,7 @@ class SubmissionService:
             celery_task_id=celery_task_id,
             # Deadline tracking
             is_late=is_late,
+            probe_context=probe_context,
         )
 
         # Track hint activations
@@ -129,6 +138,7 @@ class SubmissionService:
         activated_hints: list[dict] | None = None,
         celery_task_id: str | None = None,
         is_late: bool = False,
+        probe_reminder: str | None = None,
     ) -> Submission:
         """
         Create a new submission with all related data.
@@ -144,6 +154,8 @@ class SubmissionService:
             activated_hints: List of dicts with hint_id and trigger_type
             celery_task_id: Optional Celery task ID for idempotency
             is_late: Whether the submission is past the soft deadline
+            probe_reminder: What the client reports about the "ask the client"
+                reminder (probeable types)
 
         Returns:
             Created Submission instance
@@ -159,6 +171,7 @@ class SubmissionService:
             activated_hints=activated_hints,
             celery_task_id=celery_task_id,
             is_late=is_late,
+            probe_reminder=probe_reminder,
         )
 
     @classmethod

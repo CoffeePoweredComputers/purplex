@@ -32,7 +32,7 @@ whakautu, ngā hua, tika / hē, whakamātau, kōwhiri, tirohia, rapanga) and
 technical or platform terms stay in English inside te reo sentences: code,
 function, input, output, test, test case, bug, debug, debugger, argument,
 positional argument, error, submit, submission, hint, prompt, probe, oracle,
-claim, counterexample, score, grading, feedback, segment, abstraction,
+client, claim, counterexample, score, grading, feedback, segment, abstraction,
 specification, implementation, algorithm, logic, dialog, tab, menu, editor,
 terminal, server, draft, admin panel, demo, component. Hint-type and
 problem-type names stay in English.
@@ -49,7 +49,7 @@ ripa, tahua, hukihuki). Please fix grammar, naturalness and macrons instead.
 - `feedback.segmentModal.relationalFeedback` / `multiStructuralFeedback`: number
   placement in "ō segment e {count}".
 - Borrowed English verbs with te reo particles: "Submit i te Otinga",
-  "E submit ana", "Kua probe kē", "Debug i te test case".
+  "E submit ana", "Debug i te test case".
 - `feedback.correctness.status.ambiguousDesc` and `correctnessModal.summary*`:
   "pānui" (read) used for "interpret".
 - Words kept in te reo that a reviewer may prefer in English or vice versa:

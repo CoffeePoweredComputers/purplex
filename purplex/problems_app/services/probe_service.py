@@ -1,16 +1,21 @@
 """
-Probe Service for Probeable Code problems.
+Probe Service for Probeable Code and Probeable Spec problems.
 
 Handles:
 - Oracle execution (running reference_solution with student-provided inputs)
 - Probe count tracking in Redis
-- Probe limit enforcement based on probe_mode
+- Probe limit enforcement based on probe_mode (see ``probe_modes.py``)
+
+Students see a probe as a question to the client, so the messages here do too.
 """
 
 import json
 import logging
 import math
+import time
 from typing import TYPE_CHECKING, Any
+
+import redis
 
 from purplex.utils.redis_client import get_rate_limit_client
 
@@ -28,8 +33,17 @@ from ..languages.signature import (
     parse_function_signature,
     value_type,
 )
+from ..probe_modes import (
+    COOLDOWN,
+    EXPLORE,
+    TIMED,
+    probe_mode_of,
+    probe_rules_snapshot,
+)
 
 if TYPE_CHECKING:
+    from django.contrib.auth.models import User
+
     from purplex.problems_app.models import ProbeableCodeProblem
 
 logger = logging.getLogger(__name__)
@@ -38,20 +52,73 @@ logger = logging.getLogger(__name__)
 PROBE_COUNT_PREFIX = "probe:count:"
 SUBMISSION_COUNT_PREFIX = "probe:submissions:"
 PROBE_HISTORY_PREFIX = "probe:history:"
+PROBE_BUCKET_PREFIX = "probe:bucket:"
+
+# What the client reports with a submission when the problem has the reminder:
+# not shown; shown and submitted anyway; shown and turned back, then submitted.
+REMINDER_OUTCOMES = ("not_shown", "accepted", "declined")
 
 # TTL for probe data (7 days)
 PROBE_DATA_TTL = 60 * 60 * 24 * 7
 
-ORACLE_TIMEOUT_ERROR = "The oracle took too long on these inputs. Try smaller values."
+# Timed mode: a token bucket per student and problem. The hash holds how many
+# probes are out (``spent``) and when the refill interval now running began
+# (``since``, ms). Storing what is spent, not what is left, makes a missing key
+# a full bucket and a changed cap or interval apply at once. Each call first
+# returns the probes that came back since the last one, then adds ``delta``:
+# 1 takes a probe (refused when none is left), -1 gives one back, 0 only reads.
+# KEYS: bucket. ARGV: now (ms), cap, interval (ms), delta, ttl.
+# Returns {taken (0 or 1), spent, ms until the next probe comes back (0: full)}.
+_BUCKET_SCRIPT = """
+local now, cap, interval = tonumber(ARGV[1]), tonumber(ARGV[2]), tonumber(ARGV[3])
+local delta = tonumber(ARGV[4])
+local spent = math.min(tonumber(redis.call('HGET', KEYS[1], 'spent') or '0'), cap)
+local since = math.min(tonumber(redis.call('HGET', KEYS[1], 'since') or now), now)
+local back = math.floor((now - since) / interval)
+spent = math.max(spent - back, 0)
+since = since + back * interval
+local taken = 1
+if delta == 1 and spent >= cap then
+  taken = 0
+elseif delta ~= 0 then
+  if spent == 0 then since = now end
+  spent = math.max(spent + delta, 0)
+end
+if delta ~= 0 then
+  redis.call('HSET', KEYS[1], 'spent', spent, 'since', string.format('%.0f', since))
+  redis.call('EXPIRE', KEYS[1], ARGV[5])
+end
+if spent == 0 then return {taken, 0, 0} end
+return {taken, spent, since + interval - now}
+"""
+
+# Cooldown mode: take one probe if the budget allows it.
+# KEYS: probe count, submission count.
+# ARGV: initial budget, submissions per refill, probes per refill, ttl.
+_COOLDOWN_TAKE_SCRIPT = """
+local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+local submissions = tonumber(redis.call('GET', KEYS[2]) or '0')
+local budget = tonumber(ARGV[1])
+  + math.floor(submissions / tonumber(ARGV[2])) * tonumber(ARGV[3])
+if used >= budget then return 0 end
+redis.call('INCR', KEYS[1])
+redis.call('EXPIRE', KEYS[1], ARGV[4])
+return 1
+"""
+
+ORACLE_TIMEOUT_ERROR = "The client took too long on these inputs. Try smaller values."
 ORACLE_MEMORY_ERROR = (
-    "The oracle ran out of memory on these inputs. Try smaller values."
+    "The client ran out of memory on these inputs. Try smaller values."
 )
-ORACLE_INPUT_TOO_LARGE_ERROR = "Probe inputs are too large."
-ORACLE_BUSY_ERROR = "The oracle is busy right now. Try again in a moment."
+ORACLE_INPUT_TOO_LARGE_ERROR = "These inputs are too large."
+ORACLE_BUSY_ERROR = "The client is busy right now. Try again in a moment."
+ORACLE_UNAVAILABLE_ERROR = (
+    "The client is temporarily unavailable. Try again in a moment."
+)
 # The reference solution itself does not compile. Never the compiler's text: it
 # quotes the source, which is the answer to the problem.
 ORACLE_COMPILE_ERROR = (
-    "The oracle for this problem is not working. Please tell your instructor."
+    "The client for this problem is not working. Please tell your instructor."
 )
 
 # Indefinite article per canonical kind, for error messages.
@@ -88,38 +155,39 @@ class ProbeService:
         Returns:
             Dict with success, result, error, and probe_status fields
         """
-        # Check probe limits first
-        can_probe, probe_status = cls.check_probe_limit(problem, user_id)
-        if not can_probe:
+        # Take the probe before the oracle runs, so concurrent requests cannot
+        # all pass a check that only one of them may; give it back if it fails.
+        if not cls._take_probe(problem, user_id):
+            probe_status = cls.get_probe_status(problem, user_id)
             return {
                 "success": False,
                 "result": None,
-                "error": probe_status.get("message", "Probe limit reached"),
+                "error": probe_status["message"],
                 "probe_status": probe_status,
             }
 
-        # Execute the oracle
-        result = cls._execute_oracle(
-            problem.reference_solution,
-            problem.function_name,
-            probe_input,
-            demo=demo,
-            language=language_for(problem).key,
-            signature=getattr(problem, "function_signature", None),
-        )
+        result = {"success": False}
+        try:
+            result = cls._execute_oracle(
+                problem.reference_solution,
+                problem.function_name,
+                probe_input,
+                demo=demo,
+                language=language_for(problem).key,
+                signature=getattr(problem, "function_signature", None),
+            )
+        finally:
+            if not result["success"]:
+                cls._return_probe(problem, user_id)
 
         if result["success"]:
-            # Increment probe count and store in history
             cls._record_probe(problem, user_id, probe_input, result["result"])
-
-        # Get updated probe status
-        _, updated_status = cls.check_probe_limit(problem, user_id)
 
         return {
             "success": result["success"],
             "result": result["result"],
             "error": result.get("error"),
-            "probe_status": updated_status,
+            "probe_status": cls.get_probe_status(problem, user_id),
         }
 
     @classmethod
@@ -142,99 +210,30 @@ class ProbeService:
         )
 
     @classmethod
-    def check_probe_limit(
+    def get_probe_status(
         cls, problem: "ProbeableCodeProblem", user_id: int
-    ) -> tuple[bool, dict[str, Any]]:
-        """
-        Check if user can make another probe based on probe_mode.
-
-        Args:
-            problem: The ProbeableCodeProblem instance
-            user_id: ID of the user
+    ) -> dict[str, Any]:
+        """What the student may ask now, without asking anything.
 
         Returns:
-            Tuple of (can_probe: bool, status: dict)
-            Status includes: remaining_probes, total_used, mode, message
+            ``mode``, ``remaining`` (None when unlimited), ``used``,
+            ``can_probe`` and ``message`` in every mode, and the settings the
+            mode uses. Timed mode adds ``seconds_to_next_probe`` (rounded up,
+            None when every probe is available), cooldown mode
+            ``submissions_to_next_refill`` (None while probes are left).
         """
-        mode = problem.probe_mode
-        max_probes = problem.max_probes
-
-        if mode == "explore":
-            # Unlimited probing
-            probes_used = cls._get_probe_count(problem.id, user_id)
-            return True, {
-                "mode": "explore",
-                "remaining": None,  # Unlimited
-                "used": probes_used,
-                "can_probe": True,
-                "message": "Unlimited probes available",
-            }
-
-        probes_used = cls._get_probe_count(problem.id, user_id)
-
-        if mode == "block":
-            # N probes total, then disabled
-            remaining = max(0, max_probes - probes_used)
-            can_probe = remaining > 0
-
-            return can_probe, {
-                "mode": "block",
-                "remaining": remaining,
-                "used": probes_used,
-                "max_probes": max_probes,
-                "can_probe": can_probe,
-                "message": (
-                    f"{remaining} probes remaining"
-                    if can_probe
-                    else "No probes remaining"
-                ),
-            }
-
-        elif mode == "cooldown":
-            # N probes -> submit X times -> get M more probes
-            submissions_since_refill = cls._get_submission_count_since_refill(
-                problem.id, user_id
-            )
-            cooldown_attempts = problem.cooldown_attempts
-            cooldown_refill = problem.cooldown_refill
-
-            # Calculate effective probe budget
-            # Start with max_probes, add cooldown_refill for each completed cooldown cycle
-            refill_cycles = submissions_since_refill // cooldown_attempts
-            effective_budget = max_probes + (refill_cycles * cooldown_refill)
-            remaining = max(0, effective_budget - probes_used)
-            can_probe = remaining > 0
-
-            # Calculate submissions needed for next refill
-            submissions_to_next_refill = cooldown_attempts - (
-                submissions_since_refill % cooldown_attempts
-            )
-
-            return can_probe, {
-                "mode": "cooldown",
-                "remaining": remaining,
-                "used": probes_used,
-                "max_probes": max_probes,
-                "can_probe": can_probe,
-                "cooldown_attempts": cooldown_attempts,
-                "cooldown_refill": cooldown_refill,
-                "submissions_since_refill": submissions_since_refill,
-                "submissions_to_next_refill": (
-                    submissions_to_next_refill if not can_probe else None
-                ),
-                "message": cls._build_cooldown_message(
-                    remaining, submissions_to_next_refill, can_probe
-                ),
-            }
-
-        # Unknown mode - default to allowing
-        logger.warning(f"Unknown probe_mode: {mode} for problem {problem.id}")
-        return True, {
-            "mode": mode,
-            "remaining": None,
-            "used": probes_used,
+        mode = probe_mode_of(problem)
+        used = cls._get_count(PROBE_COUNT_PREFIX, problem.id, user_id)
+        if mode == TIMED:
+            return cls._timed_status(problem, user_id, used)
+        if mode == COOLDOWN:
+            return cls._cooldown_status(problem, user_id, used)
+        return {
+            "mode": EXPLORE,
+            "remaining": None,  # Unlimited
+            "used": used,
             "can_probe": True,
-            "message": "Probing allowed",
+            "message": "Unlimited questions",
         }
 
     @classmethod
@@ -244,17 +243,17 @@ class ProbeService:
 
         Called after a user submits code (not probe queries).
         """
-        redis = get_rate_limit_client()
-        key = f"{SUBMISSION_COUNT_PREFIX}{problem_id}:{user_id}"
+        key = cls._key(SUBMISSION_COUNT_PREFIX, problem_id, user_id)
 
         try:
-            redis.incr(key)
-            redis.expire(key, PROBE_DATA_TTL)
+            client = get_rate_limit_client()
+            client.incr(key)
+            client.expire(key, PROBE_DATA_TTL)
             logger.debug(
                 f"Recorded submission for problem {problem_id}, user {user_id}"
             )
-        except Exception as e:
-            logger.error(f"Failed to record submission count: {e}")
+        except redis.RedisError as error:
+            logger.error("Failed to record submission count: %s", error)
 
     @classmethod
     def get_probe_history(
@@ -271,12 +270,11 @@ class ProbeService:
         Returns:
             List of probe history entries (most recent first)
         """
-        redis = get_rate_limit_client()
-        key = f"{PROBE_HISTORY_PREFIX}{problem_id}:{user_id}"
+        key = cls._key(PROBE_HISTORY_PREFIX, problem_id, user_id)
 
         try:
             # Get most recent entries
-            history_json = redis.lrange(key, 0, limit - 1)
+            history_json = get_rate_limit_client().lrange(key, 0, limit - 1)
             history = []
             for entry_json in history_json:
                 try:
@@ -284,23 +282,206 @@ class ProbeService:
                 except json.JSONDecodeError:
                     continue
             return history
-        except Exception as e:
-            logger.error(f"Failed to get probe history: {e}")
+        except redis.RedisError as error:
+            logger.error("Failed to get probe history: %s", error)
             return []
 
     @classmethod
-    def get_probe_status(
+    def probes_since_last_submission(
         cls, problem: "ProbeableCodeProblem", user_id: int
-    ) -> dict[str, Any]:
-        """
-        Get current probe status without executing a probe.
+    ) -> int:
+        """Answered probes since the student's last submission, or ever.
 
-        Useful for frontend to display probe availability.
+        Read from the ``probe.execute`` events, not Redis: the Redis counters
+        expire, and "you have not asked anything" must not become wrong a week
+        later.
         """
-        _, status = cls.check_probe_limit(problem, user_id)
-        return status
+        from purplex.submissions.activity_event_repository import (
+            ActivityEventRepository,
+        )
+        from purplex.submissions.repositories import SubmissionRepository
+
+        return ActivityEventRepository.count_answered_probes(
+            user_id=user_id,
+            problem_id=problem.id,
+            since=SubmissionRepository.last_submitted_at(user_id, problem.id),
+        )
+
+    @classmethod
+    def reminder_due(cls, problem: "ProbeableCodeProblem", user_id: int) -> bool:
+        """Whether submitting now should first show the "ask the client" reminder."""
+        return (
+            problem.probe_first_reminder
+            and cls.probes_since_last_submission(problem, user_id) == 0
+        )
+
+    @classmethod
+    def submission_context(
+        cls, problem: "ProbeableCodeProblem", user: "User", reminder: Any = None
+    ) -> dict[str, Any]:
+        """What to store with a submission about probing (``Submission.probe_context``).
+
+        Call it before the submission row exists. The rules in force are the
+        author's configuration and are always stored. How the student behaved
+        is stored for research only, so only with BEHAVIORAL_TRACKING consent.
+
+        Args:
+            problem: The problem being submitted to.
+            user: The student.
+            reminder: What the client reports about the reminder; anything
+                that is not one of ``REMINDER_OUTCOMES`` is stored as None.
+        """
+        from purplex.users_app.models import ConsentType
+        from purplex.users_app.services.consent_service import ConsentService
+
+        context = {"schema_version": 1, **probe_rules_snapshot(problem)}
+        if ConsentService.has_active_consent(user, ConsentType.BEHAVIORAL_TRACKING):
+            context["probes_since_last_submission"] = cls.probes_since_last_submission(
+                problem, user.id
+            )
+            if problem.probe_first_reminder:
+                context["reminder"] = (
+                    reminder if reminder in REMINDER_OUTCOMES else None
+                )
+        return context
 
     # --- Private Methods ---
+
+    @staticmethod
+    def _now_ms() -> int:
+        """The clock of the timed refill (tests replace it)."""
+        return int(time.time() * 1000)
+
+    @staticmethod
+    def _key(prefix: str, problem_id: int, user_id: int) -> str:
+        return f"{prefix}{problem_id}:{user_id}"
+
+    @classmethod
+    def _bucket(
+        cls, problem: "ProbeableCodeProblem", user_id: int, delta: int
+    ) -> tuple[bool, int, int]:
+        """Run ``_BUCKET_SCRIPT``: whether a probe was taken, how many are out,
+        and the ms until the next one comes back (0 when none is out).
+
+        Redis unavailable: every probe counts as available, because a limit
+        must not lock a student out.
+        """
+        try:
+            taken, spent, wait_ms = get_rate_limit_client().eval(
+                _BUCKET_SCRIPT,
+                1,
+                cls._key(PROBE_BUCKET_PREFIX, problem.id, user_id),
+                cls._now_ms(),
+                max(problem.max_probes, 1),
+                max(problem.refill_seconds, 1) * 1000,
+                delta,
+                PROBE_DATA_TTL,
+            )
+        except redis.RedisError as error:
+            logger.error("Probe bucket unavailable: %s", error)
+            return True, 0, 0
+        return bool(taken), int(spent), int(wait_ms)
+
+    @classmethod
+    def _timed_status(
+        cls, problem: "ProbeableCodeProblem", user_id: int, used: int
+    ) -> dict[str, Any]:
+        _, spent, wait_ms = cls._bucket(problem, user_id, 0)
+        cap = max(problem.max_probes, 1)
+        remaining = cap - spent
+        seconds = math.ceil(wait_ms / 1000) if spent else None
+        return {
+            "mode": TIMED,
+            "remaining": remaining,
+            "used": used,
+            "max_probes": cap,
+            "can_probe": remaining > 0,
+            "refill_seconds": problem.refill_seconds,
+            "seconds_to_next_probe": seconds,
+            "message": (
+                cls._remaining_message(remaining)
+                if remaining
+                else f"No questions left. The next one comes back in {seconds} s."
+            ),
+        }
+
+    @classmethod
+    def _cooldown_status(
+        cls, problem: "ProbeableCodeProblem", user_id: int, used: int
+    ) -> dict[str, Any]:
+        submissions = cls._get_count(SUBMISSION_COUNT_PREFIX, problem.id, user_id)
+        attempts = max(problem.cooldown_attempts, 1)
+        refill = max(problem.cooldown_refill, 1)
+
+        # Start with max_probes, add cooldown_refill for each completed cycle
+        budget = problem.max_probes + (submissions // attempts) * refill
+        remaining = max(0, budget - used)
+
+        to_next = None
+        message = cls._remaining_message(remaining)
+        if not remaining:
+            # More than one refill away when probes were made without a limit
+            # before the author chose this mode.
+            refills = (used - budget) // refill + 1
+            to_next = refills * attempts - submissions % attempts
+            times = "time" if to_next == 1 else "times"
+            message = f"No questions left. Submit {to_next} more {times} to ask more."
+        return {
+            "mode": COOLDOWN,
+            "remaining": remaining,
+            "used": used,
+            "max_probes": problem.max_probes,
+            "can_probe": remaining > 0,
+            "cooldown_attempts": attempts,
+            "cooldown_refill": refill,
+            "submissions_since_refill": submissions,
+            "submissions_to_next_refill": to_next,
+            "message": message,
+        }
+
+    @staticmethod
+    def _remaining_message(remaining: int) -> str:
+        return f"{remaining} question{'' if remaining == 1 else 's'} left"
+
+    @classmethod
+    def _take_probe(cls, problem: "ProbeableCodeProblem", user_id: int) -> bool:
+        """Charge one probe, atomically. False when none is available now."""
+        mode = probe_mode_of(problem)
+        count_key = cls._key(PROBE_COUNT_PREFIX, problem.id, user_id)
+        try:
+            client = get_rate_limit_client()
+            if mode == COOLDOWN:
+                return bool(
+                    client.eval(
+                        _COOLDOWN_TAKE_SCRIPT,
+                        2,
+                        count_key,
+                        cls._key(SUBMISSION_COUNT_PREFIX, problem.id, user_id),
+                        problem.max_probes,
+                        max(problem.cooldown_attempts, 1),
+                        max(problem.cooldown_refill, 1),
+                        PROBE_DATA_TTL,
+                    )
+                )
+            if mode == TIMED and not cls._bucket(problem, user_id, 1)[0]:
+                return False
+            client.incr(count_key)
+            client.expire(count_key, PROBE_DATA_TTL)
+        except redis.RedisError as error:
+            logger.error("Failed to count probe: %s", error)
+        return True
+
+    @classmethod
+    def _return_probe(cls, problem: "ProbeableCodeProblem", user_id: int) -> None:
+        """Give back a probe that got no answer."""
+        if probe_mode_of(problem) == TIMED:
+            cls._bucket(problem, user_id, -1)
+        try:
+            get_rate_limit_client().decr(
+                cls._key(PROBE_COUNT_PREFIX, problem.id, user_id)
+            )
+        except redis.RedisError as error:
+            logger.error("Failed to give back probe: %s", error)
 
     @classmethod
     def _execute_oracle(
@@ -357,6 +538,8 @@ class ProbeService:
             message = ORACLE_INPUT_TOO_LARGE_ERROR
         elif error_type == "Busy":
             message = ORACLE_BUSY_ERROR
+        elif error_type == "SandboxError":
+            message = ORACLE_UNAVAILABLE_ERROR
         elif error_type == "CompileError":
             message = ORACLE_COMPILE_ERROR
         elif error_type == "TypeError":
@@ -368,30 +551,14 @@ class ProbeService:
         return {"success": False, "result": None, "error": message}
 
     @classmethod
-    def _get_probe_count(cls, problem_id: int, user_id: int) -> int:
-        """Get the number of probes used by a user for a problem."""
-        redis = get_rate_limit_client()
-        key = f"{PROBE_COUNT_PREFIX}{problem_id}:{user_id}"
-
+    def _get_count(cls, prefix: str, problem_id: int, user_id: int) -> int:
+        """A student's counter for a problem; 0 when Redis is unavailable."""
         try:
-            count = redis.get(key)
-            return int(count) if count else 0
-        except Exception as e:
-            logger.error(f"Failed to get probe count: {e}")
+            count = get_rate_limit_client().get(cls._key(prefix, problem_id, user_id))
+        except redis.RedisError as error:
+            logger.error("Failed to read %s counter: %s", prefix, error)
             return 0
-
-    @classmethod
-    def _get_submission_count_since_refill(cls, problem_id: int, user_id: int) -> int:
-        """Get the number of code submissions since last probe refill."""
-        redis = get_rate_limit_client()
-        key = f"{SUBMISSION_COUNT_PREFIX}{problem_id}:{user_id}"
-
-        try:
-            count = redis.get(key)
-            return int(count) if count else 0
-        except Exception as e:
-            logger.error(f"Failed to get submission count: {e}")
-            return 0
+        return int(count) if count else 0
 
     @classmethod
     def _record_probe(
@@ -401,35 +568,22 @@ class ProbeService:
         probe_input: dict[str, Any],
         result: Any,
     ) -> None:
-        """Record a successful probe in Redis."""
-        redis = get_rate_limit_client()
-        problem_id = problem.id
-
+        """Keep an answered probe in the student's Redis history (last 100)."""
+        history_key = cls._key(PROBE_HISTORY_PREFIX, problem.id, user_id)
+        entry = json.dumps(
+            {
+                "input": probe_input,
+                "output": cls._serialize_result(result),
+                "timestamp": cls._get_timestamp(),
+            }
+        )
         try:
-            # Increment probe count
-            count_key = f"{PROBE_COUNT_PREFIX}{problem_id}:{user_id}"
-            redis.incr(count_key)
-            redis.expire(count_key, PROBE_DATA_TTL)
-
-            # Add to history (LPUSH for most recent first)
-            history_key = f"{PROBE_HISTORY_PREFIX}{problem_id}:{user_id}"
-            history_entry = json.dumps(
-                {
-                    "input": probe_input,
-                    "output": cls._serialize_result(result),
-                    "timestamp": cls._get_timestamp(),
-                }
-            )
-            redis.lpush(history_key, history_entry)
-            redis.ltrim(history_key, 0, 99)  # Keep last 100 probes
-            redis.expire(history_key, PROBE_DATA_TTL)
-
-            logger.debug(
-                f"Recorded probe for problem {problem_id}, user {user_id}: "
-                f"input={probe_input}"
-            )
-        except Exception as e:
-            logger.error(f"Failed to record probe: {e}")
+            client = get_rate_limit_client()
+            client.lpush(history_key, entry)
+            client.ltrim(history_key, 0, 99)
+            client.expire(history_key, PROBE_DATA_TTL)
+        except redis.RedisError as error:
+            logger.error("Failed to record probe: %s", error)
 
     @staticmethod
     def _serialize_result(result: Any) -> Any:
@@ -448,18 +602,6 @@ class ProbeService:
         from datetime import datetime
 
         return datetime.utcnow().isoformat() + "Z"
-
-    @staticmethod
-    def _build_cooldown_message(
-        remaining: int, submissions_to_next: int, can_probe: bool
-    ) -> str:
-        """Build a user-friendly message for cooldown mode."""
-        if can_probe:
-            return f"{remaining} probes remaining"
-        else:
-            if submissions_to_next == 1:
-                return f"No probes remaining. Submit {submissions_to_next} more time to unlock more probes."
-            return f"No probes remaining. Submit {submissions_to_next} more times to unlock more probes."
 
 
 def _matches_primitive(value: Any, kind: str) -> bool:

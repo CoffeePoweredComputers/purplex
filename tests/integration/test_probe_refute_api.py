@@ -35,6 +35,7 @@ PROBE_STATUS_FIELDS = {
     "used",
     "can_probe",
     "message",
+    "reminder_due",
     "function_signature",
     "function_name",
     "parameters",

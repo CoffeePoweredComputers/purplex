@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from rest_framework import serializers
 from rest_polymorphic.serializers import PolymorphicSerializer
 
@@ -16,6 +18,7 @@ from .models import (
     RefuteProblem,
     TestCase,
 )
+from .probe_modes import normalize_probe_mode
 from .repositories import ProblemCategoryRepository, ProblemRepository
 from .services.admin_service import AdminProblemService
 
@@ -61,6 +64,25 @@ class ProgrammingLanguageMixin:
         """Check a non-Python problem against its language's rules."""
         attrs = super().validate(attrs)
         errors = AdminProblemService.validate_language_definition(attrs, self.instance)
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+
+class ProbeSettingsMixin:
+    """Validates the probe settings of both probeable types' serializers."""
+
+    def to_internal_value(self, data):
+        """Read the retired ``block`` mode (old clients, imports) as ``explore``."""
+        if isinstance(data, Mapping) and "probe_mode" in data:
+            mode = normalize_probe_mode(data["probe_mode"])
+            data = {**{key: data[key] for key in data}, "probe_mode": mode}
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        """Check the settings that the chosen probe mode uses."""
+        attrs = super().validate(attrs)
+        errors = AdminProblemService.validate_probe_settings(attrs, self.instance)
         if errors:
             raise serializers.ValidationError(errors)
         return attrs
@@ -334,7 +356,7 @@ class AdminMcqProblemSerializer(McqProblemSerializer):
 
 
 class ProbeableCodeProblemSerializer(
-    ProgrammingLanguageMixin, serializers.ModelSerializer
+    ProbeSettingsMixin, ProgrammingLanguageMixin, serializers.ModelSerializer
 ):
     """Serializer for Probeable Code problems."""
 
@@ -387,8 +409,10 @@ class ProbeableCodeProblemSerializer(
             # ProbeableCode-specific fields
             "probe_mode",
             "max_probes",
+            "refill_seconds",
             "cooldown_attempts",
             "cooldown_refill",
+            "probe_first_reminder",
         ]
         read_only_fields = [
             "slug",
@@ -995,7 +1019,7 @@ class AdminDebugFixProblemSerializer(
 
 
 class AdminProbeableSpecProblemSerializer(
-    ProgrammingLanguageMixin, serializers.ModelSerializer
+    ProbeSettingsMixin, ProgrammingLanguageMixin, serializers.ModelSerializer
 ):
     """Admin serializer for Probeable Spec problems with full CRUD support."""
 
@@ -1032,8 +1056,10 @@ class AdminProbeableSpecProblemSerializer(
             # ProbeableSpec-specific fields
             "probe_mode",
             "max_probes",
+            "refill_seconds",
             "cooldown_attempts",
             "cooldown_refill",
+            "probe_first_reminder",
             # Admin fields
             "test_cases",
             "completion_threshold",
