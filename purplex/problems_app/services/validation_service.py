@@ -1,8 +1,10 @@
 """Problem validation service."""
 
+import ast
 import re
 
 from ..languages import DEFAULT_LANGUAGE, LANGUAGES, get_language
+from ..languages.signature import parse_function_signature
 
 
 class ProblemValidationService:
@@ -213,6 +215,50 @@ class ProblemValidationService:
             reference_solution or "",
             list(test_cases),
         )
+
+    @staticmethod
+    def validate_claim_predicate(predicate: str, function_signature: str) -> str | None:
+        """Check the claim predicate of a Java or C Refute problem.
+
+        The predicate is a Python expression evaluated on the host, whatever
+        the problem's language. One written in the problem's language
+        (``result > 0 && x < 5``, ``result == true``) would fail only when a
+        student submits, and quietly: the claim would then never be disproven.
+
+        Args:
+            predicate: The predicate, possibly blank.
+            function_signature: Canonical ``def`` signature; its parameters
+                and ``result`` are the names the predicate may use.
+
+        Returns:
+            An error message, or ``None`` when the predicate can be evaluated.
+        """
+        from ..handlers.refute.handler import PREDICATE_BUILTINS
+
+        if not predicate.strip():
+            return None
+        try:
+            tree = ast.parse(predicate, mode="eval")
+        except (SyntaxError, ValueError):
+            return (
+                "The claim predicate must be a Python expression, whatever the "
+                "problem's language (for example: result > 0 and x < 5)"
+            )
+        known = {p["name"] for p in parse_function_signature(function_signature)}
+        known |= {"result", *PREDICATE_BUILTINS}
+        used = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.arg):
+                known.add(node.arg)
+            elif isinstance(node, ast.Name):
+                (used if isinstance(node.ctx, ast.Load) else known).add(node.id)
+        unknown = sorted(used - known)
+        if unknown:
+            return (
+                "The claim predicate is a Python expression over result and the "
+                f"function's parameters; unknown name: {', '.join(unknown)}"
+            )
+        return None
 
     @staticmethod
     def validate_function_name(

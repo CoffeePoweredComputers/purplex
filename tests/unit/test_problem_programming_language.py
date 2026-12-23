@@ -100,14 +100,12 @@ class TestSupportedLanguageValidation:
 
     def test_registered_but_unsupported_rejected(self):
         is_valid, error = ProblemValidationService.validate_programming_language(
-            "refute", "java"
+            "mcq", "java"
         )
         assert is_valid is False
-        assert error == "Java is not supported for 'refute' problems"
+        assert error == "Java is not supported for 'mcq' problems"
 
-    @pytest.mark.parametrize(
-        "problem_type", ["refute", "mcq", "probeable_code", "probeable_spec"]
-    )
+    @pytest.mark.parametrize("problem_type", ["mcq"])
     def test_java_registered_but_not_selectable_yet(self, problem_type):
         assert ProblemValidationService.validate_programming_language(
             problem_type, "java"

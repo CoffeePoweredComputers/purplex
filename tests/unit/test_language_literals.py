@@ -9,6 +9,7 @@ literal itself (JLS 3.10.5). No JDK is needed.
 import math
 import random
 import re
+from decimal import Decimal
 
 import pytest
 
@@ -186,7 +187,13 @@ class TestJavaNumbers:
         assert java(T.FLOAT, 3) == (3.0).hex()
         assert java(T.FLOAT, 2**60) == float(2**60).hex()
 
-    @pytest.mark.parametrize("value", [2**53 + 1, 10**400])
+    @pytest.mark.parametrize("number", [2.0**60, -(2.0**60), 2.0**64, 1e20, 1.2e20])
+    def test_large_float_as_javascript_writes_it(self, number):
+        """JSON.stringify(2 ** 60) is 1152921504606847000."""
+        sent = int(Decimal(repr(number)))
+        assert java(T.FLOAT, sent) == number.hex()
+
+    @pytest.mark.parametrize("value", [2**53 + 1, 2**60 + 1, 10**400])
     def test_inexact_int_for_float_rejected(self, value):
         with pytest.raises(LiteralError, match="exactly"):
             java(T.FLOAT, value)

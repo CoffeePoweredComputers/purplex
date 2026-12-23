@@ -1,1 +1,9 @@
-{}
+{
+  "admin": {
+    "editors": {
+      "refute": {
+        "predicateLanguageNote": "在 Java 和 C 题目中，claim predicate 也是 Python 表达式。函数的结果和参数以 Python 值的形式传给它：true 是 True，array 是 list。"
+      }
+    }
+  }
+}

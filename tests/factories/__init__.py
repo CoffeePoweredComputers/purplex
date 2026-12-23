@@ -354,6 +354,20 @@ class ProbeableCodeProblemFactory(DjangoModelFactory):
     cooldown_attempts = 3
     cooldown_refill = 5
 
+    class Params:
+        # The same problem in Java (the signature stays the canonical def).
+        java = factory.Trait(
+            programming_language="java",
+            reference_solution=(
+                "public static int mystery(int x) {\n    return x * 2;\n}\n"
+            ),
+        )
+        # The same problem in C.
+        c = factory.Trait(
+            programming_language="c",
+            reference_solution="int mystery(int x) {\n    return x * 2;\n}\n",
+        )
+
 
 class ProbeableSpecProblemFactory(DjangoModelFactory):
     """Factory for Probeable Spec problems."""
@@ -372,6 +386,20 @@ class ProbeableSpecProblemFactory(DjangoModelFactory):
     cooldown_attempts = 3
     cooldown_refill = 5
 
+    class Params:
+        # The same problem in Java (the signature stays the canonical def).
+        java = factory.Trait(
+            programming_language="java",
+            reference_solution=(
+                "public static int discover(int x) {\n    return x * x;\n}\n"
+            ),
+        )
+        # The same problem in C.
+        c = factory.Trait(
+            programming_language="c",
+            reference_solution="int discover(int x) {\n    return x * x;\n}\n",
+        )
+
 
 class RefuteProblemFactory(DjangoModelFactory):
     """Factory for Refute (Counterexample) problems."""
@@ -388,6 +416,18 @@ class RefuteProblemFactory(DjangoModelFactory):
     reference_solution = "def f(x):\n    return x * 2"
     function_signature = "def f(x: int) -> int"
     expected_counterexample = factory.LazyFunction(lambda: {"x": -5})
+
+    class Params:
+        # The same problem in Java (the signature stays the canonical def).
+        java = factory.Trait(
+            programming_language="java",
+            reference_solution=("public static int f(int x) {\n    return x * 2;\n}\n"),
+        )
+        # The same problem in C.
+        c = factory.Trait(
+            programming_language="c",
+            reference_solution="int f(int x) {\n    return x * 2;\n}\n",
+        )
 
 
 # =============================================================================

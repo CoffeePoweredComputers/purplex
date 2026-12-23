@@ -10,12 +10,13 @@ import axios from 'axios'
 import type { ActivityProblem, ProbeHistoryEntry, ProbeParameter, ProbeStatus } from '../../types'
 import {
   type ArgsLineError,
+  describeInputErrors,
   parseArgsLine,
-  type ParsedProbeInput,
-  parseInputValue,
+  parseInputs,
   parseSignatureParams,
   stableStringify,
 } from './probeArgs'
+import { formatCall, formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
 
 export interface UseProbeStateOptions {
   /** Whether a submission is in flight; status is re-fetched when it ends (cooldown refills). */
@@ -46,6 +47,9 @@ export function useProbeState(
     // Check probe_config (primary), then input_config.probe (fallback)
     return p?.probe_config || p?.input_config?.probe || {}
   })
+
+  // Programming language of the values (Python when absent)
+  const language = computed(() => getProblem()?.programming_language ?? null)
 
   const functionSignature = computed(() => probeConfig.value?.function_signature || null)
 
@@ -127,28 +131,10 @@ export function useProbeState(
   })
 
   // Parse every current input once; shared by validation, duplicate detection and execution
-  const parsedInputs = computed(() => {
-    const values: Record<string, unknown> = {}
-    const errors: Record<string, Pick<ParsedProbeInput, 'error' | 'errorParams'>> = {}
-    for (const param of parameters.value) {
-      const rawValue = probeInputs[param.name] ?? ''
-      const { value, error, errorParams } = parseInputValue(rawValue, param.type)
-      values[param.name] = value
-      if (error && rawValue !== '') {
-        errors[param.name] = { error, errorParams }
-      }
-    }
-    return { values, errors }
-  })
+  const parsedInputs = computed(() => parseInputs(parameters.value, probeInputs, language.value))
 
   // Translated per-field type errors, keyed by parameter name (non-empty fields only)
-  const inputErrors = computed((): Record<string, string> => {
-    const messages: Record<string, string> = {}
-    for (const [name, { error, errorParams }] of Object.entries(parsedInputs.value.errors)) {
-      messages[name] = t(`problems.probe.invalidType.${error}`, errorParams ?? {})
-    }
-    return messages
-  })
+  const inputErrors = computed(() => describeInputErrors(parsedInputs.value.errors, language.value, t))
 
   // Translated line-level error of the argument list (unknown/duplicate/extra/empty argument)
   const lineError = computed((): string | null => {
@@ -290,12 +276,10 @@ export function useProbeState(
     }
   }
 
-  function formatInput(input: Record<string, unknown>): string {
-    const parts = Object.entries(input).map(([k, v]) => `${k}=${JSON.stringify(v)}`)
-    return parts.join(', ')
-  }
-
   function formatOutput(output: unknown): string {
+    if (!isPythonLanguage(language.value)) {
+      return formatValue(output, language.value)
+    }
     if (output === null) {
       return 'None'
     }
@@ -316,6 +300,9 @@ export function useProbeState(
   }
 
   function formatFunctionCall(input: Record<string, unknown>): string {
+    if (!isPythonLanguage(language.value)) {
+      return formatCall(functionName.value, Object.values(input), language.value)
+    }
     const args = Object.values(input).map(v => JSON.stringify(v)).join(', ')
     return `${functionName.value}(${args})`
   }
@@ -347,8 +334,6 @@ export function useProbeState(
     executeProbe,
     loadProbeStatus,
     loadProbeHistory,
-    parseInputValue,
-    formatInput,
     formatOutput,
     formatFunctionCall,
     setArgsLine,
