@@ -195,8 +195,6 @@ class ProbeableCodeHandler(ActivityHandler):
     def serialize_result(self, submission: "Submission") -> dict[str, Any]:
         """Serialize submission result for API response."""
         result = {
-            # The language tells the client how to write the values it shows.
-            "programming_language": submission.programming_language,
             "student_code": submission.processed_code or "",
             "test_results": [],
         }

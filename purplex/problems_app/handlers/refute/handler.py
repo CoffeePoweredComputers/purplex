@@ -64,8 +64,9 @@ def _function_name(refute: "RefuteProblem") -> str:
     """Name of the reference function to call.
 
     Java and C take the canonical signature's name. A Python signature may
-    leave out ``def``; when the reference solution does not define the name it
-    gives, the function the solution starts with is called instead.
+    leave out ``def``. Refute used to call ``f`` for every signature written
+    with ``def``, so a problem whose solution defines ``f`` and not the
+    signature's name still runs ``f``.
     """
     language = language_for(refute)
     signature = refute.function_signature
@@ -73,10 +74,12 @@ def _function_name(refute: "RefuteProblem") -> str:
     if language.key != DEFAULT_LANGUAGE:
         return default_function_name(language, signature, reference) or "f"
     match = _SIGNATURE_NAME_RE.match(signature)
-    name = match.group(1) if match else None
-    if name and language.defines_function(reference, name):
-        return name
-    return default_function_name(language, signature, reference) or name or "f"
+    name = match.group(1) if match else "f"
+    if not language.defines_function(reference, name) and (
+        language.defines_function(reference, "f")
+    ):
+        return "f"
+    return name
 
 
 def _safe_execute(

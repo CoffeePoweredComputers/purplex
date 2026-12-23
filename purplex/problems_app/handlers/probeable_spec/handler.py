@@ -256,8 +256,6 @@ class ProbeableSpecHandler(ActivityHandler):
         explanation; ``explanation`` is what the student wrote.
         """
         result = {
-            # The language tells the client how to write the values it shows.
-            "programming_language": submission.programming_language,
             "student_code": submission.processed_code or "",
             "explanation": submission.raw_input or "",
             "test_results": [],
