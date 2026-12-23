@@ -414,7 +414,7 @@ ORACLE_TRANSPORT = config.get("ORACLE_TRANSPORT", "process")
 
 # Limits for one in-request oracle call: probes and refute counterexamples
 # (purplex/problems_app/services/oracle_service.py). Every key is read there;
-# tests/unit/test_code_execution_settings.py fails if one is added that nothing
+# tests/unit/test_oracle_settings.py fails if one is added that nothing
 # reads. MAX_CONCURRENT is per worker process, and each worker has one more slot
 # for demo visitors (DEMO_MAX_CONCURRENT in oracle_service.py). CPU_SECONDS and
 # MEMORY_MB apply to Python; Java and C calls get the sandbox container's limits.

@@ -16,46 +16,15 @@ import time
 from unittest.mock import patch
 
 import pytest
-from django.conf import settings as django_settings
 
 from purplex.problems_app.management.commands.oracle_parity_check import canonical
 from purplex.problems_app.services import oracle_sandbox, oracle_service
 from purplex.problems_app.services.docker_execution_service import MAX_ARG_BYTES
-from purplex.problems_app.services.docker_service_factory import (
-    cleanup_shared_service,
-    get_shared_docker_service,
-)
 from purplex.problems_app.services.oracle_service import OracleService
-from tests.sandbox.test_java_sandbox import PRODUCTION_LIMITS
 
 pytestmark = pytest.mark.docker_sandbox
 
 LIMITS = {"timeout_s": 10, "cpu_s": 5, "memory_mb": 256, "max_input_bytes": 10_000}
-
-
-@pytest.fixture(scope="module")
-def docker_oracle():
-    """The worker's shared service, on real containers with production limits."""
-    try:
-        import docker
-
-        client = docker.from_env()
-        client.ping()
-    except Exception as error:  # noqa: BLE001 - any failure means no Docker
-        pytest.skip(f"Docker is not available: {error}")
-    image = django_settings.CODE_EXECUTION["DOCKER_IMAGE"]
-    try:
-        client.images.get(image)
-    except docker.errors.ImageNotFound:
-        pytest.skip(f"Sandbox image {image} is missing (build_sandbox_image)")
-    finally:
-        client.close()
-
-    cleanup_shared_service()
-    with patch.dict(django_settings.CODE_EXECUTION, PRODUCTION_LIMITS):
-        service = get_shared_docker_service()
-    yield service
-    cleanup_shared_service()
 
 
 @pytest.fixture(scope="module")
