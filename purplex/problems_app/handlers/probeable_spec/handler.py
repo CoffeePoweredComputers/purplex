@@ -52,6 +52,8 @@ class ProbeableSpecHandler(ActivityHandler):
     # One version, graded and shown like probeable_code's student code.
     variation_count = 1
 
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
+
     @property
     def type_name(self) -> str:
         return "probeable_spec"
@@ -254,6 +256,8 @@ class ProbeableSpecHandler(ActivityHandler):
         explanation; ``explanation`` is what the student wrote.
         """
         result = {
+            # The language tells the client how to write the values it shows.
+            "programming_language": submission.programming_language,
             "student_code": submission.processed_code or "",
             "explanation": submission.raw_input or "",
             "test_results": [],

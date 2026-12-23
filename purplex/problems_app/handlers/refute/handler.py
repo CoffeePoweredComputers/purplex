@@ -2,7 +2,9 @@
 Refute (Counterexample) Handler.
 
 Handles problems where students must find input that disproves a claim about a function.
-Processing is synchronous - no Celery needed since we execute code in-process.
+Processing is synchronous - no Celery needed: one oracle call runs the function.
+The claim predicate is a Python expression evaluated on the host over the returned
+value, whatever language the function is written in.
 """
 
 import json
@@ -10,6 +12,13 @@ import logging
 import re
 from typing import TYPE_CHECKING, Any
 
+from ...languages import (
+    DEFAULT_LANGUAGE,
+    ValueType,
+    default_function_name,
+    language_for,
+)
+from ...languages.signature import parse_function_signature, value_type
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -47,62 +56,67 @@ def _ensure_refute_problem(problem: Any) -> "RefuteProblem":
     )
 
 
-def _parse_function_args(signature: str) -> list[dict[str, str]]:
+# Function name of a signature, with or without the canonical ``def``.
+_SIGNATURE_NAME_RE = re.compile(r"\s*(?:def\s+)?(\w+)\s*\(")
+
+
+def _function_name(refute: "RefuteProblem") -> str:
+    """Name of the reference function to call.
+
+    Java and C take the canonical signature's name. A Python signature may
+    leave out ``def``; when the reference solution does not define the name it
+    gives, the function the solution starts with is called instead.
     """
-    Parse function signature to extract parameter names and types.
-
-    Args:
-        signature: Function signature like "f(x: int, y: str) -> bool"
-
-    Returns:
-        List of dicts with 'name' and 'type' keys
-    """
-    # Extract the part between parentheses
-    match = re.search(r"\(([^)]*)\)", signature)
-    if not match:
-        return []
-
-    params_str = match.group(1).strip()
-    if not params_str:
-        return []
-
-    params = []
-    for param in params_str.split(","):
-        param = param.strip()
-        if ":" in param:
-            name, type_hint = param.split(":", 1)
-            params.append({"name": name.strip(), "type": type_hint.strip()})
-        else:
-            params.append({"name": param, "type": "Any"})
-
-    return params
+    language = language_for(refute)
+    signature = refute.function_signature
+    reference = refute.reference_solution
+    if language.key != DEFAULT_LANGUAGE:
+        return default_function_name(language, signature, reference) or "f"
+    match = _SIGNATURE_NAME_RE.match(signature)
+    name = match.group(1) if match else None
+    if name and language.defines_function(reference, name):
+        return name
+    return default_function_name(language, signature, reference) or name or "f"
 
 
 def _safe_execute(
-    code: str, function_name: str, args: dict[str, Any], *, demo: bool = False
+    code: str,
+    function_name: str,
+    args: dict[str, Any],
+    *,
+    demo: bool = False,
+    language: str = DEFAULT_LANGUAGE,
+    signature: str | None = None,
 ) -> dict[str, Any]:
     """
     Execute function code safely with provided arguments.
 
-    Runs in a separate, resource-limited process (see oracle_sandbox) so a
-    slow or memory-hungry function cannot stall the web worker.
+    Runs isolated and resource-limited (see OracleService) so a slow or
+    memory-hungry function cannot stall the web worker.
 
     Args:
         code: The function code to execute
         function_name: Name of the function to call
         args: Arguments to pass to the function
         demo: An anonymous demo visitor's run: it uses the oracle's separate
-            demo pool (get_sandbox_limits), never the slots students use.
+            demo pool, never the slots students use.
+        language: The problem's programming language key.
+        signature: The problem's canonical signature; a compiled language
+            needs it.
 
     Returns:
         Dict with 'success', 'result', 'error' keys.
     """
     # Imported here: the services package imports the handler registry.
-    from purplex.problems_app.services.oracle_sandbox import run_oracle_sandboxed
-    from purplex.problems_app.services.probe_service import get_sandbox_limits
+    from purplex.problems_app.services.oracle_service import OracleService
 
-    outcome = run_oracle_sandboxed(
-        code, function_name, args, **get_sandbox_limits(demo=demo)
+    outcome = OracleService.call(
+        code,
+        function_name,
+        args,
+        language=language,
+        signature=signature,
+        demo=demo,
     )
     if outcome["ok"]:
         return {"success": True, "result": outcome["result"], "error": None}
@@ -120,6 +134,11 @@ def _safe_execute(
         error = "The checker is busy right now. Try again in a moment."
     elif error_type == "SandboxError":
         error = "The checker is temporarily unavailable. Try again in a moment."
+    elif error_type == "CompileError":
+        # Never the compiler's text: a fixed message, as for probes.
+        error = (
+            "The function for this problem is not working. Please tell your instructor."
+        )
     else:
         error = outcome.get("error", "")
     return {
@@ -130,27 +149,51 @@ def _safe_execute(
     }
 
 
-# Sandbox outcomes that are failures of the checker, not of the function.
-INFRASTRUCTURE_ERROR_TYPES = frozenset({"SandboxError", "Busy"})
+# "list[int]" also contains "int": placeholders test for these first.
+_ARRAY_TYPES = frozenset(
+    {
+        ValueType.LIST_OF_INT,
+        ValueType.LIST_OF_FLOAT,
+        ValueType.LIST_OF_BOOL,
+        ValueType.LIST_OF_STR,
+    }
+)
 
+# Restricted builtins a claim predicate may use.
+PREDICATE_BUILTINS: dict[str, Any] = {
+    "abs": abs,
+    "all": all,
+    "any": any,
+    "bool": bool,
+    "len": len,
+    "max": max,
+    "min": min,
+    "sum": sum,
+    "isinstance": isinstance,
+    "int": int,
+    "float": float,
+    "str": str,
+    "list": list,
+    "dict": dict,
+    "set": set,
+    "tuple": tuple,
+    "True": True,
+    "False": False,
+    "None": None,
+}
 
-def _extract_function_name(signature: str) -> str:
-    """
-    Extract function name from signature.
-
-    Args:
-        signature: Function signature like "f(x: int) -> int"
-
-    Returns:
-        Function name (e.g., "f")
-    """
-    match = re.match(r"(\w+)\s*\(", signature)
-    return match.group(1) if match else "f"
+# Outcomes that say nothing about the counterexample: the checker failed, the
+# problem's own function does not compile, or the inputs never reached it.
+UNGRADED_ERROR_TYPES = frozenset(
+    {"SandboxError", "Busy", "CompileError", "InvalidInput"}
+)
 
 
 @register_handler("refute")
 class RefuteHandler(ActivityHandler):
     """Handler for Refute (Counterexample) problems."""
+
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
 
     @property
     def type_name(self) -> str:
@@ -187,7 +230,7 @@ class RefuteHandler(ActivityHandler):
             )
 
         # Get expected parameter names
-        params = _parse_function_args(refute.function_signature)
+        params = parse_function_signature(refute.function_signature)
         expected_names = {p["name"] for p in params}
 
         # Check if all required parameters are provided
@@ -209,12 +252,31 @@ class RefuteHandler(ActivityHandler):
                 error=f"Unknown parameter(s): {', '.join(sorted(unknown))}",
             )
 
-        # Note: JSON already restricts to safe types (str, int, float, bool, None, list, dict)
-        # No additional validation needed
+        # The same value check as POST .../test-counterexample/, so an input
+        # is graded only if it can also be tested (issue #163). Imported here:
+        # the services package imports the handler registry.
+        from purplex.problems_app.services.probe_service import validate_probe_input
 
-        return ValidationResult(is_valid=True)
+        is_valid, error = validate_probe_input(
+            refute.function_signature, args, language=language_for(refute).key
+        )
+        return ValidationResult(is_valid=is_valid, error=error)
 
     # --- Submission Processing ---
+
+    @staticmethod
+    def _run_reference(
+        refute: "RefuteProblem", args: dict[str, Any], *, demo: bool = False
+    ) -> dict[str, Any]:
+        """Call the problem's function with the student's arguments."""
+        return _safe_execute(
+            refute.reference_solution,
+            _function_name(refute),
+            args,
+            demo=demo,
+            language=language_for(refute).key,
+            signature=refute.function_signature,
+        )
 
     def process_submission(
         self, submission: "Submission", raw_input: str, problem: "RefuteProblem"
@@ -229,11 +291,7 @@ class RefuteHandler(ActivityHandler):
         # Parse input
         args = json.loads(raw_input.strip())
 
-        # Get function name from signature
-        func_name = _extract_function_name(refute.function_signature)
-
-        # Execute the function
-        exec_result = _safe_execute(refute.reference_solution, func_name, args)
+        exec_result = self._run_reference(refute, args)
 
         # Check if execution failed
         if not exec_result["success"]:
@@ -297,33 +355,10 @@ class RefuteHandler(ActivityHandler):
                 # not the argument.
                 context = {**input_args, "result": result}
 
-                # Restricted builtins for predicate evaluation
-                safe_builtins = {
-                    "abs": abs,
-                    "all": all,
-                    "any": any,
-                    "bool": bool,
-                    "len": len,
-                    "max": max,
-                    "min": min,
-                    "sum": sum,
-                    "isinstance": isinstance,
-                    "int": int,
-                    "float": float,
-                    "str": str,
-                    "list": list,
-                    "dict": dict,
-                    "set": set,
-                    "tuple": tuple,
-                    "True": True,
-                    "False": False,
-                    "None": None,
-                }
-
                 # Evaluate predicate - True means claim holds, False means disproven
                 # nosec B307: eval used with restricted builtins (no file/network access)
                 claim_holds = eval(
-                    claim_predicate, {"__builtins__": safe_builtins}, context
+                    claim_predicate, {"__builtins__": PREDICATE_BUILTINS}, context
                 )  # nosec B307
                 return not claim_holds  # Return True if claim is disproven
 
@@ -522,7 +557,7 @@ class RefuteHandler(ActivityHandler):
         refute = _ensure_refute_problem(problem)
 
         # Parse parameters from signature
-        params = _parse_function_args(refute.function_signature)
+        params = parse_function_signature(refute.function_signature)
 
         return {
             "display": {
@@ -534,7 +569,7 @@ class RefuteHandler(ActivityHandler):
                 # Include claim and function info for frontend rendering
                 "claim_text": refute.claim_text,
                 "function_signature": refute.function_signature,
-                "function_name": _extract_function_name(refute.function_signature),
+                "function_name": _function_name(refute),
             },
             "input": {
                 "type": "json",
@@ -564,7 +599,9 @@ class RefuteHandler(ActivityHandler):
             name = param["name"]
             type_hint = param["type"].lower()
 
-            if "int" in type_hint:
+            if value_type(param["type"]) in _ARRAY_TYPES:
+                examples.append(f'"{name}": []')
+            elif "int" in type_hint:
                 examples.append(f'"{name}": 0')
             elif "float" in type_hint:
                 examples.append(f'"{name}": 0.0')
@@ -630,13 +667,7 @@ class RefuteHandler(ActivityHandler):
         """
         refute = _ensure_refute_problem(problem)
 
-        # Get function name from signature
-        func_name = _extract_function_name(refute.function_signature)
-
-        # Execute the function
-        exec_result = _safe_execute(
-            refute.reference_solution, func_name, input_args, demo=demo
-        )
+        exec_result = self._run_reference(refute, input_args, demo=demo)
 
         if not exec_result["success"]:
             return {
@@ -696,7 +727,7 @@ class RefuteHandler(ActivityHandler):
         """
         Execute refute submission synchronously.
 
-        No Celery needed - we execute code in-process with restrictions.
+        No Celery needed - the function runs once, in the oracle's sandbox.
         An embed visitor's submission (``context["demo"]``) runs in the
         oracle's demo pool, never in the slots students use.
         """
@@ -710,20 +741,11 @@ class RefuteHandler(ActivityHandler):
                 complete=True, submission=submission, error=f"Invalid JSON input: {e}"
             )
 
-        # Get function name from signature
-        func_name = _extract_function_name(refute.function_signature)
+        exec_result = self._run_reference(refute, args, demo=bool(context.get("demo")))
 
-        # Execute the function
-        exec_result = _safe_execute(
-            refute.reference_solution,
-            func_name,
-            args,
-            demo=bool(context.get("demo")),
-        )
-
-        # A failure of the sandbox itself (not of the function) says nothing
-        # about the counterexample, so do not grade or persist the attempt.
-        if exec_result.get("error_type") in INFRASTRUCTURE_ERROR_TYPES:
+        # Nothing was learned about the counterexample, so do not grade or
+        # persist the attempt.
+        if exec_result.get("error_type") in UNGRADED_ERROR_TYPES:
             return SubmissionOutcome(
                 complete=True, submission=submission, error=exec_result["error"]
             )

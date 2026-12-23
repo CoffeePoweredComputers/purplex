@@ -333,7 +333,7 @@ class TestProbeCap:
         embed = EmbedFactory(problem=ProbeableCodeProblemFactory())
         _, token = visitor(embed)
         with patch(
-            "purplex.problems_app.services.probe_service.run_oracle_sandboxed",
+            "purplex.problems_app.services.oracle_service.run_oracle_sandboxed",
             return_value={"ok": True, "result": 4},
         ) as run:
             response = self._probe(embed_client(token), embed.problem)
@@ -346,7 +346,7 @@ class TestProbeCap:
         client = APIClient()
         client.force_authenticate(UserProfileFactory().user)
         with patch(
-            "purplex.problems_app.services.probe_service.run_oracle_sandboxed",
+            "purplex.problems_app.services.oracle_service.run_oracle_sandboxed",
             return_value={"ok": True, "result": 4},
         ) as run:
             assert self._probe(client, problem).status_code == 200
@@ -372,7 +372,7 @@ class TestProbeCap:
         )
 
 
-ORACLE_SOURCE = "purplex.problems_app.services.oracle_sandbox.run_oracle_sandboxed"
+ORACLE_SOURCE = "purplex.problems_app.services.oracle_service.run_oracle_sandboxed"
 
 
 class TestRefuteDemoPool:

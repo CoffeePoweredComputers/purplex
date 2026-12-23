@@ -19,9 +19,9 @@ from purplex.problems_app.services.probe_service import (
 
 pytestmark = [pytest.mark.unit]
 
-SANDBOX = "purplex.problems_app.services.probe_service.run_oracle_sandboxed"
-# _safe_execute imports the function lazily, so patch it at its source.
-SANDBOX_SOURCE = "purplex.problems_app.services.oracle_sandbox.run_oracle_sandboxed"
+# Both callers go through the one entry point.
+SANDBOX = "purplex.problems_app.services.oracle_service.OracleService.call"
+SANDBOX_SOURCE = SANDBOX
 TIMEOUT = {"ok": False, "error_type": "Timeout", "error": "too slow"}
 # str(MemoryError()) is empty, so the raw error text would be blank.
 MEMORY = {"ok": False, "error_type": "MemoryError", "error": ""}

@@ -42,6 +42,8 @@ class ProbeableCodeHandler(ActivityHandler):
     MIN_CODE_LENGTH = 10
     MAX_CODE_LENGTH = 10000
 
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
+
     @property
     def type_name(self) -> str:
         return "probeable_code"
@@ -193,6 +195,8 @@ class ProbeableCodeHandler(ActivityHandler):
     def serialize_result(self, submission: "Submission") -> dict[str, Any]:
         """Serialize submission result for API response."""
         result = {
+            # The language tells the client how to write the values it shows.
+            "programming_language": submission.programming_language,
             "student_code": submission.processed_code or "",
             "test_results": [],
         }
