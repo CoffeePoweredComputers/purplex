@@ -168,6 +168,24 @@ class TestCallMode:
         )
         assert record_of(drive(tmp_path, student)) == {"value": 42}
 
+    def test_sources_are_gone_when_the_program_starts(self, tmp_path):
+        """The reference solution is the answer: input must not get it out."""
+        student = (
+            "import os\n"
+            "def f(n):\n"
+            "    seen = os.listdir('.')\n"
+            "    for pid in (os.getpid(), os.getppid()):\n"
+            "        with open(f'/proc/{pid}/cmdline') as f:\n"
+            "            seen.append(f.read())\n"
+            "    return seen\n"
+            "SECRET_ANSWER = 1\n"
+        )
+        seen = record_of(drive(tmp_path, student))["value"]
+        assert STUDENT_FILE not in seen
+        assert HARNESS_FILE not in seen
+        assert len(seen) >= 3
+        assert "SECRET_ANSWER" not in str(seen)
+
     def test_compile_error(self, tmp_path):
         stdout = drive(tmp_path, "COMPILE_ERROR")
         assert "';' expected" in compile_error_of(stdout)

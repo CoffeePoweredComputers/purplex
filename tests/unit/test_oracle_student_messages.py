@@ -390,6 +390,28 @@ class TestRefuteSubmissionCheck:
             signature, args, language=language
         )
 
+    @pytest.mark.parametrize("language", ["python", "java", "c"])
+    @pytest.mark.parametrize("number", ["NaN", "Infinity", "-Infinity", "1e999"])
+    def test_non_finite_numbers_are_refused(self, language, number):
+        """Any comparison with NaN is False, which would "disprove" a claim."""
+        problem = refute_problem("def f(x: float) -> float", language)
+        handler = get_handler("refute")
+        raw = f'{{"x": {number}}}'
+        assert handler.validate_input(raw, problem).is_valid is False
+        assert validate_probe_input(
+            problem.function_signature, {"x": float(number)}, language=language
+        ) == (False, "Parameter 'x' must not be NaN or infinite")
+
+    @pytest.mark.parametrize("value", [[1.0, float("inf")], {"a": float("nan")}])
+    @pytest.mark.parametrize("signature", ["def f(x) -> int", "nonsense"])
+    def test_non_finite_numbers_inside_containers(self, signature, value):
+        assert validate_probe_input(signature, {"x": value})[0] is False
+
+    def test_a_number_too_long_to_parse_is_refused(self):
+        raw = '{"x": ' + "9" * 5000 + "}"
+        result = get_handler("refute").validate_input(raw, refute_problem("f(x: int)"))
+        assert result.is_valid is False
+
 
 class TestRefuteFunctionName:
     @pytest.mark.parametrize(
@@ -402,6 +424,17 @@ class TestRefuteFunctionName:
             ("g(x)", "def h(x):\n    return x\ndef g(x):\n    ...", "python", "g"),
             # Worked before because every "def" signature called f.
             ("def g(x: int) -> int", "def f(x):\n    return x", "python", "f"),
+            # A helper whose name only starts with the signature's name.
+            (
+                "def g(x: int) -> int",
+                "def g_helper(x):\n    return x\ndef f(x):\n    return g_helper(x)",
+                "python",
+                "f",
+            ),
+            # Bound without a def.
+            ("def g(x: int) -> int", "f = lambda x: x", "python", "f"),
+            ("def g(x: int) -> int", "g = lambda f: f", "python", "g"),
+            ("def g(x: int) -> int", "def f(x): return (", "python", "g"),
             ("def g(x: int) -> int", "int h(int x);", "java", "g"),
             ("def g(x: int) -> int", "int h(int x);", "c", "g"),
         ],

@@ -100,7 +100,9 @@ character in a C string. A Refute submission gets exactly the check its test
 step gets.
 
 - **Hidden signature** (Probeable): messages name the parameter and never its
-  type.
+  type. A compile error of submitted code that does not match the signature says
+  that the types are hidden, not what they are, and the student page says that
+  the types have to be found by probing.
 - **Claim predicate** (Refute): always a **Python expression**, whatever the
   problem's language, evaluated on the server over the returned value
   (`result`) and the arguments. Write `result > 0 and x < 5`, not
@@ -110,7 +112,9 @@ step gets.
   signature.
 - **A reference solution that does not compile** is logged. Students see a
   fixed message without the compiler's text, which would quote the source. A
-  Refute attempt made meanwhile is not graded.
+  Refute attempt made meanwhile is not graded. Saving a Java or C Refute problem
+  compiles the reference and is refused with the compiler's message; Probeable
+  problems have **Test All Cases** for that.
 
 ### Oracle calls
 
@@ -126,9 +130,15 @@ input.
 
 **Compile cache.** The compiled reference solution and harness are kept in
 Redis for 7 days. The key is a hash of everything that affects the result
-(sandbox image, language, generated harness, compiler command, function name,
-signature, reference source), so an edited problem compiles again; entries are authenticated with an
-HMAC. A missing, damaged or oversized entry only costs a compile.
+(sandbox image and its id, language, generated harness, compiler command,
+function name, signature, the source file as compiled), so an edited problem
+compiles again; entries are authenticated with an HMAC. A missing, damaged or
+oversized entry only costs a compile. A compile error is remembered for a
+minute in the web worker, so a broken reference is not compiled on every probe.
+
+**The source is not there at run time.** The driver deletes both source files
+and restarts itself without them before the compiled program starts, and Java
+exceptions do not describe the expression that failed.
 
 **`ORACLE_TRANSPORT`.** Where **Python** oracles run: `docker` (a pooled sandbox
 container; production) or `process` (a limited child process of the web worker;

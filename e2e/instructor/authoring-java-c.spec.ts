@@ -267,7 +267,7 @@ test.describe('Java and C authoring', () => {
     expect(probed.data).toMatchObject({ success: true, result: 15, error: null });
   });
 
-  test('a Java Refute problem saves, and a predicate that is not Python is refused', async ({
+  test('a Java Refute problem saves once its predicate is Python and its reference compiles', async ({
     page,
   }) => {
     test.setTimeout(90_000);
@@ -299,7 +299,15 @@ test.describe('Java and C authoring', () => {
     expect(refused.status()).toBe(400);
     expect(JSON.stringify(await refused.json())).toContain('must be a Python expression');
 
+    // Refute has no Test All Cases, so saving compiles the reference solution.
     await predicate.fill('result > x and x < 100');
+    await setAce(page, 0, JAVA_REFERENCE.replace(';', ''));
+    const broken = await save();
+    expect(broken.status()).toBe(400);
+    expect(JSON.stringify(await broken.json())).toContain("';' expected");
+    await expect(page.getByText(/reference solution does not compile/i).first()).toBeVisible();
+
+    await setAce(page, 0, JAVA_REFERENCE);
     const saved = await save();
     const body = await saved.json();
     expect(saved.status(), JSON.stringify(body)).toBe(201);

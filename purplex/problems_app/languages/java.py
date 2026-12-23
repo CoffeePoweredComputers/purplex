@@ -30,13 +30,13 @@ Blanking keeps every newline, so compiler line numbers in ``Solution.java``
 are still the line numbers the student typed.
 """
 
-import json
 import math
 import re
 from itertools import pairwise
 from typing import Any
 
 from .base import (
+    HIDDEN_SIGNATURE_MISMATCH,
     ORACLE_RESULT_TOO_LARGE,
     Language,
     RunMode,
@@ -50,6 +50,7 @@ from .literals import (
     JAVA_TYPE_NAMES,
     LiteralError,
     check_value,
+    display_string,
     render_literal,
 )
 from .oracle_wire import encode_arguments
@@ -95,6 +96,13 @@ COMPILE_ARGV: tuple[str, ...] = (
     HARNESS_FILE,
 )
 RUN_ARGV: tuple[str, ...] = ("java", *JVM_FLAGS, "-cp", ".", "Main")
+# Without the JVM's explanation of a NullPointerException: students see the
+# message, and it names the reference solution's helpers, fields and variables.
+ORACLE_RUN_ARGV: tuple[str, ...] = (
+    "java",
+    "-XX:-ShowCodeDetailsInExceptionMessages",
+    *RUN_ARGV[1:],
+)
 
 # The sandbox result protocol, as defined in docker_execution_service (this
 # pure module cannot import it; a unit test keeps the copies equal).
@@ -290,8 +298,7 @@ def _format_value(value: Any) -> str:
             )
         return repr(value)
     if isinstance(value, str):
-        # JSON's escapes (\", \\, \n, \uXXXX, ...) are also Java's.
-        return json.dumps(value)
+        return display_string(value)
     if isinstance(value, (list, tuple)):
         return "{" + ", ".join(_format_value(item) for item in value) + "}"
     return repr(value)
@@ -1015,7 +1022,7 @@ def _build_oracle_job(code: str, function_name: str, signature: str) -> SandboxJ
         harness_file=HARNESS_FILE,
         harness_source=_oracle_harness(function_name, params, returns),
         compile_argv=COMPILE_ARGV,
-        run_argv=RUN_ARGV,
+        run_argv=ORACLE_RUN_ARGV,
         mode=RunMode.CALL,
     )
 
@@ -1049,7 +1056,9 @@ def _build_sandbox_job(
     )
 
 
-def _explain_compile_error(message: str, signature: str) -> str:
+def _explain_compile_error(
+    message: str, signature: str, *, reveal_signature: bool = True
+) -> str:
     """Make javac errors in the generated harness readable.
 
     An error in Main.java means the student's method does not fit the
@@ -1060,6 +1069,9 @@ def _explain_compile_error(message: str, signature: str) -> str:
     hidden tests included. Errors in Solution.java are the student's own and
     are kept as they are. A class-file limit hit in Main.java ("code too
     large") is the test inputs' fault, not the student's, and says so.
+
+    Without ``reveal_signature`` nothing the harness's errors say is kept:
+    they state the declared types.
     """
     lines = message.splitlines()
     if not any(_harness_diagnostic(line) for line in lines):
@@ -1088,6 +1100,8 @@ def _explain_compile_error(message: str, signature: str) -> str:
     kept: list[str] = []
     seen: set[tuple[str, ...]] = set()
     for in_harness, block in blocks:
+        if in_harness and not reveal_signature:
+            continue
         if in_harness:
             if tuple(block) in seen:
                 continue
@@ -1097,12 +1111,19 @@ def _explain_compile_error(message: str, signature: str) -> str:
         expected = _render_signature(signature)
     except ValueError:
         expected = signature
-    header = f"Your function must have the signature {expected}"
-    if any(
-        in_harness and _NON_STATIC_RE.match(block[0]) for in_harness, block in blocks
-    ):
-        header += "\nThe method must be static: add the static keyword to it"
-    return header + "\n" + "\n".join(kept)
+    not_static = [
+        _NON_STATIC_RE.match(block[0]) is not None
+        for in_harness, block in blocks
+        if in_harness
+    ]
+    headers = []
+    if reveal_signature:
+        headers.append(f"Your function must have the signature {expected}")
+    elif not all(not_static):
+        headers.append(HIDDEN_SIGNATURE_MISMATCH)
+    if any(not_static):
+        headers.append("The method must be static: add the static keyword to it")
+    return "\n".join(headers + kept)
 
 
 def _check_problem(

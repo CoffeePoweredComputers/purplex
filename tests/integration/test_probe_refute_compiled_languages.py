@@ -18,11 +18,13 @@ from purplex.problems_app.services import test_grading
 from purplex.problems_app.services.probe_service import ProbeService
 from purplex.problems_app.services.segmentation_service import SegmentationService
 from purplex.problems_app.tasks.pipeline import (
+    execute_debug_fix_pipeline,
     execute_eipl_pipeline,
     execute_probeable_code_pipeline,
 )
-from purplex.submissions.models import Submission
+from purplex.submissions.models import Submission, TestExecution
 from tests.factories import (
+    DebugFixProblemFactory,
     ProbeableCodeProblemFactory,
     ProbeableSpecProblemFactory,
     ProblemSetMembershipFactory,
@@ -36,6 +38,9 @@ from tests.factories import (
 pytestmark = [pytest.mark.integration, pytest.mark.django_db]
 
 ORACLE_CALL = "purplex.problems_app.services.oracle_service.OracleService.call"
+COMPILE_CHECK = (
+    "purplex.problems_app.services.oracle_service.OracleService.compile_error"
+)
 PIPELINE = "purplex.problems_app.tasks.pipeline"
 COMPILER_TEXT = "Solution.java:2: error: ';' expected\n    return SECRET * 7"
 
@@ -51,6 +56,13 @@ probeable_factories = pytest.mark.parametrize(
 def compiled_languages_enabled(settings):
     settings.ENABLED_PROGRAMMING_LANGUAGES = ["python", "java", "c"]
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def compile_check():
+    """The check of a Refute reference on save: everything compiles."""
+    with patch(COMPILE_CHECK, return_value=None) as check:
+        yield check
 
 
 @pytest.fixture
@@ -174,6 +186,33 @@ class TestAuthoring:
         )
         assert response.status_code == 400
         assert "must define the" in str(response.data["reference_solution"])
+
+    def test_refute_reference_must_compile(self, admin_client, language, compile_check):
+        """Nothing else runs it before a student does: Refute has no tests."""
+        compile_check.return_value = COMPILER_TEXT
+        response = admin_client.post(
+            "/api/admin/problems/", payload("refute", language), format="json"
+        )
+        assert response.status_code == 400
+        [message] = response.data["reference_solution"]
+        assert "does not compile" in message
+        assert COMPILER_TEXT in message
+        compile_check.assert_called_once_with(
+            SOURCES[language].strip(),
+            "add",
+            language=language,
+            signature="def add(a: int, b: int) -> int",
+        )
+
+    @pytest.mark.parametrize("problem_type", ["probeable_code", "probeable_spec"])
+    def test_other_types_are_not_compiled_on_save(
+        self, admin_client, language, compile_check, problem_type
+    ):
+        response = admin_client.post(
+            "/api/admin/problems/", payload(problem_type, language), format="json"
+        )
+        assert response.status_code == 201
+        compile_check.assert_not_called()
 
     @pytest.mark.parametrize(
         "predicate, message",
@@ -366,6 +405,25 @@ class TestRefute:
                 "demo": False,
             }
 
+    @pytest.mark.parametrize("predicate", ["result == x", "result >= x"])
+    def test_claim_is_checked_over_what_the_function_received(
+        self, authenticated_client, language, predicate
+    ):
+        """JSON.stringify writes the double 2**60 as 1152921504606847000."""
+        problem = compiled(
+            RefuteProblemFactory,
+            language,
+            function_signature="def f(x: float) -> float",
+            claim_predicate=predicate,
+        )
+        sent = 1152921504606847000
+        with patch(ORACLE_CALL, return_value={"ok": True, "result": 2.0**60}):
+            tested = try_counterexample(authenticated_client, problem, {"x": sent})
+            submitted = submit(authenticated_client, problem, f'{{"x": {sent}}}')
+        assert tested.data["claim_disproven"] is False
+        assert submitted.data["claim_disproven"] is False
+        assert submitted.data["score"] == 0
+
     @pytest.mark.parametrize("value", ["2147483648", '"5"', "true", "5.5", "null"])
     def test_submit_refuses_what_test_refuses(
         self, authenticated_client, language, value
@@ -430,6 +488,25 @@ class TestPythonRefuteGradedPath:
         assert response.status_code == 400
         assert response.data["error"] == "Parameter 'x' must be an int"
         assert not Submission.objects.exists()
+
+    @pytest.mark.parametrize("number", ["NaN", "Infinity", "1e999"])
+    def test_non_finite_numbers_are_not_graded(self, authenticated_client, number):
+        """NaN used to score 100: "result >= x" is False for it."""
+        problem = RefuteProblemFactory(
+            is_active=True,
+            function_signature="def f(x: float) -> float",
+            reference_solution="def f(x):\n    return x if x > 0 else 0.0",
+            claim_predicate="result >= x",
+        )
+        response = submit(authenticated_client, problem, f'{{"x": {number}}}')
+        assert response.status_code == 400, response.data
+        assert not Submission.objects.exists()
+        tested = authenticated_client.post(
+            f"/api/problems/{problem.slug}/test-counterexample/",
+            data=f'{{"input": {{"x": {number}}}}}',
+            content_type="application/json",
+        )
+        assert tested.status_code == 400
 
 
 # --- Submission pipelines --------------------------------------------------------
@@ -536,6 +613,25 @@ class TestPipelines:
         assert service.test_solution.call_args.args[0] == code
         self.assert_ran(service, result, language)
 
+    @pytest.mark.parametrize("shown", [True, False])
+    @pytest.mark.parametrize(
+        ("factory", "task"),
+        [
+            (ProbeableCodeProblemFactory, execute_probeable_code_pipeline),
+            (ProbeableSpecProblemFactory, execute_eipl_pipeline),
+        ],
+        ids=["probeable_code", "probeable_spec"],
+    )
+    def test_sandbox_is_told_when_the_signature_is_hidden(
+        self, language, settings, factory, task, shown
+    ):
+        problem = self.problem(factory, language)
+        problem.show_function_signature = shown
+        problem.save()
+        service = grading_sandbox(language)
+        run_pipeline(task, problem, ANY_ABOVE[language], service, settings)
+        assert service.test_solution.call_args.kwargs["reveal_signature"] is shown
+
     def test_probeable_spec_runs_one_generated_version(self, language, settings):
         problem = self.problem(ProbeableSpecProblemFactory, language)
         service = grading_sandbox(language)
@@ -567,3 +663,56 @@ def test_python_rows_keep_the_python_call(settings):
     )
     [entry] = result["result"]["test_results"]
     assert entry["test_results"][0]["function_call"] == "mystery([True, False])"
+
+
+@pytest.mark.parametrize(
+    ("record", "shown"),
+    [({"value": None}, None), ({"value": ""}, ""), ({"error": "boom"}, "")],
+    ids=["null", "empty-string", "error"],
+)
+@pytest.mark.parametrize(
+    ("factory", "task"),
+    [
+        (ProbeableCodeProblemFactory, execute_probeable_code_pipeline),
+        (ProbeableSpecProblemFactory, execute_eipl_pipeline),
+        (DebugFixProblemFactory, execute_debug_fix_pipeline),
+    ],
+    ids=["probeable_code", "probeable_spec", "debug_fix"],
+)
+def test_a_returned_null_is_not_shown_as_an_empty_string(
+    settings, factory, task, record, shown
+):
+    """'got ""' beside 'expected ""', marked as failed, explained nothing."""
+    problem = factory(
+        is_active=True,
+        programming_language="java",
+        function_name="label",
+        function_signature="def label(x: int) -> str",
+        reference_solution='public static String label(int x) { return ""; }',
+    )
+    TestCaseFactory(problem=problem, inputs=[1], expected_output="!")
+    service = MagicMock()
+    service.test_solution.side_effect = lambda code, name, cases, **kwargs: (
+        test_grading.grade(cases, {0: record}, name)
+    )
+    code = "public static String label(int x) { return null; }"
+    run_pipeline(task, problem, code, service, settings)
+    [execution] = TestExecution.objects.all()
+    assert execution.actual_output == shown
+    assert execution.passed is False
+
+
+def test_submission_detail_says_a_counterexample_was_right(admin_client):
+    problem = RefuteProblemFactory(is_active=True)
+    for right in (True, False):
+        submission = SubmissionFactory(
+            problem=problem,
+            submission_type="refute",
+            raw_input='{"x": -5}',
+            is_correct=right,
+        )
+        response = admin_client.get(
+            f"/api/admin/submissions/{submission.submission_id}/"
+        )
+        assert response.status_code == 200
+        assert response.data["is_correct"] is right

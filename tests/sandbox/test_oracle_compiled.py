@@ -32,6 +32,7 @@ class Runs:
 @pytest.fixture(autouse=True)
 def runs(docker_oracle):
     """Records the sandbox runs, and removes the cache entries of the test."""
+    oracle_service._compile_errors.clear()
     seen = Runs()
     keys = set()
     run_call, store = docker_oracle.run_call, oracle_service._store_archive
@@ -302,6 +303,56 @@ class TestFailures:
         assert outcome["error_type"] == error_type
         assert error in outcome["error"]
 
+    def test_java_null_pointer_message_names_nothing_of_the_solution(self):
+        """The JVM would explain which helper or field of the answer was null."""
+        code = (
+            "static Integer secretLookup(int x) { return null; }\n"
+            "public static int f(int x) { return secretLookup(x); }"
+        )
+        assert ask("java", code, self.INT, x=0) == {
+            "ok": False,
+            "error_type": "NullPointerException",
+            "error": "java.lang.NullPointerException",
+        }
+
+    @pytest.mark.parametrize(
+        "copy",
+        [
+            "strcpy(b, s);",  # _FORTIFY_SOURCE
+            "for (int i = 0; s[i]; i++) ((volatile char *) b)[i] = s[i];",
+        ],
+        ids=["library", "loop"],
+    )
+    def test_c_buffer_overflow_ends_the_program(self, copy):
+        code = f"int f(const char *s) {{ char b[16]; {copy} return b[0]; }}"
+        outcome = ask("c", code, "def f(s: str) -> int", s="a" * 40)
+        assert outcome["error_type"] == "SIGABRT", outcome
+
+    def test_source_is_gone_while_the_program_runs(self, runs):
+        """On the compiling call too, not only on calls served from the cache."""
+        code = """
+            #include <stdio.h>
+            #include <string.h>
+            #include <unistd.h>
+            int f(int x) { /* SECRET_ANSWER */
+                char path[64], data[65536];
+                int readable = access("solution.c", F_OK) == 0;
+                sprintf(path, "/proc/%d/cmdline", (int) getppid());
+                FILE *in = fopen(path, "r");
+                size_t size = in ? fread(data, 1, sizeof data, in) : 0;
+                strcat(strcpy(path, "SECRET_"), "ANSWER");
+                int found = size == 0;
+                for (size_t i = 0; i + 13 <= size; i++)
+                    if (memcmp(data + i, path, 13) == 0) found = 1;
+                return readable + 2 * found;
+            }
+        """
+        assert ask("c", code, self.INT, x=1) == {
+            "ok": True,
+            "result": 0,
+        }
+        assert runs.given == [None]
+
     @pytest.mark.parametrize(
         ("body", "error_type"),
         [
@@ -393,6 +444,30 @@ class TestFailures:
         }
         logger.error.assert_called_once()
         assert runs.compiled == [None]
+        # The author is told what the student is not.
+        message = OracleService.compile_error(
+            code, "f", language=language, signature=self.INT
+        )
+        assert "expected" in message or "must " in message
+        assert len(runs.given) == 1  # remembered
+
+    @pytest.mark.parametrize("signature", ["def f(x: int) -> int", "def f() -> int"])
+    @pytest.mark.parametrize("language", LANGUAGES)
+    def test_compile_check_of_a_working_reference(self, language, signature, runs):
+        params = "int x" if "x" in signature else ""
+        code = {
+            "java": f"public static int f({params}) {{ return 4; }}",
+            "c": f"int f({params or 'void'}) {{ return 4; }}",
+        }[language]
+        assert (
+            OracleService.compile_error(
+                code, "f", language=language, signature=signature
+            )
+            is None
+        )
+        args = {"x": 1} if params else {}
+        assert ask(language, code, signature, **args)["result"] == 4
+        assert runs.given == [None, runs.compiled[0]]  # the second was cached
 
     @pytest.mark.parametrize("language", LANGUAGES)
     def test_printing_does_not_change_the_result(self, language):

@@ -28,7 +28,7 @@
             class="param-input"
             :placeholder="typeLabel(param.type)"
             :disabled="testing || disabled"
-            :aria-label="`Enter value for ${param.name} (type: ${typeLabel(param.type)})`"
+            :aria-label="$t('problems.refute.argAriaLabel', { name: param.name, type: typeLabel(param.type) })"
             :aria-invalid="inputErrors[param.name] ? 'true' : undefined"
             :aria-describedby="inputErrors[param.name] ? `param-error-${param.name}` : undefined"
             @keydown.enter="!testing && hasValidInputs && testInput()"
@@ -39,12 +39,12 @@
         <span
           class="fn-result"
           :class="{
-            'has-result': lastResult !== null,
+            'has-result': currentAttempt,
             'result-flash': showResultFlash,
-            'is-disproven': lastDisproven
+            'is-disproven': currentAttempt?.disproven
           }"
         >
-          {{ lastResult !== null ? formatOutput(lastResult) : '?' }}
+          {{ currentAttempt ? formatOutput(currentAttempt.result) : '?' }}
         </span>
       </div>
 
@@ -155,7 +155,7 @@ import axios from 'axios'
 import type { ActivityProblem, ProbeParameter } from '../types'
 import { signatureTypeLabel } from '../../../utils/signatureForm'
 import { formatCall as formatLanguageCall, formatValue, isPythonLanguage } from '../../../utils/valueFormat'
-import { describeInputErrors, parseInputs, parseSignatureParams } from './shared/probeArgs'
+import { describeInputErrors, parseInputs, parseSignatureParams, stableStringify } from './shared/probeArgs'
 import { log } from '@/utils/logger'
 
 interface TestAttempt {
@@ -243,14 +243,12 @@ const hasValidInputs = computed(() => {
   return allFilled && Object.keys(parsedInputs.value.errors).length === 0
 })
 
-const lastResult = computed(() => {
-  if (attempts.value.length === 0) {return null}
-  return attempts.value[0].result
-})
-
-const lastDisproven = computed(() => {
-  if (attempts.value.length === 0) {return false}
-  return attempts.value[0].disproven
+// The attempt with the arguments now in the call: once they are edited, the
+// result of the previous call is not theirs
+const currentAttempt = computed<TestAttempt | null>(() => {
+  if (!hasValidInputs.value) {return null}
+  const current = stableStringify(parsedInputs.value.values)
+  return attempts.value.find(a => stableStringify(a.input) === current) || null
 })
 
 const counterexample = computed<TestAttempt | null>(() => {
@@ -471,6 +469,7 @@ function formatOutput(value: unknown): string {
   color: var(--color-text-muted);
   font-style: italic;
   min-width: 40px;
+  overflow-wrap: anywhere;
   text-align: center;
   transition: all 0.3s ease;
 }

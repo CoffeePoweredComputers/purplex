@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 from django.core.cache import cache
 
+from purplex.problems_app.languages.base import HIDDEN_SIGNATURE_MISMATCH
 from purplex.problems_app.services.ai_generation_service import (
     AITestGenerationService,
 )
@@ -79,7 +80,7 @@ def run(settings):
     settings.PRIVACY_ENABLE_AI_CONSENT_GATE = False
     cache.clear()
 
-    def submit(factory, language, raw_input, llm_answer=None):
+    def submit(factory, language, raw_input, llm_answer=None, **fields):
         traits = {} if language == "python" else {language: True}
         problem = factory(
             **traits,
@@ -87,6 +88,7 @@ def run(settings):
             function_name="anyAbove",
             function_signature=SIGNATURE,
             reference_solution=CORRECT[language],
+            **fields,
         )
         for order, (inputs, expected) in enumerate(CASES):
             TestCaseFactory(
@@ -195,6 +197,25 @@ class TestProbeableCodeCompiled:
         assert "error:" in row["error"]
         assert result["score"] == 0
         assert submission.execution_status == "completed"
+
+    WRONG_TYPES = {
+        "java": "public static int anyAbove(String xs, int limit) { return 1; }",
+        "c": "int anyAbove(char *xs, int limit) { return 1; }",
+    }
+
+    def test_compile_error_does_not_state_a_hidden_signature(self, run, language):
+        code = self.WRONG_TYPES[language]
+        result, _ = run(
+            ProbeableCodeProblemFactory, language, code, show_function_signature=False
+        )
+        [row] = ladder(result)["test_results"]
+        assert HIDDEN_SIGNATURE_MISMATCH in row["error"]
+        for declared in ("boolean", "bool", "int[]", "const int"):
+            assert declared not in row["error"]
+
+        result, _ = run(ProbeableCodeProblemFactory, language, code)
+        [row] = ladder(result)["test_results"]
+        assert "Your function must have the signature" in row["error"]
 
     def test_infinite_loop(self, run, language):
         looping = {

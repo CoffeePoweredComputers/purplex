@@ -223,6 +223,14 @@ function parseContainer(text: string, spec: ContainerType): ParsedProbeInput {
     : { value: text, error: 'listItems', errorParams: { kind: item } }
 }
 
+/** An example array literal of each item type, for the error messages. */
+const ARRAY_EXAMPLES: Record<PrimitiveType, string> = {
+  int: '{1, 2, 3}',
+  float: '{1.5, 2.0}',
+  bool: '{true, false}',
+  str: '{"a", "b"}',
+}
+
 /** An array, whose items may not be arrays themselves (Java and C problems). */
 function isFlat(node: LiteralNode): boolean {
   return node.k !== 'list' || node.items.every(item => item.k !== 'list')
@@ -256,12 +264,13 @@ function parseCFamilyValue(text: string, type: string | null | undefined, langua
 
   const container = normalizeContainerType(type)
   if (container?.container === 'list') {
-    if (node?.k !== 'list') {
-      return fail('list')
-    }
     const { item } = container
+    const example = ARRAY_EXAMPLES[item ?? 'int']
+    if (node?.k !== 'list') {
+      return fail('list', { example })
+    }
     if (item && !node.items.every(n => matchesPrimitive(n, item))) {
-      return fail('listItems', { kind: signatureTypeLabel(item, language) })
+      return fail('listItems', { kind: signatureTypeLabel(item, language), example })
     }
     if (item === 'int' && !node.items.every(n => fitsInt32(toValue(n) as number))) {
       return fail('intRange')
@@ -372,6 +381,7 @@ export function parseInputs(
 const C_FAMILY_MESSAGES: Partial<Record<ProbeInputError, string>> = {
   intRange: 'int32Range',
   list: 'array',
+  listItems: 'arrayItems',
 }
 
 /** Translated type errors, by parameter name. */

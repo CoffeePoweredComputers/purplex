@@ -426,6 +426,8 @@ ORACLE_TRANSPORT = config.get("ORACLE_TRANSPORT", "process")
 # reads. MAX_CONCURRENT is per worker process, and each worker has one more slot
 # for demo visitors (DEMO_MAX_CONCURRENT in oracle_service.py). CPU_SECONDS and
 # MEMORY_MB apply to Python; Java and C calls get the sandbox container's limits.
+# In a container TIMEOUT_SECONDS is stretched by its CPU share (half a CPU: twice
+# as long), so that CPU_SECONDS can be reached there too.
 # With ORACLE_TRANSPORT "docker" the calls use the Docker host's memory. With
 # "process", 4 gunicorn workers use at most 4 * (MAX_CONCURRENT + 1) * MEMORY_MB
 # of address space, which must fit inside the app container's memory limit

@@ -18,6 +18,7 @@ A student's arguments travel as data (JSON, or the tokens of
 
 import hashlib
 import logging
+import time
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
@@ -50,6 +51,9 @@ DEMO_MAX_CONCURRENT = 1
 # Shown for a reference solution that does not compile. The compiler's message
 # quotes the source, so it only goes to the log.
 COMPILE_ERROR = "The reference solution could not be compiled."
+
+# Ordinary in Java and C (0.0 / 0 is no error there), so it is said plainly.
+NOT_FINITE_ERROR = "The result is not a finite number (it is NaN or infinity)."
 
 # error_type of failures the languages name differently.
 _ERROR_TYPES = {"OutOfMemoryError": "MemoryError"}
@@ -130,6 +134,40 @@ class OracleService:
             settings.ORACLE_TRANSPORT, code, function_name, args, limits
         )
 
+    @staticmethod
+    def compile_error(
+        code: str, function_name: str, *, language: str, signature: str
+    ) -> str | None:
+        """Why a reference solution does not compile, for its author.
+
+        The message is the compiler's and quotes the source: show it to
+        whoever writes the problem, never to a student. Compiling also fills
+        the cache, so the first student's call does not wait for it.
+
+        Args:
+            code: The reference solution.
+            function_name: Name of the function the oracle will call.
+            language: Registry key of a compiled language.
+            signature: The problem's canonical ``def`` signature.
+
+        Returns:
+            The message, or None when it compiles. Also None when that cannot
+            be told now (no sandbox, or no free slot).
+        """
+        lang = get_language(language)
+        try:
+            job = _build_job(lang, code, function_name, signature)
+        except ValueError as e:
+            return str(e)
+        # The program is started too, without the arguments: unless the
+        # function takes none, the harness ends before calling it.
+        result = _run_job(lang, job, function_name, signature, "", oracle_limits())
+        if isinstance(result, dict) or result.compile_error is None:
+            return None
+        if lang.explain_compile_error is None:
+            return result.compile_error
+        return lang.explain_compile_error(result.compile_error, signature)
+
 
 # --- Python ---------------------------------------------------------------------
 
@@ -173,9 +211,10 @@ def run_oracle_in_container(
 ) -> dict[str, Any]:
     """``oracle_sandbox.run_oracle_sandboxed``, with the child in a container.
 
-    Same arguments, same child script and same outcomes. One difference: the
+    Same arguments, same child script and same outcomes. Two differences: the
     code and arguments together must fit in one argument of the container's
-    command (128 KiB), else the outcome is InputTooLarge.
+    command (128 KiB), else the outcome is InputTooLarge; and ``timeout_s`` is
+    stretched by the container's share of a CPU (see ``_wall_limit``).
     """
     failure = oracle_sandbox.check_input_size(args, max_input_bytes)
     if failure is not None:
@@ -193,7 +232,7 @@ def run_oracle_in_container(
                 _child_script(),
                 oracle_sandbox.child_args(cpu_s, memory_mb),
                 request,
-                timeout=timeout_s,
+                timeout=_wall_limit(timeout_s, service.max_cpu_percent),
             )
         except ArgumentTooLargeError as e:
             return _failure("InputTooLarge", f"The oracle's request is too large: {e}.")
@@ -202,6 +241,16 @@ def run_oracle_in_container(
     if ended.timed_out:
         return oracle_sandbox.timeout_failure(timeout_s)
     return oracle_sandbox.read_outcome(ended.returncode, ended.stdout, ended.stderr)
+
+
+def _wall_limit(timeout_s: float, max_cpu_percent: int) -> float:
+    """Wall-clock limit that leaves an oracle the CPU time it is allowed.
+
+    A container with half a CPU needs twice as long for the same work. Without
+    this, a 3 s limit would end an oracle after 1.5 s of CPU time, before the
+    CPU_SECONDS it may use.
+    """
+    return timeout_s / min(1.0, max_cpu_percent / 100)
 
 
 def _docker_service() -> DockerExecutionService | None:
@@ -228,13 +277,7 @@ def _call_compiled(
     if failure is not None:
         return failure
     try:
-        if lang.build_oracle_job is None or lang.encode_oracle_args is None:
-            raise ValueError(f"{lang.label} has no oracle harness")
-        if not signature:
-            raise ValueError("the problem has no function signature")
-        if "\0" in code:
-            raise ValueError("the code contains a NUL character")
-        job = lang.build_oracle_job(code, function_name, signature)
+        job = _build_job(lang, code, function_name, signature)
     except ValueError as e:
         # Authoring errors, which the editor's checks normally catch.
         logger.error("Oracle %s cannot be built: %s", function_name, e)
@@ -243,7 +286,38 @@ def _call_compiled(
         input_text = lang.encode_oracle_args(signature, args)
     except LiteralError as e:
         return _failure("InvalidInput", str(e))
+    result = _run_job(lang, job, function_name, signature, input_text, limits)
+    if isinstance(result, dict):
+        return result
+    return _read_call(result, function_name)
 
+
+def _build_job(
+    lang: Language, code: str, function_name: str, signature: str | None
+) -> SandboxJob:
+    """The job that calls ``function_name``.
+
+    Raises:
+        ValueError: The language, signature, name or code is not usable.
+    """
+    if lang.build_oracle_job is None or lang.encode_oracle_args is None:
+        raise ValueError(f"{lang.label} has no oracle harness")
+    if not signature:
+        raise ValueError("the problem has no function signature")
+    if "\0" in code:
+        raise ValueError("the code contains a NUL character")
+    return lang.build_oracle_job(code, function_name, signature)
+
+
+def _run_job(
+    lang: Language,
+    job: SandboxJob,
+    function_name: str,
+    signature: str,
+    input_text: str,
+    limits: dict[str, Any],
+) -> CallResult | dict[str, Any]:
+    """Run ``job`` in a slot; a dict is the outcome of a call that never ran."""
     with oracle_sandbox.oracle_slot(
         limits["max_concurrent"], limits["pool"], limits["queue_timeout_s"]
     ) as busy:
@@ -252,9 +326,8 @@ def _call_compiled(
         service = _docker_service()
         if service is None:
             return _sandbox_failure()
-        key = _cache_key(
-            service.docker_image, lang, function_name, signature, code, job
-        )
+        image = f"{service.docker_image}@{service.image_id}"
+        key = _cache_key(image, lang, function_name, signature, job)
 
         def run(archive: str | None) -> CallResult:
             return service.run_call(
@@ -265,11 +338,18 @@ def _call_compiled(
             result = _run_cached(key, run)
         except ArgumentTooLargeError as e:
             return _failure("InputTooLarge", f"The oracle's request is too large: {e}.")
-    return _read_call(result, function_name)
+    return result
 
 
 def _run_cached(key: str, run: Callable[[str | None], CallResult]) -> CallResult:
-    """Run with the compiled files kept under ``key``, or compile and keep them."""
+    """Run with the compiled files kept under ``key``, or compile and keep them.
+
+    A source that did not compile is not compiled again for a while: every
+    probe of a broken problem would otherwise hold a slot for a compiler run.
+    """
+    compile_error = _recent_compile_error(key)
+    if compile_error is not None:
+        return CallResult(compile_error=compile_error)
     archive = _load_archive(key)
     if archive is not None:
         result = run(archive)
@@ -280,7 +360,27 @@ def _run_cached(key: str, run: Callable[[str | None], CallResult]) -> CallResult
     result = run(None)
     if result.archive is not None:
         _store_archive(key, result.archive)
+    if result.compile_error is not None:
+        _remember_compile_error(key, result.compile_error)
     return result
+
+
+# Sources that did not compile: cache key to (time to forget it, compiler's
+# message). Kept in this process, not in Redis: the message quotes the source.
+COMPILE_ERROR_TTL_SECONDS = 60
+_compile_errors: dict[str, tuple[float, str]] = {}
+
+
+def _recent_compile_error(key: str) -> str | None:
+    expires, message = _compile_errors.get(key, (0.0, ""))
+    return message if time.monotonic() < expires else None
+
+
+def _remember_compile_error(key: str, message: str) -> None:
+    now = time.monotonic()
+    for old in [k for k, (expires, _) in _compile_errors.items() if expires <= now]:
+        del _compile_errors[old]
+    _compile_errors[key] = (now + COMPILE_ERROR_TTL_SECONDS, message)
 
 
 def _read_call(result: CallResult, function_name: str) -> dict[str, Any]:
@@ -305,12 +405,8 @@ def _read_call(result: CallResult, function_name: str) -> dict[str, Any]:
         return _failure(_ERROR_TYPES.get(error_type, error_type), error)
     value = result.record["value"]
     if not _is_finite(value):
-        # As the Python oracle: JSON has no NaN or infinity.
-        return _failure(
-            "SerializationError",
-            "Result could not be serialized: "
-            "Out of range float values are not JSON compliant",
-        )
+        # JSON has no NaN or infinity.
+        return _failure("SerializationError", NOT_FINITE_ERROR)
     return {"ok": True, "result": value}
 
 
@@ -340,13 +436,14 @@ def _cache_key(
     lang: Language,
     function_name: str,
     signature: str,
-    code: str,
     job: SandboxJob,
 ) -> str:
     """Key of everything the compiled files depend on.
 
-    The harness and the compiler command are part of it, so changing either
-    one in a release needs no version number to be raised.
+    The sources as the compiler gets them (the reference solution as the
+    language wraps it, and the harness) and the compiler command are part of
+    it, so changing any of them in a release needs no version number to be
+    raised.
     """
     digest = hashlib.sha256()
     parts = (
@@ -356,7 +453,7 @@ def _cache_key(
         *(job.compile_argv or ()),
         function_name,
         signature,
-        code,
+        job.student_source,
     )
     for part in parts:
         data = part.encode("utf-8", errors="surrogatepass")

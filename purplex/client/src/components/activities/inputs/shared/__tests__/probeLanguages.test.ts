@@ -143,9 +143,24 @@ describe('useProbeState by language', () => {
       label: 'Not a valid Java value',
       on: 'Must be true or false',
     })
+    state.setArgsLine('{1.5}, x, true')
+    expect(state.inputErrors.value).toEqual({ xs: 'Every item must be int, e.g. {1, 2, 3}' })
     state.setArgsLine('{2147483648}, x, true')
     expect(state.inputErrors.value).toEqual({ xs: 'Must be between -2147483648 and 2147483647' })
     expect(state.hasValidInputs.value).toBe(false)
+  })
+
+  it.each([
+    ['java', 'list[str]', `{'a'}`, 'Must be an array, e.g. {"a", "b"}'],
+    ['java', 'list[str]', '{1}', 'Every item must be String, e.g. {"a", "b"}'],
+    ['c', 'list[str]', '{1}', 'Every item must be char*, e.g. {"a", "b"}'],
+    ['c', 'list[bool]', '1', 'Must be an array, e.g. {true, false}'],
+    ['java', 'list[float]', '{true}', 'Every item must be double, e.g. {1.5, 2.0}'],
+  ])('%s: the example for %s has its item type', async (language, type, text, message) => {
+    const state = withSetup(() => useProbeState(probeProblem(language, `def f(xs: ${type}) -> int:`)))
+    await flushPromises()
+    state.setArgsLine(text)
+    expect(state.inputErrors.value).toEqual({ xs: message })
   })
 
   it('leaves Python display and messages as they were', async () => {
@@ -168,7 +183,7 @@ describe('ProbePanel placeholder by language', () => {
   const params = [{ name: 'xs', type: 'list[int]' }, { name: 's', type: 'str' }, { name: 'hidden', type: '' }]
   it.each([
     ['java', 'int[] xs, String s, hidden'],
-    ['c', 'int[] xs, char* s, hidden'],
+    ['c', 'int xs[], char* s, hidden'],
     ['python', 'xs: list[int], s: str, hidden'],
     [undefined, 'xs: list[int], s: str, hidden'],
   ])('%s', (language, expected) => {
@@ -182,6 +197,40 @@ describe('ProbePanel placeholder by language', () => {
     })
     expect(wrapper.find('#probe-args').attributes('data-placeholder')).toBe(expected)
   })
+})
+
+describe('ProbePanel result', () => {
+  const mountPanel = (language: string, output: unknown) => {
+    vi.mocked(axios.post).mockResolvedValue({ data: { success: true, result: output } })
+    return mount(ProbeableCodeInput, {
+      props: { problem: probeProblem(language, 'def f(x: int) -> str:'), modelValue: 'x' },
+      global: { stubs: { Editor: true } },
+    })
+  }
+  async function type(wrapper: ReturnType<typeof mountPanel>, text: string) {
+    const line = wrapper.find('#probe-args')
+    line.element.textContent = text
+    await line.trigger('input')
+  }
+
+  it.each([['java', null, 'null'], ['python', null, 'None'], ['java', 'a', '"a"']])(
+    'shows what the %s call in the line returned (%j), and nothing for another call',
+    async (language, output, shown) => {
+      const wrapper = mountPanel(language, output)
+      await flushPromises()
+      await type(wrapper, '1')
+      await wrapper.find('.probe-btn').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.fn-result').text()).toBe(shown)
+      await type(wrapper, '2')
+      expect(wrapper.find('.fn-result').text()).toBe('?')
+      await type(wrapper, '1')
+      expect(wrapper.find('.fn-result').text()).toBe(shown)
+      // The latest result stays beside an empty line, as after a reload
+      await type(wrapper, '')
+      expect(wrapper.find('.fn-result').text()).toBe(shown)
+    },
+  )
 })
 
 describe('ProbeableCodeInput by language', () => {
@@ -222,6 +271,22 @@ describe('ProbeableCodeInput by language', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([
       ['public static int g() {\n    // write your code here\n}'],
     ])
+  })
+
+  it.each([
+    ['java', false],
+    ['c', true],
+  ])('says that hidden %s types must be found by probing', (language, lengths) => {
+    const hidden = mountInput(probeProblem(language, null as unknown as string))
+    const note = hidden.find('.hidden-types-note').text()
+    expect(note).toContain('The types are hidden')
+    expect(note.includes('int* out_len')).toBe(lengths)
+    expect(mountInput(probeProblem(language, SIGNATURE)).find('.hidden-types-note').exists()).toBe(false)
+  })
+
+  it('says nothing about hidden types in Python, which declares none', () => {
+    const wrapper = mountInput(probeProblem('python', null as unknown as string))
+    expect(wrapper.find('.hidden-types-note').exists()).toBe(false)
   })
 
   it.each([
@@ -266,6 +331,18 @@ describe('RefuteInput', () => {
     await wrapper.find('.submit-button').trigger('click')
     expect(wrapper.emitted('update:modelValue')?.slice(-1)).toEqual([['{"xs":[1,2],"ok":false}']])
     expect(wrapper.emitted('submit')).toHaveLength(1)
+  })
+
+  it('shows no result beside arguments it does not belong to', async () => {
+    vi.mocked(axios.post).mockResolvedValue({ data: { success: true, result: null, claim_disproven: true } })
+    const wrapper = await attempt(refute('java', PARAMS), { xs: '{1, 2}', ok: 'false' })
+    expect(wrapper.find('.fn-result').text()).toBe('null')
+    expect(wrapper.find('.fn-result').classes()).toContain('is-disproven')
+    await wrapper.find('#param-ok').setValue('true')
+    expect(wrapper.find('.fn-result').text()).toBe('?')
+    expect(wrapper.find('.fn-result').classes()).not.toContain('is-disproven')
+    await wrapper.find('#param-ok').setValue('false')
+    expect(wrapper.find('.fn-result').text()).toBe('null')
   })
 
   it('shows Python attempts as before', async () => {

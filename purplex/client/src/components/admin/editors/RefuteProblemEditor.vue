@@ -59,7 +59,7 @@
         <p
           v-if="!editor.isDefaultLanguage.value"
           id="claim_predicate_language_note"
-          class="field-hint"
+          class="field-hint language-note"
         >
           {{ $t('admin.editors.refute.predicateLanguageNote') }}
         </p>
@@ -382,6 +382,10 @@ onMounted(() => {
   padding: 2px 6px;
   border-radius: var(--radius-xs);
   font-size: var(--font-size-xs);
+}
+
+.field-hint.language-note {
+  color: var(--color-text-primary);
 }
 
 /* Predicate Examples */

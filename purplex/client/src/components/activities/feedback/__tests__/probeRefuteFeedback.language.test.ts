@@ -73,7 +73,7 @@ describe('RefuteFeedback by language', () => {
   it.each(['java', 'c'])('shows the call and the result in %s', (language) => {
     const wrapper = mountFeedback(language)
     expect(wrapper.find('.input-display').text()).toBe('f({1, 2}, true)')
-    expect(wrapper.find('.output-display code').text()).toBe('{"\\u00e9"}')
+    expect(wrapper.find('.output-display code').text()).toBe('{"é"}')
     expect(wrapper.attributes('programming-language')).toBeUndefined()
   })
 

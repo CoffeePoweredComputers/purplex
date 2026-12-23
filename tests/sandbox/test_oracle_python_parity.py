@@ -12,6 +12,7 @@ Python versions, so they need pytest to run on the sandbox image's version
 """
 
 import io
+import resource
 import sys
 import time
 from unittest.mock import patch
@@ -326,6 +327,27 @@ class TestLimits:
         assert both(self.LOOP, timeout_s=1) == failed(
             "Timeout", "Oracle exceeded the 1s time limit."
         )
+
+    def test_slow_oracle_within_the_production_limits(self, settings):
+        """Work the process transport finishes just under CPU_SECONDS.
+
+        The container has half a CPU, so on the same wall-clock limit it would
+        be stopped at 1.5 s of CPU time.
+        """
+        code = "def f(n):\n    return sum(range(n))"
+        limits = oracle_service.oracle_limits()
+
+        def cpu_seconds(n):
+            before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime
+            result = oracle_service.run_python_oracle(
+                "process", code, "f", {"n": n}, limits
+            )
+            assert result["ok"], result
+            return resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime - before
+
+        n = 10_000_000
+        n = int(n * 1.6 / cpu_seconds(n))
+        assert both(code, {"n": n}, **limits) == ok(n * (n - 1) // 2)
 
     @pytest.mark.parametrize("memory_mb", [128, 256])
     @pytest.mark.parametrize(

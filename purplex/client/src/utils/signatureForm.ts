@@ -385,15 +385,20 @@ export function signatureForDisplay(signature: string, language?: string | null)
 
 /**
  * One parameter as the problem's language declares it: `xs: list[int]` in
- * Python, `int[] xs` in Java and C. Only the name when the type is hidden.
+ * Python, `int[] xs` in Java, `int xs[]` in C. Only the name when the type is
+ * hidden.
  */
 export function parameterForDisplay(param: SignatureParam, language?: string | null): string {
   if (!param.type) {
     return param.name
   }
-  return isPythonLanguage(language)
-    ? `${param.name}: ${param.type}`
-    : `${signatureTypeLabel(param.type, language as string)} ${param.name}`
+  if (isPythonLanguage(language)) {
+    return `${param.name}: ${param.type}`
+  }
+  const label = signatureTypeLabel(param.type, language as string)
+  return language === 'c' && label.endsWith('[]')
+    ? `${label.slice(0, -2)} ${param.name}[]`
+    : `${label} ${param.name}`
 }
 
 /**

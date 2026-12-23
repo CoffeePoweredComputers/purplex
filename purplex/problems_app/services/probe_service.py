@@ -9,6 +9,7 @@ Handles:
 
 import json
 import logging
+import math
 from typing import TYPE_CHECKING, Any
 
 from purplex.utils.redis_client import get_rate_limit_client
@@ -608,6 +609,15 @@ def _compiled_type_error(type_hint: str, value: Any, language: str) -> str | Non
     return None
 
 
+def _is_finite(value: Any) -> bool:
+    """False if a JSON-decoded value is or contains NaN or an infinity."""
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if isinstance(value, dict):
+        return all(_is_finite(item) for item in value.values())
+    return not isinstance(value, list) or all(_is_finite(item) for item in value)
+
+
 def validate_probe_input(
     signature: str,
     probe_input: dict[str, Any],
@@ -624,6 +634,8 @@ def validate_probe_input(
     one-level container hint (list/tuple/set/dict, see
     normalize_container_type) is checked for shape and primitive items.
     Other hints (Any, Optional, nested item types, classes) are not checked.
+    NaN and infinity are refused whatever the hint: JSON has neither, but a
+    number such as 1e999 decodes to one, and nothing could send it back.
 
     Java and C problems use the same name checks, then the value rules of
     ``languages/literals.py`` that their harnesses apply: 32-bit ints, exact
@@ -639,6 +651,10 @@ def validate_probe_input(
     Returns:
         Tuple of (is_valid, error_message)
     """
+    for name, value in probe_input.items():
+        if not _is_finite(value):
+            return False, f"Parameter '{name}' must not be NaN or infinite"
+
     params = parse_function_signature(signature)
 
     if not params and language == DEFAULT_LANGUAGE:

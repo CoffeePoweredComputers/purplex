@@ -12,6 +12,7 @@ a ``LiteralSyntax``. Java and C are defined here; another language adds its
 own ``LiteralSyntax`` next to them. Pure module: no Django, no ORM.
 """
 
+import json
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -31,6 +32,20 @@ ELEMENT_TYPE: dict[ValueType, ValueType] = {
     ValueType.LIST_OF_BOOL: ValueType.BOOL,
     ValueType.LIST_OF_STR: ValueType.STR,
 }
+
+
+def display_string(value: str) -> str:
+    r"""A string as Java and C write it, for people to read.
+
+    JSON's escapes, with letters of every script as they are ("é") and
+    invisible characters as \uXXXX. Not for source code: see LiteralSyntax.
+    """
+    return "".join(
+        char
+        if char.isprintable()
+        else json.dumps(char)[1:-1].replace("\x7f", "\\u007f")
+        for char in json.dumps(value, ensure_ascii=False)
+    )
 
 
 class LiteralError(ValueError):

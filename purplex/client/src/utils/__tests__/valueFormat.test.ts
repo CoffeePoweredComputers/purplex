@@ -83,7 +83,12 @@ describe('formatValue: Java', () => {
   it('escapes strings the way the backend does (JSON escapes)', () => {
     expect(formatValue('say "hi"\n', 'java')).toBe('"say \\"hi\\"\\n"')
     expect(formatValue('a\\b', 'java')).toBe('"a\\\\b"')
-    expect(formatValue('é', 'java')).toBe('"\\u00e9"')
+  })
+
+  it.each(['java', 'c'])('shows letters as they are and invisible characters escaped in %s', (language) => {
+    expect(formatValue('é नमस्ते 😀', language)).toBe('"é नमस्ते 😀"')
+    expect(formatValue('a\u200bb\u00a0\x7f\x01', language)).toBe('"a\\u200bb\\u00a0\\u007f\\u0001"')
+    expect(formatValue('\ud800', language)).toBe('"\\ud800"')
   })
 
   it('writes arrays as brace lists', () => {

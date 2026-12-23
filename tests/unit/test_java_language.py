@@ -27,6 +27,7 @@ from purplex.problems_app.languages import (
     get_language,
     java,
 )
+from purplex.problems_app.languages.base import HIDDEN_SIGNATURE_MISMATCH
 from purplex.problems_app.languages.literals import LiteralError
 from purplex.problems_app.services import docker_execution_service as des
 from purplex.problems_app.services.docker_execution_service import (
@@ -465,6 +466,25 @@ class TestExplainCompileError:
         )
         assert str(HIDDEN_INPUT) not in explained
         assert "Main.java" not in explained
+
+    @pytest.mark.parametrize("error", [HARNESS_ERROR, HARNESS_ARITY_ERROR])
+    def test_hidden_signature_is_not_stated(self, error):
+        explained = JAVA.explain_compile_error(
+            javac_output(STUDENT_ERROR, error, "2 errors"),
+            ADD_SIG,
+            reveal_signature=False,
+        )
+        assert explained == (f"{HIDDEN_SIGNATURE_MISMATCH}\n{STUDENT_ERROR}\n2 errors")
+
+    def test_hidden_signature_with_a_method_that_is_not_static(self):
+        message = javac_output(
+            "Main.java:9: error: non-static method add(int,int) cannot be "
+            "referenced from a static context",
+            "1 error",
+        )
+        assert JAVA.explain_compile_error(message, ADD_SIG, reveal_signature=False) == (
+            "The method must be static: add the static keyword to it\n1 error"
+        )
 
     def test_details_kept_and_repeats_shown_once(self):
         explained = self.explain(

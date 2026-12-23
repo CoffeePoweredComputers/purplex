@@ -44,12 +44,12 @@ time (``oracle_wire.py``), so ``main.c`` holds no input and depends on the
 signature only.
 """
 
-import json
 import math
 import re
 from typing import Any
 
 from .base import (
+    HIDDEN_SIGNATURE_MISMATCH,
     ORACLE_RESULT_TOO_LARGE,
     Language,
     RunMode,
@@ -62,6 +62,7 @@ from .literals import (
     C_LITERALS,
     LiteralError,
     check_value,
+    display_string,
     render_literal,
 )
 from .oracle_wire import encode_arguments
@@ -108,6 +109,15 @@ COMPILE_ARGV: tuple[str, ...] = (
     "-lm",
 )
 RUN_ARGV: tuple[str, ...] = (f"./{PROGRAM_FILE}",)
+
+# An oracle runs an instructor's code on input a student chose, so a buffer
+# overflow in it must end the program, not hand it to the student.
+ORACLE_COMPILE_ARGV: tuple[str, ...] = (
+    COMPILE_ARGV[0],
+    "-fstack-protector-strong",
+    "-D_FORTIFY_SOURCE=2",
+    *COMPILE_ARGV[1:],
+)
 
 # Address space of each test process. The container's memory limit is
 # shared by every process in it; this keeps one test's allocations from
@@ -312,8 +322,7 @@ def _format_value(value: Any) -> str:
             return "INFINITY" if value > 0 else "-INFINITY"
         return repr(value)
     if isinstance(value, str):
-        # For display only; C reads JSON's escapes except \u below U+00A0.
-        return json.dumps(value)
+        return display_string(value)
     if isinstance(value, (list, tuple)):
         return "{" + ", ".join(_format_value(item) for item in value) + "}"
     return repr(value)
@@ -1098,7 +1107,7 @@ def _build_oracle_job(code: str, function_name: str, signature: str) -> SandboxJ
         student_source=code,
         harness_file=HARNESS_FILE,
         harness_source=_oracle_harness(function_name, params, returns),
-        compile_argv=COMPILE_ARGV,
+        compile_argv=ORACLE_COMPILE_ARGV,
         run_argv=RUN_ARGV,
         mode=RunMode.CALL,
         address_space_limit=ADDRESS_SPACE_LIMIT,
@@ -1135,7 +1144,16 @@ def _build_sandbox_job(
     )
 
 
-def _explain_compile_error(message: str, signature: str) -> str:
+# How arrays are passed cannot be found out by probing.
+_C_ARRAY_CONVENTION = (
+    "In C, each array parameter is followed by its length (an int), and a "
+    f"returned array stores its length in a last parameter, int* {OUT_LEN}"
+)
+
+
+def _explain_compile_error(
+    message: str, signature: str, *, reveal_signature: bool = True
+) -> str:
     """Make gcc's and the linker's messages readable.
 
     Messages about ``solution.c`` are the student's own and are kept as they
@@ -1145,6 +1163,8 @@ def _explain_compile_error(message: str, signature: str) -> str:
     definition is compared with) keeps only its text. Headers say what to
     change: the expected signature when the definition conflicts with it,
     the function to define when there is none, and that ``main`` must go.
+    Without ``reveal_signature`` no header states the signature and nothing
+    located in ``main.c`` is kept: it names the declared types.
     """
     try:
         expected = _render_signature(signature)
@@ -1185,9 +1205,14 @@ def _explain_compile_error(message: str, signature: str) -> str:
             f"Remove the main function from your code: the tests call {name} directly"
         )
     if undefined:
-        headers.append(f"Your code must define the function {expected}")
-    if wrong_signature:
+        headers.append(
+            f"Your code must define the function {expected if reveal_signature else name}"
+        )
+    if wrong_signature and reveal_signature:
         headers.append(f"Your function must have the signature {expected}")
+    elif wrong_signature:
+        headers += [HIDDEN_SIGNATURE_MISMATCH, _C_ARRAY_CONVENTION]
+        harness_texts = []
     return "\n".join(headers + kept + harness_texts).strip() or message
 
 

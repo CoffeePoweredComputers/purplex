@@ -62,6 +62,13 @@ def cache():
         yield client
 
 
+@pytest.fixture(autouse=True)
+def no_remembered_compile_errors():
+    oracle_service._compile_errors.clear()
+    yield
+    oracle_service._compile_errors.clear()
+
+
 @pytest.fixture
 def docker_service(cache):
     """Compiles to ARCHIVE; returns 2 for every call."""
@@ -73,6 +80,8 @@ def docker_service(cache):
 
     service = MagicMock()
     service.docker_image = "purplex/sandbox:2"
+    service.image_id = "sha256:1"
+    service.max_cpu_percent = 100
     service.run_call.side_effect = run_call
     with patch.object(
         oracle_service, "get_shared_docker_service", return_value=service
@@ -162,6 +171,21 @@ class TestPythonInDocker:
             "args": {"x": "h\u00e9"},
         }
 
+    @pytest.mark.parametrize(
+        ("percent", "factor"), [(100, 1), (200, 1), (50, 2), (25, 4)]
+    )
+    def test_wall_limit_leaves_the_cpu_time_the_oracle_may_use(
+        self, docker_service, settings, percent, factor
+    ):
+        """At half a CPU, 3 s of wall clock is less than CPU_SECONDS."""
+        docker_service.max_cpu_percent = percent
+        docker_service.run_python_child.return_value = ChildExit(-9, "", "", True)
+        OracleService.call("code", "f", {})
+        limits = settings.PROBE_SANDBOX
+        timeout = docker_service.run_python_child.call_args.kwargs["timeout"]
+        assert timeout == limits["TIMEOUT_SECONDS"] * factor
+        assert timeout * min(percent, 100) / 100 > limits["CPU_SECONDS"]
+
     def test_docker_unavailable(self):
         with (
             patch.object(
@@ -242,6 +266,7 @@ class TestCompiledOutcomes:
             record={"value": json.loads(value)}
         )
         assert call()["error_type"] == "SerializationError"
+        assert "not a finite number" in call()["error"]
 
     def test_compile_error_text_is_only_logged(self, docker_service, cache):
         compiler_text = "Solution.java:1: int answer = 42;"
@@ -334,6 +359,22 @@ class TestCache:
         assert archives_used(docker_service) == [None, None]
         assert len(cache.data) == 2
 
+    def test_key_covers_an_image_rebuilt_under_its_tag(self, docker_service, cache):
+        call()
+        docker_service.image_id = "sha256:2"
+        call()
+        assert archives_used(docker_service) == [None, None]
+
+    def test_key_covers_how_the_source_is_wrapped(self, docker_service, cache):
+        """Java compiles the solution inside a class with default imports."""
+        call(JAVA_CODE, language="java")
+        with patch(
+            "purplex.problems_app.languages.java._solution_source",
+            side_effect=lambda code: "import java.math.*;\n" + code,
+        ):
+            call(JAVA_CODE, language="java")
+        assert archives_used(docker_service) == [None, None]
+
     def test_key_covers_the_image_and_the_harness(self, docker_service, cache):
         call()
         docker_service.docker_image = "purplex/sandbox:3"
@@ -424,3 +465,51 @@ class TestCache:
             assert call() == {"ok": True, "result": 2}
             assert call() == {"ok": True, "result": 2}
         assert archives_used(docker_service) == [None, None]
+
+
+class TestCompileErrors:
+    BROKEN = CallResult(compile_error="solution.c:1:1: error: expected ';'")
+
+    @pytest.fixture(autouse=True)
+    def broken(self, docker_service):
+        docker_service.run_call.side_effect = None
+        docker_service.run_call.return_value = self.BROKEN
+
+    def test_not_compiled_again_for_a_while(self, docker_service):
+        """Every probe of a broken problem would hold a slot for a compile."""
+        assert call()["error_type"] == call()["error_type"] == "CompileError"
+        assert docker_service.run_call.call_count == 1
+        call(C_CODE + " ")  # an edited solution is tried at once
+        assert docker_service.run_call.call_count == 2
+
+    def test_compiled_again_later(self, docker_service):
+        with patch.object(oracle_service, "time") as time:
+            time.monotonic.return_value = 1000.0
+            call()
+            time.monotonic.return_value += oracle_service.COMPILE_ERROR_TTL_SECONDS
+            call()
+        assert docker_service.run_call.call_count == 2
+        assert len(oracle_service._compile_errors) == 1
+
+    def check(self, code=C_CODE, signature=SIGNATURE):
+        return OracleService.compile_error(code, "f", language="c", signature=signature)
+
+    def test_the_author_gets_the_message(self):
+        assert self.check() == "solution.c:1:1: error: expected ';'"
+
+    def test_a_job_that_cannot_be_built(self, docker_service):
+        assert "NUL" in self.check(C_CODE + "\0")
+        docker_service.run_call.assert_not_called()
+
+    def test_compiles(self, docker_service, cache):
+        docker_service.run_call.return_value = CallResult(
+            record={"error": "x", "error_type": "SandboxError"}, archive=ARCHIVE
+        )
+        assert self.check() is None
+        assert len(cache.data) == 1  # the first student's call is warm
+
+    def test_unknown_when_there_is_no_sandbox(self):
+        with patch.object(
+            oracle_service, "get_shared_docker_service", side_effect=OSError("no")
+        ):
+            assert self.check() is None

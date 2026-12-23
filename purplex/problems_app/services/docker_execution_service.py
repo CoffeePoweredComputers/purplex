@@ -469,6 +469,9 @@ _purplex_run_tests(__ALL_INPUTS__)
 #   prints ARCHIVE_MARKER + the compiled files (base64 of a gzipped tar) as
 #   the first line of the output. Larger ones than MAX_ARCHIVE_CHARS are not
 #   printed; such a program is compiled again on every call.
+# - The sources (the reference solution is the answer to the problem) are gone
+#   before the program starts: the driver deletes the files and replaces
+#   itself, because /proc shows a process's arguments to its children.
 # - With "use_archive" in the manifest, such an archive is the last argument
 #   and is unpacked instead of writing sources and compiling. One that cannot
 #   be used gives ARCHIVE_FAULT_MARKER as the first line, and nothing runs.
@@ -1047,10 +1050,24 @@ def prepare(manifest):
     return True
 
 
+def forget_sources(manifest):
+    # Start this script again, without the sources it was given.
+    for name in (manifest['student_file'], manifest['harness_file']):
+        os.unlink(name)
+    sys.stdout.flush()
+    before = len(sys.orig_argv) - len(sys.argv) + 1
+    os.execv(sys.executable, [
+        *sys.orig_argv[:before],
+        json.dumps(dict(manifest, is_compiled=True)), '', '',
+    ])
+
+
 def main():
     manifest = json.loads(sys.argv[1])
     count = int(manifest['test_count'])
-    if manifest.get('use_archive'):
+    if manifest.get('is_compiled'):
+        pass
+    elif manifest.get('use_archive'):
         try:
             unpack_archive(sys.argv[4])
         except Exception as error:
@@ -1063,6 +1080,7 @@ def main():
         archive = pack_archive((manifest['student_file'], manifest['harness_file']))
         if archive is not None:
             emit(ARCHIVE_MARKER + archive)
+        forget_sources(manifest)
 
     run_timeout = manifest['run_timeout']
     deadline = time.monotonic() + run_timeout
@@ -1467,7 +1485,8 @@ class DockerExecutionService:
     def _ensure_image_exists(self):
         """Ensure the sandbox Docker image exists."""
         try:
-            self.docker_client.images.get(self.docker_image)
+            # The id changes when an image is rebuilt under the same tag.
+            self.image_id = self.docker_client.images.get(self.docker_image).id
             logger.info(f"Docker image {self.docker_image} found")
         except ImageNotFound:
             logger.warning(
@@ -1483,6 +1502,7 @@ class DockerExecutionService:
             image, logs = self.docker_client.images.build(
                 path=dockerfile_path, tag=self.docker_image, rm=True, forcerm=True
             )
+            self.image_id = image.id
             logger.info(f"Successfully built Docker image {self.docker_image}")
             for log in logs:
                 if "stream" in log:
@@ -2234,6 +2254,7 @@ class DockerExecutionService:
         enforce_rate_limit: bool = True,
         language: str = DEFAULT_LANGUAGE,
         signature: str | None = None,
+        reveal_signature: bool = True,
     ) -> dict:
         """
         Test a solution against provided test cases in a secure Docker container.
@@ -2255,6 +2276,8 @@ class DockerExecutionService:
             signature: The problem's canonical (``def``) function signature.
                 Required for languages other than Python, whose runner needs
                 the parameter and return types.
+            reveal_signature: False when the problem hides its signature from
+                students: compile errors then do not state it.
 
         Returns:
             Dict with test results matching the original service format. A call
@@ -2342,7 +2365,9 @@ class DockerExecutionService:
         if build_job is not None and lang.explain_compile_error is not None:
 
             def explain(message: str) -> str:
-                return lang.explain_compile_error(message, signature)
+                return lang.explain_compile_error(
+                    message, signature, reveal_signature=reveal_signature
+                )
 
         return self._grade_run(
             result,

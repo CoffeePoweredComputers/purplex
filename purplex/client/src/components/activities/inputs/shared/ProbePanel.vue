@@ -36,13 +36,13 @@
           <span
             class="fn-result"
             :class="{
-              'has-result': displayResult !== null,
+              'has-result': shownResult,
               'result-flash': showResultFlash,
               'is-cached': isDuplicate
             }"
             :aria-label="isDuplicate ? $t('problems.probe.cachedResultAriaLabel', { result: formatOutput(cachedResult) }) : undefined"
           >
-            {{ displayResult !== null ? formatOutput(displayResult) : '?' }}
+            {{ shownResult ? formatOutput(shownResult.output) : '?' }}
           </span>
         </div>
 
@@ -394,20 +394,13 @@ const uniqueHistory = computed(() => {
   })
 })
 
-// Get the last result to display inline
-const lastResult = computed(() => {
-  if (props.probeHistory.length === 0) {
-    return null
-  }
-  return props.probeHistory[0].output
-})
-
-// Display result: show cached result when duplicate, otherwise last result
-const displayResult = computed(() => {
+// Result beside the call line: that of the call in it, or the latest one while
+// the line is empty. An edited call has none yet. Wrapped, as a result may be null.
+const shownResult = computed((): { output: unknown } | null => {
   if (props.isDuplicate) {
-    return props.cachedResult
+    return { output: props.cachedResult }
   }
-  return lastResult.value
+  return props.argsLine.trim() === '' ? props.probeHistory[0] ?? null : null
 })
 
 // Tooltip for button - changes based on state
@@ -598,6 +591,7 @@ watch(() => props.probeHistory.length, () => {
   color: var(--color-text-muted);
   font-style: italic;
   min-width: 24px;
+  overflow-wrap: anywhere;
   text-align: center;
   transition: all 0.3s ease;
 }
@@ -843,6 +837,8 @@ watch(() => props.probeHistory.length, () => {
 
 .modal-call {
   color: var(--color-text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .modal-arrow {
@@ -850,6 +846,8 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .modal-result {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--color-success);
   font-weight: 600;
 }

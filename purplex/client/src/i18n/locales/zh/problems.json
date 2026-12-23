@@ -50,6 +50,8 @@
     "probeableCode": {
       "sectionLabel": "探索函数行为并复现其实现",
       "instructions": "用你自己选择的输入试一试，弄清这个函数做什么，然后编写能复现它的代码。",
+      "typesHidden": "类型已隐藏：请通过 probe 弄清每个 parameter 和返回值的类型，因为你的代码必须声明它们。",
+      "typesHiddenC": "你的函数在每个 array 之后紧接着用一个 int 接收它的长度；返回的 array 则把长度存入最后一个 parameter int* out_len。",
       "starterComment": "在这里写你的代码"
     },
     "probeableSpec": {
@@ -94,7 +96,8 @@
         "float": "必须是数字（例如 1.5）",
         "bool": "必须是 true 或 false",
         "list": "必须是 list，例如 [1, 2, 3]",
-        "array": "必须是 array，例如 {'{'}1, 2, 3{'}'}",
+        "array": "必须是 array，例如 {example}",
+        "arrayItems": "每一项都必须是 {kind}，例如 {example}",
         "listItems": "每一项都必须是 {kind}",
         "dict": "必须是 dict，例如 {'{'}\"a\": 1{'}'}",
         "dictItems": "键必须是 {key}，值必须是 {value}",
@@ -108,7 +111,8 @@
       "disproves": "✓ 推翻",
       "claimHolds": "claim 成立",
       "submitCounterexample": "提交 {call} 作为反例",
-      "keepTrying": "继续努力！找一个使 claim 不成立的输入。"
+      "keepTrying": "继续努力！找一个使 claim 不成立的输入。",
+      "argAriaLabel": "输入 {name} 的值（类型：{type}）"
     },
     "activity": {
       "unknownType": "未知的活动类型：{type}",

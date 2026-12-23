@@ -8,6 +8,7 @@ from django.core.management import CommandError, call_command
 
 from purplex.problems_app.management.commands import oracle_parity_check
 from purplex.problems_app.management.commands.oracle_parity_check import canonical
+from purplex.problems_app.services.oracle_service import run_python_oracle
 from tests.factories import (
     EiplProblemFactory,
     ProbeableCodeProblemFactory,
@@ -134,3 +135,48 @@ def test_nothing_is_written(problems):
         run()
     assert queries.captured_queries
     assert all(q["sql"].startswith("SELECT") for q in queries.captured_queries)
+
+
+def refute_with(code, signature="def square(x: int) -> int"):
+    return RefuteProblemFactory(function_signature=signature, reference_solution=code)
+
+
+def run_code():
+    """Run the command; both transports really call the solution."""
+    calls = []
+
+    def oracle(transport, code, name, args, limits):
+        calls.append((transport, name))
+        return run_python_oracle("process", code, name, args, limits)
+
+    out = io.StringIO()
+    with patch.object(oracle_parity_check, "run_python_oracle", side_effect=oracle):
+        try:
+            call_command("oracle_parity_check", stdout=out)
+            error = None
+        except CommandError as e:
+            error = str(e)
+    return out.getvalue(), error, calls
+
+
+def test_a_refute_problem_that_now_calls_another_function():
+    """Refute called f for every "def" signature before OracleService."""
+    refute_with("def f(x):\n    return x\ndef square(x):\n    return x * x")
+    out, error, calls = run_code()
+    assert calls == [("process", "f"), ("docker", "square")]
+    assert "1 differences" in error
+    assert "f was called" in out
+
+
+def test_a_refute_problem_that_only_works_now():
+    refute_with("def square(x):\n    return x * x")
+    out, error, calls = run_code()
+    assert error is None
+    assert calls == [("process", "f"), ("process", "square"), ("docker", "square")]
+
+
+def test_an_undefined_function_is_listed():
+    problem = refute_with("def cube(x):\n    return x ** 3")
+    out, error, _ = run_code()
+    assert error is None
+    assert f"{problem.slug}: square is not defined" in out

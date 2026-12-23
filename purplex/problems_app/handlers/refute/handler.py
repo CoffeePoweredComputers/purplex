@@ -7,6 +7,7 @@ The claim predicate is a Python expression evaluated on the host over the return
 value, whatever language the function is written in.
 """
 
+import ast
 import json
 import logging
 import re
@@ -18,6 +19,7 @@ from ...languages import (
     default_function_name,
     language_for,
 )
+from ...languages.literals import check_value
 from ...languages.signature import parse_function_signature, value_type
 from .. import register_handler
 from ..base import (
@@ -60,12 +62,33 @@ def _ensure_refute_problem(problem: Any) -> "RefuteProblem":
 _SIGNATURE_NAME_RE = re.compile(r"\s*(?:def\s+)?(\w+)\s*\(")
 
 
+def _defined_names(code: str) -> set[str]:
+    """Names a Python module binds with ``def``, ``class`` or an assignment.
+
+    Empty when the code does not parse.
+    """
+    try:
+        pending: list[ast.AST] = list(ast.parse(code).body)
+    except (SyntaxError, ValueError):
+        return set()
+    names = set()
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+        elif not isinstance(node, (ast.Lambda, ast.comprehension)):
+            pending.extend(ast.iter_child_nodes(node))
+    return names
+
+
 def reference_function_name(refute: "RefuteProblem") -> str:
     """Name of the reference function to call.
 
     Java and C take the canonical signature's name. A Python signature may
     leave out ``def``. Refute used to call ``f`` for every signature written
-    with ``def``, so a problem whose solution defines ``f`` and not the
+    with ``def``, so a problem whose solution binds ``f`` and not the
     signature's name still runs ``f``.
     """
     language = language_for(refute)
@@ -75,11 +98,22 @@ def reference_function_name(refute: "RefuteProblem") -> str:
         return default_function_name(language, signature, reference) or "f"
     match = _SIGNATURE_NAME_RE.match(signature)
     name = match.group(1) if match else "f"
-    if not language.defines_function(reference, name) and (
-        language.defines_function(reference, "f")
-    ):
-        return "f"
-    return name
+    defined = _defined_names(reference)
+    return "f" if name not in defined and "f" in defined else name
+
+
+def _parse_args(raw_input: str) -> Any:
+    """Decode a submitted counterexample.
+
+    Raises:
+        ValueError: Not JSON. NaN and Infinity are not, although Python's
+            parser takes them; ``/test-counterexample/`` refuses them too.
+    """
+
+    def refuse(constant: str) -> None:
+        raise ValueError(f"{constant} is not a JSON value")
+
+    return json.loads(raw_input.strip(), parse_constant=refuse)
 
 
 def _safe_execute(
@@ -171,6 +205,7 @@ PREDICATE_BUILTINS: dict[str, Any] = {
     "len": len,
     "max": max,
     "min": min,
+    "sorted": sorted,
     "sum": sum,
     "isinstance": isinstance,
     "int": int,
@@ -223,8 +258,8 @@ class RefuteHandler(ActivityHandler):
 
         # Parse as JSON
         try:
-            args = json.loads(text)
-        except json.JSONDecodeError as e:
+            args = _parse_args(text)
+        except ValueError as e:
             return ValidationResult(is_valid=False, error=f"Invalid JSON format: {e}")
 
         if not isinstance(args, dict):
@@ -292,7 +327,7 @@ class RefuteHandler(ActivityHandler):
         refute = _ensure_refute_problem(problem)
 
         # Parse input
-        args = json.loads(raw_input.strip())
+        args = _parse_args(raw_input)
 
         exec_result = self._run_reference(refute, args)
 
@@ -313,12 +348,7 @@ class RefuteHandler(ActivityHandler):
         result_value = exec_result["result"]
 
         # Determine if the claim is disproven using predicate or legacy pattern matching
-        claim_disproven = self._evaluate_claim(
-            claim_predicate=getattr(refute, "claim_predicate", ""),
-            claim_text=refute.claim_text,
-            result=result_value,
-            input_args=args,
-        )
+        claim_disproven = self._claim_disproven(refute, args, result_value)
 
         return ProcessingResult(
             success=True,
@@ -330,6 +360,30 @@ class RefuteHandler(ActivityHandler):
                 "claim_disproven": claim_disproven,
                 "result_value": self._serialize_result(result_value),
             },
+        )
+
+    def _claim_disproven(
+        self, refute: "RefuteProblem", args: dict[str, Any], result: Any
+    ) -> bool:
+        """Whether calling the function with ``args`` disproves the claim.
+
+        A Java or C function gets its arguments converted to their declared
+        types, so the claim is checked over those: the JSON integer
+        1152921504606847000 is the double 2**60 to the function, and Python
+        would find the two unequal.
+        """
+        if language_for(refute).key != DEFAULT_LANGUAGE:
+            args = {
+                param["name"]: check_value(
+                    value_type(param["type"]), args[param["name"]]
+                )
+                for param in parse_function_signature(refute.function_signature)
+            }
+        return self._evaluate_claim(
+            claim_predicate=getattr(refute, "claim_predicate", ""),
+            claim_text=refute.claim_text,
+            result=result,
+            input_args=args,
         )
 
     def _evaluate_claim(
@@ -355,14 +409,17 @@ class RefuteHandler(ActivityHandler):
                 # value: student-supplied keys can never override it (issue
                 # #213). If the function has a real parameter named "result",
                 # the predicate still sees the return value under that name,
-                # not the argument.
-                context = {**input_args, "result": result}
+                # not the argument. All names are globals: a generator or
+                # comprehension in the predicate cannot see eval's locals.
+                context = {
+                    **input_args,
+                    "result": result,
+                    "__builtins__": dict(PREDICATE_BUILTINS),
+                }
 
                 # Evaluate predicate - True means claim holds, False means disproven
                 # nosec B307: eval used with restricted builtins (no file/network access)
-                claim_holds = eval(
-                    claim_predicate, {"__builtins__": dict(PREDICATE_BUILTINS)}, context
-                )  # nosec B307
+                claim_holds = eval(claim_predicate, context)  # nosec B307
                 return not claim_holds  # Return True if claim is disproven
 
             except Exception:
@@ -683,12 +740,7 @@ class RefuteHandler(ActivityHandler):
         result_value = exec_result["result"]
 
         # Evaluate if claim is disproven
-        claim_disproven = self._evaluate_claim(
-            claim_predicate=getattr(refute, "claim_predicate", ""),
-            claim_text=refute.claim_text,
-            result=result_value,
-            input_args=input_args,
-        )
+        claim_disproven = self._claim_disproven(refute, input_args, result_value)
 
         return {
             "success": True,
@@ -738,8 +790,8 @@ class RefuteHandler(ActivityHandler):
 
         # Parse input
         try:
-            args = json.loads(raw_input.strip())
-        except json.JSONDecodeError as e:
+            args = _parse_args(raw_input)
+        except ValueError as e:
             return SubmissionOutcome(
                 complete=True, submission=submission, error=f"Invalid JSON input: {e}"
             )
@@ -755,12 +807,7 @@ class RefuteHandler(ActivityHandler):
 
         # Determine if claim is disproven using predicate or legacy pattern matching
         if exec_result["success"]:
-            claim_disproven = self._evaluate_claim(
-                claim_predicate=getattr(refute, "claim_predicate", ""),
-                claim_text=refute.claim_text,
-                result=exec_result["result"],
-                input_args=args,
-            )
+            claim_disproven = self._claim_disproven(refute, args, exec_result["result"])
             result_value = self._serialize_result(exec_result["result"])
             execution_error = None
         else:

@@ -7,6 +7,12 @@ Refute also its known counterexample), once as a child process of this command
 (``process``) and once in a sandbox container (``docker``), and prints every
 input on which the outcomes differ. Exits with an error if any do.
 
+A Refute problem whose signature starts with ``def`` used to call ``f``. Where
+``reference_function_name`` now picks another function, the ``process`` side
+calls what was called before, so a changed answer counts as a difference. Calls
+that fail because the function is not defined are listed: such a problem is
+broken, on both transports.
+
 Temporary: it goes away together with the ``process`` transport (issue #278).
 
 Usage:
@@ -102,22 +108,35 @@ class Command(BaseCommand):
 
     def _same(self, problem: Any, call: dict[str, Any], limits: dict) -> bool:
         # The function students' probes and counterexamples call.
-        name = (
-            reference_function_name(problem)
-            if isinstance(problem, RefuteProblem)
-            else problem.function_name
-        )
-        outcomes = {
-            transport: run_python_oracle(
-                transport, problem.reference_solution, name, call, limits
+        is_refute = isinstance(problem, RefuteProblem)
+        name = reference_function_name(problem) if is_refute else problem.function_name
+
+        def run(transport: str, function_name: str) -> dict[str, Any]:
+            return run_python_oracle(
+                transport, problem.reference_solution, function_name, call, limits
             )
-            for transport in ("process", "docker")
-        }
-        if canonical(outcomes["process"]) == canonical(outcomes["docker"]):
+
+        before = name
+        if is_refute and problem.function_signature.lstrip().startswith("def"):
+            before = "f"
+        process = run("process", before)
+        if before != name and process.get("error_type") == "FunctionNotFound":
+            # It never worked under the old name: compare the transports only.
+            before = name
+            process = run("process", name)
+        docker = run("docker", name)
+
+        if docker.get("error_type") == "FunctionNotFound":
+            self.stdout.write(
+                self.style.WARNING(f"{problem.slug}: {name} is not defined")
+            )
+        if canonical(process) == canonical(docker):
             return True
         self.stdout.write(
             self.style.ERROR(f"{problem.slug}: {name} called with {json.dumps(call)}")
         )
-        for transport, outcome in outcomes.items():
-            self.stdout.write(f"  {transport}: {outcome!r}")
+        if before != name:
+            self.stdout.write(f"  before this release, {before} was called")
+        self.stdout.write(f"  process: {process!r}")
+        self.stdout.write(f"  docker: {docker!r}")
         return False
