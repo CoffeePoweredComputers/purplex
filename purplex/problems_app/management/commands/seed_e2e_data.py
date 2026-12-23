@@ -753,10 +753,11 @@ class Command(BaseCommand):
         #   p=5  e2e-probeable-spec-open  spec, explore, no segmentation
         #   p=6  e2e-probeable-cooldown-2 code, cooldown 1 probe, +1 per 2 submits
         #   p=7  e2e-probeable-list       code, explore, tag(items: list[str], prefix)
-        #   p=8  e2e-probeable-refill     code, timed, 1 probe, back after 10 s
-        #   p=9  e2e-probeable-spec-refill    spec, timed, 1 probe, back after 10 s
-        #   p=10 e2e-probeable-reminder       code, explore, ask-first reminder
-        #   p=11 e2e-probeable-spec-reminder  spec, explore, ask-first reminder
+        #   p=8  e2e-probeable-spec-segmented  spec, explore, segment analysis
+        #   p=9  e2e-probeable-refill     code, timed, 1 probe, back after 10 s
+        #   p=10 e2e-probeable-spec-refill    spec, timed, 1 probe, back after 10 s
+        #   p=11 e2e-probeable-reminder       code, explore, ask-first reminder
+        #   p=12 e2e-probeable-spec-reminder  spec, explore, ask-first reminder
         #
         # These slugs are separate from the older probeable problems so their
         # defaults can be relied on (get_or_create ignores changed defaults).
@@ -1106,6 +1107,22 @@ class Command(BaseCommand):
                     "probe_mode": "explore",
                 },
                 [([["a", "b"], "x"], ["xa", "xb"], True)],
+            ),
+            (
+                # Segment analysis shows the code only with a passed result.
+                ProbeableSpecProblem,
+                "e2e-probeable-spec-segmented",
+                {
+                    "title": "E2E Probeable: Explain It in Few Words",
+                    "description": "Ask the client, then write the specification.",
+                    "function_signature": "def cube(x: int) -> int",
+                    "function_name": "cube",
+                    "reference_solution": "def cube(x):\n    return x * x * x",
+                    "probe_mode": "explore",
+                    "segmentation_config": {"enabled": True},
+                    "requires_highlevel_comprehension": True,
+                },
+                [([3], 27, True), ([-2], -8, False)],
             ),
             (
                 ProbeableCodeProblem,

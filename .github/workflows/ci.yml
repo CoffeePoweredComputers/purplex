@@ -404,6 +404,22 @@ jobs:
             exit 1
           fi
 
+      # Issue #209: nothing a run leaves behind may reach the next student in a
+      # pooled container. These tests run the pool's real reset scripts in
+      # private namespaces, which Ubuntu's AppArmor denies to unprivileged
+      # processes by default, so they skip in the unit-test job. Here the
+      # restriction is lifted for this throwaway runner and a skip fails the job.
+      - name: Run sandbox pool reset tests
+        shell: bash
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          pytest tests/unit/test_sandbox_pool_reset.py -v -rs 2>&1 | tee pool-reset-tests.log
+          if grep -q "^SKIPPED" pool-reset-tests.log; then
+            echo "::error::Sandbox pool reset tests were skipped (no unprivileged user namespaces)"
+            exit 1
+          fi
+
       # Every seeded Python Probeable and Refute problem gives the same answers
       # in the sandbox as in a child process. Goes away with the "process"
       # transport (issue #278).

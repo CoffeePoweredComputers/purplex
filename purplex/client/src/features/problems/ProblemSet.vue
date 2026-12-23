@@ -352,7 +352,7 @@
           :segmentation="feedback.segmentationData"
           :mcq-result="feedback.mcqResult"
           :programming-language="currentProgrammingLanguage"
-          :reference-code="getCurrentProblem()?.reference_solution || ''"
+          :reference-code="feedback.segmentationData?.reference_code || ''"
           :segmentation-enabled="getCurrentProblem()?.feedback_config?.show_segmentation === true"
           :is-loading="loading"
           :is-navigating="isNavigating"

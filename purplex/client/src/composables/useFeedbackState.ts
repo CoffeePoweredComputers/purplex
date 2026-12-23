@@ -79,6 +79,8 @@ export interface FeedbackSegmentationData {
   confidence_score?: number;
   suggested_improvements?: string[];
   code_mappings?: unknown;
+  /** The reference solution the segments map to; null until every test passed */
+  reference_code?: string | null;
 }
 
 /**

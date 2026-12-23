@@ -2,10 +2,10 @@
  * E2E Tests: timed refill and the ask-first reminder, on both probeable types.
  *
  * Problem set e2e-probeable (seed_e2e_data._seed_probeable_workflows):
- *   p=8  e2e-probeable-refill         add(a, b),  timed, 1 question, back after 10 s
- *   p=9  e2e-probeable-spec-refill    square(x),  the same, probeable_spec
- *   p=10 e2e-probeable-reminder       add(a, b),  explore, ask-first reminder
- *   p=11 e2e-probeable-spec-reminder  square(x),  the same, probeable_spec
+ *   p=9  e2e-probeable-refill         add(a, b),  timed, 1 question, back after 10 s
+ *   p=10 e2e-probeable-spec-refill    square(x),  the same, probeable_spec
+ *   p=11 e2e-probeable-reminder       add(a, b),  explore, ask-first reminder
+ *   p=12 e2e-probeable-spec-reminder  square(x),  the same, probeable_spec
  *
  * The countdown is driven with Playwright's clock: the page must allow asking
  * again by itself, with no reload and no request. The server keeps its own
@@ -71,8 +71,8 @@ function recordSubmits(page: Page): Array<Record<string, unknown>> {
 }
 
 for (const { type, index, slug, problem } of [
-  { type: 'probeable_code', index: 8, slug: 'e2e-probeable-refill', problem: CODE },
-  { type: 'probeable_spec', index: 9, slug: 'e2e-probeable-spec-refill', problem: SPEC },
+  { type: 'probeable_code', index: 9, slug: 'e2e-probeable-refill', problem: CODE },
+  { type: 'probeable_spec', index: 10, slug: 'e2e-probeable-spec-refill', problem: SPEC },
 ]) {
   test(`Timed refill (${type}): counts down, then asking works again without a reload`, async ({
     page,
@@ -114,8 +114,8 @@ for (const { type, index, slug, problem } of [
 }
 
 for (const { type, index, problem } of [
-  { type: 'probeable_code', index: 10, problem: CODE },
-  { type: 'probeable_spec', index: 11, problem: SPEC },
+  { type: 'probeable_code', index: 11, problem: CODE },
+  { type: 'probeable_spec', index: 12, problem: SPEC },
 ]) {
   test(`Ask-first reminder (${type}): asks once, and "Submit anyway" submits`, async ({ page }) => {
     test.setTimeout(150_000); // two graded submissions

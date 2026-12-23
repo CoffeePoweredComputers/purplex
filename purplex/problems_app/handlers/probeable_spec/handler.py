@@ -278,6 +278,7 @@ class ProbeableSpecHandler(ActivityHandler):
                 # Full data for SegmentAnalysisModal
                 "segments": seg.segments,
                 "code_mappings": seg.code_mappings,
+                "reference_code": seg.reference_code,
                 "feedback_message": seg.feedback_message,
                 "confidence_score": seg.confidence_score,
                 "suggested_improvements": seg.suggested_improvements,
