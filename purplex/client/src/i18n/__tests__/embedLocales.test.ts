@@ -142,6 +142,11 @@ describe.each(EMBED_LOCALES.filter((code) => code !== 'en'))('embed locale %s', 
     expect(missing, `Missing in ${code}: ${missing.join(', ')}`).toEqual([])
   })
 
+  it('translates the Refute Test button', () => {
+    const key = 'problems.refute.test'
+    expect(messages.get(key)).not.toBe(english.get(key))
+  })
+
   it('has no key English does not have', () => {
     const extra = [...messages.keys()].filter((key) => !english.has(key))
     expect(extra).toEqual([])

@@ -107,7 +107,7 @@
     "refute": {
       "disprove": "తప్పని నిరూపించండి:",
       "testing": "Test అవుతోంది",
-      "test": "Test",
+      "test": "Test చేయండి",
       "disproves": "✓ తప్పని నిరూపిస్తుంది",
       "claimHolds": "claim నిలుస్తుంది",
       "submitCounterexample": "{call} ని counterexample గా submit చేయండి",
