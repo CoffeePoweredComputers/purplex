@@ -6,7 +6,9 @@
       }
     },
     "problemSets": {
-      "revealMcqAnswers": "हर multiple-choice submission के बाद सही उत्तर दिखाएँ"
+      "revealMcqAnswers": "हर multiple-choice submission के बाद सही उत्तर दिखाएँ",
+      "answersShownElsewhere": "Students इनमें से कुछ multiple-choice उत्तर यहाँ अब भी देख सकते हैं: {sets}",
+      "anotherPublicSet": "एक और public problem set"
     }
   }
 }

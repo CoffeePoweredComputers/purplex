@@ -6,7 +6,9 @@
       }
     },
     "problemSets": {
-      "revealMcqAnswers": "每次提交 multiple-choice 题目后显示正确答案"
+      "revealMcqAnswers": "每次提交 multiple-choice 题目后显示正确答案",
+      "answersShownElsewhere": "学生仍可在以下 problem set 中看到部分 multiple-choice 答案：{sets}",
+      "anotherPublicSet": "另一个 public problem set"
     }
   }
 }

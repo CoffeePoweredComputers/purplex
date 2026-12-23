@@ -92,6 +92,13 @@
             >
             <span>{{ $t('admin.problemSets.revealMcqAnswers') }}</span>
           </label>
+          <div
+            v-if="answerShownIn"
+            class="validation-warning"
+          >
+            <span class="warning-icon">!</span>
+            {{ $t('admin.problemSets.answersShownElsewhere', { sets: answerShownIn }) }}
+          </div>
         </div>
       </div>
 
@@ -274,6 +281,18 @@ const filteredAvailableProblems = computed(() => {
       p.problem_type.toLowerCase().includes(search);
     return notSelected && matchesSearch;
   });
+});
+
+// Other public sets that show students the answer of an MCQ in this set, as
+// text for the note; empty while this set shows the answers itself.
+const answerShownIn = computed(() => {
+  if (formData.reveal_mcq_answers) {return '';}
+  const names = availableProblems.value
+    .filter(p => selectedProblemSlugs.value.includes(p.slug))
+    .flatMap(p => p.answer_shown_in ?? [])
+    .filter(set => set.slug === null || set.slug !== slugFromRoute.value)
+    .map(set => set.title ?? t('admin.problemSets.anotherPublicSet'));
+  return [...new Set(names)].join(', ');
 });
 
 // Validation
@@ -620,6 +639,32 @@ onMounted(async () => {
   width: 18px;
   height: 18px;
   accent-color: var(--color-accent);
+}
+
+.validation-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-warning-overlay);
+  border: 1px solid var(--color-warning-accent);
+  border-radius: var(--radius-base);
+  color: var(--color-warning);
+  font-size: var(--font-size-sm);
+}
+
+.warning-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  background: var(--color-warning);
+  color: var(--color-text-on-filled);
+  border-radius: 50%;
+  font-weight: bold;
+  font-size: var(--font-size-xs);
+  flex-shrink: 0;
 }
 
 /* Problems Section */

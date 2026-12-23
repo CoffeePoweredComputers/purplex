@@ -11,6 +11,7 @@ from rest_framework import status
 from tests.factories import (
     CourseProblemSetFactory,
     EiplProblemFactory,
+    McqProblemFactory,
     ProblemSetFactory,
     ProblemSetMembershipFactory,
     UserFactory,
@@ -246,6 +247,60 @@ class TestRevealMcqAnswersSetting:
         assert resp.status_code == status.HTTP_404_NOT_FOUND
         other_problem_set.refresh_from_db()
         assert other_problem_set.reveal_mcq_answers is True
+
+
+class TestAnswerShownInOtherSets:
+    """The problem list tells the set editor where an MCQ's answer is shown."""
+
+    @pytest.fixture
+    def mcq(self, instructor):
+        return McqProblemFactory(created_by=instructor, is_active=True)
+
+    def _shown_in(self, client, role, problem):
+        items = client.get(f"/api/{role}/problems/").data
+        return next(i for i in items if i["slug"] == problem.slug)["answer_shown_in"]
+
+    @pytest.fixture
+    def own(self, instructor, mcq):
+        ps = ProblemSetFactory(title="A mine", created_by=instructor)
+        ProblemSetMembershipFactory(problem_set=ps, problem=mcq)
+        return ps
+
+    @pytest.fixture
+    def foreign(self, other_instructor, mcq):
+        ps = ProblemSetFactory(title="B theirs", created_by=other_instructor)
+        ProblemSetMembershipFactory(problem_set=ps, problem=mcq)
+        return ps
+
+    def test_instructor_gets_only_own_names(self, instructor_client, mcq, own, foreign):
+        assert self._shown_in(instructor_client, "instructor", mcq) == [
+            {"slug": own.slug, "title": "A mine"},
+            {"slug": None, "title": None},
+        ]
+
+    def test_admin_gets_every_name(self, admin_client, mcq, own, foreign):
+        assert self._shown_in(admin_client, "admin", mcq) == [
+            {"slug": own.slug, "title": "A mine"},
+            {"slug": foreign.slug, "title": "B theirs"},
+        ]
+
+    @pytest.mark.parametrize("field", ["is_public", "reveal_mcq_answers"])
+    def test_private_and_withholding_sets_do_not_count(
+        self, instructor_client, mcq, own, field
+    ):
+        setattr(own, field, False)
+        own.save()
+        assert self._shown_in(instructor_client, "instructor", mcq) == []
+
+    def test_only_mcqs_have_it(
+        self, instructor_client, instructor_problem_set_with_problem
+    ):
+        (item,) = instructor_client.get("/api/instructor/problems/").data
+        assert "answer_shown_in" not in item
+
+    def test_students_do_not_get_it(self, authenticated_client, own):
+        body = authenticated_client.get("/api/problems/").content.decode()
+        assert "answer_shown_in" not in body
 
 
 # ===========================================================================

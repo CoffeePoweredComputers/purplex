@@ -1906,6 +1906,9 @@ export default {
 
             if (!status || status.status === 'not_started') {
                 return this.$t('problems.problemSet.tooltip.notAttempted', { name: problemName });
+            } else if (status.status === 'in_progress' && problem.problem_type === 'mcq' && problem.feedback_config?.show_correct_answer === false) {
+                // Right or wrong only: the score sent is not the real one
+                return this.$t('problems.problemSet.tooltip.inProgressNoScore', { name: problemName });
             } else if (status.status === 'in_progress') {
                 return this.$t('problems.problemSet.tooltip.inProgress', { name: problemName, score: status.score });
             } else if (status.status === 'completed') {

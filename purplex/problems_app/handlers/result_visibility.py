@@ -7,7 +7,8 @@ helpers only shape what a student sees after a submission.
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from purplex.problems_app.models import ProblemSet
+    from purplex.problems_app.models import Problem, ProblemSet, UserProgress
+    from purplex.submissions.models import Submission
 
 
 def correct_answer_revealed(problem_set: "ProblemSet | None") -> bool:
@@ -23,6 +24,53 @@ def correct_answer_revealed(problem_set: "ProblemSet | None") -> bool:
             shown in. With None no setting applies, so nothing is revealed.
     """
     return problem_set is not None and problem_set.reveal_mcq_answers
+
+
+# With the correct answer withheld, students are told right or wrong only: a
+# partial score would say how much of their selection is right. These helpers
+# give what a student payload may say instead of the stored value. They go by
+# whether the answer passed, not by a score of 100: before right-minus-wrong
+# scoring, selecting every option stored 100 without passing.
+
+
+def submission_outcome_shown(submission: "Submission") -> dict[str, Any]:
+    """The ``score`` and ``completion_status`` a student is shown."""
+    if submission.submission_type != "mcq" or correct_answer_revealed(
+        submission.problem_set
+    ):
+        return {
+            "score": submission.score,
+            "completion_status": submission.completion_status,
+        }
+    passed = submission.passed_all_tests
+    return {
+        "score": 100 if passed else 0,
+        "completion_status": "complete" if passed else "incomplete",
+    }
+
+
+def _hides_partial_progress(
+    problem: "Problem", problem_set: "ProblemSet | None"
+) -> bool:
+    # The class, not problem_type: a problem loaded through select_related can
+    # be a base Problem, which has no type.
+    is_mcq = problem.get_real_instance_class()._meta.model_name == "mcqproblem"
+    return is_mcq and not correct_answer_revealed(problem_set)
+
+
+def progress_shown(progress: "UserProgress") -> dict[str, Any]:
+    """The score-derived progress fields a student is shown."""
+    shown = {
+        "best_score": progress.best_score,
+        "completion_percentage": progress.completion_percentage,
+        "grade": progress.grade,
+    }
+    if _hides_partial_progress(progress.problem, progress.problem_set):
+        completed = progress.is_completed
+        shown["best_score"] = shown["completion_percentage"] = 100 if completed else 0
+        if progress.grade == "partial":
+            shown["grade"] = "incomplete"
+    return shown
 
 
 def truncate_to_first_failure(

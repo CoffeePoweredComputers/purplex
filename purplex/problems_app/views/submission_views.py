@@ -19,7 +19,11 @@ from purplex.users_app.utils.request_helpers import get_client_ip
 from purplex.utils.error_codes import ErrorCode, error_response
 
 from ..handlers import get_handler, get_registered_types, is_registered
-from ..handlers.result_visibility import truncate_to_first_failure
+from ..handlers.result_visibility import (
+    progress_shown,
+    submission_outcome_shown,
+    truncate_to_first_failure,
+)
 from ..repositories import ProblemRepository
 from ..services.course_service import CourseService
 from ..services.progress_service import ProgressService
@@ -425,8 +429,9 @@ class SubmissionHistoryView(APIView):
             variations = submission.code_variations.all()
 
             # Track best score
-            if submission.score > best_score:
-                best_score = submission.score
+            outcome = submission_outcome_shown(submission)
+            if outcome["score"] > best_score:
+                best_score = outcome["score"]
                 best_attempt_id = str(submission.submission_id)
 
             # Get segmentation data only if segmentation is enabled for this problem
@@ -455,9 +460,9 @@ class SubmissionHistoryView(APIView):
                 "attempt_number": len(submissions)
                 - index,  # Reverse numbering (oldest = 1)
                 "submitted_at": submission.submitted_at.isoformat(),
-                "score": submission.score,
+                "score": outcome["score"],
                 "passed_all_tests": submission.passed_all_tests,
-                "completion_status": submission.completion_status,
+                "completion_status": outcome["completion_status"],
                 "execution_status": submission.execution_status,
                 "submission_type": submission.submission_type,
                 "programming_language": submission.programming_language,
@@ -593,7 +598,7 @@ class SubmissionHistoryView(APIView):
                 "current_progress": (
                     {
                         "status": progress.status if progress else "not_started",
-                        "best_score": progress.best_score if progress else 0,
+                        "best_score": progress_shown(progress)["best_score"],
                         "attempts": progress.attempts if progress else 0,
                         "is_completed": progress.is_completed if progress else False,
                     }

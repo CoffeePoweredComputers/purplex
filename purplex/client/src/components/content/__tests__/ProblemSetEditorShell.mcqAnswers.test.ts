@@ -81,4 +81,62 @@ describe('ProblemSetEditorShell: showing MCQ answers', () => {
       expect.objectContaining({ reveal_mcq_answers: !saved })
     )
   })
+
+  describe('note about other sets that show the answer', () => {
+    const mcq = (slug: string, shownIn: Array<{ slug: string | null; title: string | null }>) => ({
+      slug,
+      title: slug,
+      problem_type: 'mcq',
+      answer_shown_in: shownIn,
+    })
+    const quiz = (reveal: boolean): ProblemSet => ({
+      slug: 'quiz',
+      title: 'Quiz',
+      reveal_mcq_answers: reveal,
+      problems_detail: [
+        { order: 0, problem: { slug: 'm1' } },
+        { order: 1, problem: { slug: 'm2' } },
+      ] as unknown as ProblemSet['problems_detail'],
+    })
+    const note = (wrapper: Awaited<ReturnType<typeof mountEditor>>['wrapper']) =>
+      wrapper.find('.validation-warning')
+
+    beforeEach(() => {
+      api.getProblems.mockResolvedValue([
+        mcq('m1', [
+          { slug: 'quiz', title: 'Quiz' },
+          { slug: 'practice', title: 'Practice' },
+          { slug: null, title: null },
+        ]),
+        mcq('m2', [
+          { slug: 'practice', title: 'Practice' },
+          { slug: null, title: null },
+        ]),
+        mcq('m3', [{ slug: 'unrelated', title: 'Unrelated' }]),
+      ])
+    })
+
+    it('names each other set once, and not this one', async () => {
+      const { wrapper } = await mountEditor(quiz(false))
+      expect(note(wrapper).text()).toContain(
+        'Students can still see some of these multiple-choice answers in: ' +
+          'Practice, another public problem set'
+      )
+      expect(note(wrapper).text()).not.toContain('Quiz')
+      expect(note(wrapper).text()).not.toContain('Unrelated')
+    })
+
+    it('appears only while the answers are withheld', async () => {
+      const { wrapper, box } = await mountEditor(quiz(true))
+      expect(note(wrapper).exists()).toBe(false)
+      await box.setValue(false)
+      expect(note(wrapper).exists()).toBe(true)
+    })
+
+    it('is absent when no other set shows the answers', async () => {
+      api.getProblems.mockResolvedValue([mcq('m1', [{ slug: 'quiz', title: 'Quiz' }])])
+      const { wrapper } = await mountEditor(quiz(false))
+      expect(note(wrapper).exists()).toBe(false)
+    })
+  })
 })

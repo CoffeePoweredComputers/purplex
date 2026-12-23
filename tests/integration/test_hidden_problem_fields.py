@@ -12,6 +12,7 @@ A problem set can turn that feedback off (``reveal_mcq_answers``): then
 TestMcqAnswerNotRevealed sweeps them after submissions too.
 """
 
+import base64
 import json
 from dataclasses import dataclass, field
 from typing import Any
@@ -764,23 +765,219 @@ class TestMcqRevealPerSet:
         assert results[-1] == (100, True, "complete")
         assert progress[1:4] == [100, 4, True]
 
-    def test_partial_credit_is_kept(self, user):
-        problem = McqProblemFactory(
-            is_active=True, allow_multiple=True, options=mcq_options(["b", "c"])
-        )
-        world = fresh_world(user, problem, reveal_mcq_answers=False)
-        result = submit_mcq(world, ["b"], True)
-        assert result["is_correct"] is False
-        assert result["score"] == 50
-        assert result["completion_status"] == "partial"
-        assert_only_own_choice(result, ["b"], "submit_activity")
-
     def test_detail_without_a_set_sends_no_answer(self, shown, withheld):
         """The detail view knows no set, so it says nothing in either case."""
         for world in (shown, withheld):
             submit_mcq(world, ["a"], False)
             url = reverse("problem_detail", args=[world.problem.slug])
             assert_no_mcq_answer(world.client.get(url), "problem_detail")
+
+
+def without_ids_and_times(payload: Any) -> Any:
+    """The payload without what differs between any two attempts."""
+    if isinstance(payload, list):
+        return [without_ids_and_times(item) for item in payload]
+    if not isinstance(payload, dict):
+        return payload
+    varying = {
+        "id",
+        "submission_id",
+        "best_attempt_id",
+        "submitted_at",
+        "last_attempt",
+        "last_activity",
+        "completed_at",
+    }
+    return {
+        key: without_ids_and_times(value)
+        for key, value in payload.items()
+        if key not in varying
+    }
+
+
+class TestMcqPartialScoreNotRevealed:
+    """With reveal off, a partly right answer looks like a wrong one."""
+
+    CORRECT = ["b", "c", "d"]  # "b" alone scores 33
+
+    def _world(self, user, **set_fields):
+        problem = McqProblemFactory(
+            is_active=True, allow_multiple=True, options=mcq_options(self.CORRECT)
+        )
+        return fresh_world(user, problem, **set_fields)
+
+    @pytest.fixture
+    def world(self, user):
+        return self._world(user, reveal_mcq_answers=False)
+
+    def _score_payloads(self, world) -> dict[str, Any]:
+        """Every student payload with a score or a status of the attempts."""
+        urls = student_get_urls(world)
+        course = f"course_id={world.course.course_id}"
+        slug, set_slug = world.problem.slug, world.problem_set.slug
+        names = (
+            "submission_history",
+            "last_submission",
+            "user_progress_all",
+            "user_progress_problem",
+            "problem_set_progress",
+            "student_enrolled_courses",
+            "student_course_progress",
+        )
+        wanted = [url for name in names for url in urls[name]]
+        wanted += [
+            reverse("problem_set_progress", args=[set_slug]) + f"?{course}",
+            reverse("user_progress_problem", args=[slug])
+            + f"?problem_set_slug={set_slug}&{course}",
+            reverse("submission_history", args=[slug])
+            + f"?problem_set_slug={set_slug}&{course}",
+        ]
+        payloads = {}
+        for url in wanted:
+            response = world.client.get(url)
+            assert response.status_code == 200, f"{url}: {response.content}"
+            payloads[url] = response.json()
+        return payloads
+
+    def test_no_payload_tells_it_from_a_wrong_answer(self, world):
+        """The same payloads after any attempt that is not right, so no field
+        under any name (score, status, best attempt, average) gives it away."""
+        problem = world.problem
+        seen = []
+        # One answer that scores 0, then 50, then 66 as the correct set changes.
+        for correct in (["d"], ["a", "b", "c", "d"], ["a", "b", "c"]):
+            Submission.objects.filter(problem=problem).delete()
+            UserProgress.objects.filter(problem=problem).delete()
+            problem.options = mcq_options(correct)
+            problem.save()
+            result = submit_mcq(world, ["a", "b"], True)
+            seen.append(
+                without_ids_and_times([result, *self._score_payloads(world).values()])
+            )
+            assert result["score"] == 0
+            assert result["completion_status"] == "incomplete"
+        stored = Submission.objects.get()
+        assert (stored.score, stored.completion_status) == (66, "partial")
+        assert seen[0] == seen[1] == seen[2]
+
+    def test_what_progress_shows(self, world):
+        submit_mcq(world, ["b"], True)
+        url = reverse("problem_set_progress", args=[world.problem_set.slug])
+        shown = world.client.get(url + f"?course_id={world.course.course_id}").json()
+        (row,) = shown["problems_progress"]
+        assert (row["status"], row["best_score"]) == ("in_progress", 0)
+        assert shown["problem_set"]["average_score"] == 0
+        history = world.client.get(student_get_urls(world)["submission_history"][0])
+        assert history.json()["best_attempt_id"] is None
+
+        submit_mcq(world, self.CORRECT, True)
+        shown = world.client.get(url + f"?course_id={world.course.course_id}").json()
+        (row,) = shown["problems_progress"]
+        assert (row["status"], row["best_score"]) == ("completed", 100)
+        assert shown["problem_set"]["average_score"] == 100
+
+    def test_other_problems_keep_their_scores_in_the_set_average(self, user, world):
+        other = EiplProblemFactory(is_active=True)
+        ProblemSetMembershipFactory(problem=other, problem_set=world.problem_set)
+        UserProgressFactory(
+            user=user,
+            problem=other,
+            problem_set=world.problem_set,
+            course=world.course,
+            status="in_progress",
+            best_score=60,
+        )
+        submit_mcq(world, ["b"], True)
+        url = reverse("problem_set_progress", args=[world.problem_set.slug])
+        shown = world.client.get(url + f"?course_id={world.course.course_id}").json()
+        scores = {
+            row["problem_slug"]: row["best_score"] for row in shown["problems_progress"]
+        }
+        assert scores == {world.problem.slug: 0, other.slug: 60}
+        assert shown["problem_set"]["average_score"] == 30
+
+    def test_an_old_full_score_that_did_not_pass_shows_as_wrong(self, user, world):
+        """Before right-minus-wrong, ticking every option stored score 100."""
+        fields = {
+            "user": user,
+            "problem": world.problem,
+            "problem_set": world.problem_set,
+            "course": world.course,
+        }
+        SubmissionFactory(
+            **fields,
+            submission_type="mcq",
+            raw_input='["a", "b", "c", "d"]',
+            score=100,
+            passed_all_tests=False,
+            is_correct=False,
+            completion_status="partial",
+        )
+        UserProgressFactory(**fields, status="in_progress", best_score=100)
+        for url, payload in self._score_payloads(world).items():
+            assert "100" not in json.dumps(without_ids_and_times(payload)), url
+
+    def test_completion_event(self, world):
+        submit_mcq(world, ["b"], True)
+        event = build_completion_result(
+            Submission.objects.get(), get_handler("mcq"), '["b"]'
+        )
+        assert (event["score"], event["completion_status"]) == (0, "incomplete")
+
+    def test_a_revealing_set_still_shows_it(self, user):
+        world = self._world(user)
+        result = submit_mcq(world, ["b"], True)
+        assert (result["score"], result["completion_status"]) == (33, "partial")
+        payloads = self._score_payloads(world)
+        for name in ("submission_history", "last_submission", "problem_set_progress"):
+            url = student_get_urls(world)[name][0]
+            if name == "problem_set_progress":
+                url += f"?course_id={world.course.course_id}"
+            assert "33" in json.dumps(payloads[url]), url
+
+    def test_staff_and_the_stored_row_keep_the_exact_score(self, world, admin_client):
+        submission_id = submit_mcq(world, ["b"], True)["submission_id"]
+        response = admin_client.get(
+            reverse("admin_submission_detail", args=[submission_id])
+        )
+        assert response.json()["score"] == 33
+        assert response.json()["completion_status"] == "partial"
+        progress = UserProgress.objects.get(problem=world.problem)
+        assert (progress.best_score, progress.grade) == (33, "partial")
+
+    def test_the_privacy_export_keeps_the_exact_score(self, world):
+        """A person's copy of their stored data (GDPR Art. 15) is complete."""
+        submit_mcq(world, ["b"], True)
+        export = world.client.get(reverse("data_export")).json()
+        assert '"score": 33' in json.dumps(export)
+
+    @pytest.mark.parametrize("reveal, percent", [(False, 0), (True, 33)])
+    def test_prairielearn_gets_the_score_the_student_is_shown(
+        self, settings, reveal, percent
+    ):
+        settings.DEMO_EMBED_ENABLED = True
+        settings.PRAIRIELEARN_EMBED_ENABLED = True
+        problem = McqProblemFactory(
+            is_active=True, allow_multiple=True, options=mcq_options(self.CORRECT)
+        )
+        embed = PrairieLearnEmbedFactory(
+            problem=problem, problem_set__reveal_mcq_answers=reveal
+        )
+        _, token = pl_visitor(embed)
+        client = embed_client(token)
+        result = client.post(
+            reverse("submit_activity"),
+            {"problem_slug": problem.slug, "raw_input": '["b"]'},
+            format="json",
+        ).json()
+        assert result["score"] == percent
+        response = client.post(
+            "/api/embed/score/", {"submission_id": result["submission_id"]}
+        )
+        assert response.json()["score"] == percent / 100
+        body = response.json()["score_token"].split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        assert claims["score"] == percent
 
 
 @pytest.mark.usefixtures("demo_counters")

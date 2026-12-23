@@ -94,6 +94,8 @@
       "descriptionLabel": "Descripción",
       "descriptionPlaceholder": "Breve descripción de este conjunto de problemas",
       "revealMcqAnswers": "Mostrar la respuesta correcta después de cada envío de opción múltiple",
+      "answersShownElsewhere": "Los estudiantes aún pueden ver algunas de estas respuestas de opción múltiple en: {sets}",
+      "anotherPublicSet": "otro conjunto de problemas público",
       "problemsSection": "Problemas",
       "loadingProblems": "Cargando problemas...",
       "selectedProblems": "Problemas Seleccionados ({count})",

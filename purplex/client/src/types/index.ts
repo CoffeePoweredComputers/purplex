@@ -247,6 +247,11 @@ export interface ProblemDetailed extends BaseProblem {
   grading_mode?: 'deterministic' | 'llm' | 'manual';
   allow_multiple?: boolean;
   shuffle_options?: boolean;
+  /**
+   * Public sets that show students this MCQ's correct answer (authoring list
+   * only). Both fields are null for a set the viewer does not own.
+   */
+  answer_shown_in?: Array<{ slug: string | null; title: string | null }>;
   // Prompt-specific fields (present when problem_type is 'prompt')
   image_url?: string;
   image_alt_text?: string;

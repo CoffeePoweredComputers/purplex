@@ -41,7 +41,8 @@ describe('McqFeedback', () => {
 
   it('shows only the verdict on a wrong answer when they are withheld', () => {
     const wrapper = render(verdict);
-    expect(wrapper.find('.result-label').text()).toBe('Incorrect');
+    expect(wrapper.find('.result-label').text()).toBe('Not yet correct');
+    expect(wrapper.find('.result-score').exists()).toBe(false);
     expect(answers(wrapper)).toEqual([['Your Answer', 'Option a']]);
     expect(wrapper.find('.explanation-section').exists()).toBe(false);
     expect(wrapper.text()).not.toContain('Unknown');
@@ -54,10 +55,9 @@ describe('McqFeedback', () => {
     expect(wrapper.find('.explanation-section').exists()).toBe(false);
   });
 
-  it('keeps partial credit of a multiple-answer problem when they are withheld', () => {
-    const wrapper = render({ ...verdict, score: 50 });
+  it('shows partial credit of a multiple-answer problem when they are sent', () => {
+    const wrapper = render({ ...verdict, score: 50, correct_options: [correct] });
     expect(wrapper.find('.result-label').text()).toBe('Partially Correct');
     expect(wrapper.find('.result-score').text()).toBe('Score: 50%');
-    expect(answers(wrapper)).toEqual([['Your Answer', 'Option a']]);
   });
 });

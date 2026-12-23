@@ -6,7 +6,9 @@
       }
     },
     "problemSets": {
-      "revealMcqAnswers": "Whakaaturia te whakautu tika i muri i ia submission multiple-choice"
+      "revealMcqAnswers": "Whakaaturia te whakautu tika i muri i ia submission multiple-choice",
+      "answersShownElsewhere": "Ka taea tonu e ngā ākonga te kite ētahi o ēnei whakautu multiple-choice i: {sets}",
+      "anotherPublicSet": "tētahi atu problem set public"
     }
   }
 }

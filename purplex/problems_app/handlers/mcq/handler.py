@@ -4,7 +4,9 @@ Handler for Multiple Choice Question (MCQ) activity type.
 MCQ problems present a question with multiple options. Students select
 one or more answers. Single-select MCQs are binary (correct/incorrect).
 Multi-select MCQs (allow_multiple=True) use partial credit grading:
-score = (# correct selected) / (# total correct), passed only on exact match.
+right minus wrong, score = max(0, # correct selected - # wrong selected) /
+(# total correct). It is 100% exactly when the selection is the correct set, and
+only that passes.
 
 MCQ uses synchronous processing - no Celery needed since it's just
 comparing the selected answer(s) to the correct one(s).
@@ -25,7 +27,7 @@ from ..base import (
     SubmissionOutcome,
     ValidationResult,
 )
-from ..result_visibility import correct_answer_revealed
+from ..result_visibility import correct_answer_revealed, submission_outcome_shown
 
 if TYPE_CHECKING:
     from purplex.problems_app.models import McqProblem, Problem
@@ -63,6 +65,13 @@ def _ensure_mcq_problem(problem: Union["Problem", "McqProblem"]) -> "McqProblem"
 def _get_correct_options(mcq: "McqProblem") -> list[dict]:
     """Return all options where is_correct=True."""
     return [opt for opt in mcq.options if opt.get("is_correct", False)]
+
+
+def _score_ratio(selected_ids: set[str], correct_ids: set[str]) -> float:
+    """Right minus wrong, from 0.0 to 1.0; 1.0 only for exactly the correct set."""
+    right = len(selected_ids & correct_ids)
+    wrong = len(selected_ids - correct_ids)
+    return max(0, right - wrong) / len(correct_ids)
 
 
 def _parse_selected_ids(raw_input: str, allow_multiple: bool) -> list[str]:
@@ -140,7 +149,7 @@ class MCQHandler(ActivityHandler):
 
         MCQ processing is synchronous and simple:
         1. Compare selected option(s) to correct answer(s)
-        2. For multi-select: partial credit = (# correct selected) / (# total correct)
+        2. For multi-select: partial credit is right minus wrong (_score_ratio)
         """
         mcq = _ensure_mcq_problem(problem)
         correct_options = _get_correct_options(mcq)
@@ -157,7 +166,7 @@ class MCQHandler(ActivityHandler):
         correct_ids = {str(opt["id"]) for opt in correct_options}
 
         is_correct = selected_ids == correct_ids
-        score_ratio = len(selected_ids & correct_ids) / len(correct_ids)
+        score_ratio = _score_ratio(selected_ids, correct_ids)
 
         # Backwards compat: singular fields use first element (stable order)
         first_selected = selected_id_list[0] if selected_id_list else ""
@@ -182,7 +191,7 @@ class MCQHandler(ActivityHandler):
         """
         Calculate grade for MCQ submission.
 
-        complete = exact match, partial = some correct, incomplete = none correct.
+        complete = exact match, partial = a score above 0, incomplete = score 0.
         """
         if submission.passed_all_tests:
             return "complete"
@@ -203,7 +212,7 @@ class MCQHandler(ActivityHandler):
         """
         Evaluate completion status for progress tracking.
 
-        complete = exact match, partial = some correct, incomplete = none correct.
+        complete = exact match, partial = a score above 0, incomplete = score 0.
         """
         if submission.passed_all_tests:
             return "complete"
@@ -409,7 +418,7 @@ class MCQHandler(ActivityHandler):
         correct_ids = {str(opt["id"]) for opt in correct_options}
 
         is_correct = selected_ids == correct_ids
-        score_ratio = len(selected_ids & correct_ids) / len(correct_ids)
+        score_ratio = _score_ratio(selected_ids, correct_ids)
         score = int(score_ratio * 100)
 
         # Determine completion status
@@ -445,9 +454,8 @@ class MCQHandler(ActivityHandler):
             **result,
             "submission_id": str(submission.submission_id),
             "problem_type": "mcq",
-            "score": score,
             "is_correct": is_correct,
-            "completion_status": completion_status,
+            **submission_outcome_shown(submission),
             "problem_slug": problem.slug,
             "user_input": raw_input,
             "result": result,

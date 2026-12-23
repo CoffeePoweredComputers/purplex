@@ -6,7 +6,9 @@
       }
     },
     "problemSets": {
-      "revealMcqAnswers": "ప్రతి multiple-choice submission తర్వాత సరైన సమాధానం చూపించండి"
+      "revealMcqAnswers": "ప్రతి multiple-choice submission తర్వాత సరైన సమాధానం చూపించండి",
+      "answersShownElsewhere": "Students ఈ multiple-choice సమాధానాలలో కొన్నింటిని ఇక్కడ ఇంకా చూడగలరు: {sets}",
+      "anotherPublicSet": "మరో public problem set"
     }
   }
 }

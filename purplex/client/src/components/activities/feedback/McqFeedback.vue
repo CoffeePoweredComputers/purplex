@@ -27,8 +27,11 @@
           {{ isCorrect ? '✓' : isPartial ? '~' : '✗' }}
         </div>
         <div class="result-text">
-          <span class="result-label">{{ isCorrect ? $t('feedback.mcq.correct') : isPartial ? $t('feedback.mcq.partiallyCorrect') : $t('feedback.mcq.incorrect') }}</span>
-          <span class="result-score">{{ $t('feedback.mcq.score', { score }) }}</span>
+          <span class="result-label">{{ isCorrect ? $t('feedback.mcq.correct') : isPartial ? $t('feedback.mcq.partiallyCorrect') : verdictOnly ? $t('feedback.mcq.notYetCorrect') : $t('feedback.mcq.incorrect') }}</span>
+          <span
+            v-if="!verdictOnly"
+            class="result-score"
+          >{{ $t('feedback.mcq.score', { score }) }}</span>
         </div>
       </div>
 
@@ -142,6 +145,9 @@ const score = computed(() => {
   if (props.mcqResult?.score !== undefined) {return props.mcqResult.score}
   return isCorrect.value ? 100 : 0
 })
+// Right or wrong only: the server then sends no partial score either, so the
+// 0 it sends for a wrong answer is not shown as a score.
+const verdictOnly = computed(() => !props.mcqResult?.correct_option && !props.mcqResult?.correct_options)
 const isPartial = computed(() => !isCorrect.value && score.value > 0)
 const selectedAnswer = computed(() => {
   const plural = props.mcqResult?.selected_options
