@@ -145,6 +145,10 @@ services:
       - REDIS_PORT=6379
       - REDIS_PASSWORD=${REDIS_PASSWORD}
       - DOCKER_HOST=tcp://dind:2375
+      # Warm sandbox containers per gunicorn worker, for oracle calls (probes,
+      # Refute). Each worker runs at most three at once: PROBE_SANDBOX
+      # MAX_CONCURRENT, plus one for demo visitors.
+      - DOCKER_POOL_SIZE=2
     depends_on:
       postgres-prod:
         condition: service_healthy

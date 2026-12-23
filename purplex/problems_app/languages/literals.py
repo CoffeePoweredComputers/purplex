@@ -23,7 +23,8 @@ from .base import ValueType
 INT_MIN = -(2**31)
 INT_MAX = 2**31 - 1
 
-_ELEMENT_TYPE: dict[ValueType, ValueType] = {
+# Item type of each portable list type.
+ELEMENT_TYPE: dict[ValueType, ValueType] = {
     ValueType.LIST_OF_INT: ValueType.INT,
     ValueType.LIST_OF_FLOAT: ValueType.FLOAT,
     ValueType.LIST_OF_BOOL: ValueType.BOOL,
@@ -108,7 +109,7 @@ def check_value(value_type: ValueType, value: Any) -> Any:
         if type(value) is not str:
             raise LiteralError(f"expected a str, got {_describe(value)}")
         return value
-    element_type = _ELEMENT_TYPE.get(value_type)
+    element_type = ELEMENT_TYPE.get(value_type)
     if element_type is None:
         raise LiteralError(f"type {value_type.value} is not supported")
     if type(value) is not list:
@@ -149,7 +150,7 @@ def _render_checked(syntax: LiteralSyntax, value_type: ValueType, value: Any) ->
         return syntax.bool_literal(value)
     if value_type is ValueType.STR:
         return syntax.str_literal(value)
-    element_type = _ELEMENT_TYPE[value_type]
+    element_type = ELEMENT_TYPE[value_type]
     items = []
     for position, item in enumerate(value):
         # A language's spelling may refuse a value the type check allowed

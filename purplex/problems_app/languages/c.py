@@ -37,6 +37,11 @@ tests after it are reported as not run. Test inputs are written into ``main.c`` 
 literals (``literals.py``); expected outputs never are, and the host grades
 (``services/test_grading.py``), so nothing the program does can claim more than
 the values it returned.
+
+An oracle call (``build_oracle_job``) uses the same ``main.c`` layout, but
+its harness makes one call (``RunMode.CALL``) and reads the arguments at run
+time (``oracle_wire.py``), so ``main.c`` holds no input and depends on the
+signature only.
 """
 
 import json
@@ -44,7 +49,14 @@ import math
 import re
 from typing import Any
 
-from .base import Language, RunMode, SandboxJob, ValueType, register_language
+from .base import (
+    ORACLE_RESULT_TOO_LARGE,
+    Language,
+    RunMode,
+    SandboxJob,
+    ValueType,
+    register_language,
+)
 from .literals import (
     C_ELEMENT_TYPE_NAMES,
     C_LITERALS,
@@ -52,6 +64,7 @@ from .literals import (
     check_value,
     render_literal,
 )
+from .oracle_wire import encode_arguments
 from .signature import parse_function_signature, parse_return_type, value_type
 
 _COMMENT_PREFIX = "//"
@@ -845,11 +858,9 @@ def _harness(
         cases.append(
             f"    case {index}:\n        purplex_test_{index}();\n        return 2;\n"
         )
-    support = _HARNESS_SUPPORT.replace("__MAX_RESULT__", str(MAX_RESULT_BYTES))
-    support = support.replace("__MAX_ELEMENTS__", str(MAX_RETURNED_ELEMENTS))
     return (
         _declarations(function_name, params, returns)
-        + support
+        + _support()
         + "".join(functions)
         + _MAIN.replace("__CASES__", "".join(cases))
         + "#endif\n"
@@ -875,6 +886,228 @@ def _checked_harness(
             f"of generated C; the limit is {MAX_HARNESS_CHARS})"
         )
     return harness
+
+
+# --- Oracle calls -----------------------------------------------------------------
+
+# Reads the arguments (oracle_wire.py). What the host sends always parses; a
+# token that does not means the sandbox is broken, not the function.
+_CALL_SUPPORT = r"""
+static char *purplex_in = NULL;
+static size_t purplex_in_size = 0;
+static size_t purplex_in_next = 0;
+
+static void purplex_bad_input(void) {
+    static const char record[] = "{\"error\":\"The arguments could not be read\","
+                                 "\"error_type\":\"SandboxError\"}";
+    purplex_send(record, sizeof record - 1);
+    _exit(0);
+}
+
+static void purplex_read_input(void) {
+    size_t capacity = 0;
+    for (;;) {
+        if (purplex_in_size == capacity) {
+            capacity = capacity == 0 ? 65536 : capacity * 2;
+            purplex_in = realloc(purplex_in, capacity);
+            if (purplex_in == NULL) {
+                purplex_bad_input();
+            }
+        }
+        ssize_t got = read(STDIN_FILENO, purplex_in + purplex_in_size,
+                           capacity - purplex_in_size);
+        if (got < 0) {
+            purplex_bad_input();
+        }
+        if (got == 0) {
+            return;
+        }
+        purplex_in_size += (size_t) got;
+    }
+}
+
+/* The next line, without its newline. */
+static char *purplex_token(void) {
+    char *start = purplex_in + purplex_in_next;
+    char *end = memchr(start, '\n', purplex_in_size - purplex_in_next);
+    if (end == NULL) {
+        purplex_bad_input();
+    }
+    *end = '\0';
+    purplex_in_next = (size_t) (end - purplex_in) + 1;
+    return start;
+}
+
+static int purplex_read_int(void) {
+    char *end;
+    char *token = purplex_token();
+    long value = strtol(token, &end, 10);
+    if (end == token || *end != '\0' || value < INT_MIN || value > INT_MAX) {
+        purplex_bad_input();
+    }
+    return (int) value;
+}
+
+static double purplex_read_double(void) {
+    char *end;
+    char *token = purplex_token();
+    uint64_t bits = strtoull(token, &end, 16);
+    double value;
+    if (strlen(token) != 16 || *end != '\0') {
+        purplex_bad_input();
+    }
+    memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
+static bool purplex_read_bool(void) {
+    return strcmp(purplex_token(), "1") == 0;
+}
+
+/* Memory for count items; never NULL, also for an empty array. */
+static void *purplex_alloc(size_t count, size_t size) {
+    void *memory = calloc(count > 0 ? count : 1, size);
+    if (memory == NULL) {
+        purplex_bad_input();
+    }
+    return memory;
+}
+
+static int purplex_digit(char c) {
+    if (c >= '0' && c <= '9') {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f') {
+        return c - 'a' + 10;
+    }
+    purplex_bad_input();
+    return 0;
+}
+
+static const char *purplex_read_string(void) {
+    char *token = purplex_token();
+    size_t size = strlen(token);
+    char *text = purplex_alloc(size / 2 + 1, 1);
+    if (size % 2 != 0) {
+        purplex_bad_input();
+    }
+    for (size_t i = 0; i < size / 2; i++) {
+        text[i] = (char) (purplex_digit(token[2 * i]) * 16
+                          + purplex_digit(token[2 * i + 1]));
+    }
+    return text;
+}
+
+static int purplex_read_length(void) {
+    int length = purplex_read_int();
+    if (length < 0) {
+        purplex_bad_input();
+    }
+    return length;
+}
+"""
+
+_READERS: dict[ValueType, str] = {
+    ValueType.INT: "purplex_read_int()",
+    ValueType.FLOAT: "purplex_read_double()",
+    ValueType.BOOL: "purplex_read_bool()",
+    ValueType.STR: "purplex_read_string()",
+}
+
+_CALL_FUNCTION = """
+static void purplex_call(void) {
+    purplex_read_input();
+__LOCALS__    __RESULT_TYPE__ purplex_result = __NAME__(__ARGS__);
+    __REPORT__;
+    _exit(0);
+}
+
+int main(void) {
+    volatile char probe = 0;
+    purplex_stack_top = (uintptr_t) &probe;
+    purplex_call();
+    return 2;
+}
+"""
+
+
+def _support() -> str:
+    return _HARNESS_SUPPORT.replace("__MAX_RESULT__", str(MAX_RESULT_BYTES)).replace(
+        "__MAX_ELEMENTS__", str(MAX_RETURNED_ELEMENTS)
+    )
+
+
+def _oracle_harness(
+    function_name: str, params: list[tuple[str, ValueType]], returns: ValueType
+) -> str:
+    """main.c for one call whose arguments are read at run time."""
+    locals_ = []
+    call_args = []
+    for position, (_, kind) in enumerate(params):
+        variable = f"purplex_arg{position}"
+        element = _LIST_ELEMENT.get(kind)
+        if element is None:
+            declared = f"{C_ELEMENT_TYPE_NAMES[kind]} {variable}"
+            locals_.append(f"    {declared} = {_READERS[kind]};\n")
+            call_args.append(variable)
+            continue
+        length = f"{variable}_len"
+        locals_.append(
+            f"    int {length} = purplex_read_length();\n"
+            f"    {C_ELEMENT_TYPE_NAMES[element]} *{variable} = "
+            f"purplex_alloc((size_t) {length}, sizeof *{variable});\n"
+            f"    for (int i = 0; i < {length}; i++) {{\n"
+            f"        {variable}[i] = {_READERS[element]};\n"
+            "    }\n"
+        )
+        call_args.extend([variable, length])
+    if returns in _LIST_ELEMENT:
+        locals_.append("    int purplex_out_len = PURPLEX_UNSET;\n")
+        call_args.append("&purplex_out_len")
+    call = (
+        _CALL_FUNCTION.replace("__LOCALS__", "".join(locals_))
+        .replace("__RESULT_TYPE__", _RETURN_TYPE_NAMES[returns])
+        .replace("__NAME__", function_name)
+        .replace("__ARGS__", ", ".join(call_args))
+        .replace("__REPORT__", _REPORT[returns].replace("__LEN__", "purplex_out_len"))
+    )
+    # Nothing is graded here.
+    support = _support().replace(
+        "Result is too large to grade", ORACLE_RESULT_TOO_LARGE
+    )
+    return (
+        _declarations(function_name, params, returns)
+        + support
+        + _CALL_SUPPORT
+        + call
+        + "#endif\n"
+    )
+
+
+def _build_oracle_job(code: str, function_name: str, signature: str) -> SandboxJob:
+    """The C job for one oracle call (``Language.build_oracle_job``).
+
+    Raises:
+        ValueError: The function name or signature is not usable in C.
+    """
+    if not _is_identifier(function_name):
+        raise ValueError(f"{function_name!r} cannot be used as a C function name")
+    _, params, returns = _parse(signature)
+    return SandboxJob(
+        student_file=STUDENT_FILE,
+        student_source=code,
+        harness_file=HARNESS_FILE,
+        harness_source=_oracle_harness(function_name, params, returns),
+        compile_argv=COMPILE_ARGV,
+        run_argv=RUN_ARGV,
+        mode=RunMode.CALL,
+        address_space_limit=ADDRESS_SPACE_LIMIT,
+    )
+
+
+def _encode_oracle_args(signature: str, args: dict[str, Any]) -> str:
+    _, params, _ = _parse(signature)
+    return encode_arguments(params, args, check_string=_check_c_string)
 
 
 def _build_sandbox_job(
@@ -958,8 +1191,8 @@ def _explain_compile_error(message: str, signature: str) -> str:
     return "\n".join(headers + kept + harness_texts).strip() or message
 
 
-def _check_string_output(value: Any) -> None:
-    """Reject an expected string the C harness can never report.
+def _check_c_string(value: str) -> None:
+    """Reject a string that no C string can hold.
 
     Raises:
         LiteralError: The string contains NUL (a C string ends there) or a
@@ -1030,7 +1263,7 @@ def _check_problem(
         try:
             expected = check_value(returns, test.get("expected_output"))
             if returns is ValueType.STR:
-                _check_string_output(expected)
+                _check_c_string(expected)
         except LiteralError as error:
             errors.append(("test_cases", f"Test {index + 1}, expected output: {error}"))
     return errors
@@ -1057,5 +1290,7 @@ C = register_language(
         build_sandbox_job=_build_sandbox_job,
         explain_compile_error=_explain_compile_error,
         check_problem=_check_problem,
+        build_oracle_job=_build_oracle_job,
+        encode_oracle_args=_encode_oracle_args,
     )
 )
