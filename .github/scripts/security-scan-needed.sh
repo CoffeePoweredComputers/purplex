@@ -17,6 +17,8 @@ paths=(
   'purplex/client/package.json'
   'purplex/client/yarn.lock'
   ':(glob)Dockerfile*'
+  '.github/workflows/security.yml'
+  '.github/scripts/security-scan-needed.sh'
 )
 
 if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ] &&

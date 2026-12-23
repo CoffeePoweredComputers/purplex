@@ -18,6 +18,7 @@ on:
       - 'Dockerfile*'
       - '.trivyignore'
       - '.github/workflows/security.yml'
+      - '.github/scripts/security-scan-needed.sh'
   # No `paths:` here. The scans below are required checks, and a workflow
   # skipped by a path filter never reports them, which blocks the merge.
   # The expensive jobs always start and skip their steps instead, decided by
