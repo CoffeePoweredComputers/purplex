@@ -204,7 +204,7 @@ There are multiple workflow files:
 
 - **Unit Tests**: Run on Python 3.11 and 3.12 (parallel with pytest-xdist)
 - **Integration Tests**: Run on Python 3.11 (depends on unit tests passing)
-- **Frontend Tests**: Run with Node 20 and Yarn
+- **Frontend Tests**: Run with Node 22 and Yarn
 
 ### Coverage Requirements
 

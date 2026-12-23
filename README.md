@@ -59,7 +59,7 @@ Help translate Purplex into your language! See [CONTRIBUTING_TRANSLATIONS.md](CO
 ## Quick Start
 
 ```bash
-# Prerequisites: Python 3.11+, Docker, Node.js 20+
+# Prerequisites: Python 3.11+, Docker, Node.js 22+
 
 # Clone and set up
 cp .env.example .env.development    # Edit to add your API keys
