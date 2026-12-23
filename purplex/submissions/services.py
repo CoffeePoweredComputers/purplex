@@ -415,6 +415,7 @@ class SubmissionService:
                 "programming_language": submission.programming_language,
                 "score": submission.score,
                 "passed_all_tests": submission.passed_all_tests,
+                "is_correct": submission.is_correct,
                 "completion_status": submission.completion_status,
                 "execution_status": submission.execution_status,
                 "execution_time_ms": submission.execution_time_ms,

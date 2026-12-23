@@ -12,9 +12,11 @@ a ``LiteralSyntax``. Java and C are defined here; another language adds its
 own ``LiteralSyntax`` next to them. Pure module: no Django, no ORM.
 """
 
+import json
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from .base import ValueType
@@ -23,12 +25,27 @@ from .base import ValueType
 INT_MIN = -(2**31)
 INT_MAX = 2**31 - 1
 
-_ELEMENT_TYPE: dict[ValueType, ValueType] = {
+# Item type of each portable list type.
+ELEMENT_TYPE: dict[ValueType, ValueType] = {
     ValueType.LIST_OF_INT: ValueType.INT,
     ValueType.LIST_OF_FLOAT: ValueType.FLOAT,
     ValueType.LIST_OF_BOOL: ValueType.BOOL,
     ValueType.LIST_OF_STR: ValueType.STR,
 }
+
+
+def display_string(value: str) -> str:
+    r"""A string as Java and C write it, for people to read.
+
+    JSON's escapes, with letters of every script as they are ("é") and
+    invisible characters as \uXXXX. Not for source code: see LiteralSyntax.
+    """
+    return "".join(
+        char
+        if char.isprintable()
+        else json.dumps(char)[1:-1].replace("\x7f", "\\u007f")
+        for char in json.dumps(value, ensure_ascii=False)
+    )
 
 
 class LiteralError(ValueError):
@@ -64,6 +81,22 @@ def _describe(value: Any) -> str:
     return f"{type(value).__name__} {text}"
 
 
+def _float_of_int(value: int) -> float | None:
+    """The float a JSON integer stands for; None when it is not exactly one.
+
+    JavaScript writes a double from 2**53 up as its shortest digits padded
+    with zeros: 2.0**60 arrives as 1152921504606847000, which is not the
+    double's exact value but names no other double.
+    """
+    try:
+        converted = float(value)
+    except OverflowError:
+        return None
+    if int(converted) == value or Decimal(repr(converted)) == value:
+        return converted
+    return None
+
+
 def check_value(value_type: ValueType, value: Any) -> Any:
     """Check a JSON value against a declared type.
 
@@ -77,7 +110,7 @@ def check_value(value_type: ValueType, value: Any) -> Any:
 
     Raises:
         LiteralError: The value does not have the declared type, an int is
-            outside 32 bits, an int for a float is not exactly representable,
+            outside 32 bits, an int for a float is not a float's value,
             or the type is not one compiled languages support.
     """
     if value_type is ValueType.INT:
@@ -92,11 +125,8 @@ def check_value(value_type: ValueType, value: Any) -> Any:
         if type(value) is float:
             return value
         if type(value) is int:
-            try:
-                converted = float(value)
-            except OverflowError:
-                converted = None
-            if converted is None or int(converted) != value:
+            converted = _float_of_int(value)
+            if converted is None:
                 raise LiteralError(f"{value} cannot be represented exactly as a float")
             return converted
         raise LiteralError(f"expected a float, got {_describe(value)}")
@@ -108,7 +138,7 @@ def check_value(value_type: ValueType, value: Any) -> Any:
         if type(value) is not str:
             raise LiteralError(f"expected a str, got {_describe(value)}")
         return value
-    element_type = _ELEMENT_TYPE.get(value_type)
+    element_type = ELEMENT_TYPE.get(value_type)
     if element_type is None:
         raise LiteralError(f"type {value_type.value} is not supported")
     if type(value) is not list:
@@ -149,7 +179,7 @@ def _render_checked(syntax: LiteralSyntax, value_type: ValueType, value: Any) ->
         return syntax.bool_literal(value)
     if value_type is ValueType.STR:
         return syntax.str_literal(value)
-    element_type = _ELEMENT_TYPE[value_type]
+    element_type = ELEMENT_TYPE[value_type]
     items = []
     for position, item in enumerate(value):
         # A language's spelling may refuse a value the type check allowed

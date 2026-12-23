@@ -339,16 +339,17 @@ Prompt and code length limits are constants in the code (`ProblemValidationServi
 | `CODE_EXEC_COMPILE_TIMEOUT` | No | `10` | Java and C only: seconds the compiler may take, on top of `CODE_EXEC_MAX_TIME` |
 | `DOCKER_SANDBOX_IMAGE` | No | `purplex/sandbox:2` | Image the sandbox containers run (Python, Java, C). Built from `docker/sandbox` by `python manage.py build_sandbox_image`, which CD runs on every deploy. Bump the tag when the Dockerfile changes |
 | `ENABLED_PROGRAMMING_LANGUAGES` | No | `python` | Comma-separated languages instructors may choose for new problems (`python`, `java`, `c`). Python is always enabled. Release switch for Java and C |
+| `ORACLE_TRANSPORT` | No | Prod: `docker` | Where Python oracles (Probeable probes, Refute counterexamples) run: `docker`, a sandbox container, or `process`, a child process of the web worker. Setting `process` and restarting the app is the rollback for Python problems; Java and C always use the sandbox. To be removed, see [JAVA_C_PROBLEMS.md](../development/JAVA_C_PROBLEMS.md#oracle-calls) |
 | `RATE_LIMIT_SUBMIT_PER_MINUTE` | No | `20` | Graded submissions one user may start per minute. One submission counts once, however many container runs it needs |
 | `LOG_CODE_EXECUTIONS` | No | `true` | Write an audit log line (user id, SHA-256 of the code, outcome) for every run |
 | `DOCKER_POOL_ENABLED` | No | `true` | Keep a pool of warm containers. `false` creates a fresh container per run |
 | `DOCKER_POOL_SIZE` | No | `5` | Number of pre-warmed Docker containers in the pool, per process that executes code. The default is the same in every environment |
 
-These variables feed `CODE_EXECUTION` in `purplex/settings/base.py`, which `DockerExecutionService` reads at start-up. They are the only sandbox settings that can be changed from the environment: the network mode, read-only root filesystem, container user, process limit, file-descriptor limit and tmpfs sizes are fixed in code, and the blocked import/builtin lists are edited in `base.py`.
+Except for `ENABLED_PROGRAMMING_LANGUAGES` and `ORACLE_TRANSPORT`, these variables feed `CODE_EXECUTION` in `purplex/settings/base.py`, which `DockerExecutionService` reads at start-up. They are the only sandbox settings that can be changed from the environment: the network mode, read-only root filesystem, container user, process limit, file-descriptor limit and tmpfs sizes are fixed in code, and the blocked import/builtin lists are edited in `base.py`.
 
 **Security**: All code runs in isolated Docker containers with these hard limits
 
-**Docker Pool Sizing**: Each EiPL submission tests 5 code variations in parallel, so the default pool of 5 serves one EiPL submission entirely from warm containers. A run that finds the pool empty is not refused: it gets a fresh one-off container, which is slower to start. Raise `DOCKER_POOL_SIZE` if concurrent load makes that fallback common (the service counts it as `pool_misses` in its pool metrics). The pool is per process: the Celery worker has one, and each web worker process creates its own the first time an instructor tests a reference solution, so the idle container count is the pool size times the number of those processes.
+**Docker Pool Sizing**: Each EiPL submission tests 5 code variations in parallel, so the default pool of 5 serves one EiPL submission entirely from warm containers. A run that finds the pool empty is not refused: it gets a fresh one-off container, which is slower to start. Raise `DOCKER_POOL_SIZE` if concurrent load makes that fallback common (the service counts it as `pool_misses` in its pool metrics). The pool is per process: the Celery worker has one, and each web worker process creates its own the first time it runs an oracle call (a probe or a counterexample) or an instructor tests a reference solution, so the idle container count is the pool size times the number of those processes.
 
 #### Docker Pool Health Monitoring
 

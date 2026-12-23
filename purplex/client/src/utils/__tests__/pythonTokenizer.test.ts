@@ -6,11 +6,14 @@ const mockGetLineTokens = vi.fn()
 vi.mock('ace-builds', () => ({
   default: {
     require: vi.fn(() => ({
-      Mode: vi.fn().mockImplementation(() => ({
-        getTokenizer: () => ({
-          getLineTokens: mockGetLineTokens
-        })
-      }))
+      // A regular function: tokenizePython calls this with `new`
+      Mode: vi.fn().mockImplementation(function () {
+        return {
+          getTokenizer: () => ({
+            getLineTokens: mockGetLineTokens
+          })
+        }
+      })
     }))
   }
 }))

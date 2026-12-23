@@ -96,9 +96,7 @@ class TestCreateCProblems:
             "Test 1, parameter a: a C string cannot contain the NUL character"
         ]
 
-    @pytest.mark.parametrize(
-        "problem_type", ["probeable_code", "probeable_spec", "refute"]
-    )
+    @pytest.mark.parametrize("problem_type", ["mcq"])
     def test_python_only_types_reject_c(self, admin_client, c_enabled, problem_type):
         response = admin_client.post(
             "/api/admin/problems/",
@@ -108,7 +106,7 @@ class TestCreateCProblems:
         assert response.status_code == 400
         assert "not supported" in str(response.data["programming_language"])
 
-    def test_metadata_lists_c_for_the_three_types(self, admin_client, c_enabled):
+    def test_metadata_lists_c_for_the_code_types(self, admin_client, c_enabled):
         data = admin_client.get("/api/programming-languages/").data
         c_entry = next(lang for lang in data["languages"] if lang["key"] == "c")
         assert c_entry["ace_mode"] == "c_cpp"
@@ -118,7 +116,14 @@ class TestCreateCProblems:
             for problem_type, keys in data["problem_types"].items()
             if "c" in keys
         }
-        assert supported == {"debug_fix", "eipl", "prompt"}
+        assert supported == {
+            "debug_fix",
+            "eipl",
+            "prompt",
+            "probeable_code",
+            "probeable_spec",
+            "refute",
+        }
 
 
 class TestCDebugFixPipeline:

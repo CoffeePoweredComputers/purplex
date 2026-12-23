@@ -21,11 +21,9 @@ import type { ProblemDetailed, ProblemType, TestExecutionResult } from '@/types'
 import { problemService } from '@/services/problemService';
 import type { ContentApiService } from '@/services/contentService';
 import { log } from '@/utils/logger';
-import { parseDefSignature, renderSignature } from '../../utils/signatureForm';
+import { starterFunction } from '../../utils/signatureForm';
 import {
-  commentLine,
   DEFAULT_PROGRAMMING_LANGUAGE,
-  getLanguageInfo,
   languagesForProblemType,
   resolveLanguageKey,
 } from '../useProgrammingLanguages';
@@ -189,18 +187,13 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     () => languageKey.value === DEFAULT_PROGRAMMING_LANGUAGE
   );
 
-  const codePlaceholder = computed(() => {
-    if (isDefaultLanguage.value) {return '';}
-    const supported = getLanguageInfo(languageKey.value)?.signature_types ?? [];
-    const rendered = renderSignature(
-      parseDefSignature(form.form.function_signature),
+  const codePlaceholder = computed(() =>
+    starterFunction(
+      form.form.function_signature,
       languageKey.value,
-      supported,
-    );
-    if (!rendered) {return '';}
-    const comment = commentLine(languageKey.value, t('admin.editors.signatureForm.starterComment'));
-    return `${rendered} {\n    ${comment}\n}`;
-  });
+      t('admin.editors.signatureForm.starterComment'),
+    )
+  );
 
   const setProgrammingLanguage = (language: string | null): void => {
     programmingLanguage.value = language;

@@ -16,6 +16,8 @@
  */
 
 import { useFunctionSignature } from '../composables/admin/useFunctionSignature'
+import { commentLine, getLanguageInfo } from '../composables/useProgrammingLanguages'
+import { formatCall, isPythonLanguage } from './valueFormat'
 
 // ===== TYPES =====
 
@@ -362,6 +364,76 @@ export function renderSignature(
   return null
 }
 
+function renderDefSignature(
+  signature: string | null | undefined,
+  language: string,
+): string | null {
+  const supported = getLanguageInfo(language)?.signature_types ?? []
+  return renderSignature(parseDefSignature(signature), language, supported)
+}
+
+/**
+ * A stored signature as the problem's language writes it: unchanged for
+ * Python, and for a signature that cannot be rendered.
+ */
+export function signatureForDisplay(signature: string, language?: string | null): string {
+  if (isPythonLanguage(language)) {
+    return signature
+  }
+  return renderDefSignature(signature, language as string) ?? signature
+}
+
+/**
+ * One parameter as the problem's language declares it: `xs: list[int]` in
+ * Python, `int[] xs` in Java, `int xs[]` in C. Only the name when the type is
+ * hidden.
+ */
+export function parameterForDisplay(param: SignatureParam, language?: string | null): string {
+  if (!param.type) {
+    return param.name
+  }
+  if (isPythonLanguage(language)) {
+    return `${param.name}: ${param.type}`
+  }
+  const label = signatureTypeLabel(param.type, language as string)
+  return language === 'c' && label.endsWith('[]')
+    ? `${label.slice(0, -2)} ${param.name}[]`
+    : `${label} ${param.name}`
+}
+
+/**
+ * A call with the arguments of an input object ({name: value}), in signature
+ * order: `f({1, 2}, true)`. Java and C have no keyword arguments, so names
+ * are not shown.
+ */
+export function callForDisplay(
+  input: Record<string, unknown>,
+  signature: string,
+  language?: string | null,
+): string {
+  const { name, params } = parseDefSignature(signature)
+  const inOrder = params.length > 0 && params.every(param => param.name in input)
+  const values = inOrder ? params.map(param => input[param.name]) : Object.values(input)
+  return formatCall(name || 'f', values, language)
+}
+
+/**
+ * A starter function for a language other than Python: the rendered signature
+ * and a body with `comment`. '' for Python, and while the signature cannot be
+ * rendered.
+ */
+export function starterFunction(
+  signature: string | null | undefined,
+  language: string | null | undefined,
+  comment: string,
+): string {
+  if (isPythonLanguage(language)) {
+    return ''
+  }
+  const rendered = renderDefSignature(signature, language as string)
+  return rendered ? `${rendered} {\n    ${commentLine(language, comment)}\n}` : ''
+}
+
 // ===== TEST VALUES =====
 
 const PLACEHOLDERS: Record<string, string> = {
@@ -380,8 +452,13 @@ export function valuePlaceholder(type: string): string {
   return PLACEHOLDERS[normalizeSignatureType(type)] ?? 'value'
 }
 
+/** Whether a number is an int of the compiled languages (32 bits). */
+export function fitsInt32(value: number): boolean {
+  return Number.isInteger(value) && value >= INT32_MIN && value <= INT32_MAX
+}
+
 function intIssue(value: number, language: string, label: string): ValueIssue | null {
-  if (!Number.isInteger(value) || value < INT32_MIN || value > INT32_MAX) {
+  if (!fitsInt32(value)) {
     return {
       key: 'intRange',
       params: { language: label, value: String(value), type: signatureTypeLabel('int', language) },

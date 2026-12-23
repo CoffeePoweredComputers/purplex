@@ -41,6 +41,10 @@ CSRF_COOKIE_HTTPONLY = False  # Must be False so JavaScript can read the token
 CSRF_COOKIE_SAMESITE = "Lax"  # Changed from 'Strict' to allow OAuth redirects
 CSRF_TRUSTED_ORIGINS = os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",")
 
+# Oracles run in the Docker sandbox. Setting ORACLE_TRANSPORT=process and
+# restarting the app is the rollback for Python oracles.
+ORACLE_TRANSPORT = config.get("ORACLE_TRANSPORT", "docker")
+
 # Ensure required production settings are set
 if not os.environ.get("DJANGO_SECRET_KEY"):
     raise ValueError("DJANGO_SECRET_KEY must be set in production")

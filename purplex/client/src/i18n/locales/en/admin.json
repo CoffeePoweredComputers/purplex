@@ -645,6 +645,7 @@
         "claimPredicateLabel": "Claim Predicate (Evaluation) *",
         "claimPredicatePlaceholder": "e.g., result > 0",
         "predicateHint": "Python expression that's {true} when claim holds. Available variables: {result} (function output) and all input argument names.",
+        "predicateLanguageNote": "The claim predicate is a Python expression in Java and C problems too. The function's result and arguments reach it as Python values: true is True, and an array is a list.",
         "predicateExamples": "Predicate Examples",
         "claim": "Claim",
         "predicate": "Predicate",

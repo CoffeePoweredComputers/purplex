@@ -38,6 +38,7 @@ def build_test_ladder(
     if not variation:
         return []
 
+    language = ActivityHandler._display_language(problem)
     rows = []
     test_execs = variation.test_executions.all().order_by("execution_order")
     if test_execs.exists():
@@ -46,7 +47,7 @@ def build_test_ladder(
                 {
                     "isSuccessful": test_exec.passed,
                     "function_call": ActivityHandler._format_function_call(
-                        problem.function_name, test_exec.input_values
+                        problem.function_name, test_exec.input_values, language
                     ),
                     "expected_output": test_exec.expected_output,
                     "actual_output": test_exec.actual_output,

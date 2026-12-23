@@ -105,7 +105,7 @@ class TestCreateJavaDebugFix:
             "Test 1, expected output: expected an int, got float 3.5"
         ]
 
-    @pytest.mark.parametrize("problem_type", ["probeable_code", "refute"])
+    @pytest.mark.parametrize("problem_type", ["mcq"])
     def test_python_only_types_reject_java(
         self, admin_client, java_enabled, problem_type
     ):

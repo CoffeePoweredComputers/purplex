@@ -414,12 +414,23 @@ DATA_RETENTION = {
 # flag looks like an enforced control.
 PRIVACY_ENABLE_AI_CONSENT_GATE = True  # Block AI calls without consent
 
-# Limits for the in-request oracle subprocess used by probeable-code probes and
-# refute counterexamples (purplex/problems_app/services/oracle_sandbox.py).
-# MAX_CONCURRENT is per worker process: with 4 gunicorn workers the worst case
-# is 4 * (MAX_CONCURRENT + 1) * MEMORY_MB of address space (the + 1 is the
-# separate slot for demo visitors' probes, DEMO_MAX_CONCURRENT in
-# probe_service.py), which must fit inside the app container's memory limit
+# Where OracleService runs a Python oracle: "docker" (a sandbox container;
+# production) or "process" (a child process of the web worker, for tests and
+# development without the sandbox image, and the rollback in production). Java
+# and C oracles always run in a sandbox container.
+ORACLE_TRANSPORT = config.get("ORACLE_TRANSPORT", "process")
+
+# Limits for one in-request oracle call: probes and refute counterexamples
+# (purplex/problems_app/services/oracle_service.py). Every key is read there;
+# tests/unit/test_oracle_settings.py fails if one is added that nothing
+# reads. MAX_CONCURRENT is per worker process, and each worker has one more slot
+# for demo visitors (DEMO_MAX_CONCURRENT in oracle_service.py). CPU_SECONDS and
+# MEMORY_MB apply to Python; Java and C calls get the sandbox container's limits.
+# In a container TIMEOUT_SECONDS is stretched by its CPU share (half a CPU: twice
+# as long), so that CPU_SECONDS can be reached there too.
+# With ORACLE_TRANSPORT "docker" the calls use the Docker host's memory. With
+# "process", 4 gunicorn workers use at most 4 * (MAX_CONCURRENT + 1) * MEMORY_MB
+# of address space, which must fit inside the app container's memory limit
 # (3584M in config/docker/production.yml).
 PROBE_SANDBOX = {
     "TIMEOUT_SECONDS": 3,

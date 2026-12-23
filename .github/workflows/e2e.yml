@@ -98,6 +98,8 @@ jobs:
       CELERY_EAGER: 'true'
       DOCKER_POOL_ENABLED: 'false'
       ENABLED_PROGRAMMING_LANGUAGES: python,java,c
+      # Probes and Refute counterexamples run in the sandbox, as in production.
+      ORACLE_TRANSPORT: docker
       # The demo embed is on only for the embed entry. Its tests all come from
       # 127.0.0.1, so the per-IP and hourly caps are raised; the per-visitor
       # cap is tiny so a test can run into it (e2e/embed/demo.spec.ts).
@@ -243,6 +245,8 @@ jobs:
       CELERY_EAGER: 'false'
       DOCKER_POOL_ENABLED: 'false'
       ENABLED_PROGRAMMING_LANGUAGES: python,java,c
+      # Probes and Refute counterexamples run in the sandbox, as in production.
+      ORACLE_TRANSPORT: docker
       DEMO_EMBED_ENABLED: 'true'
       DEMO_WORKER_LOG: ${{ github.workspace }}/demo-worker.log
       DEFAULT_WORKER_LOG: ${{ github.workspace }}/default-worker.log

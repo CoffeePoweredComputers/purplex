@@ -5,7 +5,12 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from django.core.exceptions import ValidationError
 
-from ..languages import DEFAULT_LANGUAGE, LANGUAGES
+from ..languages import (
+    DEFAULT_LANGUAGE,
+    LANGUAGES,
+    default_function_name,
+    get_language,
+)
 from ..repositories import (
     ProblemCategoryRepository,
     ProblemRepository,
@@ -463,7 +468,9 @@ class AdminProblemService:
         Merges ``attrs`` (validated serializer data, possibly partial) over
         the existing ``problem``, so a partial update is checked as the
         problem will be saved: the stored test cases are checked when the
-        update leaves them out. Python problems get no checks here.
+        update leaves them out. A Refute problem's claim predicate and known
+        counterexample are checked too, and its reference solution is
+        compiled. Python problems get no checks here.
 
         Args:
             attrs: Validated fields being written.
@@ -472,6 +479,8 @@ class AdminProblemService:
         Returns:
             Field name to error messages; empty when the problem is valid.
         """
+        from .oracle_service import OracleService
+        from .probe_service import validate_probe_input
         from .test_case_service import TestCaseService
         from .validation_service import ProblemValidationService
 
@@ -498,6 +507,44 @@ class AdminProblemService:
             test_cases,
         ):
             errors.setdefault(field, []).append(message)
+        if "function_signature" in errors:
+            return errors  # the checks below read its parameters
+
+        # Refute only: other problem types have neither field.
+        signature = current("function_signature") or ""
+        predicate_error = ProblemValidationService.validate_claim_predicate(
+            current("claim_predicate") or "", signature
+        )
+        if predicate_error:
+            errors["claim_predicate"] = [predicate_error]
+        counterexample = current("expected_counterexample")
+        if counterexample:
+            if not isinstance(counterexample, dict):
+                errors["expected_counterexample"] = [
+                    "Must be an object mapping parameter names to values"
+                ]
+            else:
+                is_valid, message = validate_probe_input(
+                    signature, counterexample, language=language
+                )
+                if not is_valid:
+                    errors["expected_counterexample"] = [message]
+
+        # The other types' editors run the reference solution against the test
+        # cases. Refute has none, so a mistake would first reach the students.
+        if not errors and current("claim_text") is not None:
+            solution = current("reference_solution") or ""
+            message = OracleService.compile_error(
+                solution,
+                default_function_name(get_language(language), signature, solution)
+                or "f",
+                language=language,
+                signature=signature,
+            )
+            if message:
+                errors["reference_solution"] = [
+                    f"The reference solution does not compile:\n{message}"
+                ]
         return errors
 
     @staticmethod
