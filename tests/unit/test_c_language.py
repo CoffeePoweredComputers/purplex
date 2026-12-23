@@ -764,6 +764,18 @@ class TestCPrompt:
         assert "malloc" in rules
         assert "*out_len" in rules
 
+    def test_rules_forbid_null_for_an_empty_result(self):
+        prompt = _variation_system_prompt("f", 5, C, "def f(s: str) -> str")
+        assert "Never return NULL for an empty result" in prompt
+        assert 'return an empty string ("" in memory from malloc)' in prompt
+
+    @pytest.mark.parametrize("header", ["ctype.h", "float.h", "stdint.h"])
+    def test_prompt_and_prelude_agree_on_common_headers(self, header):
+        prompt = _variation_system_prompt("countEvens", 5, C, COUNT_SIG)
+        assert f"<{header}>" in prompt
+        head = job().harness_source.partition("#else\n")[0]
+        assert f"#include <{header}>\n" in head
+
 
 class TestCExtraction:
     def test_fenced_with_prose_and_tag_case(self):

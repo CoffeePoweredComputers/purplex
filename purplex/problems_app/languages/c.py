@@ -154,10 +154,13 @@ C_RESERVED = frozenset(
 # Headers included in front of the student's code, as the prompt tells the
 # LLM. Code may include them again, or include other standard headers.
 PRELUDE_HEADERS: tuple[str, ...] = (
+    "ctype.h",
+    "float.h",
     "limits.h",
     "math.h",
     "stdbool.h",
     "stddef.h",
+    "stdint.h",
     "stdio.h",
     "stdlib.h",
     "string.h",
@@ -175,6 +178,8 @@ PROMPT_RULES: tuple[str, ...] = (
     "An array parameter is followed by its length; a returned string or array "
     "must be allocated with malloc, and a returned array's length is stored "
     "in *out_len",
+    'Never return NULL for an empty result: return an empty string ("" in '
+    "memory from malloc), or an array with *out_len set to 0",
 )
 
 _IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")

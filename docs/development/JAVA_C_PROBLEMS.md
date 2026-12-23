@@ -69,12 +69,13 @@ public static int countEvens(int[] nums) {
 ```
 
 **C (C11).** Write functions only, with no `main`. These headers are already
-included: `limits.h`, `math.h`, `stdbool.h`, `stddef.h`, `stdio.h`,
-`stdlib.h` and `string.h`. Define helpers before the function that uses them.
-Each array parameter is followed by its length (`xs_len`). A returned string or
+included: `ctype.h`, `float.h`, `limits.h`, `math.h`, `stdbool.h`, `stddef.h`,
+`stdint.h`, `stdio.h`, `stdlib.h` and `string.h`. Define helpers before the
+function that uses them. Each array parameter is followed by its length (`xs_len`). A returned string or
 array must be allocated with `malloc`, and a returned array stores its length
-in `*out_len`. Do not name the function after a libc function (`abs`, `pow`,
-`strlen` and so on), because it will not compile. Example:
+in `*out_len`. Return `""` for an empty string, never `NULL`. Do not name the
+function or a helper after a libc function (`abs`, `pow`, `strlen`, `isdigit`,
+`toupper` and so on), because it will not compile. Example:
 
 ```c
 int sumArray(const int* nums, int nums_len) {
