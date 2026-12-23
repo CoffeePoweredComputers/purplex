@@ -712,6 +712,8 @@ export interface SubmissionHistoryItem {
     suggested_improvements: string[];
     segments: unknown;
     code_mappings: unknown;
+    /** The reference solution the segments map to; null until every test passed */
+    reference_code: string | null;
   };
   data: {
     raw_input: string;
