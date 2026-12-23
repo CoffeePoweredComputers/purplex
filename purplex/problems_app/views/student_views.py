@@ -10,9 +10,9 @@ from purplex.users_app.permissions import IsAuthenticated
 from ..serializers import (
     ProblemCategorySerializer,
     ProblemListSerializer,
-    ProblemSerializer,
     ProblemSetListSerializer,
     ProblemSetSerializer,
+    StudentProblemSerializer,
     TestCaseSerializer,
 )
 from ..services.student_service import StudentService
@@ -40,8 +40,11 @@ class ProblemDetailView(APIView):
     def get(self, request, slug):
         # Use service layer
         problem = StudentService.get_problem_detail(slug)
-        serializer = ProblemSerializer(problem)
+        serializer = StudentProblemSerializer(problem)
         data = serializer.data
+        StudentService.withhold_hidden_fields(
+            data, StudentService.get_handler_config(problem)
+        )
 
         # Get visible test cases through service
         visible_test_cases = StudentService.get_visible_test_cases(problem)

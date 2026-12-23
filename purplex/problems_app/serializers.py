@@ -161,6 +161,24 @@ class ProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
         read_only_fields = ["slug", "created_by", "created_at", "updated_at", "version"]
 
 
+class StudentProblemSerializer(ProblemSerializer):
+    """
+    A problem of any type for the student problem detail view (read only).
+
+    Fields a type does not have (MCQ and Refute are not SpecProblems) are None.
+    Callers must pass the result through StudentService.withhold_hidden_fields().
+    """
+
+    function_name = serializers.ReadOnlyField(default=None)
+    function_signature = serializers.ReadOnlyField(default=None)
+    reference_solution = serializers.ReadOnlyField(default=None)
+    memory_limit = serializers.ReadOnlyField(default=None)
+    segmentation_enabled = serializers.ReadOnlyField(default=None)
+    segmentation_config = serializers.ReadOnlyField(default=None)
+    requires_highlevel_comprehension = serializers.ReadOnlyField(default=None)
+    segmentation_threshold = serializers.ReadOnlyField(default=None)
+
+
 class McqProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
     """Serializer for MCQ problems using the polymorphic McqProblem model."""
 
