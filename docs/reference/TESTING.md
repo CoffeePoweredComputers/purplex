@@ -198,7 +198,8 @@ There are multiple workflow files:
 
 **Security Scans (`security.yml`)** runs on:
 - Daily at 2 AM UTC
-- Push/PR to `master` or `main` (for specific file changes)
+- Pushes to `master` that change scanned files
+- Every pull request to `master`. Secret scanning always runs; the dependency and code scans report success without scanning when no scanned file changed (`.github/scripts/security-scan-needed.sh`)
 
 ### Test Matrix
 
