@@ -11,16 +11,23 @@ Python versions, so they need pytest to run on the sandbox image's version
 (3.11, as in CI) and skip otherwise; CI fails on a skip.
 """
 
+import io
 import sys
 import time
 from unittest.mock import patch
 
 import pytest
+from django.core.management import call_command
 
 from purplex.problems_app.management.commands.oracle_parity_check import canonical
 from purplex.problems_app.services import oracle_sandbox, oracle_service
 from purplex.problems_app.services.docker_execution_service import MAX_ARG_BYTES
 from purplex.problems_app.services.oracle_service import OracleService
+from tests.factories import (
+    ProbeableCodeProblemFactory,
+    RefuteProblemFactory,
+    TestCaseFactory,
+)
 
 pytestmark = pytest.mark.docker_sandbox
 
@@ -421,6 +428,21 @@ class TestDockerTransport:
             "def f():\n    return 1", "f", {}, **LIMITS
         )
         assert time.monotonic() - started < 3
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("same_python")
+def test_parity_command_on_stored_problems():
+    """oracle_parity_check with nothing replaced."""
+    probeable = ProbeableCodeProblemFactory(
+        reference_solution="def mystery(x):\n    return (x, {x, x + 1}, 1 / x)"
+    )
+    for x in (3, 0):
+        TestCaseFactory(problem=probeable, inputs=[x])
+    RefuteProblemFactory()
+    out = io.StringIO()
+    call_command("oracle_parity_check", stdout=out)
+    assert "2 problems, 3 calls, 0 skipped, 0 differences" in out.getvalue()
 
 
 def in_container(code, args, **limits):
