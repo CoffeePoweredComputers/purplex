@@ -8,6 +8,9 @@ score = (# correct selected) / (# total correct), passed only on exact match.
 
 MCQ uses synchronous processing - no Celery needed since it's just
 comparing the selected answer(s) to the correct one(s).
+
+Whether a result shows the correct answer is the problem set's choice
+(``ProblemSet.reveal_mcq_answers``); it never affects grading.
 """
 
 import json
@@ -22,6 +25,7 @@ from ..base import (
     SubmissionOutcome,
     ValidationResult,
 )
+from ..result_visibility import correct_answer_revealed
 
 if TYPE_CHECKING:
     from purplex.problems_app.models import McqProblem, Problem
@@ -217,7 +221,11 @@ class MCQHandler(ActivityHandler):
     def extract_test_results(
         self, submission: "Submission", problem: "McqProblem"
     ) -> list[dict[str, Any]]:
-        """Extract test results for MCQ (single correct/incorrect result)."""
+        """Extract test results for MCQ (single correct/incorrect result).
+
+        The correct answer and its explanation are included only when the
+        submission's problem set reveals them.
+        """
         mcq = _ensure_mcq_problem(problem)
         selected_ids = set(
             _parse_selected_ids(
@@ -226,30 +234,29 @@ class MCQHandler(ActivityHandler):
             )
         )
 
-        # Find selected and correct options
         selected_options = [
             opt for opt in mcq.options if str(opt.get("id", "")) in selected_ids
         ]
-        correct_options = _get_correct_options(mcq)
-
         selected_text = ", ".join(
             opt.get("text", str(opt.get("id", ""))) for opt in selected_options
         ) or str(selected_ids)
-        correct_text = ", ".join(opt.get("text", "") for opt in correct_options)
-        explanation = ", ".join(
-            opt.get("explanation", "")
-            for opt in correct_options
-            if opt.get("explanation")
-        )
+        result = {
+            "isSuccessful": submission.passed_all_tests,
+            "selected_answer": selected_text,
+        }
 
-        return [
-            {
-                "isSuccessful": submission.passed_all_tests,
-                "selected_answer": selected_text,
-                "correct_answer": correct_text,
-                "explanation": explanation,
-            }
-        ]
+        if correct_answer_revealed(submission.problem_set):
+            correct_options = _get_correct_options(mcq)
+            result["correct_answer"] = ", ".join(
+                opt.get("text", "") for opt in correct_options
+            )
+            result["explanation"] = ", ".join(
+                opt.get("explanation", "")
+                for opt in correct_options
+                if opt.get("explanation")
+            )
+
+        return [result]
 
     def count_variations(self, submission: "Submission") -> int:
         """MCQ has exactly 1 variation (the selected answer)."""
@@ -296,12 +303,19 @@ class MCQHandler(ActivityHandler):
                 "show_variations": False,
                 "show_segmentation": False,
                 "show_test_results": True,
+                # Unless the problem set withholds it (get_handler_config)
                 "show_correct_answer": True,
             },
         }
 
     def serialize_result(self, submission: "Submission") -> dict[str, Any]:
-        """Serialize MCQ submission result for API response."""
+        """Serialize MCQ submission result for API response.
+
+        The correct options (with their explanations) are included only when
+        the submission's problem set reveals them; otherwise the keys are
+        absent and the result says only what the student chose and whether it
+        is right.
+        """
         mcq = _ensure_mcq_problem(submission.problem)
         selected_ids = set(
             _parse_selected_ids(
@@ -309,43 +323,42 @@ class MCQHandler(ActivityHandler):
                 mcq.allow_multiple,
             )
         )
-
-        # Find selected and correct options
         selected_options = [
             opt for opt in mcq.options if str(opt.get("id", "")) in selected_ids
         ]
-        correct_options = _get_correct_options(mcq)
 
         # Backwards compat: singular fields use first element
         first_selected = selected_options[0] if selected_options else None
-        first_correct = correct_options[0] if correct_options else None
 
-        return {
+        result = {
             "selected_option": {
                 "id": str(first_selected.get("id", "")) if first_selected else "",
                 "text": first_selected.get("text", "") if first_selected else "",
-            },
-            "correct_option": {
-                "id": str(first_correct.get("id", "")) if first_correct else "",
-                "text": first_correct.get("text", "") if first_correct else "",
-                "explanation": (
-                    first_correct.get("explanation", "") if first_correct else ""
-                ),
             },
             "selected_options": [
                 {"id": str(opt.get("id", "")), "text": opt.get("text", "")}
                 for opt in selected_options
             ],
-            "correct_options": [
+            "is_correct": submission.passed_all_tests,
+        }
+
+        if correct_answer_revealed(submission.problem_set):
+            correct_options = [
                 {
                     "id": str(opt.get("id", "")),
                     "text": opt.get("text", ""),
                     "explanation": opt.get("explanation", ""),
                 }
-                for opt in correct_options
-            ],
-            "is_correct": submission.passed_all_tests,
-        }
+                for opt in _get_correct_options(mcq)
+            ]
+            result["correct_options"] = correct_options
+            result["correct_option"] = (
+                correct_options[0]
+                if correct_options
+                else {"id": "", "text": "", "explanation": ""}
+            )
+
+        return result
 
     def get_admin_config(self) -> dict[str, Any]:
         """Return admin UI configuration for MCQ problems."""
@@ -426,16 +439,10 @@ class MCQHandler(ActivityHandler):
             f"selected={sorted(selected_ids)}, correct={is_correct}, score={score}"
         )
 
-        # Build result data
-        selected_opts = [
-            opt for opt in mcq.options if str(opt.get("id", "")) in selected_ids
-        ]
-
-        # Backwards compat: singular fields
-        first_selected = selected_opts[0] if selected_opts else None
-        first_correct = correct_options[0]
-
+        # The type-specific fields are sent at the top level too
+        result = self.serialize_result(submission)
         result_data = {
+            **result,
             "submission_id": str(submission.submission_id),
             "problem_type": "mcq",
             "score": score,
@@ -443,28 +450,7 @@ class MCQHandler(ActivityHandler):
             "completion_status": completion_status,
             "problem_slug": problem.slug,
             "user_input": raw_input,
-            "selected_option": {
-                "id": str(first_selected.get("id", "")) if first_selected else "",
-                "text": first_selected.get("text", "") if first_selected else "",
-            },
-            "correct_option": {
-                "id": str(first_correct.get("id", "")),
-                "text": first_correct.get("text", ""),
-                "explanation": first_correct.get("explanation", ""),
-            },
-            "selected_options": [
-                {"id": str(opt.get("id", "")), "text": opt.get("text", "")}
-                for opt in selected_opts
-            ],
-            "correct_options": [
-                {
-                    "id": str(opt.get("id", "")),
-                    "text": opt.get("text", ""),
-                    "explanation": opt.get("explanation", ""),
-                }
-                for opt in correct_options
-            ],
-            "result": self.serialize_result(submission),
+            "result": result,
         }
 
         return SubmissionOutcome(

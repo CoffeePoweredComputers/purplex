@@ -4,6 +4,9 @@
       "refute": {
         "predicateLanguageNote": "He Python expression te claim predicate i ngā problem Java me C hoki. Ka tae atu te result me ngā argument o te function hei uara Python: ko te true he True, ko te array he list."
       }
+    },
+    "problemSets": {
+      "revealMcqAnswers": "Whakaaturia te whakautu tika i muri i ia submission multiple-choice"
     }
   }
 }

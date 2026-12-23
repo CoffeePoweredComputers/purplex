@@ -18,6 +18,17 @@ class ProblemSet(models.Model):
     )
     icon = models.ImageField(upload_to="problem_set_icons/", null=True, blank=True)
     is_public = models.BooleanField(default=True)
+    # On the set, not the problem: one MCQ may behave differently in each set
+    # it is in. Never affects grading, attempts or progress.
+    reveal_mcq_answers = models.BooleanField(
+        default=True,
+        db_default=True,
+        help_text=(
+            "After each submission, show students the correct answer and its "
+            "explanation for the multiple-choice problems in this set. When off, "
+            "they are told only whether their own answer is right."
+        ),
+    )
     created_by = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True
     )

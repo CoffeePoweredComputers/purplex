@@ -53,6 +53,7 @@ PS_DETAIL_FIELDS = {
     "problems_count",
     "icon",
     "is_public",
+    "reveal_mcq_answers",
     "created_by",
     "created_by_name",
     "created_at",

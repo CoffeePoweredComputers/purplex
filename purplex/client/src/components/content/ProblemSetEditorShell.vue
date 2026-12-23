@@ -83,6 +83,16 @@
             :placeholder="$t('admin.problemSets.descriptionPlaceholder')"
           />
         </div>
+
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input
+              v-model="formData.reveal_mcq_answers"
+              type="checkbox"
+            >
+            <span>{{ $t('admin.problemSets.revealMcqAnswers') }}</span>
+          </label>
+        </div>
       </div>
 
       <!-- Problems Section -->
@@ -251,6 +261,7 @@ const formData = reactive({
   title: '',
   description: '',
   is_public: false,
+  reveal_mcq_answers: true,
 });
 
 // Computed: filter available problems (not already selected and matching search)
@@ -306,6 +317,7 @@ async function loadProblemSet(slug: string): Promise<void> {
     formData.title = problemSet.title;
     formData.description = problemSet.description || '';
     formData.is_public = problemSet.is_public ?? false;
+    formData.reveal_mcq_answers = problemSet.reveal_mcq_answers ?? true;
 
     // Extract problem slugs in order (slug is nested under problem object)
     if (problemSet.problems_detail) {
@@ -328,6 +340,7 @@ function resetForm(): void {
   formData.title = '';
   formData.description = '';
   formData.is_public = false;
+  formData.reveal_mcq_answers = true;
   selectedProblemSlugs.value = [];
   problemSearch.value = '';
   error.value = null;
@@ -366,6 +379,7 @@ async function handleSave(): Promise<void> {
       title: formData.title.trim(),
       description: formData.description.trim(),
       is_public: formData.is_public,
+      reveal_mcq_answers: formData.reveal_mcq_answers,
       problem_slugs: selectedProblemSlugs.value,
     };
 

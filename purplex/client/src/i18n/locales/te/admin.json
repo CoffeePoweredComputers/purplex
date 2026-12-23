@@ -4,6 +4,9 @@
       "refute": {
         "predicateLanguageNote": "Java, C problems లో కూడా claim predicate ఒక Python expression. Function result, arguments దానికి Python values గా అందుతాయి: true అంటే True, array అంటే list."
       }
+    },
+    "problemSets": {
+      "revealMcqAnswers": "ప్రతి multiple-choice submission తర్వాత సరైన సమాధానం చూపించండి"
     }
   }
 }

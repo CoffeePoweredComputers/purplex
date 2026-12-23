@@ -122,7 +122,7 @@ const mcqFeedback: FeedbackAdapter = (_problem, result, rawInput) => {
       score: result.score ?? 0,
       submission_id: result.submission_id,
       selected_option: (fields.selected_option as McqResult['selected_option']) ?? { id: '', text: '' },
-      correct_option: (fields.correct_option as McqResult['correct_option']) ?? { id: '', text: '' },
+      correct_option: fields.correct_option as McqResult['correct_option'],
       selected_options: fields.selected_options as McqResult['selected_options'],
       correct_options: fields.correct_options as McqResult['correct_options'],
       completion_status: result.completion_status,

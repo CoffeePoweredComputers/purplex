@@ -35,6 +35,8 @@ export interface ProblemSet {
   description?: string;
   icon?: string;
   is_public?: boolean;
+  /** Show students an MCQ's correct answer after each submission */
+  reveal_mcq_answers?: boolean;
   readonly problems_count?: number;
   readonly problems?: ProblemSetProblem[];
   readonly problems_detail?: ProblemSetProblem[];
@@ -655,7 +657,8 @@ export interface EiplResultData {
  */
 export interface McqResultData {
   selected_option: { id: string; text: string };
-  correct_option: { id: string; text: string; explanation?: string };
+  /** The correct_* fields are absent when the problem set does not reveal answers */
+  correct_option?: { id: string; text: string; explanation?: string };
   selected_options?: Array<{ id: string; text: string }>;
   correct_options?: Array<{ id: string; text: string; explanation?: string }>;
   is_correct: boolean;

@@ -47,7 +47,7 @@
         </div>
 
         <div
-          v-if="!isCorrect"
+          v-if="!isCorrect && correctAnswer"
           class="answer-section"
         >
           <div class="answer-label">
@@ -86,7 +86,8 @@
  * McqFeedback - Feedback component for Multiple Choice Question activities.
  *
  * Displays correct/incorrect status, the selected answer,
- * and the correct answer if wrong.
+ * and the correct answer if wrong. The server leaves the correct answer and
+ * its explanation out when the problem set does not reveal them.
  */
 import { computed } from 'vue'
 import type { SubmissionHistoryItem } from '../types'
@@ -154,7 +155,7 @@ const correctAnswer = computed(() => {
   if (plural && plural.length > 1) {
     return plural.map(o => o.text).join(', ')
   }
-  return props.mcqResult?.correct_option?.text ?? 'Unknown'
+  return props.mcqResult?.correct_option?.text ?? ''
 })
 const explanation = computed(() => {
   const plural = props.mcqResult?.correct_options

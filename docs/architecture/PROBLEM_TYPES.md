@@ -78,13 +78,30 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 - `shuffle_options` - Randomize option order per attempt
 
 **Pipeline**:
-1. Student selects an option
+1. Student selects an option (or several, with `allow_multiple`)
 2. Compare to correct answer(s)
-3. Score: 100 (correct) or 0 (incorrect)
+3. Score: the share of the correct options that were selected, as a whole percentage. With one correct option this is 100 or 0; with several it can be in between (one of two correct options: 50). Wrong options selected as well do not lower the score, but the submission then does not pass
 
 **Grading Logic**:
-- **Complete**: Correct answer selected
-- **Incomplete**: Wrong answer selected
+- **Complete**: Exactly the correct options selected
+- **Partial**: Not an exact match, but at least one correct option selected
+- **Incomplete**: No correct option selected
+
+**Showing the correct answer** (`ProblemSet.reveal_mcq_answers`, default on):
+
+The problem set decides what a student sees after each submission, for every MCQ in it, so one MCQ can behave differently in two sets. Instructors change it in the problem-set editor.
+
+| Setting | After a submission the student gets |
+|---------|-------------------------------------|
+| On | whether they are right, their score, the correct option(s) and the explanations |
+| Off | whether they are right and their score, for the options they chose |
+
+- It changes only what is shown. Grading, progress and attempts are the same: resubmitting is free and can earn full credit.
+- It applies to earlier attempts too, as soon as it is changed.
+- When off, the server leaves the answer out of the payload (`correct_option`, `correct_options`, `correct_answer` and `explanation` are absent). `correct_answer_revealed()` in `handlers/result_visibility.py` is the only reader of the setting; `MCQHandler` builds every result with it (submit response, completion event, submission history, last submission), in embeds as well.
+- An attempt follows the set it was made in, also when the history is requested without naming a set. A problem requested with no set (`GET /api/problems/<slug>/`) never carries the answer. An embed follows its own problem set, and an embed without one accepts no visitors.
+- If the same MCQ is also in another public set with the setting on, students can see the answer there.
+- Submission details for instructors and admins always include the answer.
 
 **Handler**: `MCQHandler` in `handlers/mcq/handler.py`
 

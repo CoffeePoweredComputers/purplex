@@ -64,27 +64,37 @@ class StudentService:
         return problem
 
     @staticmethod
-    def get_handler_config(problem: "Problem") -> dict[str, Any]:
+    def get_handler_config(
+        problem: "Problem", problem_set: "ProblemSet | None" = None
+    ) -> dict[str, Any]:
         """
         Get a problem's frontend configuration from its type's handler.
 
         Args:
             problem: Problem instance
+            problem_set: The set the problem is shown in. It decides whether
+                the correct answer is shown after a submission; without one,
+                it is not.
 
         Returns:
             The handler's config, or {} when the type is unknown or its
             handler fails
         """
         from ..handlers import get_handler, is_registered
+        from ..handlers.result_visibility import correct_answer_revealed
 
         problem_type = problem.problem_type
         if not is_registered(problem_type):
             return {}
         try:
-            return get_handler(problem_type).get_problem_config(problem)
+            config = get_handler(problem_type).get_problem_config(problem)
         except Exception as e:
             logger.warning(f"Failed to get handler config for {problem_type}: {e}")
             return {}
+        feedback = config.get("feedback", {})
+        if feedback.get("show_correct_answer"):
+            feedback["show_correct_answer"] = correct_answer_revealed(problem_set)
+        return config
 
     @staticmethod
     def withhold_hidden_fields(
@@ -96,7 +106,8 @@ class StudentService:
         Every student-facing problem payload goes through this one gate. A
         field is sent only when the handler config says it is shown, so with
         no config ({}) all are withheld. The correct options of an MCQ are sent
-        only with a submission's result.
+        only with a submission's result, and only when its problem set reveals
+        them (handlers.result_visibility.correct_answer_revealed).
 
         Args:
             problem_data: Problem payload, changed in place
@@ -232,7 +243,7 @@ class StudentService:
 
                 # Enrich with handler-provided configs
                 # These configs tell the frontend how to render this problem type
-                config = StudentService.get_handler_config(problem_obj)
+                config = StudentService.get_handler_config(problem_obj, problem_set)
                 problem_data["display_config"] = config.get("display", {})
                 problem_data["input_config"] = config.get("input", {})
                 problem_data["hints_config"] = config.get("hints", {})

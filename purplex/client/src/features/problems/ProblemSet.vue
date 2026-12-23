@@ -1340,7 +1340,7 @@ export default {
                             const resultData = unifiedResult.result;
                             const mcqResult = resultData || {
                                 selected_option: unifiedResult.selected_option || { id: '', text: '' },
-                                correct_option: unifiedResult.correct_option || { id: '', text: '' },
+                                correct_option: unifiedResult.correct_option,
                                 selected_options: unifiedResult.selected_options,
                                 correct_options: unifiedResult.correct_options,
                                 is_correct: unifiedResult.is_correct ?? false
@@ -1706,7 +1706,7 @@ export default {
                 score: response.score ?? 0,
                 submission_id: response.submission_id,
                 selected_option: response.selected_option || { id: '', text: '' },
-                correct_option: response.correct_option || { id: '', text: '', explanation: '' },
+                correct_option: response.correct_option,
                 selected_options: response.selected_options,
                 correct_options: response.correct_options,
                 completion_status: response.completion_status

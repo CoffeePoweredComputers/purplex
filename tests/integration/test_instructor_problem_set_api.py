@@ -31,6 +31,7 @@ PROBLEM_SET_FIELDS = {
     "problems_count",
     "icon",
     "is_public",
+    "reveal_mcq_answers",
     "created_by",
     "created_by_name",
     "created_at",
@@ -202,6 +203,49 @@ class TestInstructorProblemSetDetail:
     def test_get_other_instructor_404(self, instructor_client, other_problem_set):
         resp = instructor_client.get(ps_detail_url(other_problem_set.slug))
         assert resp.status_code == status.HTTP_404_NOT_FOUND
+
+
+class TestRevealMcqAnswersSetting:
+    """The set's reveal_mcq_answers switch, as the problem-set editor uses it."""
+
+    @pytest.fixture(params=["instructor", "admin"])
+    def editor(self, request):
+        """(client, problem-set list URL) of each role that has the editor."""
+        client = request.getfixturevalue(f"{request.param}_client")
+        return client, f"/api/{request.param}/problem-sets/"
+
+    def _create(self, editor, **fields):
+        client, url = editor
+        resp = client.post(url, {"title": "Quiz", **fields}, format="json")
+        assert resp.status_code == status.HTTP_201_CREATED
+        return resp.data
+
+    def test_on_by_default(self, editor):
+        assert self._create(editor)["reveal_mcq_answers"] is True
+
+    def test_create_with_it_off(self, editor):
+        created = self._create(editor, reveal_mcq_answers=False)
+        assert created["reveal_mcq_answers"] is False
+
+    def test_update_is_saved_and_other_updates_keep_it(self, editor):
+        client, url = editor
+        detail = f"{url}{self._create(editor)['slug']}/"
+        for data in ({"reveal_mcq_answers": False}, {"description": "Week 1"}):
+            resp = client.put(detail, data, format="json")
+            assert resp.status_code == status.HTTP_200_OK
+            assert client.get(detail).data["reveal_mcq_answers"] is False
+
+    def test_other_instructor_cannot_change_it(
+        self, instructor_client, other_problem_set
+    ):
+        resp = instructor_client.put(
+            ps_detail_url(other_problem_set.slug),
+            {"reveal_mcq_answers": False},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_404_NOT_FOUND
+        other_problem_set.refresh_from_db()
+        assert other_problem_set.reveal_mcq_answers is True
 
 
 # ===========================================================================

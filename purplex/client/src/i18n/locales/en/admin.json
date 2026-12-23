@@ -93,6 +93,7 @@
       "titlePlaceholder": "e.g., Python Basics",
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "Brief description of this problem set",
+      "revealMcqAnswers": "Show the correct answer after each multiple-choice submission",
       "problemsSection": "Problems",
       "loadingProblems": "Loading problems...",
       "selectedProblems": "Selected Problems ({count})",

@@ -1,10 +1,28 @@
-"""Student-facing visibility rules for test results.
+"""Student-facing visibility rules for submission results.
 
 Pure helpers with no Django dependencies. Storage is never truncated; these
 helpers only shape what a student sees after a submission.
 """
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from purplex.problems_app.models import ProblemSet
+
+
+def correct_answer_revealed(problem_set: "ProblemSet | None") -> bool:
+    """Whether students are shown an MCQ's correct answer after a submission.
+
+    The problem set decides (``ProblemSet.reveal_mcq_answers``), never the
+    problem, so one MCQ can behave differently in each set. This is the only
+    reader of that setting: the MCQ handler builds every result with it and
+    ``StudentService.get_handler_config`` reports it to the client.
+
+    Args:
+        problem_set: The set the submission was made in, or the problem is
+            shown in. With None no setting applies, so nothing is revealed.
+    """
+    return problem_set is not None and problem_set.reveal_mcq_answers
 
 
 def truncate_to_first_failure(

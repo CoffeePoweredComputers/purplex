@@ -232,7 +232,7 @@ Course.objects.prefetch_related(
 - **Note**: Subclasses (EiplProblem, PromptProblem, etc.) add additional fields
 
 ### ProblemSet Model
-- **Fields**: `slug`, `title`, `description`, `problems` (ManyToMany through ProblemSetMembership), `icon`, `is_public`, `created_by`, `created_at`, `updated_at`, `version`
+- **Fields**: `slug`, `title`, `description`, `problems` (ManyToMany through ProblemSetMembership), `icon`, `is_public`, `reveal_mcq_answers`, `created_by`, `created_at`, `updated_at`, `version`
 - **Properties**: `problems_count`
 - **Note**: Field is `is_public`, NOT `is_published`
 
