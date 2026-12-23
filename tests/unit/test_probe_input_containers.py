@@ -18,8 +18,6 @@ from purplex.problems_app.services.probe_service import (
 
 pytestmark = [pytest.mark.unit]
 
-HIDDEN = "That value is not valid for parameter '{}'"
-
 
 class TestSignatureParsing:
     def test_dict_annotation_is_one_parameter(self):
@@ -247,25 +245,7 @@ class TestDict:
         ) == (False, "Parameter 'a' must be a list of int")
 
 
-class TestHiddenAndDefaults:
-    @pytest.mark.parametrize(
-        ("hint", "bad_value"),
-        [
-            ("list[str]", [1]),
-            ("list", {"a": 1}),
-            ("dict[str, int]", {"a": "b"}),
-            ("tuple[int, str]", "x"),
-        ],
-    )
-    def test_hidden_message_is_generic(self, hint, bad_value):
-        ok, err = validate_probe_input(
-            f"def f(tasks: {hint})", {"tasks": bad_value}, reveal_types=False
-        )
-        assert ok is False
-        assert err == HIDDEN.format("tasks")
-        for word in ("list", "dict", "tuple", "int", "str"):
-            assert word not in err
-
+class TestDefaults:
     def test_default_with_brackets_still_checked(self):
         sig = "def f(items: list[int] = [], n: int = 0)"
         assert validate_probe_input(sig, {"items": [1], "n": 2}) == (True, None)

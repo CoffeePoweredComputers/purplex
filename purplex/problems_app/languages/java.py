@@ -36,7 +36,6 @@ from itertools import pairwise
 from typing import Any
 
 from .base import (
-    HIDDEN_SIGNATURE_MISMATCH,
     ORACLE_RESULT_TOO_LARGE,
     Language,
     RunMode,
@@ -1056,9 +1055,7 @@ def _build_sandbox_job(
     )
 
 
-def _explain_compile_error(
-    message: str, signature: str, *, reveal_signature: bool = True
-) -> str:
+def _explain_compile_error(message: str, signature: str) -> str:
     """Make javac errors in the generated harness readable.
 
     An error in Main.java means the student's method does not fit the
@@ -1069,9 +1066,6 @@ def _explain_compile_error(
     hidden tests included. Errors in Solution.java are the student's own and
     are kept as they are. A class-file limit hit in Main.java ("code too
     large") is the test inputs' fault, not the student's, and says so.
-
-    Without ``reveal_signature`` nothing the harness's errors say is kept:
-    they state the declared types.
     """
     lines = message.splitlines()
     if not any(_harness_diagnostic(line) for line in lines):
@@ -1100,8 +1094,6 @@ def _explain_compile_error(
     kept: list[str] = []
     seen: set[tuple[str, ...]] = set()
     for in_harness, block in blocks:
-        if in_harness and not reveal_signature:
-            continue
         if in_harness:
             if tuple(block) in seen:
                 continue
@@ -1111,17 +1103,10 @@ def _explain_compile_error(
         expected = _render_signature(signature)
     except ValueError:
         expected = signature
-    not_static = [
-        _NON_STATIC_RE.match(block[0]) is not None
-        for in_harness, block in blocks
-        if in_harness
-    ]
-    headers = []
-    if reveal_signature:
-        headers.append(f"Your function must have the signature {expected}")
-    elif not all(not_static):
-        headers.append(HIDDEN_SIGNATURE_MISMATCH)
-    if any(not_static):
+    headers = [f"Your function must have the signature {expected}"]
+    if any(
+        in_harness and _NON_STATIC_RE.match(block[0]) for in_harness, block in blocks
+    ):
         headers.append("The method must be static: add the static keyword to it")
     return "\n".join(headers + kept)
 

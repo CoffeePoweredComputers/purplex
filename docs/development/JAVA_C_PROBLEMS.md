@@ -99,10 +99,9 @@ before anything runs: the same types as above, ints in 32 bits, and no NUL
 character in a C string. A Refute submission gets exactly the check its test
 step gets.
 
-- **Hidden signature** (Probeable): messages name the parameter and never its
-  type. A compile error of submitted code that does not match the signature says
-  that the types are hidden, not what they are, and the student page says that
-  the types have to be found by probing.
+- **Signature** (Probeable): always shown to students, because neither a probe
+  nor code that compiles can be written without the types (decision of
+  2026-12-23, see `docs/architecture/PROBLEM_TYPES.md`).
 - **Claim predicate** (Refute): always a **Python expression**, whatever the
   problem's language, evaluated on the server over the returned value
   (`result`) and the arguments. Write `result > 0 and x < 5`, not

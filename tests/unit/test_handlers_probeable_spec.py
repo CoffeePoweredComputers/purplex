@@ -347,7 +347,6 @@ class TestProbeableSpecConfig:
         problem = MagicMock()
         problem.function_signature = "f(x: int) -> int"
         problem.function_name = "f"
-        problem.show_function_signature = True
         problem.probe_mode = "explore"
         problem.max_probes = 10
         problem.cooldown_attempts = 3
@@ -376,7 +375,6 @@ class TestProbeableSpecConfig:
 
     def test_get_problem_config_probe_settings(self, handler):
         problem = MagicMock()
-        problem.show_function_signature = True
         problem.probe_mode = "explore"
         problem.max_probes = 10
         problem.cooldown_attempts = 3
@@ -391,14 +389,14 @@ class TestProbeableSpecConfig:
         assert config["probe"]["function_signature"] == "f(x: int) -> int"
         assert config["probe"]["parameters"] == [{"name": "x", "type": "int"}]
 
-    def test_get_problem_config_signature_hidden(self, handler):
+    def test_get_problem_config_ignores_a_stored_hidden_setting(self, handler):
         problem = MagicMock()
         problem.show_function_signature = False
         problem.function_signature = "f(x: int) -> int"
         config = handler.get_problem_config(problem)
-        assert config["probe"]["function_signature"] is None
-        # Names remain (needed for probe inputs); types are hidden.
-        assert config["probe"]["parameters"] == [{"name": "x", "type": ""}]
+        assert config["display"]["show_function_signature"] is True
+        assert config["probe"]["function_signature"] == "f(x: int) -> int"
+        assert config["probe"]["parameters"] == [{"name": "x", "type": "int"}]
 
     def test_get_problem_config_segmentation_enabled(self, handler, mock_problem):
         mock_problem.segmentation_enabled = True

@@ -24,7 +24,6 @@ export type { ProbeMode };
 
 // Type alias for Probeable Spec config (same as base ProbeConfig)
 export interface ProbeableSpecConfig {
-  show_function_signature: boolean;
   probe_mode: ProbeMode;
   max_probes: number;
   cooldown_attempts: number;

@@ -272,7 +272,7 @@ class ProbeableCodeProblem(SpecProblem):
     then writes code that implements the same behavior.
 
     Flow:
-    1. Student sees function signature (optionally)
+    1. Student sees function signature
     2. Student probes oracle with inputs, gets outputs (sync API)
     3. Probe limit enforced based on probe_mode
     4. Student writes code implementing the discovered behavior
@@ -292,7 +292,8 @@ class ProbeableCodeProblem(SpecProblem):
         ("explore", "Unlimited"),
     ]
 
-    # Display configuration
+    # Retired and read by nothing: students always see the signature
+    # (docs/architecture/PROBLEM_TYPES.md). The column stays to avoid a migration.
     show_function_signature = models.BooleanField(
         default=True, help_text="Show function parameters/types to student"
     )
@@ -350,7 +351,7 @@ class ProbeableSpecProblem(SpecProblem):
     THEN writes natural language explanation that gets converted to code by LLM.
 
     Flow:
-    1. Student sees function signature (optionally)
+    1. Student sees function signature
     2. Student probes oracle with inputs, gets outputs (sync API)
     3. Probe limit enforced based on probe_mode
     4. Student writes NL explanation of the function
@@ -368,7 +369,8 @@ class ProbeableSpecProblem(SpecProblem):
         ("explore", "Unlimited"),
     ]
 
-    # Display configuration
+    # Retired and read by nothing: students always see the signature
+    # (docs/architecture/PROBLEM_TYPES.md). The column stays to avoid a migration.
     show_function_signature = models.BooleanField(
         default=True, help_text="Show function parameters/types to student"
     )
