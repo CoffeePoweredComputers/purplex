@@ -508,7 +508,8 @@ interface DebugFixConfig {
 **Required Fields:**
 - `title`: Problem title
 - `reference_solution`: Hidden code to probe (the oracle)
-- `function_signature`: Function signature
+- `function_signature`: Function signature, always shown to students (the option to
+  hide its types was retired on 2026-12-23; see `docs/architecture/PROBLEM_TYPES.md`)
 
 Test cases are added in the Test Cases section; they are not required to save
 the problem but are needed to grade submissions.
@@ -520,7 +521,6 @@ interface ProbeableCodeConfig {
   max_probes: number              // default 10; initial budget (ignored in 'explore')
   cooldown_attempts: number       // default 3; submissions needed to refill ('cooldown' only)
   cooldown_refill: number         // default 5; probes granted per refill ('cooldown' only)
-  show_function_signature: boolean  // default true; show params/types to student
 }
 ```
 
@@ -534,7 +534,7 @@ interface ProbeableCodeConfig {
 **Required Fields:**
 - `title`: Problem title
 - `reference_solution`: Hidden code to probe (the oracle)
-- `function_signature`: Function signature
+- `function_signature`: Function signature, always shown to students
 
 **Config Structure:**
 ```typescript
@@ -543,7 +543,6 @@ interface ProbeableSpecConfig {
   max_probes: number              // default 10; initial budget (ignored in 'explore')
   cooldown_attempts: number       // default 3; submissions needed to refill ('cooldown' only)
   cooldown_refill: number         // default 5; probes granted per refill ('cooldown' only)
-  show_function_signature: boolean  // default true; show params/types to student
   segmentation_config?: SegmentationConfig
 }
 ```

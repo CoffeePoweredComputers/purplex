@@ -348,7 +348,6 @@ class ProbeableCodeProblemFactory(DjangoModelFactory):
     reference_solution = "def mystery(x):\n    return x * 2"
     function_signature = "def mystery(x: int) -> int"
     function_name = "mystery"
-    show_function_signature = True
     probe_mode = "explore"
     max_probes = 10
     cooldown_attempts = 3
@@ -380,7 +379,6 @@ class ProbeableSpecProblemFactory(DjangoModelFactory):
     reference_solution = "def discover(x):\n    return x ** 2"
     function_signature = "def discover(x: int) -> int"
     function_name = "discover"
-    show_function_signature = True
     probe_mode = "cooldown"
     max_probes = 10
     cooldown_attempts = 3

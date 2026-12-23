@@ -197,19 +197,6 @@ class TestProbe:
         assert history(student, problem) == []
         assert probe(student, problem, {"x": 7}).data["result"] == 14
 
-    def test_hidden_signature_hides_the_crash(self, student, factory, language):
-        problem = probeable(
-            factory,
-            language,
-            "f",
-            "def f(x: int) -> int",
-            DIVIDES,
-            show_function_signature=False,
-        )
-        assert probe(student, problem, {"x": 0}).data["error"] == (
-            "These inputs could not be evaluated. Try different values."
-        )
-
     def test_broken_reference_shows_no_source(self, student, factory, language):
         broken = {key: "SECRET_HELPER " + code for key, code in DIVIDES.items()}
         problem = probeable(factory, language, "f", "def f(x: int) -> int", broken)

@@ -1,9 +1,13 @@
-"""No student-facing endpoint sends a hidden reference solution or signature (#159).
+"""No student-facing endpoint sends a hidden reference solution or signature (#159),
+or a multiple-choice answer before the student has submitted one.
 
 Each problem type's reference solution and signature carry marker text that
 appears nowhere else. A student with a finished submission then calls every
 student-facing endpoint, and the raw response bodies are searched for the
 markers of the fields that are hidden for that type.
+
+An MCQ's answer is a flag on each option, and the feedback after a submission
+does show it, so TestMcqAnswer sweeps the endpoints without a submission.
 """
 
 import json
@@ -84,13 +88,14 @@ CASES = {
     "probeable_code": Case(
         ProbeableCodeProblemFactory,
         solution_shown=False,
-        signature_shown=False,
+        signature_shown=True,
+        # The retired option, as older problems stored it: ignored.
         kwargs={"show_function_signature": False},
     ),
     "probeable_spec": Case(
         ProbeableSpecProblemFactory,
         solution_shown=False,
-        signature_shown=False,
+        signature_shown=True,
         kwargs={
             "show_function_signature": False,
             "segmentation_config": {"enabled": False},
@@ -397,6 +402,161 @@ class TestDetailSendsNoOtherAnswer:
         payload = detail_payload(world)
         assert "expected_counterexample" not in payload
         assert "claim_predicate" not in payload
+
+
+# Every option has an explanation: any of them gives the answer away.
+EXPLANATION_MARKER = "zq_explanation_marker"
+MCQ_ANSWER_MARKERS = (EXPLANATION_MARKER, "is_correct", "correct_option")
+# allow_multiple -> the ids of the correct options
+MCQ_CORRECT_IDS = {False: ["b"], True: ["b", "c"]}
+
+
+def mcq_options(correct_ids) -> list[dict]:
+    return [
+        {
+            "id": option_id,
+            "text": f"Option {option_id}",
+            "is_correct": option_id in correct_ids,
+            "explanation": f"{EXPLANATION_MARKER}_{option_id}",
+        }
+        for option_id in "abcd"
+    ]
+
+
+def assert_no_mcq_answer(response, where: str) -> None:
+    assert response.status_code == 200, f"{where}: {response.content}"
+    body = response.content.decode()
+    for marker in MCQ_ANSWER_MARKERS:
+        assert marker not in body, f"{marker} sent by {where}"
+
+
+@pytest.mark.parametrize("allow_multiple", [False, True], ids=["single", "multiple"])
+class TestMcqAnswer:
+    """The correct options are sent with the result, never before it."""
+
+    @pytest.fixture
+    def problem(self, allow_multiple):
+        return McqProblemFactory(
+            is_active=True,
+            allow_multiple=allow_multiple,
+            options=mcq_options(MCQ_CORRECT_IDS[allow_multiple]),
+        )
+
+    @pytest.fixture
+    def fresh(self, user, problem):
+        """An enrolled student who has not answered yet."""
+        problem_set = ProblemSetMembershipFactory(problem=problem).problem_set
+        course = CourseFactory()
+        CourseProblemSetFactory(course=course, problem_set=problem_set)
+        CourseEnrollmentFactory(course=course, user=user)
+        for hint_type in HINT_TYPES:
+            ProblemHintFactory(problem=problem, hint_type=hint_type, min_attempts=0)
+        client = APIClient()
+        client.force_authenticate(user=user)
+        return World(client, problem, problem_set, course)
+
+    def _submit(self, world, selected_ids, allow_multiple):
+        raw_input = json.dumps(selected_ids) if allow_multiple else selected_ids[0]
+        response = world.client.post(
+            reverse("submit_activity"),
+            {
+                "problem_slug": world.problem.slug,
+                "problem_set_slug": world.problem_set.slug,
+                "course_id": world.course.course_id,
+                "raw_input": raw_input,
+            },
+            format="json",
+        )
+        assert response.status_code == 200, response.content
+        return response.json()
+
+    def test_no_endpoint_sends_it_before_a_submission(self, fresh):
+        for name, urls in student_get_urls(fresh).items():
+            for url in urls:
+                assert_no_mcq_answer(fresh.client.get(url), name)
+        lookup = fresh.client.post(
+            reverse("course_lookup"),
+            {"course_id": fresh.course.course_id},
+            format="json",
+        )
+        assert_no_mcq_answer(lookup, "course_lookup")
+        assert_no_mcq_answer(fresh.client.get(reverse("data_export")), "data_export")
+
+    def test_embed_does_not_send_it(self, settings, problem):
+        settings.DEMO_EMBED_ENABLED = True
+        _, token = visitor(EmbedFactory(problem=problem))
+        response = embed_client(token).get(reverse("embed_problem"))
+        assert_no_mcq_answer(response, "embed_problem")
+        assert response.json()["options"] == [
+            {"id": option_id, "text": f"Option {option_id}"} for option_id in "abcd"
+        ]
+
+    def test_problem_set_sends_what_the_input_needs(self, fresh):
+        """Exactly id and text, so a new option field cannot leak unnoticed."""
+        payload = set_payload(fresh)
+        expected = [
+            {"id": option_id, "text": f"Option {option_id}"} for option_id in "abcd"
+        ]
+        assert payload["options"] == expected
+        assert payload["input_config"]["options"] == expected
+
+    def test_payload_does_not_depend_on_the_answer(self, fresh):
+        before = set_payload(fresh)
+        fresh.problem.options = mcq_options(["a"])
+        fresh.problem.save()
+        assert set_payload(fresh) == before
+
+    def test_a_failing_handler_withholds_the_options(self, fresh):
+        with mock.patch.object(
+            type(get_handler("mcq")),
+            "get_problem_config",
+            side_effect=RuntimeError("broken problem"),
+        ):
+            payload = set_payload(fresh)
+        assert payload["options"] is None
+
+    def test_a_wrong_answer_is_told_the_correct_one(self, fresh, allow_multiple):
+        result = self._submit(fresh, ["a"], allow_multiple)
+        correct = [
+            {
+                "id": option_id,
+                "text": f"Option {option_id}",
+                "explanation": f"{EXPLANATION_MARKER}_{option_id}",
+            }
+            for option_id in MCQ_CORRECT_IDS[allow_multiple]
+        ]
+        assert result["is_correct"] is False
+        assert result["score"] == 0
+        assert result["selected_options"] == [{"id": "a", "text": "Option a"}]
+        assert result["correct_options"] == correct
+        assert result["correct_option"] == correct[0]
+
+        # Reopening the problem shows the same feedback from the history...
+        url = reverse("submission_history", args=[fresh.problem.slug])
+        (attempt,) = fresh.client.get(url).json()["submissions"]
+        assert attempt["type_specific"]["is_correct"] is False
+        assert attempt["type_specific"]["correct_options"] == correct
+        # ...while the problem itself still does not carry the answer.
+        response = fresh.client.get(
+            reverse("problem_set_detail", args=[fresh.problem_set.slug])
+        )
+        assert_no_mcq_answer(response, "problem_set_detail")
+
+    def test_the_correct_answer_is_graded_correct(self, fresh, allow_multiple):
+        result = self._submit(fresh, MCQ_CORRECT_IDS[allow_multiple], allow_multiple)
+        assert result["is_correct"] is True
+        assert result["score"] == 100
+        assert result["completion_status"] == "complete"
+
+    @pytest.mark.parametrize("prefix", ["admin", "instructor"])
+    def test_editor_still_gets_it(self, prefix, admin_client, admin_user, problem):
+        problem.created_by = admin_user
+        problem.save()
+        response = admin_client.get(
+            reverse(f"{prefix}_problem_detail", args=[problem.slug])
+        )
+        assert response.status_code == 200
+        assert response.json()["options"] == problem.options
 
 
 class TestDetailAccess:

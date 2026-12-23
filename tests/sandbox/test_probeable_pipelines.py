@@ -12,7 +12,6 @@ from unittest.mock import patch
 import pytest
 from django.core.cache import cache
 
-from purplex.problems_app.languages.base import HIDDEN_SIGNATURE_MISMATCH
 from purplex.problems_app.services.ai_generation_service import (
     AITestGenerationService,
 )
@@ -203,16 +202,8 @@ class TestProbeableCodeCompiled:
         "c": "int anyAbove(char *xs, int limit) { return 1; }",
     }
 
-    def test_compile_error_does_not_state_a_hidden_signature(self, run, language):
+    def test_compile_error_states_the_signature(self, run, language):
         code = self.WRONG_TYPES[language]
-        result, _ = run(
-            ProbeableCodeProblemFactory, language, code, show_function_signature=False
-        )
-        [row] = ladder(result)["test_results"]
-        assert HIDDEN_SIGNATURE_MISMATCH in row["error"]
-        for declared in ("boolean", "bool", "int[]", "const int"):
-            assert declared not in row["error"]
-
         result, _ = run(ProbeableCodeProblemFactory, language, code)
         [row] = ladder(result)["test_results"]
         assert "Your function must have the signature" in row["error"]

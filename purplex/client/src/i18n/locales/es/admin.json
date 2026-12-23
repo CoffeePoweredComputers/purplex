@@ -474,9 +474,6 @@
       "probeSettings": {
         "title": "Configuración de Sondeos",
         "sectionDescription": "Configura cómo los estudiantes pueden consultar la función oráculo para descubrir su comportamiento.",
-        "showFunctionSignature": "Mostrar Firma de la Función",
-        "studentsSeeTypes": "Los estudiantes ven los tipos",
-        "typesHidden": "Tipos ocultos",
         "probeMode": "Modo de Sondeo",
         "probeLimits": "Límites de Sondeo",
         "budget": "Presupuesto",

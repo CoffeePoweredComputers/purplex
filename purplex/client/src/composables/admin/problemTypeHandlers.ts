@@ -111,7 +111,6 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
     load: (data, c) => {
       if (data.probe_mode !== undefined) {
         c.probeableCodeConfig.loadConfig({
-          show_function_signature: data.show_function_signature,
           probe_mode: data.probe_mode,
           max_probes: data.max_probes,
           cooldown_attempts: data.cooldown_attempts,
@@ -127,7 +126,6 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
       // Probe config
       if (data.probe_mode !== undefined) {
         c.probeableSpecConfig.loadConfig({
-          show_function_signature: data.show_function_signature,
           probe_mode: data.probe_mode,
           max_probes: data.max_probes,
           cooldown_attempts: data.cooldown_attempts,

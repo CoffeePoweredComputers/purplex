@@ -5,7 +5,7 @@ Students discover hidden function behavior by querying an oracle,
 then write code that implements the same behavior.
 
 Flow:
-1. Student sees function signature (optionally)
+1. Student sees function signature
 2. Student probes oracle: enters input, gets output (sync API)
 3. Probe limit enforced based on probe_mode
 4. Student writes code implementing the behavior
@@ -136,26 +136,23 @@ class ProbeableCodeHandler(ActivityHandler):
     def get_problem_config(self, problem: "Problem") -> dict[str, Any]:
         """Return configuration for frontend rendering of Probeable Code problems."""
         # Get probe config from the problem model
-        show_signature = getattr(problem, "show_function_signature", True)
         probe_mode = getattr(problem, "probe_mode", "explore")
         max_probes = getattr(problem, "max_probes", 10)
         cooldown_attempts = getattr(problem, "cooldown_attempts", 3)
         cooldown_refill = getattr(problem, "cooldown_refill", 5)
 
-        # Parameter names are always needed to render probe inputs, but when
-        # show_function_signature is off the types are hidden from the student.
         parameters = (
             parse_function_signature(problem.function_signature)
             if problem.function_signature
             else []
         )
-        if not show_signature:
-            parameters = [{"name": p["name"], "type": ""} for p in parameters]
 
         return {
             "display": {
                 "show_reference_code": False,  # Don't show oracle code
-                "show_function_signature": show_signature,
+                # Always: without the types a student cannot write a valid probe
+                # or, in Java and C, code that compiles.
+                "show_function_signature": True,
                 "code_read_only": False,  # Code is editable
                 "section_label": (
                     "Discover Function Behavior and Replicate Implementation"
@@ -174,9 +171,7 @@ class ProbeableCodeHandler(ActivityHandler):
                 "max_probes": max_probes,
                 "cooldown_attempts": cooldown_attempts,
                 "cooldown_refill": cooldown_refill,
-                "function_signature": (
-                    problem.function_signature if show_signature else None
-                ),
+                "function_signature": problem.function_signature,
                 "function_name": problem.function_name,
                 "parameters": parameters,
             },
@@ -220,7 +215,6 @@ class ProbeableCodeHandler(ActivityHandler):
                 "max_probes",
                 "cooldown_attempts",
                 "cooldown_refill",
-                "show_function_signature",
             ],
             "type_specific_section": "probeable_code_config",
             "supports": {
