@@ -275,6 +275,12 @@ if REDIS_URL_ENV:
 else:
     logger.debug(f"Redis configured from individual params: {REDIS_HOST}:{REDIS_PORT}")
 
+# Database of the rate-limit client (purplex/utils/redis_client.py): student
+# probe history and counters, rate limits, demo caps, compiled oracles. Kept
+# apart from the database in REDIS_URL, which holds pub/sub, Celery and the
+# cache. Production has live student data in 2: do not change the default.
+REDIS_RATE_LIMIT_DB = config.get_int("REDIS_RATE_LIMIT_DB", 2)
+
 # Celery Configuration
 # These two are the fallback when the CELERY_BROKER_URL / CELERY_RESULT_BACKEND
 # environment variables are unset: Celery reads those variables itself, then
