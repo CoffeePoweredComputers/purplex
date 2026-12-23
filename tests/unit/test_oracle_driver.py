@@ -245,7 +245,7 @@ HOSTILE = {
     "truncated": make_archive(("prog.py", b"x" * 1000))[:40],
     "empty": make_archive(),
     "parent-directory": make_archive(("../escaped", b"x")),
-    "absolute": make_archive(("/tmp/purplex-escaped", b"x")),  # nosec B108
+    "absolute": make_archive(("/tmp/purplex-escaped", b"x")),
     "subdirectory": make_archive(("a/b", b"x")),
     "dot-dot": make_archive(("..", b"x")),
     "symlink": make_archive((link("prog.py", "/etc/passwd"), b"")),
@@ -270,7 +270,7 @@ def test_hostile_archive_is_refused(tmp_path, case):
     assert stdout.strip().startswith(ARCHIVE_FAULT_MARKER)
     assert RESULT_MARKER not in stdout  # nothing ran
     assert os.listdir(tmp_path) == ["work"]
-    assert not os.path.exists("/tmp/purplex-escaped")  # nosec B108
+    assert not os.path.exists("/tmp/purplex-escaped")
 
 
 class TestParseArchive:

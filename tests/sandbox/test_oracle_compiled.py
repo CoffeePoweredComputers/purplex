@@ -208,7 +208,7 @@ HOSTILE = [
 
 
 def fuzzed_strings(count=60):
-    rng = random.Random(278)  # nosec B311 - test data
+    rng = random.Random(278)
     alphabet = "\"'\\/*?u0022nx{}%$`\n\r\t \x01\x7f\u00e9\u2028\u4f60\U0001f600aZ9;"
     return [
         "".join(rng.choice(alphabet) for _ in range(rng.randrange(40)))
@@ -257,7 +257,7 @@ class TestHostileStrings:
 
     @pytest.mark.parametrize("language", LANGUAGES)
     def test_random_floats_are_exact(self, language):
-        rng = random.Random(278)  # nosec B311 - test data
+        rng = random.Random(278)
         values = []
         while len(values) < 200:
             (value,) = struct.unpack(">d", rng.randbytes(8))
