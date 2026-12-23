@@ -159,8 +159,6 @@
     "probeableCode": {
       "sectionLabel": "Discover Function Behavior and Replicate Implementation",
       "instructions": "Try inputs of your choice to discover what the function does, then write code that reproduces it.",
-      "typesHidden": "The types are hidden: work out the type of each parameter and of the result by probing, because your code must declare them.",
-      "typesHiddenC": "Your function takes the length of an array as an int right after the array, and a returned array stores its length in a last parameter, int* out_len.",
       "starterComment": "write your code here"
     },
     "probeableSpec": {

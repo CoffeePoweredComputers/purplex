@@ -91,29 +91,30 @@ class StudentService:
         problem_data: dict[str, Any], config: dict[str, Any]
     ) -> None:
         """
-        Null the signature and reference solution unless students are shown them.
+        Withhold the signature, reference solution and MCQ answer from students.
 
         Every student-facing problem payload goes through this one gate. A
         field is sent only when the handler config says it is shown, so with
-        no config ({}) both are withheld.
+        no config ({}) all are withheld. The correct options of an MCQ are sent
+        only with a submission's result.
 
         Args:
             problem_data: Problem payload, changed in place
             config: The problem's handler config (get_handler_config)
         """
         display = config.get("display", {})
-        feedback = config.get("feedback", {})
-        # A hidden signature's types are part of the puzzle.
         if display.get("show_function_signature") is not True:
             problem_data["function_signature"] = None
         # The student UI shows the reference solution as the code to explain
-        # or refute, or mapped to the student's words in segment analysis.
-        # Otherwise it is the answer (a probeable oracle, a debug-fix fix).
-        if (
-            display.get("show_reference_code") is not True
-            and feedback.get("show_segmentation") is not True
-        ):
+        # or refute. Otherwise it is the answer (a probeable oracle, a debug-fix
+        # fix): segment analysis gets it with the result of a passed submission
+        # (SegmentationAnalysis.reference_code).
+        if display.get("show_reference_code") is not True:
             problem_data["reference_solution"] = None
+        # The stored options flag and explain the correct answer; the input's
+        # options are the same ones with only what the student chooses from.
+        if "options" in problem_data:
+            problem_data["options"] = config.get("input", {}).get("options")
 
     @staticmethod
     def get_visible_test_cases(problem: "Problem") -> "QuerySet":

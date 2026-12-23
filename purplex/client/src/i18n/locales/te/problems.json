@@ -50,8 +50,6 @@
     "probeableCode": {
       "sectionLabel": "Function behavior కనుక్కొని, దాని implementation ని మళ్ళీ రాయండి",
       "instructions": "Function ఏం చేస్తుందో తెలుసుకోవడానికి మీకు నచ్చిన inputs try చేయండి, తర్వాత అదే పని చేసే code రాయండి.",
-      "typesHidden": "Types దాచబడ్డాయి: probe చేసి ప్రతి parameter మరియు result యొక్క type కనుక్కోండి, ఎందుకంటే మీ code లో వాటిని declare చేయాలి.",
-      "typesHiddenC": "మీ function ఒక array యొక్క length ని ఆ array తర్వాత వెంటనే int గా తీసుకుంటుంది, return చేసిన array తన length ని చివరి parameter int* out_len లో ఉంచుతుంది.",
       "starterComment": "మీ code ఇక్కడ రాయండి"
     },
     "probeableSpec": {

@@ -2254,7 +2254,6 @@ class DockerExecutionService:
         enforce_rate_limit: bool = True,
         language: str = DEFAULT_LANGUAGE,
         signature: str | None = None,
-        reveal_signature: bool = True,
     ) -> dict:
         """
         Test a solution against provided test cases in a secure Docker container.
@@ -2276,8 +2275,6 @@ class DockerExecutionService:
             signature: The problem's canonical (``def``) function signature.
                 Required for languages other than Python, whose runner needs
                 the parameter and return types.
-            reveal_signature: False when the problem hides its signature from
-                students: compile errors then do not state it.
 
         Returns:
             Dict with test results matching the original service format. A call
@@ -2365,9 +2362,7 @@ class DockerExecutionService:
         if build_job is not None and lang.explain_compile_error is not None:
 
             def explain(message: str) -> str:
-                return lang.explain_compile_error(
-                    message, signature, reveal_signature=reveal_signature
-                )
+                return lang.explain_compile_error(message, signature)
 
         return self._grade_run(
             result,
