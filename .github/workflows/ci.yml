@@ -404,6 +404,19 @@ jobs:
             exit 1
           fi
 
+      # Issue #209: nothing a run leaves behind may reach the next student in a
+      # pooled container. These tests run the pool's real reset scripts in
+      # private namespaces; they skip where those are unavailable, as in the
+      # unit-test job. Here a skip fails the job.
+      - name: Run sandbox pool reset tests
+        shell: bash
+        run: |
+          pytest tests/unit/test_sandbox_pool_reset.py -v -rs 2>&1 | tee pool-reset-tests.log
+          if grep -q "^SKIPPED" pool-reset-tests.log; then
+            echo "::error::Sandbox pool reset tests were skipped (no unprivileged user namespaces)"
+            exit 1
+          fi
+
       # Every seeded Python Probeable and Refute problem gives the same answers
       # in the sandbox as in a child process. Goes away with the "process"
       # transport (issue #278).
