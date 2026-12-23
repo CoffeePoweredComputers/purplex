@@ -40,7 +40,7 @@
     "axios": "^1.21.0",
     "concurrently": "^8.2.2",
     "dompurify": "^3.3.3",
-    "firebase": "^11.10.0",
+    "firebase": "^10.12.5",
     "marked": "^15.0.12",
     "vue": "^3.5.42",
     "vue-i18n": "^11.4.22",
@@ -76,6 +76,8 @@
   },
   "resolutions": {
     "**/@typescript-eslint/typescript-estree/minimatch": "^9.0.7",
+    "firebase/**/@grpc/grpc-js": "^1.13.6",
+    "firebase/**/undici": "^6.29.1",
     "postcss-html/**/domutils": "^4.1.0"
   }
 }
