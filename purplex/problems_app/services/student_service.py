@@ -91,11 +91,12 @@ class StudentService:
         problem_data: dict[str, Any], config: dict[str, Any]
     ) -> None:
         """
-        Null the signature and reference solution unless students are shown them.
+        Withhold the signature, reference solution and MCQ answer from students.
 
         Every student-facing problem payload goes through this one gate. A
         field is sent only when the handler config says it is shown, so with
-        no config ({}) both are withheld.
+        no config ({}) all are withheld. The correct options of an MCQ are sent
+        only with a submission's result.
 
         Args:
             problem_data: Problem payload, changed in place
@@ -114,6 +115,10 @@ class StudentService:
             and feedback.get("show_segmentation") is not True
         ):
             problem_data["reference_solution"] = None
+        # The stored options flag and explain the correct answer; the input's
+        # options are the same ones with only what the student chooses from.
+        if "options" in problem_data:
+            problem_data["options"] = config.get("input", {}).get("options")
 
     @staticmethod
     def get_visible_test_cases(problem: "Problem") -> "QuerySet":
