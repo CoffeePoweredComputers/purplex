@@ -1,7 +1,7 @@
 """Service layer for student-related business logic."""
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.http import Http404
 
@@ -42,6 +42,10 @@ class StudentService:
         """
         Get detailed problem information for students.
 
+        A student may open a problem only through a problem set they may open
+        (get_problem_set_detail: a public one), so a problem in no public set
+        is "not found" here too.
+
         Args:
             slug: Problem slug
 
@@ -49,12 +53,67 @@ class StudentService:
             Problem instance
 
         Raises:
-            Http404: If problem not found or not active
+            Http404: If problem not found, not active or in no public set
         """
         problem = ProblemRepository.get_problem_by_slug(slug)
         if not problem or not problem.is_active:
             raise Http404("Problem not found")
+        memberships = ProblemSetMembershipRepository.get_problem_memberships(problem)
+        if not any(membership.problem_set.is_public for membership in memberships):
+            raise Http404("Problem not found")
         return problem
+
+    @staticmethod
+    def get_handler_config(problem: "Problem") -> dict[str, Any]:
+        """
+        Get a problem's frontend configuration from its type's handler.
+
+        Args:
+            problem: Problem instance
+
+        Returns:
+            The handler's config, or {} when the type is unknown or its
+            handler fails
+        """
+        from ..handlers import get_handler, is_registered
+
+        problem_type = problem.problem_type
+        if not is_registered(problem_type):
+            return {}
+        try:
+            return get_handler(problem_type).get_problem_config(problem)
+        except Exception as e:
+            logger.warning(f"Failed to get handler config for {problem_type}: {e}")
+            return {}
+
+    @staticmethod
+    def withhold_hidden_fields(
+        problem_data: dict[str, Any], config: dict[str, Any]
+    ) -> None:
+        """
+        Null the signature and reference solution unless students are shown them.
+
+        Every student-facing problem payload goes through this one gate. A
+        field is sent only when the handler config says it is shown, so with
+        no config ({}) both are withheld.
+
+        Args:
+            problem_data: Problem payload, changed in place
+            config: The problem's handler config (get_handler_config)
+        """
+        display = config.get("display", {})
+        feedback = config.get("feedback", {})
+        # A hidden signature's types are part of the puzzle.
+        if display.get("show_function_signature") is not True:
+            problem_data["function_signature"] = None
+        # The student UI shows the reference solution as the code to explain
+        # or refute, or mapped to the student's words in segment analysis.
+        # Otherwise it is the answer (a probeable oracle, a debug-fix fix).
+        if (
+            display.get("show_reference_code") is not True
+            and feedback.get("show_segmentation") is not True
+        ):
+            problem_data["reference_solution"] = None
 
     @staticmethod
     def get_visible_test_cases(problem: "Problem") -> "QuerySet":
@@ -121,8 +180,6 @@ class StudentService:
         Returns:
             List of problem data with ordering, categories, test cases, and handler configs
         """
-        from ..handlers import get_handler, is_registered
-
         # Get problems through the membership table to preserve order
         # Repository returns structured data with categories AND test cases (optimized)
         memberships_data = (
@@ -170,49 +227,13 @@ class StudentService:
 
                 # Enrich with handler-provided configs
                 # These configs tell the frontend how to render this problem type
-                problem_type = problem["problem_type"]
-                if is_registered(problem_type):
-                    try:
-                        handler = get_handler(problem_type)
-                        config = handler.get_problem_config(problem_obj)
-                        problem_data["display_config"] = config.get("display", {})
-                        problem_data["input_config"] = config.get("input", {})
-                        problem_data["hints_config"] = config.get("hints", {})
-                        problem_data["feedback_config"] = config.get("feedback", {})
-                        problem_data["probe_config"] = config.get("probe", {})
-                        # A hidden signature must not reach the student via
-                        # this problem-set payload (its types are part of the
-                        # puzzle). GET /api/problems/<slug>/ still exposes it.
-                        display = problem_data["display_config"]
-                        if display.get("show_function_signature") is False:
-                            problem_data["function_signature"] = None
-                        # Send the reference solution only when the student UI
-                        # shows it: as the code to explain, or mapped to the
-                        # student's words in segment analysis. Otherwise it is
-                        # the answer (a probeable oracle, a debug-fix fix).
-                        feedback = problem_data["feedback_config"]
-                        if (
-                            display.get("show_reference_code") is False
-                            and feedback.get("show_segmentation") is not True
-                        ):
-                            problem_data["reference_solution"] = None
-                    except Exception as e:
-                        logger.warning(
-                            f"Failed to get handler config for {problem_type}: {e}"
-                        )
-                        # Provide empty configs as fallback
-                        problem_data["display_config"] = {}
-                        problem_data["input_config"] = {}
-                        problem_data["hints_config"] = {}
-                        problem_data["feedback_config"] = {}
-                        problem_data["probe_config"] = {}
-                else:
-                    # Unknown type - provide empty configs
-                    problem_data["display_config"] = {}
-                    problem_data["input_config"] = {}
-                    problem_data["hints_config"] = {}
-                    problem_data["feedback_config"] = {}
-                    problem_data["probe_config"] = {}
+                config = StudentService.get_handler_config(problem_obj)
+                problem_data["display_config"] = config.get("display", {})
+                problem_data["input_config"] = config.get("input", {})
+                problem_data["hints_config"] = config.get("hints", {})
+                problem_data["feedback_config"] = config.get("feedback", {})
+                problem_data["probe_config"] = config.get("probe", {})
+                StudentService.withhold_hidden_fields(problem_data, config)
 
                 problems_data.append(problem_data)
 

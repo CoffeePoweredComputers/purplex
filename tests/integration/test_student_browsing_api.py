@@ -89,8 +89,10 @@ def category_list_url():
 # ---------------------------------------------------------------------------
 @pytest.fixture
 def active_problem(db):
-    """An active EiPL problem visible to students."""
-    return EiplProblemFactory(is_active=True)
+    """An active EiPL problem visible to students (it is in a public set)."""
+    problem = EiplProblemFactory(is_active=True)
+    ProblemSetMembershipFactory(problem=problem)
+    return problem
 
 
 @pytest.fixture
@@ -165,6 +167,7 @@ class TestProblemDetail:
 
     def test_visible_test_cases_included(self, authenticated_client):
         problem = EiplProblemFactory(is_active=True)
+        ProblemSetMembershipFactory(problem=problem)
         TestCaseFactory(problem=problem, is_hidden=False)
         TestCaseFactory(problem=problem, is_hidden=True)
         resp = authenticated_client.get(problem_detail_url(problem.slug))
