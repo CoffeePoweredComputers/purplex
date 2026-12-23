@@ -4,7 +4,7 @@
  * Problem set e2e-probeable (seed_e2e_data._seed_probeable_workflows):
  *   p=2 e2e-probeable-locked  clamp(n: int) -> max(0, min(n, 10)), explore mode
  *   p=3 e2e-probeable-errors  recip(x: int) -> 10 // x, block mode, 3 probes
- *   p=4 e2e-probeable-hidden  recip(x) with the signature hidden, explore mode
+ *   p=4 e2e-probeable-hidden  recip(x: int), explore mode; stored the retired "hide the signature" option
  *   p=7 e2e-probeable-list    tag(items: list[str], prefix: str), explore mode
  *
  * Probe budgets and history live in Redis per (problem, user) with no reset,
@@ -298,43 +298,32 @@ test.describe('A Probing the oracle', () => {
     await expect(page.locator(probe.historyButton)).toHaveText('History (16)');
   });
 
-  test('A10 hidden signature hides types and sanitises oracle errors', async ({ page }) => {
+  test('A10 a problem that stored the retired hidden setting shows its types', async ({ page }) => {
     const user = await openAsFreshStudent(page, 'a10-hidden', 4, 'recip');
 
-    // Parameter names are not secret: the empty call line still shows them
     const line = page.locator(probe.argsLine);
-    expect(await readArgsPlaceholder(page)).toBe('x');
+    expect(await readArgsPlaceholder(page)).toBe('x: int');
     await expect(line).toHaveAttribute('aria-label', 'Arguments for recip');
 
-    // The types never reach the browser: the problem payload the page loads
-    // carries no signature, untyped parameters and no oracle source.
+    // The payload carries the whole signature, and still no oracle source
     const { status, data } = await apiAsUser(page, user, 'GET', '/api/problem-sets/e2e-probeable/');
     expect(status).toBe(200);
-    const hidden = data.problems.find((p: { slug: string }) => p.slug === 'e2e-probeable-hidden');
-    expect(hidden.function_signature).toBeNull();
-    expect(hidden.probe_config.function_signature).toBeNull();
-    expect(hidden.probe_config.parameters).toEqual([{ name: 'x', type: '' }]);
-    expect(hidden.reference_solution).toBeNull();
+    const stored = data.problems.find((p: { slug: string }) => p.slug === 'e2e-probeable-hidden');
+    expect(stored.function_signature).toBe('def recip(x: int) -> int');
+    expect(stored.probe_config.function_signature).toBe('def recip(x: int) -> int');
+    expect(stored.probe_config.parameters).toEqual([{ name: 'x', type: 'int' }]);
+    expect(stored.reference_solution).toBeNull();
     await expect(page.locator(probe.badge)).toHaveText('· ∞');
 
-    // Without the types the browser cannot pre-check 'abc', so only the backend
-    // can reject it: a 400 (not charged) whose generic message reaches the UI
-    const error = page.locator(probe.error);
+    // With the type known, the browser refuses 'abc' itself
     await fillProbeArgs(page, 'abc');
-    await expect(page.locator(probe.fieldError('x'))).toHaveCount(0);
-    const rejectedPromise = page.waitForResponse((resp) => isProbePost(resp.request()));
-    await page.locator(probe.button).click();
-    const rejected = await rejectedPromise;
-    expect(rejected.status()).toBe(400);
-    await expect(error).toHaveText("That value is not valid for parameter 'x'");
-    await expect(error).not.toContainText('int');
-    await expect(page.locator(probe.historyButton)).toHaveCount(0);
-    await expect(page.locator(probe.badge)).toHaveText('· ∞');
+    await expectArgError(page, 'x', 'x: Must be a whole number (e.g. 5)');
+    await expect(page.locator(probe.button)).toBeDisabled();
 
+    const error = page.locator(probe.error);
     const failed = await probeWith(page, '0');
     expect(failed.success).toBe(false);
-    await expect(error).toHaveText('These inputs could not be evaluated. Try different values.');
-    await expect(error).not.toContainText('division');
+    await expect(error).toHaveText(/^(integer division or modulo|division) by zero$/);
     await expect(page.locator(probe.result)).toHaveText('?');
     await expect(page.locator(probe.historyButton)).toHaveCount(0);
 
@@ -346,7 +335,7 @@ test.describe('A Probing the oracle', () => {
     await expect(page.locator(probe.historyButton)).toHaveText('History (1)');
   });
 
-  test('A11 visible-signature oracle error is shown and not charged', async ({ page }) => {
+  test('A11 oracle error is shown and not charged', async ({ page }) => {
     await openAsFreshStudent(page, 'a11-oracle-error', 3, 'recip');
 
     const badge = page.locator(probe.badge);

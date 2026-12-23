@@ -104,7 +104,6 @@ class StudentService:
         """
         display = config.get("display", {})
         feedback = config.get("feedback", {})
-        # A hidden signature's types are part of the puzzle.
         if display.get("show_function_signature") is not True:
             problem_data["function_signature"] = None
         # The student UI shows the reference solution as the code to explain

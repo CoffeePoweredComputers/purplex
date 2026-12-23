@@ -356,7 +356,6 @@ def run_code_submission(
     *,
     language: str = DEFAULT_LANGUAGE,
     signature: str | None = None,
-    reveal_signature: bool = True,
 ) -> dict[str, Any]:
     """Charge one submission and run it against its test cases.
 
@@ -367,8 +366,7 @@ def run_code_submission(
     ``language`` and ``signature`` are the problem's programming language and
     canonical signature; a compiled language needs the signature. A compile
     error comes back as a run where every test failed with the compiler
-    message as its error; with ``reveal_signature`` False (the problem hides its
-    signature from students) that message does not state the signature.
+    message as its error.
 
     Raises:
         ExecutionRateLimitedError: the user is over the limit; nothing ran.
@@ -388,7 +386,6 @@ def run_code_submission(
                 enforce_rate_limit=False,
                 language=language,
                 signature=signature,
-                reveal_signature=reveal_signature,
             )
         )
 
@@ -448,8 +445,6 @@ def test_variation_helper(
                 enforce_rate_limit=False,
                 language=problem.programming_language,
                 signature=problem.function_signature,
-                # Only Probeable problems can hide it.
-                reveal_signature=getattr(problem, "show_function_signature", True),
             )
         )
 
@@ -1822,7 +1817,6 @@ def execute_probeable_code_pipeline(
             user_id,
             language=problem.programming_language,
             signature=problem.function_signature,
-            reveal_signature=problem.show_function_signature,
         )
 
         publish_progress(

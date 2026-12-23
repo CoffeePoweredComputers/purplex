@@ -250,17 +250,10 @@ class ProbeStatusView(APIView):
         )
 
         # Add function info
-        show_signature = getattr(problem, "show_function_signature", True)
-
-        if show_signature:
-            probe_status["function_signature"] = problem.function_signature
-            probe_status["parameters"] = parse_function_signature(
-                problem.function_signature
-            )
-        else:
-            probe_status["function_signature"] = None
-            probe_status["parameters"] = []
-
+        probe_status["function_signature"] = problem.function_signature
+        probe_status["parameters"] = parse_function_signature(
+            problem.function_signature
+        )
         probe_status["function_name"] = problem.function_name
 
         return Response(probe_status, status=status.HTTP_200_OK)

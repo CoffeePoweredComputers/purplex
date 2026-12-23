@@ -865,7 +865,6 @@ class TestAdminProbeableSpecProblemSerializerValidation:
             "reference_solution": "def mystery(x):\n    return x * 2",
             "function_signature": "def mystery(x: int) -> int",
             "function_name": "mystery",
-            "show_function_signature": False,
             "probe_mode": "cooldown",
             "max_probes": 15,
             "cooldown_attempts": 5,
@@ -968,7 +967,6 @@ class TestAdminProbeableSpecProblemSerializerValidation:
             "max_probes": 15,
             "cooldown_attempts": 5,
             "cooldown_refill": 3,
-            "show_function_signature": False,
             "difficulty": "advanced",
         }
         serializer = AdminProbeableSpecProblemSerializer(data=data)

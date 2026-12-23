@@ -21,7 +21,6 @@ from django.test import override_settings
 
 from purplex.problems_app.handlers import get_handler, get_registered_types
 from purplex.problems_app.languages import LANGUAGES, C, RunMode, c, get_language
-from purplex.problems_app.languages.base import HIDDEN_SIGNATURE_MISMATCH
 from purplex.problems_app.languages.literals import LiteralError
 from purplex.problems_app.services import docker_execution_service as des
 from purplex.problems_app.services import test_grading
@@ -397,20 +396,6 @@ class TestExplainCompileError:
             "solution.c:1:6: error: conflicting types for ‘mystery’; have "
             "‘long int(int)’\n"
             "previous declaration of ‘mystery’ with type ‘int(int)’"
-        )
-
-    def test_hidden_signature_is_not_stated(self):
-        """The student's own declaration stays; what main.c declares does not."""
-        explained = C.explain_compile_error(
-            WRONG_SIGNATURE, SIG, reveal_signature=False
-        )
-        assert explained.startswith(HIDDEN_SIGNATURE_MISMATCH + "\n")
-        assert "followed by its length" in explained
-        assert "have ‘long int(int)’" in explained
-        assert "int mystery(int n)" not in explained
-        assert "‘int(int)’" not in explained
-        assert C.explain_compile_error(UNDEFINED, SIG, reveal_signature=False) == (
-            "Your code must define the function mystery"
         )
 
     def test_main_defined(self):
