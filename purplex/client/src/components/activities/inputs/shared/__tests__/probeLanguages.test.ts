@@ -262,6 +262,7 @@ describe('RefuteInput', () => {
     expect(wrapper.find('#param-xs').attributes('placeholder')).toBe('int[]')
     expect(wrapper.find('.attempt-call').text()).toBe('f({1, 2}, false)')
     expect(wrapper.find('.attempt-result').text()).toBe('{1, 2}')
+    expect(wrapper.find('.submit-button').text()).toBe('Submit f({1, 2}, false) as counterexample')
     await wrapper.find('.submit-button').trigger('click')
     expect(wrapper.emitted('update:modelValue')?.slice(-1)).toEqual([['{"xs":[1,2],"ok":false}']])
     expect(wrapper.emitted('submit')).toHaveLength(1)
@@ -274,6 +275,12 @@ describe('RefuteInput', () => {
     expect(wrapper.find('#param-xs').attributes('placeholder')).toBe('list[int]')
     expect(wrapper.find('.attempt-call').text()).toBe('f(xs=[1,2], ok=True)')
     expect(wrapper.find('.attempt-result').text()).toBe('None')
+  })
+
+  it('names the Python counterexample on the submit button', async () => {
+    vi.mocked(axios.post).mockResolvedValue({ data: { success: true, result: 0, claim_disproven: true } })
+    const wrapper = await attempt(refute(undefined, PARAMS), { xs: '[]', ok: 'True' })
+    expect(wrapper.find('.submit-button').text()).toBe('Submit f(xs=[], ok=True) as counterexample')
   })
 
   it.each([

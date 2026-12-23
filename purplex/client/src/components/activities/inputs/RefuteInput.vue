@@ -118,7 +118,7 @@
       @click="submitCounterexample"
     >
       <span v-if="!disabled">
-        {{ $t('problems.refute.submitCounterexample', { call: formatCall(counterexample!) }) }}
+        {{ $t('problems.refute.submitCounterexample', { call: formatCall(counterexample!.input) }) }}
       </span>
       <div
         v-else
