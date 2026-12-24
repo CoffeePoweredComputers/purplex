@@ -254,7 +254,7 @@ The `get_problem_config()` method returns configuration for the frontend:
         'show_variations': bool,       # Show code variations (EiPL, ProbeableSpec)
         'show_segmentation': bool,     # Show segmentation section
         'show_test_results': bool,     # Show test execution results
-        'show_correct_answer': bool,   # Show correct answer (MCQ)
+        'show_correct_answer': bool,   # Show correct answer (MCQ; set per problem set)
         'show_probe_history': bool,    # Show past probe queries (probeable types)
         'show_execution_result': bool, # Show execution result (Refute)
     }
@@ -325,9 +325,9 @@ from purplex.problems_app.handlers import (
 
 - Multiple choice questions
 - No code execution required
-- Binary correctness (correct/incorrect)
+- Correct only on an exact match; several correct options give partial scores
 - No hint support
-- Shows correct answer after submission
+- Shows correct answer after submission, unless the problem set turns it off (`reveal_mcq_answers`)
 - **Sync processing** (no Celery)
 
 ### PromptHandler (`prompt`)

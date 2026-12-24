@@ -96,7 +96,7 @@ class ProgressRepository(BaseRepository):
 
         return list(
             UserProgress.objects.filter(**filters)
-            .select_related("problem", "course")
+            .select_related("problem", "problem_set", "course")
             .order_by("-last_attempt")
         )
 

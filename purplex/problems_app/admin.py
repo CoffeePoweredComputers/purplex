@@ -474,7 +474,16 @@ class ProblemSetAdmin(admin.ModelAdmin):
     fieldsets = (
         (
             "Basic Information",
-            {"fields": ("title", "slug", "description", "icon", "is_public")},
+            {
+                "fields": (
+                    "title",
+                    "slug",
+                    "description",
+                    "icon",
+                    "is_public",
+                    "reveal_mcq_answers",
+                )
+            },
         ),
         (
             "Metadata",
