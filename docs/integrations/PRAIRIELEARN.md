@@ -260,14 +260,14 @@ What each function does:
   a little under 57. (With a `weight` other than 1 PrairieLearn's own
   weighted average can still round a badge down by one.)
 
-The example course (`integrations/prairielearn/example-course/`) has a second
-homework with one question and `"singleVariant": true`, whose question stays
-open after a graded submission (see [After the reload](#after-the-reload)),
-and a first with four questions: a Debug-fix problem three ways
+The example course (`integrations/prairielearn/example-course/`) has one
+homework with five questions: a Debug-fix problem four ways
 (`purplex-debug-fix` with the default auto-grade, `purplex-debug-fix-manual`
 with `auto-grade="false"`, `purplex-debug-fix-full` with
-`auto-grade-on="full"`; one embed, a `question` label each) and an EiPL
-problem (`purplex-eipl`, which asks for AI consent), self-enrolment on, and
+`auto-grade-on="full"`, `purplex-debug-fix-one-variant` with
+`"singleVariant": true` in its `info.json`, which stays open after a graded
+submission, see [After the reload](#after-the-reload); one embed, a
+`question` label each) and an EiPL problem (`purplex-eipl`, which asks for AI consent), self-enrolment on, and
 `questionsReceiveUserData` for development mode. Its questions name the
 embeds `example-debug-fix` and `example-eipl`; replace them with your own
 public ids.
@@ -301,7 +301,8 @@ On by default. What `pl-purplex.js` does with `auto-grade` on:
   variant); a token for the Purplex submission the page was rendered with
   is never submitted again. PrairieLearn's homework default (one graded
   submission per variant) closes the variant after the first; set
-  `"singleVariant": true` on the assessment to let students keep submitting.
+  `"singleVariant": true` in the question's `info.json` to let students keep
+  submitting.
 - **`auto-grade-on="full"`**: only a score of exactly 1.0 is submitted. A
   lower score is written into the hidden input and the buttons come back
   with "Purplex result received: N%. Press Save & Grade to record this
@@ -675,8 +676,8 @@ it, and record the result on #227 / #228:
   click; fallbacks: a cancelled submit and a missing Save & Grade button
   bring live buttons back with "Press Save & Grade to record your score."
   and submit nothing; another answer input in the form stops auto-grade;
-  the instructor preview auto-grades. After an auto-grade in the
-  one-variant homework: the saving message, the restored answer and result,
+  the instructor preview auto-grades. After an auto-grade on the
+  one-variant question: the saving message, the restored answer and result,
   "Saved to PrairieLearn", a frame that fits, no scroll on a plain visit.
   EiPL asks for AI consent. Negative: a
   score message posted from the page console is ignored; one posted from

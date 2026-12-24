@@ -14,8 +14,8 @@
  *
  * The example questions: purplex-debug-fix (auto-grade, the default),
  * purplex-debug-fix-manual (auto-grade="false"), purplex-debug-fix-full
- * (auto-grade-on="full"), all on the embed example-debug-fix, and
- * purplex-eipl.
+ * (auto-grade-on="full"), purplex-debug-fix-one-variant (singleVariant), all
+ * on the embed example-debug-fix, and purplex-eipl.
  *
  * Each test signs in to PrairieLearn as a new student (development-mode
  * login), so it gets its own assessment instance, variants and Purplex
@@ -38,8 +38,8 @@ const LAUNCH_WAIT = 20_000;
 
 const AUTO = 'Fix the function (Purplex Debug-fix)';
 const MANUAL = 'Fix the function, Save & Grade by hand (Purplex Debug-fix)';
-// The assessment whose questions stay open after a graded submission.
-const ONE_VARIANT = 'Keep submitting to one Purplex problem';
+// singleVariant: the question stays open after a graded submission.
+const ONE_VARIANT = 'Fix the function, keep submitting (Purplex Debug-fix)';
 const FULL_ONLY = 'Fix the function, full score only (Purplex Debug-fix)';
 
 // Passes one of the problem's two tests (n=1), so Purplex scores it 50%.
@@ -81,18 +81,14 @@ function titled(title: string): RegExp {
 }
 
 /** A new student, signed in, on the question titled `title`. */
-async function openQuestion(
-  browser: Browser,
-  title: string,
-  assessment = 'Purplex problems',
-) {
+async function openQuestion(browser: Browser, title: string) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const uid = uniqueUid();
   await signIn(page, uid);
   // Self-enrolment is on in the example course instance.
   await page.goto(`${PL}${courseInstancePath}/assessments`);
-  await page.getByRole('link', { name: assessment }).click();
+  await page.getByRole('link', { name: 'Purplex problems' }).click();
   await page.getByRole('link', { name: titled(title) }).click();
   await expect(page.locator('.pl-purplex')).toBeVisible();
   return { context, page, uid };
@@ -303,7 +299,7 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
   }) => {
     // Two gradings and three page loads.
     test.slow();
-    const { context, page } = await openQuestion(browser, AUTO, ONE_VARIANT);
+    const { context, page } = await openQuestion(browser, ONE_VARIANT);
     await launched(page);
     await submitInFrame(page, HALF_SUM_TO_N);
 
