@@ -735,7 +735,8 @@ export interface SubmissionHistoryItem {
       total_tests: number;
       hidden_tests?: { passed: number; total: number } | null;
       test_results: Array<{
-        test_case_id: number;
+        /** Null when the test was deleted after the submission */
+        test_case_id: number | null;
         passed: boolean;
         expected: string;
         actual: string;
@@ -745,7 +746,8 @@ export interface SubmissionHistoryItem {
     }>;
     hidden_tests?: { passed: number; total: number } | null;
     test_results: Array<{
-      test_case_id: number;
+      /** Null when the test was deleted after the submission */
+      test_case_id: number | null;
       passed: boolean;
       expected: string;
       actual: string;

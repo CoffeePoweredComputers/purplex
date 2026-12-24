@@ -169,7 +169,7 @@ class TestDebugFixExtractTestResults:
         """Should extract test results from code variations."""
         # Mock test execution
         test_exec = MagicMock()
-        test_exec.test_case.is_hidden = False
+        test_exec.hidden_from_students = False
         test_exec.passed = True
         test_exec.input_values = [1, 2]
         test_exec.expected_output = "3"
@@ -229,7 +229,7 @@ class TestDebugFixExtractTestResults:
     def test_extract_test_results_duplicate_keys(self, handler):
         """Should include both 'test_results' and 'results' keys for frontend compat."""
         test_exec = MagicMock()
-        test_exec.test_case.is_hidden = False
+        test_exec.hidden_from_students = False
         test_exec.passed = True
         test_exec.input_values = [1]
         test_exec.expected_output = "1"

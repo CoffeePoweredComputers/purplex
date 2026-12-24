@@ -637,18 +637,45 @@ class AdminProblemService:
         return ProblemCategoryRepository.get_categories_by_ids(category_ids)
 
     @staticmethod
-    def create_test_case(problem: "Problem", test_case_data: dict) -> "TestCase":
-        """
-        Create a test case for a problem.
+    def validate_test_case_ids(problem: "Problem", test_cases: list[dict]) -> list[str]:
+        """Check that the ids in a payload name this problem's test cases, once each.
 
         Args:
-            problem: Problem instance
-            test_case_data: Test case data
+            problem: The problem being updated.
+            test_cases: Its test cases as sent; a new one has no ``id``.
 
         Returns:
-            Created TestCase instance
+            Error messages; empty when the ids are valid.
         """
-        return TestCaseRepository.create(problem=problem, **test_case_data)
+        known = {tc.id for tc in TestCaseRepository.get_problem_test_cases(problem)}
+        errors = []
+        seen = set()
+        for number, test_case in enumerate(test_cases, start=1):
+            test_case_id = test_case.get("id")
+            if test_case_id is None:
+                continue
+            if test_case_id not in known:
+                errors.append(
+                    f"Test {number}: this problem has no test case with id "
+                    f"{test_case_id}. It may have been deleted; reload the problem."
+                )
+            elif test_case_id in seen:
+                errors.append(f"Test {number}: test case {test_case_id} is sent twice.")
+            seen.add(test_case_id)
+        return errors
+
+    @staticmethod
+    def save_test_cases(problem: "Problem", test_cases: list[dict]) -> None:
+        """Make ``test_cases``, in this order, the test cases of ``problem``.
+
+        Stored ones are updated in place, so past results keep their test. Call
+        it in a transaction.
+
+        Args:
+            problem: The problem being saved.
+            test_cases: Validated data; ``id`` names a stored test case.
+        """
+        TestCaseRepository.save_problem_test_cases(problem, test_cases)
 
     @staticmethod
     def create_course(validated_data: dict) -> "Course":

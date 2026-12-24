@@ -167,7 +167,7 @@ class TestProbeableCodeExtractTestResults:
     def test_extract_test_results_with_data(self, handler):
         """Should extract test results from code variations."""
         test_exec = MagicMock()
-        test_exec.test_case.is_hidden = False
+        test_exec.hidden_from_students = False
         test_exec.passed = True
         test_exec.input_values = [5]
         test_exec.expected_output = "10"
@@ -221,7 +221,7 @@ class TestProbeableCodeExtractTestResults:
     def test_extract_test_results_duplicate_keys(self, handler):
         """Should include both 'test_results' and 'results' keys."""
         test_exec = MagicMock()
-        test_exec.test_case.is_hidden = False
+        test_exec.hidden_from_students = False
         test_exec.passed = True
         test_exec.input_values = [1]
         test_exec.expected_output = "1"
@@ -257,7 +257,7 @@ class TestProbeableCodeExtractTestResults:
         test_execs = []
         for passed in (True, False, True):
             test_exec = MagicMock()
-            test_exec.test_case.is_hidden = False
+            test_exec.hidden_from_students = False
             test_exec.passed = passed
             test_exec.input_values = [1]
             test_exec.expected_output = "1"

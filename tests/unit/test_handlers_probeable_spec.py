@@ -267,7 +267,7 @@ def _variations_with(test_execs, tests_passed, tests_total):
 
 def _test_exec(passed, value=1):
     test_exec = MagicMock()
-    test_exec.test_case.is_hidden = False
+    test_exec.hidden_from_students = False
     test_exec.passed = passed
     test_exec.input_values = [value]
     test_exec.expected_output = str(value)

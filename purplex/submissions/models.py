@@ -7,6 +7,8 @@ import uuid
 
 from django.contrib.auth.models import User
 from django.db import models
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 
 from purplex.problems_app.languages import DEFAULT_LANGUAGE
 
@@ -193,7 +195,27 @@ class TestExecution(models.Model):
     submission = models.ForeignKey(
         Submission, on_delete=models.CASCADE, related_name="test_executions"
     )
-    test_case = models.ForeignKey("problems_app.TestCase", on_delete=models.CASCADE)
+    # Null once the author deleted the test: the result keeps its own copy of
+    # the values it was run with.
+    test_case = models.ForeignKey(
+        "problems_app.TestCase", on_delete=models.SET_NULL, null=True, blank=True
+    )
+    is_hidden = models.BooleanField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The test was hidden from students when it ran, or when it was "
+            "deleted. Null: not recorded. Read hidden_from_students instead"
+        ),
+    )
+    # db_default keeps inserts that omit the column (older workers mid-deploy) valid.
+    test_description = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="The test's description when it ran",
+    )
 
     # Link to specific code variation (for EiPL submissions with multiple variations)
     code_variation = models.ForeignKey(
@@ -249,6 +271,31 @@ class TestExecution(models.Model):
 
     def __str__(self):
         return f"Test {self.execution_order} for submission {self.submission.submission_id}: {'✓' if self.passed else '✗'}"
+
+    @property
+    def hidden_from_students(self) -> bool:
+        """Whether students must not see this result, now or ever.
+
+        True when the test was hidden when it ran, is hidden now, or was hidden
+        when it was deleted. A deleted test whose flag was never recorded counts
+        as hidden.
+        """
+        if self.test_case is None:
+            return self.is_hidden is not False
+        return bool(self.is_hidden) or self.test_case.is_hidden
+
+
+@receiver(pre_delete, sender="problems_app.TestCase")
+def keep_results_of_deleted_test_hidden(sender, instance, using, **kwargs):
+    """Record on its results that a test was hidden, before it is gone.
+
+    A signal, so that every way to delete a test is covered (the Django admin
+    too). Its results may have been made while the test was still visible.
+    """
+    if instance.is_hidden:
+        TestExecution.objects.using(using).filter(test_case=instance).update(
+            is_hidden=True
+        )
 
 
 class HintActivation(models.Model):

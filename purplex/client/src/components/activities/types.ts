@@ -217,7 +217,7 @@ export interface TestResultEntry {
  * Test result display data.
  */
 export interface TestResultDisplay {
-  test_case_id?: number
+  test_case_id?: number | null
   passed: boolean
   expected: string
   actual: string

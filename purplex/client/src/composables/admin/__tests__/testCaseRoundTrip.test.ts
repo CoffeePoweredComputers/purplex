@@ -1,7 +1,7 @@
 /**
  * Loading a problem in the editor and saving it unchanged must send its test
- * cases as they are stored: the server replaces the stored ones with them, so a
- * field missing from the payload is lost (#322).
+ * cases as they are stored: with every field (#322) and with their id, by which
+ * the server finds the stored one (#327).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import axios from 'axios'
@@ -28,8 +28,6 @@ const STORED: TestCaseDisplay[] = [
   { id: 13, inputs: [0, '5'], expected_output: [0], description: 'sample', is_hidden: false, is_sample: true, order: 2 },
   { id: 14, inputs: [7, 'True'], expected_output: [7], description: '', is_hidden: true, is_sample: true, order: 3 },
 ]
-// The row's id is not sent: the server creates the rows anew.
-const EXPECTED = STORED.map(({ id: _id, ...fields }) => fields)
 
 function storedProblem(problemType: string, language: string): ProblemDetailed {
   return {
@@ -78,8 +76,8 @@ describe('test cases of a problem saved unchanged', () => {
       await editor.saveProblem()
 
       expect(updateProblem).toHaveBeenCalledTimes(2)
-      expect(updateProblem.mock.calls[0][1].test_cases).toEqual(EXPECTED)
-      expect(updateProblem.mock.calls[1][1].test_cases).toEqual(EXPECTED)
+      expect(updateProblem.mock.calls[0][1].test_cases).toEqual(STORED)
+      expect(updateProblem.mock.calls[1][1].test_cases).toEqual(STORED)
     })
 
     it.each(LANGUAGES)('are sent as stored without an injected API (%s)', async (language) => {
@@ -94,7 +92,7 @@ describe('test cases of a problem saved unchanged', () => {
       await editor.saveProblem()
 
       const saved = vi.mocked(axios.put).mock.calls.find(([url]) => !url.includes('hints'))
-      expect((saved?.[1] as ProblemDetailed).test_cases).toEqual(EXPECTED)
+      expect((saved?.[1] as ProblemDetailed).test_cases).toEqual(STORED)
     })
   })
 

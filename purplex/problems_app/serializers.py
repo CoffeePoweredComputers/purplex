@@ -128,6 +128,27 @@ class TestCaseSerializer(serializers.ModelSerializer):
         ]
 
 
+class SavedTestCaseSerializer(TestCaseSerializer):
+    """A test case saved with its problem: ``id`` names the stored one.
+
+    A test case without an id, or with a null one, is new.
+    """
+
+    id = serializers.IntegerField(required=False, allow_null=True)
+
+
+class TestCasesMixin:
+    """Checks which stored test cases a problem's payload refers to."""
+
+    def validate_test_cases(self, value):
+        """On update, each ``id`` must be one of this problem's test cases."""
+        if self.instance is not None:
+            errors = AdminProblemService.validate_test_case_ids(self.instance, value)
+            if errors:
+                raise serializers.ValidationError(errors)
+        return value
+
+
 class ProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
     """
     Base serializer for SpecProblem types (EiPL, Prompt).
@@ -432,7 +453,9 @@ class ProbeableCodeProblemSerializer(
         ]
 
 
-class AdminProbeableCodeProblemSerializer(ProbeableCodeProblemSerializer):
+class AdminProbeableCodeProblemSerializer(
+    TestCasesMixin, ProbeableCodeProblemSerializer
+):
     """Admin serializer for Probeable Code problems with full CRUD support."""
 
     category_ids = serializers.ListField(
@@ -441,7 +464,7 @@ class AdminProbeableCodeProblemSerializer(ProbeableCodeProblemSerializer):
         required=False,
         allow_empty=True,
     )
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
 
     class Meta(ProbeableCodeProblemSerializer.Meta):
         read_only_fields = ["slug", "created_at", "updated_at"]
@@ -464,10 +487,7 @@ class AdminProbeableCodeProblemSerializer(ProbeableCodeProblemSerializer):
                 )
                 problem.categories.set(categories)
 
-            # Create test cases
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                TestCase.objects.create(problem=problem, **test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -491,10 +511,7 @@ class AdminProbeableCodeProblemSerializer(ProbeableCodeProblemSerializer):
                 instance.categories.set(categories)
 
             if test_cases_data is not None:
-                instance.test_cases.all().delete()
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    TestCase.objects.create(problem=instance, **test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 
@@ -742,7 +759,7 @@ class AdminRefuteProblemSerializer(RefuteProblemSerializer):
 
 
 class AdminPromptProblemSerializer(
-    ProgrammingLanguageMixin, serializers.ModelSerializer
+    TestCasesMixin, ProgrammingLanguageMixin, serializers.ModelSerializer
 ):
     """Admin serializer for Prompt problems with full CRUD support."""
 
@@ -753,7 +770,7 @@ class AdminPromptProblemSerializer(
         required=False,
         allow_empty=True,
     )
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
     display_mode = serializers.ChoiceField(
         choices=PromptProblem.DISPLAY_MODE_CHOICES,
         default="image",
@@ -896,9 +913,7 @@ class AdminPromptProblemSerializer(
                 )
                 problem.categories.set(categories)
 
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                TestCase.objects.create(problem=problem, **test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -922,16 +937,13 @@ class AdminPromptProblemSerializer(
                 instance.categories.set(categories)
 
             if test_cases_data is not None:
-                instance.test_cases.all().delete()
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    TestCase.objects.create(problem=instance, **test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 
 
 class AdminDebugFixProblemSerializer(
-    ProgrammingLanguageMixin, serializers.ModelSerializer
+    TestCasesMixin, ProgrammingLanguageMixin, serializers.ModelSerializer
 ):
     """Admin serializer for Debug Fix problems with full CRUD support."""
 
@@ -942,7 +954,7 @@ class AdminDebugFixProblemSerializer(
         required=False,
         allow_empty=True,
     )
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
 
     class Meta:
         model = DebugFixProblem
@@ -992,9 +1004,7 @@ class AdminDebugFixProblemSerializer(
                 )
                 problem.categories.set(categories)
 
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                TestCase.objects.create(problem=problem, **test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -1018,16 +1028,16 @@ class AdminDebugFixProblemSerializer(
                 instance.categories.set(categories)
 
             if test_cases_data is not None:
-                instance.test_cases.all().delete()
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    TestCase.objects.create(problem=instance, **test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 
 
 class AdminProbeableSpecProblemSerializer(
-    ProbeSettingsMixin, ProgrammingLanguageMixin, serializers.ModelSerializer
+    TestCasesMixin,
+    ProbeSettingsMixin,
+    ProgrammingLanguageMixin,
+    serializers.ModelSerializer,
 ):
     """Admin serializer for Probeable Spec problems with full CRUD support."""
 
@@ -1038,7 +1048,7 @@ class AdminProbeableSpecProblemSerializer(
         required=False,
         allow_empty=True,
     )
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
 
     class Meta:
         model = ProbeableSpecProblem
@@ -1093,9 +1103,7 @@ class AdminProbeableSpecProblemSerializer(
                 )
                 problem.categories.set(categories)
 
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                TestCase.objects.create(problem=problem, **test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -1119,10 +1127,7 @@ class AdminProbeableSpecProblemSerializer(
                 instance.categories.set(categories)
 
             if test_cases_data is not None:
-                instance.test_cases.all().delete()
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    TestCase.objects.create(problem=instance, **test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 
@@ -1352,7 +1357,7 @@ class AdminProblemSetSerializer(serializers.ModelSerializer):
 
 
 # Admin-specific serializers with more control
-class AdminProblemSerializer(ProblemSerializer):
+class AdminProblemSerializer(TestCasesMixin, ProblemSerializer):
     """Enhanced serializer for admin problem operations with test case handling"""
 
     # Read-only fields
@@ -1372,7 +1377,7 @@ class AdminProblemSerializer(ProblemSerializer):
     )
 
     # Test cases handling
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
 
     class Meta(ProblemSerializer.Meta):
         read_only_fields = ["created_at", "updated_at"]
@@ -1506,10 +1511,7 @@ class AdminProblemSerializer(ProblemSerializer):
                 categories = AdminProblemService.get_categories_by_ids(category_ids)
                 problem.categories.set(categories)
 
-            # Create test cases using service
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                AdminProblemService.create_test_case(problem, test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -1573,13 +1575,7 @@ class AdminProblemSerializer(ProblemSerializer):
 
             # Update test cases if provided
             if test_cases_data is not None:
-                # Delete existing test cases
-                instance.test_cases.all().delete()
-
-                # Create new test cases using service
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    AdminProblemService.create_test_case(instance, test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 

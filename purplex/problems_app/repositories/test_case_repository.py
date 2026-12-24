@@ -2,6 +2,7 @@
 Repository for TestCase model data access.
 """
 
+from collections.abc import Iterable
 from typing import Any
 
 from purplex.problems_app.models import Problem, TestCase
@@ -146,6 +147,66 @@ class TestCaseRepository(BaseRepository):
             for tc in test_cases
         ]
         return list(TestCase.objects.bulk_create(test_case_objects))
+
+    @classmethod
+    def save_problem_test_cases(
+        cls, problem: Problem, test_cases: list[dict[str, Any]]
+    ) -> None:
+        """
+        Make the given test cases, in this order, the problem's test cases.
+
+        A stored test case named by ``id`` is updated in place and keeps the
+        fields left out; an entry without a known ``id`` is created; stored test
+        cases that are not named are deleted. Call it in a transaction.
+
+        Args:
+            problem: The problem whose test cases to save
+            test_cases: Dicts with test case fields and, for a stored one, ``id``
+        """
+        # The lock waits for grading that refers to these tests (see
+        # keep_test_cases_by_ids), so that its results are seen by the delete.
+        locked = TestCase.objects.filter(problem=problem).order_by("id")
+        stored = {tc.id: tc for tc in locked.select_for_update()}
+        kept, new, sent_fields = [], [], {"order"}
+        for order, data in enumerate(test_cases):
+            fields = {**data, "order": order}
+            test_case = stored.pop(fields.pop("id", None), None)
+            if test_case is None:
+                new.append(TestCase(problem=problem, **fields))
+                continue
+            for field, value in fields.items():
+                setattr(test_case, field, value)
+            sent_fields.update(fields)
+            kept.append(test_case)
+        TestCase.objects.filter(id__in=list(stored)).delete()
+        TestCase.objects.bulk_update(kept, sent_fields)
+        TestCase.objects.bulk_create(new)
+        # Loaded with the problem before the save.
+        getattr(problem, "_prefetched_objects_cache", {}).pop("test_cases", None)
+
+    @classmethod
+    def keep_test_cases_by_ids(cls, ids: Iterable[int]) -> dict[int, TestCase]:
+        """
+        Get test cases by ID and keep them from being deleted until the caller's
+        transaction ends; IDs that do not exist are left out.
+
+        Without the lock, a test deleted between this read and the commit fails
+        the foreign key check of the rows stored for it. FOR KEY SHARE is the lock
+        PostgreSQL takes for that check: it does not block other grading. Django
+        has no option for it, hence the SQL.
+
+        Args:
+            ids: The test case IDs
+
+        Returns:
+            Test cases by ID
+        """
+        rows = TestCase.objects.raw(
+            "SELECT * FROM problems_app_testcase WHERE id = ANY(%s) "
+            "ORDER BY id FOR KEY SHARE",
+            [list(set(ids))],
+        )
+        return {test_case.id: test_case for test_case in rows}
 
     @classmethod
     def update_test_case(cls, test_case_id: int, **kwargs) -> bool:

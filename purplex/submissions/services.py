@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 from purplex.problems_app.probe_modes import PROBEABLE_TYPES
 from purplex.problems_app.repositories.hint_repository import HintRepository
+from purplex.problems_app.repositories.test_case_repository import TestCaseRepository
 from purplex.problems_app.services import ProbeService, ProgressService
 
 from .grading_service import GradingService
@@ -199,6 +200,15 @@ class SubmissionService:
         all_test_executions = []
         variation_updates = []
 
+        # A test deleted while the code ran is missing here; its result is kept
+        # without it, and hidden, as its flag is not known. The others cannot be
+        # deleted before this transaction ends.
+        test_cases = TestCaseRepository.keep_test_cases_by_ids(
+            test_result["test_case_id"]
+            for var_data in variations_with_tests
+            for test_result in var_data["test_results"]
+        )
+
         for var_data in variations_with_tests:
             variation = var_data["variation"]
             test_results = var_data["test_results"]
@@ -208,11 +218,14 @@ class SubmissionService:
 
             for test_result in test_results:
                 is_passed = test_result["passed"]
+                test_case = test_cases.get(test_result["test_case_id"])
 
                 # Create test execution object (not saved yet)
                 test_execution = TestExecution(
                     submission=submission,
-                    test_case_id=test_result["test_case_id"],
+                    test_case=test_case,
+                    is_hidden=test_case.is_hidden if test_case else None,
+                    test_description=test_case.description if test_case else "",
                     code_variation=variation,  # Link to specific variation
                     execution_order=execution_order,
                     passed=is_passed,
@@ -445,8 +458,8 @@ class SubmissionService:
             # Add test results
             details["test_results"] = [
                 {
-                    "test_case_id": te.test_case.id,
-                    "description": te.test_case.description,
+                    "test_case_id": te.test_case_id,
+                    "description": te.test_description,
                     "passed": te.passed,
                     "inputs": te.input_values,
                     "expected": te.expected_output,
@@ -454,7 +467,7 @@ class SubmissionService:
                     "error_type": te.error_type,
                     "error_message": te.error_message,
                     "execution_time_ms": te.execution_time_ms,
-                    "is_hidden": te.test_case.is_hidden,
+                    "is_hidden": te.hidden_from_students,
                 }
                 for te in submission.test_executions.all()
             ]
@@ -494,8 +507,8 @@ class SubmissionService:
                     # Get test results for this specific variation
                     variation_test_results = [
                         {
-                            "test_case_id": te.test_case.id,
-                            "description": te.test_case.description,
+                            "test_case_id": te.test_case_id,
+                            "description": te.test_description,
                             "passed": te.passed,
                             "isSuccessful": te.passed,  # For frontend compatibility
                             "inputs": te.input_values,
@@ -507,7 +520,7 @@ class SubmissionService:
                             "error_message": te.error_message,
                             "error": te.error_message,  # For frontend compatibility
                             "execution_time_ms": te.execution_time_ms,
-                            "is_hidden": te.test_case.is_hidden,
+                            "is_hidden": te.hidden_from_students,
                         }
                         for te in cv.test_executions.all()
                     ]
