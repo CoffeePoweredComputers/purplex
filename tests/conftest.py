@@ -488,6 +488,7 @@ def _probe_key_namespace(monkeypatch, _probe_run_namespace):
         "PROBE_COUNT_PREFIX",
         "SUBMISSION_COUNT_PREFIX",
         "PROBE_HISTORY_PREFIX",
+        "PROBE_BUCKET_PREFIX",
     ):
         monkeypatch.setattr(
             probe_service,

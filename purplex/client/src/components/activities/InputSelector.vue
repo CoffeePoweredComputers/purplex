@@ -12,7 +12,7 @@
     :problem="problem"
     :disabled="disabled"
     :draft-saved="draftSaved"
-    @submit="$emit('submit')"
+    @submit="(probeReminder?: ProbeReminderOutcome) => $emit('submit', probeReminder)"
   />
   <div
     v-else
@@ -31,6 +31,7 @@
  */
 import { computed } from 'vue'
 import { getActivityInput, isActivityTypeRegistered } from './index'
+import type { ProbeReminderOutcome } from './inputs/shared/useAskFirstReminder'
 import type { ActivityProblem } from './types'
 
 interface Props {
@@ -53,7 +54,8 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
-  (e: 'submit'): void
+  /** Probeable types also say what happened with the ask-first reminder */
+  (e: 'submit', probeReminder?: ProbeReminderOutcome): void
 }>()
 
 // Computed property for v-model binding

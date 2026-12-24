@@ -475,37 +475,35 @@
         "segmentsEquals": "segmentos ="
       },
       "probeSettings": {
-        "title": "Configuración de Sondeos",
-        "sectionDescription": "Configura cómo los estudiantes pueden consultar la función oráculo para descubrir su comportamiento.",
-        "probeMode": "Modo de Sondeo",
-        "probeLimits": "Límites de Sondeo",
-        "budget": "Presupuesto",
+        "title": "Preguntas al Cliente",
+        "sectionDescription": "Una pregunta es una llamada a la función que responde la solución de referencia. Nada de esto impide enviar ni cambia la calificación.",
+        "probeMode": "Límite de preguntas",
+        "probeLimits": "Límites",
+        "budget": "Preguntas",
+        "refillSeconds": "Segundos hasta que vuelve una",
         "submissionsToRefill": "Entregas para recargar",
-        "probesPerRefill": "Sondeos por recarga",
+        "probesPerRefill": "Preguntas por recarga",
+        "reminder": "Recordar a los estudiantes que pregunten antes de enviar",
+        "reminderHint": "Enviar sin una pregunta nueva desde la última entrega pide una confirmación, salvo que no queden preguntas. El estudiante siempre puede enviar.",
         "modes": {
-          "block": {
-            "label": "Bloque",
-            "description": "El estudiante tiene un número fijo de sondeos. Una vez agotados, debe enviar sin más pruebas.",
-            "codeDescription": "El estudiante tiene un número fijo de sondeos. Una vez agotados, debe enviar el código sin más pruebas.",
-            "specDescription": "El estudiante tiene un número fijo de sondeos. Una vez agotados, debe escribir su explicación sin más pruebas."
+          "explore": {
+            "label": "Ilimitado",
+            "description": "Los estudiantes pueden hacer todas las preguntas que quieran."
+          },
+          "timed": {
+            "label": "Recarga por tiempo",
+            "description": "Las preguntas usadas vuelven de una en una, hasta el número indicado abajo."
           },
           "cooldown": {
-            "label": "Recarga",
-            "description": "Después de usar los sondeos iniciales, el estudiante puede obtener más realizando entregas.",
-            "codeDescription": "Después de usar los sondeos iniciales, el estudiante puede obtener más realizando entregas.",
-            "specDescription": "Después de usar los sondeos iniciales, el estudiante puede obtener más realizando entregas."
-          },
-          "explore": {
-            "label": "Explorar",
-            "description": "Sondeos ilimitados. El estudiante puede probar todas las entradas que quiera antes de enviar.",
-            "codeDescription": "Sondeos ilimitados. El estudiante puede probar todas las entradas que quiera antes de enviar.",
-            "specDescription": "Sondeos ilimitados. El estudiante puede probar todas las entradas que quiera antes de enviar su explicación."
+            "label": "Enviar para recargar",
+            "description": "Cuando se usan las preguntas, enviar devuelve algunas."
           }
         },
         "validation": {
-          "maxProbesMin": "Los sondeos máximos deben ser al menos 1",
-          "cooldownAttemptsMin": "Los intentos de recarga deben ser al menos 1",
-          "cooldownRefillMin": "La recarga de sondeos debe ser al menos 1"
+          "maxProbesMin": "Las preguntas deben ser al menos 1",
+          "refillSecondsRange": "Los segundos hasta que vuelve una deben estar entre {min} y {max}",
+          "cooldownAttemptsMin": "Las entregas para recargar deben ser al menos 1",
+          "cooldownRefillMin": "Las preguntas por recarga deben ser al menos 1"
         }
       },
       "eipl": {
@@ -628,13 +626,20 @@
       },
       "probeable": {
         "functionConfiguration": "Configuración de la Función",
-        "codeConfigDescription": "Define la firma de la función y la solución de referencia (código oráculo). La solución de referencia se usa para evaluar las consultas de sondeo de los estudiantes.",
-        "specConfigDescription": "Define la firma de la función y la solución de referencia (código oráculo). Los estudiantes sondearán esta función para descubrir su comportamiento, luego escribirán una explicación en lenguaje natural.",
+        "codeConfigDescription": "Define la firma de la función y la solución de referencia. La solución de referencia es el cliente: responde las preguntas de los estudiantes.",
+        "specConfigDescription": "Define la firma de la función y la solución de referencia. La solución de referencia es el cliente: responde las preguntas de los estudiantes antes de que escriban una especificación.",
         "functionSignatureLabel": "Firma de la Función *",
-        "functionSignaturePlaceholder": "ej., def funcion_misteriosa(x: int, y: str) -> bool:",
+        "functionSignaturePlaceholder": "ej., def primer_par(numeros: list[int]) -> int:",
         "functionSignatureHint": "Incluye anotaciones de tipo (ej., {example})",
-        "referenceSolutionLabel": "Solución de Referencia (Código Oráculo) *",
-        "oracleCodeHint": "Este código está oculto para los estudiantes. Se ejecuta cuando los estudiantes sondean con entradas."
+        "referenceSolutionLabel": "Solución de Referencia (las Respuestas del Cliente) *",
+        "oracleCodeHint": "Este código está oculto para los estudiantes. Se ejecuta cuando hacen una pregunta al cliente.",
+        "statementGuide": {
+          "title": "Cómo Escribir la Petición del Cliente",
+          "intro": "La descripción es la petición del cliente. Déjala incompleta a propósito:",
+          "leaveOut": "Omite decisiones que tendría que tomar el cliente: casos límite, empates, entradas vacías o no válidas, orden, redondeo.",
+          "signature": "La firma de la función siempre se muestra, así que no cuentes con ocultar nombres ni tipos.",
+          "discoverable": "El estudiante debe poder resolver cada punto abierto con una pregunta. Comprueba que alguna entrada muestra la diferencia y cúbrela con un caso de prueba."
+        }
       },
       "debugFixValidation": {
         "buggyCodeRequired": "El código con errores es obligatorio"

@@ -5,11 +5,11 @@ Creates one ProbeableCodeProblem + one ProbeableSpecProblem (the two
 "probeable" problem types), their test cases, a problem set, a course,
 and links them together.
 
-Both problem types let the student discover a hidden function's behavior
-by probing an oracle (the reference_solution) with inputs:
-  - Probeable Code: probe, then WRITE CODE implementing the behavior.
-  - Probeable Spec: probe, then EXPLAIN the behavior in plain language
-    (the EiPL pipeline turns the explanation into code).
+In both, the statement is deliberately incomplete and the student asks the
+client questions (calls answered by the reference_solution):
+  - Probeable Code: ask, then WRITE THE CODE the client wants.
+  - Probeable Spec: ask, then WRITE THE SPECIFICATION in plain language
+    (the EiPL pipeline turns it into code).
 
 The two problems intentionally use different probe modes ("explore" and
 "cooldown") so the demo exercises both mechanics.
@@ -102,8 +102,8 @@ class Command(BaseCommand):
             defaults={
                 "name": "Probeable",
                 "description": (
-                    "Problems where you discover a hidden function's behavior "
-                    "by probing it with inputs."
+                    "Problems where the request is incomplete and you ask the "
+                    "client questions to find out what they want."
                 ),
             },
         )
@@ -115,12 +115,12 @@ class Command(BaseCommand):
         probe_code, created = ProbeableCodeProblem.objects.get_or_create(
             slug="demo-probeable-code-transform",
             defaults={
-                "title": "Probe & Code: Mystery Transform",
-                # Instructor prompt only — the standard "probe it… then write code"
+                "title": "Ask the Client: Transform a List",
+                # Instructor prompt only — the standard "ask the client… then write code"
                 # instructions are rendered per-type by the frontend, not stored here.
                 "description": (
-                    "A hidden function `transform` takes a list of integers and "
-                    "returns a new list."
+                    "The client has a list of integers and wants a new list with "
+                    "the useful numbers scaled up."
                 ),
                 "function_signature": "def transform(lst: list[int]) -> list[int]",
                 "function_name": "transform",
@@ -145,12 +145,12 @@ class Command(BaseCommand):
         probe_spec, created = ProbeableSpecProblem.objects.get_or_create(
             slug="demo-probeable-spec-classify",
             defaults={
-                "title": "Probe & Explain: Mystery Classify",
-                # Instructor prompt only — the standard "probe it… then explain"
+                "title": "Ask the Client: Classify a Number",
+                # Instructor prompt only — the standard "ask the client… then specify"
                 # instructions are rendered per-type by the frontend, not stored here.
                 "description": (
-                    "A hidden function `classify` takes a single integer and "
-                    "returns a string."
+                    "The client wants a label for each integer: some numbers "
+                    "are special and get a word, the rest do not."
                 ),
                 "function_signature": "def classify(n: int) -> str",
                 "function_name": "classify",
@@ -277,9 +277,9 @@ class Command(BaseCommand):
             defaults={
                 "title": "Probeable Problems",
                 "description": (
-                    "Discover a hidden function by probing it with inputs, then "
-                    "either write the code (Probeable Code) or explain it in "
-                    "plain language (Probeable Spec)."
+                    "Ask the client questions to find out what they want, then "
+                    "either write the code (Probeable Code) or the specification "
+                    "(Probeable Spec)."
                 ),
                 "is_public": True,
                 "created_by": instructor,
@@ -304,8 +304,8 @@ class Command(BaseCommand):
                 "name": "Probeable Problems Demo",
                 "description": (
                     "Demo course showcasing the two probeable problem types: "
-                    "Probeable Code (probe then write code) and Probeable Spec "
-                    "(probe then explain in plain language)."
+                    "Probeable Code (ask the client, then write code) and "
+                    "Probeable Spec (ask the client, then write a specification)."
                 ),
                 "is_active": True,
                 "enrollment_open": True,

@@ -67,14 +67,8 @@ def compile_check():
 
 @pytest.fixture
 def unlimited():
-    """Probe counters live in Redis; keep this module out of it."""
-    with (
-        patch.object(ProbeService, "_get_probe_count", return_value=0),
-        patch.object(
-            ProbeService, "_get_submission_count_since_refill", return_value=0
-        ),
-        patch.object(ProbeService, "_record_probe") as record,
-    ):
+    """Records the probes that were answered."""
+    with patch.object(ProbeService, "_record_probe") as record:
         yield record
 
 

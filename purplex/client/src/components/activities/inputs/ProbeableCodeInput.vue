@@ -3,7 +3,7 @@
     <!-- Section Header -->
     <div class="section-header">
       <div class="section-label">
-        {{ sectionLabel }}
+        {{ $t('problems.probeableCode.sectionLabel') }}
       </div>
     </div>
 
@@ -18,6 +18,7 @@
       :probe-status-class="probeStatusClass"
       :probe-count-display="probeCountDisplay"
       :probe-status-text="probeStatusHint"
+      :probe-rule="probeRule"
       :probe-params="parameters"
       :args-line="argsLine"
       :line-error="lineError"
@@ -91,6 +92,17 @@
         <span class="visually-hidden">{{ $t('problems.submission.testingWait') }}</span>
       </div>
     </button>
+
+    <!-- Asks once, never refuses -->
+    <ConfirmDialog
+      :visible="reminderVisible"
+      :title="$t('problems.probe.reminder.title')"
+      :message="$t('problems.probe.reminder.message')"
+      :confirm-label="$t('problems.probe.reminder.confirm')"
+      confirm-variant="warning"
+      @confirm="acceptReminder"
+      @cancel="declineReminder"
+    />
   </div>
 </template>
 
@@ -99,15 +111,17 @@
  * ProbeableCodeInput - Input component for Probeable Code activities.
  *
  * Split view with:
- * - Probe panel: Query the oracle (reference solution) with inputs
- * - Code editor: Write implementation that matches the discovered behavior
+ * - Probe panel: Ask the client (the reference solution) questions
+ * - Code editor: Write the code the client wants
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Editor from '@/features/editor/Editor.vue'
 import ProbePanel from './shared/ProbePanel.vue'
 import { starterCode } from './shared/starterCode'
+import { type ProbeReminderOutcome, useAskFirstReminder } from './shared/useAskFirstReminder'
 import { useProbeState } from './shared/useProbeState'
+import ConfirmDialog from '../../ui/ConfirmDialog.vue'
 import type { ActivityProblem } from '../types'
 
 interface Props {
@@ -128,7 +142,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
-  (e: 'submit'): void
+  (e: 'submit', probeReminder: ProbeReminderOutcome): void
 }>()
 
 const editorRef = ref<InstanceType<typeof Editor> | null>(null)
@@ -143,7 +157,9 @@ const {
   parameters,
   canProbe,
   probeCountDisplay,
+  probeRule,
   probeStatusHint,
+  reminderDue,
   probeStatusClass,
   hasValidInputs,
   inputErrors,
@@ -157,10 +173,6 @@ const {
 } = useProbeState(() => props.problem, { isSubmitting: () => props.disabled })
 
 const { t } = useI18n()
-
-const sectionLabel = computed(() => {
-  return props.problem?.display_config?.section_label || t('problems.probeableCode.sectionLabel')
-})
 
 const placeholder = computed(() => props.problem?.input_config?.placeholder || '')
 
@@ -191,9 +203,14 @@ const isValid = computed(() => {
   return value.length >= minLength && value.length <= maxLength
 })
 
+const { reminderVisible, requestSubmit, acceptReminder, declineReminder, resetReminder } =
+  useAskFirstReminder(() => reminderDue.value, outcome => emit('submit', outcome))
+
+watch(() => props.problem?.slug, resetReminder)
+
 function handleSubmit() {
   if (!props.disabled) {
-    emit('submit')
+    requestSubmit()
   }
 }
 </script>
@@ -231,7 +248,7 @@ function handleSubmit() {
 /* Standard per-type instruction line (muted helper text) */
 .probe-instructions {
   margin: 0 var(--spacing-lg) var(--spacing-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   line-height: 1.5;
   text-align: left;

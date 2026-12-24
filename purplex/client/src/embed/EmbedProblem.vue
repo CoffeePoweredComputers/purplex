@@ -207,6 +207,7 @@ import type {
   SegmentationData,
   TestResultDisplay,
 } from '@/components/activities/types'
+import type { ProbeReminderOutcome } from '../components/activities/inputs/shared/useAskFirstReminder'
 import { starterCode } from '../components/activities/inputs/shared/starterCode'
 import type { EmbedBridge } from '@/composables/useEmbedBridge'
 import type {
@@ -382,10 +383,10 @@ function onHintUsed(hintType: string): void {
   attemptHints.value = new Set([...attemptHints.value, hintType])
 }
 
-function onSubmit(): void {
+function onSubmit(probeReminder?: ProbeReminderOutcome): void {
   const hints = [...attemptHints.value]
   attemptHints.value = new Set()
-  void submit(props.problem, answer.value.trim(), hints)
+  void submit(props.problem, answer.value.trim(), hints, probeReminder)
 }
 
 onBeforeUnmount(() => {

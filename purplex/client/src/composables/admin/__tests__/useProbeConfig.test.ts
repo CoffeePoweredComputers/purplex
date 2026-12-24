@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { type ProbeConfig, type ProbeMode, useProbeConfig } from '../useProbeConfig'
+import { PROBE_MODES, type ProbeConfig, type ProbeMode, useProbeConfig } from '../useProbeConfig'
 import { withSetup } from '@/test/setup'
 
 describe('useProbeConfig', () => {
@@ -11,26 +11,27 @@ describe('useProbeConfig', () => {
 
   describe('initial state', () => {
     it('should initialize with default values', () => {
-      expect(probe.probeMode.value).toBe('block')
+      expect(probe.probeMode.value).toBe('explore')
       expect(probe.maxProbes.value).toBe(10)
+      expect(probe.refillSeconds.value).toBe(60)
       expect(probe.cooldownAttempts.value).toBe(3)
       expect(probe.cooldownRefill.value).toBe(5)
+      expect(probe.probeFirstReminder.value).toBe(false)
     })
 
-    it('should show max probes field for block mode', () => {
-      expect(probe.showMaxProbesField.value).toBe(true)
-    })
-
-    it('should not show cooldown fields for block mode', () => {
+    it('should show no limit fields for the unlimited default', () => {
+      expect(probe.showMaxProbesField.value).toBe(false)
+      expect(probe.showRefillSecondsField.value).toBe(false)
       expect(probe.showCooldownFields.value).toBe(false)
     })
   })
 
   describe('probe mode field visibility', () => {
-    it('should show/hide fields based on probe mode - block', () => {
-      probe.setProbeMode('block')
+    it('should show/hide fields based on probe mode - timed', () => {
+      probe.setProbeMode('timed')
 
       expect(probe.showMaxProbesField.value).toBe(true)
+      expect(probe.showRefillSecondsField.value).toBe(true)
       expect(probe.showCooldownFields.value).toBe(false)
     })
 
@@ -50,14 +51,14 @@ describe('useProbeConfig', () => {
   })
 
   describe('validate', () => {
-    it('should validate based on probe mode - block with invalid max probes', () => {
-      probe.setProbeMode('block')
+    it('should validate based on probe mode - timed with invalid max probes', () => {
+      probe.setProbeMode('timed')
       probe.loadConfig({ ...probe.config, max_probes: 0 })
 
       const result = probe.validate()
 
       expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Max probes must be at least 1')
+      expect(result.errors).toContain('Questions must be at least 1')
     })
 
     it('should validate cooldown mode - require valid cooldown values', () => {
@@ -72,8 +73,8 @@ describe('useProbeConfig', () => {
       const result = probe.validate()
 
       expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Cooldown attempts must be at least 1')
-      expect(result.errors).toContain('Cooldown refill must be at least 1')
+      expect(result.errors).toContain('Submissions to refill must be at least 1')
+      expect(result.errors).toContain('Questions per refill must be at least 1')
     })
 
     it('should not require maxProbes in explore mode', () => {
@@ -90,8 +91,8 @@ describe('useProbeConfig', () => {
       expect(result.errors).toHaveLength(0)
     })
 
-    it('should pass validation with valid block mode config', () => {
-      probe.setProbeMode('block')
+    it('should pass validation with valid timed mode config', () => {
+      probe.setProbeMode('timed')
       probe.setMaxProbes(5)
 
       const result = probe.validate()
@@ -118,8 +119,10 @@ describe('useProbeConfig', () => {
       const config: ProbeConfig = {
         probe_mode: 'cooldown',
         max_probes: 15,
+        refill_seconds: 90,
         cooldown_attempts: 5,
         cooldown_refill: 8,
+        probe_first_reminder: true,
       }
 
       probe.loadConfig(config)
@@ -128,6 +131,8 @@ describe('useProbeConfig', () => {
       expect(probe.maxProbes.value).toBe(15)
       expect(probe.cooldownAttempts.value).toBe(5)
       expect(probe.cooldownRefill.value).toBe(8)
+      expect(probe.refillSeconds.value).toBe(90)
+      expect(probe.probeFirstReminder.value).toBe(true)
     })
 
     it('should handle null config gracefully', () => {
@@ -137,7 +142,7 @@ describe('useProbeConfig', () => {
       probe.loadConfig(null)
 
       // Should reset to defaults
-      expect(probe.probeMode.value).toBe('block')
+      expect(probe.probeMode.value).toBe('explore')
       expect(probe.maxProbes.value).toBe(10)
     })
 
@@ -211,18 +216,20 @@ describe('useProbeConfig', () => {
       expect(config).toEqual({
         probe_mode: 'cooldown',
         max_probes: 20,
+        refill_seconds: 60,
         cooldown_attempts: 4,
         cooldown_refill: 6,
+        probe_first_reminder: false,
       })
     })
   })
 
   describe('validationError computed', () => {
-    it('should return error message for invalid max probes in block mode', () => {
-      probe.setProbeMode('block')
+    it('should return error message for invalid max probes in timed mode', () => {
+      probe.setProbeMode('timed')
       probe.loadConfig({ ...probe.config, max_probes: 0 })
 
-      expect(probe.validationError.value).toBe('Max probes must be at least 1')
+      expect(probe.validationError.value).toBe('Questions must be at least 1')
     })
 
     it('should return error for invalid cooldown attempts', () => {
@@ -233,15 +240,50 @@ describe('useProbeConfig', () => {
         cooldown_attempts: 0,
       })
 
-      expect(probe.validationError.value).toBe('Cooldown attempts must be at least 1')
+      expect(probe.validationError.value).toBe('Submissions to refill must be at least 1')
     })
 
     it('should return null when config is valid', () => {
-      probe.setProbeMode('block')
+      probe.setProbeMode('timed')
       probe.setMaxProbes(5)
 
       expect(probe.validationError.value).toBe(null)
     })
+  })
+
+  describe('timed refill bounds', () => {
+    it.each([
+      [9, false],
+      [10, true],
+      [1800, true],
+      [1801, false],
+      [NaN, false], // the field was emptied
+    ])('%s seconds: valid %s', (seconds, valid) => {
+      probe.setProbeMode('timed')
+      probe.setRefillSeconds(seconds)
+      expect(probe.validate().valid).toBe(valid)
+      expect(probe.validationError.value).toBe(
+        valid ? null : 'Seconds until one comes back must be between 10 and 1800'
+      )
+    })
+
+    it('does not matter in the other modes', () => {
+      probe.setRefillSeconds(5)
+      for (const mode of ['explore', 'cooldown'] as const) {
+        probe.setProbeMode(mode)
+        expect(probe.validate().valid).toBe(true)
+      }
+    })
+  })
+
+  it('loads the removed "block" mode as unlimited', () => {
+    probe.loadConfig({ probe_mode: 'block', max_probes: 4 })
+    expect(probe.probeMode.value).toBe('explore')
+    expect(probe.getConfigForApi().probe_mode).toBe('explore')
+  })
+
+  it('offers exactly the three modes, unlimited first', () => {
+    expect(PROBE_MODES.map(mode => mode.value)).toEqual(['explore', 'timed', 'cooldown'])
   })
 
   describe('reset', () => {
@@ -253,7 +295,7 @@ describe('useProbeConfig', () => {
 
       probe.reset()
 
-      expect(probe.probeMode.value).toBe('block')
+      expect(probe.probeMode.value).toBe('explore')
       expect(probe.maxProbes.value).toBe(10)
       expect(probe.cooldownAttempts.value).toBe(3)
       expect(probe.cooldownRefill.value).toBe(5)

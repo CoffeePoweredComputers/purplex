@@ -27,7 +27,7 @@ classes speak: Hindi grammar, verbs and everyday words in Devanagari, with
 technical and platform terms kept in English, in Latin script ("अपना solution
 submit करें", "{count} fail", "Function का output"). This includes function,
 input, output, code, test, test case, debug, argument, positional argument,
-probe, oracle, counterexample, claim, abstraction, specification, segment,
+client, question, probe, oracle, counterexample, claim, abstraction, specification, segment,
 score, feedback, dialog, hint, and the hint-type and problem-type names
 (Variable Fade, Subgoal Highlighting, Suggested Trace, Edge Case, EiPL,
 Debug-fix, Probeable, Refute).

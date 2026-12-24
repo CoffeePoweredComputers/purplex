@@ -96,7 +96,7 @@
       "invalid_problem_type": "Tipo de problema inválido.",
       "has_submissions": "Este problema tiene envíos de estudiantes y no puede ser eliminado. Puedes desactivarlo en su lugar.",
       "not_owner": "Solo puedes gestionar tu propio contenido.",
-      "not_probeable": "Este tipo de problema no admite sondeo.",
+      "not_probeable": "Este problema no tiene un cliente al que preguntar.",
       "not_refutable": "Este tipo de problema no admite pruebas de contraejemplo.",
       "invalid_input": "Formato de entrada inválido. Por favor, revisa tus valores.",
       "hint_locked": "Esta pista aún no está disponible.",

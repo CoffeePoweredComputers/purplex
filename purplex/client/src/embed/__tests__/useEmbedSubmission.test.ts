@@ -61,6 +61,16 @@ describe('useEmbedSubmission', () => {
     expect(bridge.sendEvent).toHaveBeenCalledWith('submitted', { problem_type: 'eipl' })
   })
 
+  it('sends what happened with the ask-first reminder', async () => {
+    const { submission, http } = setup(accepted)
+    await submission.submit(PROBLEM, 'adds two numbers', [], 'accepted')
+    expect(http.post).toHaveBeenCalledWith(SUBMIT_URL, {
+      problem_slug: 'explain-me',
+      raw_input: 'adds two numbers',
+      probe_reminder: 'accepted',
+    })
+  })
+
   it('shows the graded result and reports the score to the host', async () => {
     const disconnect = vi.fn()
     const { submission, bridge } = setup(accepted, (_id, onSuccess) => {

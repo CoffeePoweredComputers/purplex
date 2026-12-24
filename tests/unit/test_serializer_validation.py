@@ -928,7 +928,7 @@ class TestAdminProbeableSpecProblemSerializerValidation:
         assert not serializer.is_valid()
         assert "function_signature" in serializer.errors
 
-    @pytest.mark.parametrize("probe_mode", ["block", "cooldown", "explore"])
+    @pytest.mark.parametrize("probe_mode", ["timed", "cooldown", "explore"])
     def test_probeable_spec_valid_probe_modes(self, probe_mode):
         """ProbeableSpec should accept all valid probe modes."""
         data = {

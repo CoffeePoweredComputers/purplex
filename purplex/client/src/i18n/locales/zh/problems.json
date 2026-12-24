@@ -51,38 +51,53 @@
       "selectFirst": "提交前请先选择一个答案"
     },
     "probeableCode": {
-      "sectionLabel": "探索函数行为并复现其实现",
-      "instructions": "用你自己选择的输入试一试，弄清这个函数做什么，然后编写能复现它的代码。",
+      "sectionLabel": "先问客户，再写代码",
+      "instructions": "客户的需求没有说全。选一些输入，问问客户想要什么结果，然后编写代码。提问绝不会降低你的分数。",
       "starterComment": "在这里写你的代码"
     },
     "probeableSpec": {
-      "sectionLabel": "探索并完善规格说明",
-      "describeFunction": "描述这个函数的作用",
-      "instructions": "用你自己选择的输入试一试，弄清这个函数做什么，然后用通俗的语言解释它。"
+      "sectionLabel": "先问客户，再写规格说明",
+      "describeFunction": "编写规格说明",
+      "instructions": "客户的需求没有说全。选一些输入，问问客户想要什么结果，然后用通俗的语言写出规格说明。提问绝不会降低你的分数。"
     },
     "debugFix": {
       "sectionLabel": "修复有 bug 的代码"
     },
     "probe": {
       "history": "历史记录（{count}）",
-      "historyAriaLabel": "查看 probe 历史记录（{count} 条不同记录）",
-      "probeHistory": "Probe 历史记录",
-      "probing": "正在 probe",
-      "alreadyProbed": "已 probe 过",
-      "probe": "Probe",
+      "historyAriaLabel": "查看你的提问（{count} 个不同的问题）",
+      "probeHistory": "你问过的问题",
+      "probing": "正在提问",
+      "alreadyProbed": "已经问过",
+      "probe": "问客户",
       "remainingShort": "剩余 {count} 次",
-      "exhaustedHint": "probe 次数已用完。",
-      "exhaustedRefill": "probe 次数已用完。再提交 {count} 次即可解锁更多 probe 次数。",
-      "exhaustedRefillOne": "probe 次数已用完。再提交 1 次即可解锁更多 probe 次数。",
-      "noProbesYet": "还没有 probe 记录。输入参数值并点击“Probe”，来发现函数的行为。",
-      "tooltipDuplicate": "你已经 probe 过这些输入——结果显示在上方",
-      "tooltipUnlimited": "probe 次数不限",
-      "tooltipExhausted": "probe 次数已用完",
-      "tooltipDefault": "用这些输入询问 oracle",
-      "srDuplicate": "这些输入已经 probe 过。结果：{result}",
-      "cachedResultAriaLabel": "缓存的结果：{result}",
+      "exhaustedRefill": "提问次数已用完。再提交 {count} 次即可继续提问。",
+      "exhaustedRefillOne": "提问次数已用完。再提交 1 次即可继续提问。",
+      "noProbesYet": "还没有提问。输入参数值，问问客户想要什么。",
+      "tooltipDuplicate": "你已经问过这个问题——答案显示在上方",
+      "tooltipUnlimited": "提问次数不限",
+      "tooltipExhausted": "提问次数已用完",
+      "tooltipDefault": "就这些输入询问客户",
+      "srDuplicate": "你已经问过这个问题。答案：{result}",
+      "cachedResultAriaLabel": "之前的答案：{result}",
       "argsAriaLabel": "{name} 的参数",
-      "argsHelp": "输入要 probe 的参数。",
+      "argsHelp": "按 Enter 提问。",
+      "srAvailable": "现在可以继续问客户了。",
+      "askFailed": "无法联系客户。请重试。",
+      "rule": {
+        "unlimited": "提问次数不限",
+        "timed": "1 次提问；{interval}后恢复 | {count} 次提问；每 {interval}恢复一次",
+        "next": "{rule}（下一次还需 {time}）",
+        "cooldown": "1 次提问；每次提交恢复 {refill} 次 | {count} 次提问；每次提交恢复 {refill} 次",
+        "cooldownEvery": "1 次提问；每提交 {attempts} 次恢复 {refill} 次 | {count} 次提问；每提交 {attempts} 次恢复 {refill} 次",
+        "seconds": "{count} 秒",
+        "minutes": "{count} 分钟"
+      },
+      "reminder": {
+        "title": "先问问客户？",
+        "message": "自上次提交以来，你还没有问过客户任何问题。仍要提交吗？",
+        "confirm": "仍要提交"
+      },
       "lineError": {
         "unknownKeyword": "未知参数 {name}",
         "duplicateArgument": "参数 {name} 给了两次",

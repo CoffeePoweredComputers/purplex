@@ -31,6 +31,9 @@ import {
   resolveLanguageKey,
 } from '../useProgrammingLanguages';
 import type { FunctionParameter, TypeSpec } from './useFunctionSignature';
+import { parseCFamilyLiteral } from '../../components/activities/inputs/shared/cFamilyLiteral';
+import { toValue } from '../../components/activities/inputs/shared/pythonLiteral';
+import { normalizePrimitiveType } from '../../components/activities/inputs/shared/probeArgs';
 
 // ===== TYPES =====
 
@@ -206,6 +209,21 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     return validationResult.valid ? null : (validationResult.error ?? null);
   };
 
+  /**
+   * Convert typed text by its declared type. Java and C also take their own
+   * array literals ({1, 2}), next to the JSON form ([1, 2]).
+   */
+  const convertValue = (rawValue: string, declaredType: string): unknown => {
+    const language = typedLanguage();
+    const isArrayLiteral =
+      rawValue.trim().startsWith('{') && normalizePrimitiveType(declaredType) !== 'str';
+    if (language && isArrayLiteral) {
+      const node = parseCFamilyLiteral(rawValue, language);
+      if (node) {return toValue(node);}
+    }
+    return convertWithDeclaredType(rawValue, declaredType);
+  };
+
   const forgetServerErrors = (testCase: TestCaseDisplay): void => {
     const index = testCases.value.indexOf(testCase);
     if (index !== -1 && serverErrors.value[index]) {
@@ -332,7 +350,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     try {
       // Convert using the declared type so the value we validate matches the
       // value convertForBackend will actually send (see #136).
-      const convertedValue = convertWithDeclaredType(rawString, expectedType);
+      const convertedValue = convertValue(rawString, expectedType);
       return valueError(convertedValue, expectedType);
     } catch {
       return t('admin.editors.testCasesValidation.invalidInputFormat');
@@ -468,7 +486,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     try {
       // Convert using the declared return type so validation matches what
       // convertForBackend will send (see #136).
-      const convertedValue = convertWithDeclaredType(rawString, returnType);
+      const convertedValue = convertValue(rawString, returnType);
       return valueError(convertedValue, returnType);
     } catch {
       return t('admin.editors.testCasesValidation.invalidInputFormat');
@@ -594,7 +612,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
           if (typeof rawValue === 'string') {
             // Use the declared param type as the authority so a str-typed
             // argument that looks numeric isn't coerced (see #136).
-            return convertWithDeclaredType(rawValue, functionParameters[i]?.type ?? 'Any');
+            return convertValue(rawValue, functionParameters[i]?.type ?? 'Any');
           }
           return rawValue;
         } catch {
@@ -609,7 +627,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
       } else {
         try {
           if (typeof rawOutput === 'string') {
-            convertedOutput = convertWithDeclaredType(rawOutput, returnType);
+            convertedOutput = convertValue(rawOutput, returnType);
           } else {
             convertedOutput = rawOutput;
           }

@@ -238,7 +238,7 @@ describe('problemTypeHandlers', () => {
 
     it('should save probeable code config', () => {
       problemTypeHandlers.probeable_code.load(
-        { show_function_signature: false, probe_mode: 'block' } as unknown as ProblemDetailed,
+        { show_function_signature: false, probe_mode: 'cooldown' } as unknown as ProblemDetailed,
         composables,
       )
       composables.probeableCodeConfig.setProbeMode('explore')
@@ -255,7 +255,9 @@ describe('problemTypeHandlers', () => {
     it('should load both probe config and segmentation', () => {
       const mockData = {
         problem_type: 'probeable_spec',
-        probe_mode: 'block',
+        probe_mode: 'timed',
+        refill_seconds: 90,
+        probe_first_reminder: true,
         max_probes: 20,
         cooldown_attempts: 3,
         cooldown_refill: 5,
@@ -271,8 +273,10 @@ describe('problemTypeHandlers', () => {
 
       problemTypeHandlers.probeable_spec.load(mockData, composables)
 
-      // Probe config — all 4 fields
-      expect(composables.probeableSpecConfig.probeMode.value).toBe('block')
+      // Probe config — all 6 fields
+      expect(composables.probeableSpecConfig.probeMode.value).toBe('timed')
+      expect(composables.probeableSpecConfig.refillSeconds.value).toBe(90)
+      expect(composables.probeableSpecConfig.probeFirstReminder.value).toBe(true)
       expect(composables.probeableSpecConfig.maxProbes.value).toBe(20)
       expect(composables.probeableSpecConfig.cooldownAttempts.value).toBe(3)
       expect(composables.probeableSpecConfig.cooldownRefill.value).toBe(5)
