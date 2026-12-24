@@ -4,7 +4,6 @@ Ownership-scoped CRUD operations for problems, problem sets, and courses.
 """
 
 import logging
-from datetime import datetime
 
 from django.db import transaction
 from rest_framework import status
@@ -19,7 +18,6 @@ from purplex.users_app.permissions import (
 from purplex.utils.error_codes import ErrorCode, error_response
 
 from ..models import (
-    CourseProblemSet,
     DebugFixProblem,
     McqProblem,
     ProbeableCodeProblem,
@@ -27,7 +25,7 @@ from ..models import (
     PromptProblem,
     RefuteProblem,
 )
-from ..repositories import CourseRepository, ProblemRepository
+from ..repositories import ProblemRepository
 from ..serializers import (
     AdminDebugFixProblemSerializer,
     AdminMcqProblemSerializer,
@@ -39,6 +37,7 @@ from ..serializers import (
     AdminRefuteProblemSerializer,
     CourseCreateUpdateSerializer,
     CourseDetailSerializer,
+    CourseProblemSetSerializer,
     McqProblemSerializer,
     ProbeableCodeProblemSerializer,
     ProblemPolymorphicListSerializer,
@@ -388,160 +387,97 @@ class InstructorProblemSetDetailView(APIView):
 
 
 class InstructorCourseProblemSetManageView(APIView):
-    """POST: Add problem set to course. DELETE: Remove from course."""
+    """POST: Add problem set to course. PATCH: Update it. DELETE: Remove it."""
 
     permission_classes = [IsPrimaryCourseInstructor]
+    # The admin view overrides these two.
+    include_deleted_courses = False
+
+    def get_viewer(self, request):
+        """The instructor whose own problems can be edited; None for admins."""
+        return request.user
+
+    def get_course(self, request, course_id):
+        course = CourseService.get_course_by_id(
+            course_id,
+            require_active=False,
+            include_deleted=self.include_deleted_courses,
+        )
+        if course:
+            self.check_object_permissions(request, course)
+        return course
+
+    def item_response(self, request, course, cps, status_code=status.HTTP_200_OK):
+        """The problem set's entry in the list that the course page loads."""
+        items = CourseService.get_course_problem_sets_for_editor(
+            course, self.get_viewer(request)
+        )
+        return Response(
+            next(item for item in items if item["id"] == cps.id), status=status_code
+        )
 
     def post(self, request, course_id):
-        course = CourseRepository.get_course_by_id(course_id)
+        course = self.get_course(request, course_id)
         if not course:
             return error_response("Course not found", ErrorCode.NOT_FOUND, 404)
 
-        self.check_object_permissions(request, course)
-
-        problem_set_slug = request.data.get("problem_set_slug")
-        order = request.data.get("order", 0)
-        is_required = request.data.get("is_required", True)
-
-        ps = ProblemRepository.get_problem_set_by_slug(problem_set_slug)
+        ps = ProblemRepository.get_problem_set_by_slug(
+            request.data.get("problem_set_slug")
+        )
         if not ps:
             return error_response("Problem set not found", ErrorCode.NOT_FOUND, 404)
 
-        cps, created = CourseProblemSet.objects.get_or_create(
-            course=course,
-            problem_set=ps,
-            defaults={"order": order, "is_required": is_required},
+        cps, created = CourseService.get_or_add_course_problem_set(
+            course,
+            ps,
+            order=request.data.get("order"),
+            is_required=request.data.get("is_required", True),
         )
-
-        return Response(
-            {
-                "id": cps.id,
-                "problem_set": {
-                    "slug": ps.slug,
-                    "title": ps.title,
-                    "description": ps.description,
-                    "problems_count": ps.problems.count(),
-                },
-                "order": cps.order,
-                "is_required": cps.is_required,
-                "due_date": cps.due_date.isoformat() if cps.due_date else None,
-                "deadline_type": cps.deadline_type,
-            },
-            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        return self.item_response(
+            request,
+            course,
+            cps,
+            status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
     def delete(self, request, course_id, problem_set_slug=None, membership_id=None):
-        try:
-            course = CourseRepository.get_course_by_id(course_id)
-            if not course:
-                return error_response("Course not found", ErrorCode.NOT_FOUND, 404)
+        course = self.get_course(request, course_id)
+        if not course:
+            return error_response("Course not found", ErrorCode.NOT_FOUND, 404)
 
-            self.check_object_permissions(request, course)
+        # Support deletion by membership_id (from URL) or problem_set_slug
+        if membership_id:
+            deleted = CourseService.remove_course_problem_set(course, membership_id)
+        else:
+            slug = problem_set_slug or request.data.get("problem_set_slug")
+            deleted = CourseService.remove_problem_set_from_course(course, slug)[
+                "success"
+            ]
 
-            # Support deletion by membership_id (from URL) or problem_set_slug
-            if membership_id:
-                deleted, _ = CourseProblemSet.objects.filter(
-                    id=membership_id, course=course
-                ).delete()
-            else:
-                slug = problem_set_slug or request.data.get("problem_set_slug")
-                deleted, _ = CourseProblemSet.objects.filter(
-                    course=course, problem_set__slug=slug
-                ).delete()
-
-            if deleted:
-                return Response(status=status.HTTP_204_NO_CONTENT)
+        if not deleted:
             return error_response("Problem set not in course", ErrorCode.NOT_FOUND, 404)
-        except Exception as e:
-            logger.error(f"Delete failed: {type(e).__name__}: {str(e)}")
-            return error_response(
-                f"Delete failed: {str(e)}", ErrorCode.SERVER_ERROR, 500
-            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def patch(self, request, course_id, problem_set_slug=None, membership_id=None):
-        """Update a CourseProblemSet (order, is_required, due_date)."""
-        try:
-            course = CourseRepository.get_course_by_id(course_id)
-            if not course:
-                return error_response("Course not found", ErrorCode.NOT_FOUND, 404)
+        """Update order, is_required, due_date or deadline_type."""
+        course = self.get_course(request, course_id)
+        if not course:
+            return error_response("Course not found", ErrorCode.NOT_FOUND, 404)
 
-            self.check_object_permissions(request, course)
-
-            # Get the CourseProblemSet by membership_id (URL param or body) or problem_set_slug
-            membership_id = membership_id or request.data.get("membership_id")
-            if membership_id:
-                try:
-                    cps = CourseProblemSet.objects.get(id=membership_id, course=course)
-                except CourseProblemSet.DoesNotExist:
-                    return error_response(
-                        "Problem set membership not found", ErrorCode.NOT_FOUND, 404
-                    )
-            elif problem_set_slug:
-                try:
-                    cps = CourseProblemSet.objects.get(
-                        course=course, problem_set__slug=problem_set_slug
-                    )
-                except CourseProblemSet.DoesNotExist:
-                    return error_response(
-                        "Problem set not in course", ErrorCode.NOT_FOUND, 404
-                    )
-            else:
-                return error_response(
-                    "membership_id or problem_set_slug required",
-                    ErrorCode.VALIDATION_ERROR,
-                    400,
-                )
-
-            # Update fields if provided
-            if "order" in request.data:
-                cps.order = request.data["order"]
-            if "is_required" in request.data:
-                cps.is_required = request.data["is_required"]
-            if "due_date" in request.data:
-                # Handle null/empty to clear due date
-                due_date_str = request.data["due_date"]
-                if due_date_str:
-                    # Parse ISO 8601 format (e.g., "2050-04-02T15:00:00.000Z")
-                    if due_date_str.endswith("Z"):
-                        due_date_str = due_date_str[:-1] + "+00:00"
-                    cps.due_date = datetime.fromisoformat(due_date_str)
-                else:
-                    cps.due_date = None
-            if "deadline_type" in request.data:
-                deadline_type = request.data["deadline_type"]
-                valid_types = ["none", "soft", "hard"]
-                if deadline_type not in valid_types:
-                    return error_response(
-                        f"Invalid deadline_type. Must be one of: {valid_types}",
-                        ErrorCode.VALIDATION_ERROR,
-                        400,
-                    )
-                cps.deadline_type = deadline_type
-
-            cps.save()
-
-            return Response(
-                {
-                    "id": cps.id,
-                    "problem_set": {
-                        "slug": cps.problem_set.slug,
-                        "title": cps.problem_set.title,
-                        "description": cps.problem_set.description,
-                        "problems_count": cps.problem_set.problems.count(),
-                    },
-                    "order": cps.order,
-                    "is_required": cps.is_required,
-                    "due_date": cps.due_date.isoformat() if cps.due_date else None,
-                    "deadline_type": cps.deadline_type,
-                }
-            )
-        except ValueError as e:
-            logger.error(f"Patch failed - ValueError: {str(e)}")
+        if not membership_id and not problem_set_slug:
             return error_response(
-                f"Invalid data: {str(e)}", ErrorCode.VALIDATION_ERROR, 400
+                "membership_id or problem_set_slug required",
+                ErrorCode.VALIDATION_ERROR,
+                400,
             )
-        except Exception as e:
-            logger.error(f"Patch failed: {type(e).__name__}: {str(e)}")
-            return error_response(
-                f"Update failed: {str(e)}", ErrorCode.SERVER_ERROR, 500
-            )
+        cps = CourseService.get_course_problem_set(
+            course, membership_id, problem_set_slug
+        )
+        if not cps:
+            return error_response("Problem set not in course", ErrorCode.NOT_FOUND, 404)
+
+        serializer = CourseProblemSetSerializer(cps, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        serializer.save()
+        return self.item_response(request, course, cps)

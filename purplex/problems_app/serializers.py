@@ -7,6 +7,7 @@ from .languages import DEFAULT_LANGUAGE, default_function_name, get_language
 from .models import (
     Course,
     CourseEnrollment,
+    CourseProblemSet,
     DebugFixProblem,
     EiplProblem,
     McqProblem,
@@ -1701,7 +1702,7 @@ class CourseDetailSerializer(serializers.ModelSerializer):
         """Get problem sets ordered by position in course"""
         course_problem_sets = obj.courseproblemset_set.select_related(
             "problem_set"
-        ).order_by("order")
+        ).order_by("order", "added_at", "id")
         return [
             {
                 "id": cps.id,
@@ -1803,6 +1804,20 @@ class CourseCreateUpdateSerializer(serializers.ModelSerializer):
                     )
 
         return instance
+
+
+class CourseProblemSetSerializer(serializers.ModelSerializer):
+    """The settings of a problem set in a course that its editors can change"""
+
+    class Meta:
+        model = CourseProblemSet
+        fields = ["order", "is_required", "due_date", "deadline_type"]
+
+
+class CourseProblemSetOrderSerializer(serializers.Serializer):
+    """All of a course's CourseProblemSet ids, in the new order"""
+
+    order = serializers.ListField(child=serializers.IntegerField())
 
 
 class CourseEnrollmentSerializer(serializers.ModelSerializer):

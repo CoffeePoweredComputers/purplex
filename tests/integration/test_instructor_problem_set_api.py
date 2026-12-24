@@ -52,7 +52,7 @@ CPS_POST_FIELDS = {
     "due_date",
     "deadline_type",
 }
-CPS_POST_PS_FIELDS = {"slug", "title", "description", "problems_count"}
+CPS_POST_PS_FIELDS = {"slug", "title", "description", "problems_count", "problems"}
 
 # CourseProblemSet PATCH response — now matches POST shape
 CPS_PATCH_FIELDS = CPS_POST_FIELDS

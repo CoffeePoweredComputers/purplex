@@ -484,7 +484,7 @@ class ContentServiceImpl implements ContentApiService {
 
   async reorderCourseProblemSets(courseId: string, orderedIds: number[]): Promise<void> {
     try {
-      await axios.post(
+      await axios.put(
         `${this.baseURL}/courses/${courseId}/problem-sets/reorder/`,
         { order: orderedIds }
       );

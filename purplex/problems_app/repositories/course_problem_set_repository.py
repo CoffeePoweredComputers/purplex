@@ -2,8 +2,7 @@
 Repository for CourseProblemSet model data access.
 """
 
-from typing import Any
-
+from django.db import transaction
 from django.db.models import Max, Q
 
 from purplex.problems_app.models import Course, CourseProblemSet, ProblemSet
@@ -33,12 +32,46 @@ class CourseProblemSetRepository(BaseRepository):
         )
 
     @classmethod
+    def get_in_course(
+        cls,
+        course: Course,
+        membership_id: int | None = None,
+        problem_set_slug: str | None = None,
+    ) -> CourseProblemSet | None:
+        """Get a course's row by its id or, without one, by problem set slug."""
+        lookup = (
+            {"id": membership_id}
+            if membership_id
+            else {"problem_set__slug": problem_set_slug}
+        )
+        return CourseProblemSet.objects.filter(course=course, **lookup).first()
+
+    @classmethod
+    def get_or_add(
+        cls,
+        course: Course,
+        problem_set: ProblemSet,
+        order: int,
+        is_required: bool,
+    ) -> tuple[CourseProblemSet, bool]:
+        """Get the problem set's row in the course, adding it if missing."""
+        return CourseProblemSet.objects.get_or_create(
+            course=course,
+            problem_set=problem_set,
+            defaults={
+                "order": order,
+                "is_required": is_required,
+                "problem_set_version": problem_set.version,
+            },
+        )
+
+    @classmethod
     def get_course_problem_sets_ordered(cls, course: Course) -> list[CourseProblemSet]:
         """Get all problem sets for a course, ordered by their sequence."""
         return list(
             CourseProblemSet.objects.filter(course=course)
             .select_related("problem_set")
-            .order_by("order", "added_at")
+            .order_by("order", "added_at", "id")
         )
 
     @classmethod
@@ -57,7 +90,7 @@ class CourseProblemSetRepository(BaseRepository):
         return list(
             CourseProblemSet.objects.filter(course=course, is_required=True)
             .select_related("problem_set")
-            .order_by("order")
+            .order_by("order", "added_at", "id")
         )
 
     @classmethod
@@ -66,7 +99,7 @@ class CourseProblemSetRepository(BaseRepository):
         return list(
             CourseProblemSet.objects.filter(course=course, is_required=False)
             .select_related("problem_set")
-            .order_by("order")
+            .order_by("order", "added_at", "id")
         )
 
     @classmethod
@@ -142,27 +175,32 @@ class CourseProblemSetRepository(BaseRepository):
         return result["max_order"] if result["max_order"] is not None else -1
 
     @classmethod
-    def reorder_problem_sets(
-        cls, course: Course, problem_set_orders: list[dict[str, Any]]
-    ) -> bool:
+    def reorder_problem_sets(cls, course: Course, membership_ids: list[int]) -> bool:
         """
-        Bulk update the order of multiple problem sets in a course.
+        Put a course's problem sets in the given order, numbered from 0.
 
         Args:
             course: The course to update
-            problem_set_orders: List of dicts with 'problem_set_id' and 'order' keys
+            membership_ids: The ids of all the course's CourseProblemSet rows,
+                each exactly once, in the new order
 
         Returns:
-            True if all updates succeeded
+            False, with nothing changed, if the ids are not exactly the
+            course's rows
         """
-        try:
-            for item in problem_set_orders:
-                CourseProblemSet.objects.filter(
-                    course=course, problem_set_id=item["problem_set_id"]
-                ).update(order=item["order"])
-            return True
-        except Exception:
-            return False
+        with transaction.atomic():
+            rows = {
+                row.id: row
+                for row in CourseProblemSet.objects.select_for_update().filter(
+                    course=course
+                )
+            }
+            if sorted(membership_ids) != sorted(rows):
+                return False
+            for order, membership_id in enumerate(membership_ids):
+                rows[membership_id].order = order
+            CourseProblemSet.objects.bulk_update(rows.values(), ["order"])
+        return True
 
     @classmethod
     def get_next_order(cls, course: Course) -> int:
@@ -188,7 +226,7 @@ class CourseProblemSetRepository(BaseRepository):
             CourseProblemSet.objects.filter(course=course)
             .select_related("problem_set")
             .prefetch_related("problem_set__problems")
-            .order_by("order")
+            .order_by("order", "added_at", "id")
         )
 
     @classmethod
@@ -203,7 +241,7 @@ class CourseProblemSetRepository(BaseRepository):
                 Q(problem_set__title__icontains=query)
                 | Q(problem_set__description__icontains=query)
             )
-            .order_by("order")
+            .order_by("order", "added_at", "id")
         )
 
     @classmethod

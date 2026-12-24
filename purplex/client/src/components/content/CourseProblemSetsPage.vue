@@ -56,22 +56,44 @@
                     :disabled="index === 0"
                     class="order-btn"
                     :title="$t('admin.courseProblemSets.moveUp')"
-                    @click="moveUp(index)"
+                    @click="move(index, -1)"
                   >
                     &#x2191;
                   </button>
-                  <span class="order-number">{{ item.order + 1 }}</span>
+                  <span class="order-number">{{ index + 1 }}</span>
                   <button
                     :disabled="index === currentProblemSets.length - 1"
                     class="order-btn"
                     :title="$t('admin.courseProblemSets.moveDown')"
-                    @click="moveDown(index)"
+                    @click="move(index, 1)"
                   >
                     &#x2193;
                   </button>
                 </div>
               </td>
-              <td>{{ item.problem_set.title }}</td>
+              <td class="problem-set-cell">
+                {{ item.problem_set.title }}
+                <ol
+                  v-if="item.problem_set.problems.length > 0"
+                  class="set-problems"
+                >
+                  <li
+                    v-for="problem in item.problem_set.problems"
+                    :key="problem.slug"
+                  >
+                    <router-link
+                      v-if="problemLink(item.problem_set, problem)"
+                      :to="problemLink(item.problem_set, problem)!"
+                      class="problem-link"
+                    >
+                      {{ problem.title }}
+                    </router-link>
+                    <template v-else>
+                      {{ problem.title }}
+                    </template>
+                  </li>
+                </ol>
+              </td>
               <td class="center">
                 {{ item.problem_set.problems_count }}
               </td>
@@ -221,12 +243,14 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import ContentEditorLayout from './ContentEditorLayout.vue';
 import { provideContentContext } from '@/composables/useContentContext';
+import { useNotification } from '@/composables/useNotification';
 import { log } from '@/utils/logger';
-import type { Course, CourseProblemSet, ProblemSet } from '@/types';
+import type { Course, CourseProblem, CourseProblemSet, ProblemSet } from '@/types';
 
 // Router
 const route = useRoute();
 const { t } = useI18n();
+const { notify } = useNotification();
 
 // Provide role-aware context
 const ctx = provideContentContext();
@@ -384,61 +408,50 @@ async function performRemove(): Promise<void> {
   }
 }
 
-// Reorder functions
-async function moveUp(index: number): Promise<void> {
-  if (index === 0) {return;}
-
+// Reorder: move a set, then save the whole order
+function move(index: number, step: 1 | -1): void {
   const items = [...currentProblemSets.value];
-  const current = items[index];
-  const previous = items[index - 1];
-
-  // Swap orders
-  const tempOrder = current.order;
-  current.order = previous.order;
-  previous.order = tempOrder;
-
-  // Swap in array
-  items[index] = previous;
-  items[index - 1] = current;
+  const [item] = items.splice(index, 1);
+  items.splice(index + step, 0, item);
   currentProblemSets.value = items;
+  saveOrder();
+}
 
-  // Update on server
+let savingOrder = false;
+let orderChanged = false;
+
+// One request at a time: clicks made during a save are saved together after it.
+async function saveOrder(): Promise<void> {
+  orderChanged = true;
+  if (savingOrder) {return;}
+  savingOrder = true;
   try {
-    await ctx.api.value.updateCourseProblemSet(courseId.value, current.id, { order: current.order });
-    await ctx.api.value.updateCourseProblemSet(courseId.value, previous.id, { order: previous.order });
+    while (orderChanged) {
+      orderChanged = false;
+      await ctx.api.value.reorderCourseProblemSets(
+        courseId.value,
+        currentProblemSets.value.map(item => item.id)
+      );
+    }
+    notify.success(t('admin.courseProblemSets.orderSaved'));
   } catch (err) {
-    // Revert on error
-    fetchCurrentProblemSets();
     log.error('Failed to reorder', { error: err });
+    notify.error(t('admin.courseProblemSets.orderNotSaved'));
+    // Show the order that is really saved
+    await fetchCurrentProblemSets();
+  } finally {
+    savingOrder = false;
   }
 }
 
-async function moveDown(index: number): Promise<void> {
-  if (index === currentProblemSets.value.length - 1) {return;}
-
-  const items = [...currentProblemSets.value];
-  const current = items[index];
-  const next = items[index + 1];
-
-  // Swap orders
-  const tempOrder = current.order;
-  current.order = next.order;
-  next.order = tempOrder;
-
-  // Swap in array
-  items[index] = next;
-  items[index + 1] = current;
-  currentProblemSets.value = items;
-
-  // Update on server
-  try {
-    await ctx.api.value.updateCourseProblemSet(courseId.value, current.id, { order: current.order });
-    await ctx.api.value.updateCourseProblemSet(courseId.value, next.id, { order: next.order });
-  } catch (err) {
-    // Revert on error
-    fetchCurrentProblemSets();
-    log.error('Failed to reorder', { error: err });
+// Where a problem's title links to: its editor or, for someone else's problem,
+// the student page of the set, which shows only active problems (?p=<index>).
+function problemLink(problemSet: CourseProblemSet['problem_set'], problem: CourseProblem): string | null {
+  if (problem.can_edit) {
+    return ctx.paths.editProblem(problem.slug);
   }
+  const index = problemSet.problems.filter(p => p.is_active).indexOf(problem);
+  return index === -1 ? null : `/problem-set/${problemSet.slug}?p=${index}`;
 }
 
 // Due date helpers
@@ -640,6 +653,23 @@ watch(
   border-bottom: none;
 }
 
+/* A set and its problems */
+.problem-sets-table .problem-set-cell {
+  min-width: 220px;
+  text-align: left;
+}
+
+.set-problems {
+  margin: var(--spacing-sm) 0 0;
+  padding-left: var(--spacing-xl);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-primary);
+}
+
+.problem-link {
+  color: var(--color-accent);
+}
+
 /* Order Controls */
 .order-cell {
   width: 120px;
@@ -685,10 +715,9 @@ watch(
 }
 
 /* Due Date */
-.due-date-cell {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xs);
+.problem-sets-table .due-date-cell {
+  text-align: left;
+  white-space: nowrap;
 }
 
 .due-date-input {
@@ -707,6 +736,7 @@ watch(
 }
 
 .clear-date-btn {
+  margin-left: var(--spacing-xs);
   background: transparent;
   border: none;
   color: var(--color-text-tertiary);

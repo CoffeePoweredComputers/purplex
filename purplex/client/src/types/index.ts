@@ -822,6 +822,14 @@ export interface Deadline {
   is_locked: boolean;
 }
 
+export interface CourseProblem {
+  slug: string;
+  title: string;
+  is_active: boolean;
+  /** Whether this user can open the problem in their editor */
+  can_edit: boolean;
+}
+
 export interface CourseProblemSet {
   id: number;
   problem_set: {
@@ -829,6 +837,7 @@ export interface CourseProblemSet {
     title: string;
     description?: string;
     problems_count: number;
+    problems: CourseProblem[];
   };
   order?: number;
   is_required?: boolean;

@@ -69,7 +69,7 @@ COURSE_PS_ITEM_FIELDS = {
     "deadline_type",
 }
 
-COURSE_PS_NESTED_FIELDS = {"slug", "title", "description", "problems_count"}
+COURSE_PS_NESTED_FIELDS = {"slug", "title", "description", "problems_count", "problems"}
 
 
 # ---------------------------------------------------------------------------
