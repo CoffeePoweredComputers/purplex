@@ -66,17 +66,8 @@ def client_for(role: str, admin_user, instructor) -> APIClient:
 
 
 def stored_tests(problem) -> list[dict]:
-    """Every field of the stored tests but the row's own id and creation time."""
-    return list(
-        problem.test_cases.order_by("order", "id").values(
-            "inputs",
-            "expected_output",
-            "description",
-            "is_hidden",
-            "is_sample",
-            "order",
-        )
-    )
+    """Every field of the stored tests, their ids included (#327)."""
+    return list(problem.test_cases.order_by("order", "id").values())
 
 
 @pytest.mark.parametrize("role", ["admin", "instructor"])

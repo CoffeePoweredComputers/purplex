@@ -1,9 +1,9 @@
 /**
  * E2E Tests -- opening a problem in the editor and saving it unchanged
  *
- * The editor has no control for a test case's hidden and sample flags, and a
- * save replaces the stored test cases. The flags must come through (#322):
- * a hidden test that loses its flag is shown to students.
+ * The editor has no control for a test case's hidden and sample flags. They
+ * must come through a save (#322): a hidden test that loses its flag is shown to
+ * students. The rows keep their ids, so past results keep their test (#327).
  *
  * Run: npx playwright test e2e/instructor/test-case-round-trip.spec.ts
  */
@@ -18,11 +18,6 @@ const TESTS = [
   { inputs: [2], expected_output: 4, description: 'hidden', is_hidden: true, is_sample: false, order: 1 },
   { inputs: [3], expected_output: 6, description: 'sample', is_hidden: false, is_sample: true, order: 2 },
 ];
-
-/** The stored tests without the row ids, which change on every save. */
-function withoutIds(testCases: Array<Record<string, unknown>>) {
-  return testCases.map(({ id: _id, ...fields }) => fields);
-}
 
 for (const role of ['admin', 'instructor'] as const) {
   test(`${role}: saving a problem unchanged keeps its test cases`, async ({ page }) => {
@@ -51,7 +46,9 @@ for (const role of ['admin', 'instructor'] as const) {
 
       const stored = await apiAs(page, role, 'GET', url);
       expect(stored.data.version).toBe(created.data.version + 1);
-      expect(withoutIds(stored.data.test_cases)).toEqual(TESTS);
+      expect(stored.data.test_cases).toEqual(
+        TESTS.map((fields, i) => ({ ...fields, id: created.data.test_cases[i].id })),
+      );
     } finally {
       await apiAs(page, role, 'DELETE', url);
     }

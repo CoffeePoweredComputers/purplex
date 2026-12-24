@@ -596,9 +596,9 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
   // ===== Conversion Methods =====
 
   /**
-   * Convert test cases for backend API. The server replaces the stored test
-   * cases with these, so every stored field must be here, also the ones the
-   * editor does not show (is_hidden, is_sample): one left out is lost (#322).
+   * Convert test cases for backend API. The server updates the test case each
+   * id names in place and deletes the ones not sent (#327). Every stored field
+   * is sent, also the ones the editor does not show (is_hidden, is_sample; #322).
    */
   const convertForBackend = (
     functionParameters: FunctionParameter[] = [],
@@ -652,8 +652,6 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
         is_hidden: tc.is_hidden,
         is_sample: tc.is_sample,
         order: Number(tc.order) || 0,
-        // The server updates the test case with this id in place, so results
-        // of past submissions keep their test (#327).
         ...(tc.id === undefined ? {} : { id: tc.id }),
       };
     });
