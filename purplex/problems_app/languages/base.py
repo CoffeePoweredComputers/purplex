@@ -15,13 +15,6 @@ from typing import Any
 
 DEFAULT_LANGUAGE = "python"
 
-# Header of a compile error when the problem hides its signature: the types are
-# part of what the student must find out, so no message may state them.
-HIDDEN_SIGNATURE_MISMATCH = (
-    "Your function does not have the parameter types or the return type this "
-    "problem asks for. They are hidden: work them out by probing"
-)
-
 # An oracle result over the size limit, in the words of the Python oracle
 # (services/oracle_sandbox.py).
 ORACLE_RESULT_TOO_LARGE = "Result is too large."
@@ -156,8 +149,7 @@ class Language:
             language whose runner does not exist yet. Raises ``ValueError``
             when a test input does not fit the signature.
         explain_compile_error: Host-side rewrite of the compiler message
-            shown to the student: ``(message, signature)`` to the message. With
-            ``reveal_signature=False`` the message does not state the signature.
+            shown to the student: ``(message, signature)`` to the message.
             ``None`` shows the compiler message unchanged.
         check_problem: Authoring-time check of a problem in this language:
             ``(signature, function_name, reference_solution, test_cases)``

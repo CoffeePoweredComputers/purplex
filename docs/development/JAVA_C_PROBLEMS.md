@@ -69,12 +69,13 @@ public static int countEvens(int[] nums) {
 ```
 
 **C (C11).** Write functions only, with no `main`. These headers are already
-included: `limits.h`, `math.h`, `stdbool.h`, `stddef.h`, `stdio.h`,
-`stdlib.h` and `string.h`. Define helpers before the function that uses them.
-Each array parameter is followed by its length (`xs_len`). A returned string or
+included: `ctype.h`, `float.h`, `limits.h`, `math.h`, `stdbool.h`, `stddef.h`,
+`stdint.h`, `stdio.h`, `stdlib.h` and `string.h`. Define helpers before the
+function that uses them. Each array parameter is followed by its length (`xs_len`). A returned string or
 array must be allocated with `malloc`, and a returned array stores its length
-in `*out_len`. Do not name the function after a libc function (`abs`, `pow`,
-`strlen` and so on), because it will not compile. Example:
+in `*out_len`. Return `""` for an empty string, never `NULL`. Do not name the
+function or a helper after a libc function (`abs`, `pow`, `strlen`, `isdigit`,
+`toupper` and so on), because it will not compile. Example:
 
 ```c
 int sumArray(const int* nums, int nums_len) {
@@ -99,10 +100,9 @@ before anything runs: the same types as above, ints in 32 bits, and no NUL
 character in a C string. A Refute submission gets exactly the check its test
 step gets.
 
-- **Hidden signature** (Probeable): messages name the parameter and never its
-  type. A compile error of submitted code that does not match the signature says
-  that the types are hidden, not what they are, and the student page says that
-  the types have to be found by probing.
+- **Signature** (Probeable): always shown to students, because neither a probe
+  nor code that compiles can be written without the types (decision of
+  2026-12-23, see `docs/architecture/PROBLEM_TYPES.md`).
 - **Claim predicate** (Refute): always a **Python expression**, whatever the
   problem's language, evaluated on the server over the returned value
   (`result`) and the arguments. Write `result > 0 and x < 5`, not

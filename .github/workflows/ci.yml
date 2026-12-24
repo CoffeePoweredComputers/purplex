@@ -306,7 +306,9 @@ jobs:
 
   # Runs submitted-code tests (Python, Java, C) in the real sandbox image
   # against the runner's Docker daemon: tests/sandbox, marker docker_sandbox.
-  # Not part of test-summary, so it does not gate the summary check.
+  # Gates merges through test-summary, which is the required check: a failure
+  # or cancellation here fails it, a skip (should this job ever get an `if:`)
+  # does not.
   test-sandbox:
     name: Sandbox Tests (real Docker)
     runs-on: ubuntu-latest
@@ -404,6 +406,22 @@ jobs:
             exit 1
           fi
 
+      # Issue #209: nothing a run leaves behind may reach the next student in a
+      # pooled container. These tests run the pool's real reset scripts in
+      # private namespaces, which Ubuntu's AppArmor denies to unprivileged
+      # processes by default, so they skip in the unit-test job. Here the
+      # restriction is lifted for this throwaway runner and a skip fails the job.
+      - name: Run sandbox pool reset tests
+        shell: bash
+        run: |
+          sysctl kernel.apparmor_restrict_unprivileged_userns
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          pytest tests/unit/test_sandbox_pool_reset.py -v -rs 2>&1 | tee pool-reset-tests.log
+          if grep -q "^SKIPPED" pool-reset-tests.log; then
+            echo "::error::Sandbox pool reset tests were skipped (no unprivileged user namespaces)"
+            exit 1
+          fi
+
       # Every seeded Python Probeable and Refute problem gives the same answers
       # in the sandbox as in a child process. Goes away with the "process"
       # transport (issue #278).
@@ -468,7 +486,7 @@ jobs:
   test-summary:
     name: Test Summary
     runs-on: ubuntu-latest
-    needs: [test-unit, test-integration, test-frontend]
+    needs: [test-unit, test-integration, test-frontend, test-sandbox]
     if: always()
     steps:
       - name: Check test results
@@ -479,10 +497,17 @@ jobs:
           echo "|------------|--------|" >> $GITHUB_STEP_SUMMARY
           echo "| Unit Tests | ${{ needs.test-unit.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Integration Tests | ${{ needs.test-integration.result == 'success' && '✅ Passed' || '⚠️ See Details' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Sandbox Tests | ${{ needs.test-sandbox.result == 'success' && '✅ Passed' || needs.test-sandbox.result == 'skipped' && '⏭️ Skipped' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Frontend Tests | ${{ needs.test-frontend.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
 
       - name: Fail if critical tests failed
         if: needs.test-unit.result != 'success' || needs.test-frontend.result != 'success'
         run: |
           echo "❌ Critical tests failed"
+          exit 1
+
+      - name: Fail if the sandbox tests failed
+        if: needs.test-sandbox.result != 'success' && needs.test-sandbox.result != 'skipped'
+        run: |
+          echo "❌ Sandbox tests: ${{ needs.test-sandbox.result }}"
           exit 1

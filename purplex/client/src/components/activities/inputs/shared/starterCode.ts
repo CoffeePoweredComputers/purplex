@@ -1,7 +1,7 @@
 /**
  * Code the Probeable Code editor starts from: in Java and C, the function with
  * its declared types and an empty body; '' for Python and while the signature
- * is hidden or cannot be rendered. The embed uses it to tell an untouched editor.
+ * cannot be rendered. The embed uses it to tell an untouched editor.
  */
 import type { ActivityProblem } from '../../types'
 import { starterFunction } from '../../../../utils/signatureForm'

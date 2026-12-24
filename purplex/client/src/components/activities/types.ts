@@ -111,7 +111,8 @@ export interface ActivityProblem {
   problem_type: string
   function_name: string
   function_signature: string
-  reference_solution: string
+  /** Only for types that show it up front (EiPL, Refute); null when it is the answer */
+  reference_solution: string | null
   /** Registry key of the problem's programming language (absent = default) */
   programming_language?: string
   segmentation_enabled?: boolean
@@ -221,6 +222,8 @@ export interface SegmentationData {
   confidence_score?: number
   suggested_improvements?: string[]
   code_mappings?: unknown
+  /** The reference solution the segments map to; null until every test passed */
+  reference_code?: string | null
 }
 
 /**
@@ -236,6 +239,7 @@ export interface Segment {
  * MCQ submission result data (MCQ-specific).
  */
 export interface McqResult {
+  // correct_option(s) are absent when the problem set does not reveal answers
   is_correct: boolean
   score?: number
   submission_id?: string

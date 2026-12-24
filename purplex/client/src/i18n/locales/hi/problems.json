@@ -1,6 +1,9 @@
 {
   "problems": {
     "problemSet": {
+      "tooltip": {
+        "inProgressNoScore": "{name} - जारी है"
+      },
       "problemImage": "समस्या का चित्र",
       "problemImageAlt": "समस्या का चित्र",
       "noImageConfigured": "इस समस्या के लिए कोई चित्र set नहीं किया गया है",
@@ -50,8 +53,6 @@
     "probeableCode": {
       "sectionLabel": "Function का behavior पता करें और उसका implementation दोबारा बनाएँ",
       "instructions": "Function क्या करता है यह जानने के लिए अपनी पसंद के inputs try करें, फिर ऐसा code लिखें जो वही काम करे।",
-      "typesHidden": "Types छिपे हुए हैं: probe करके हर parameter और result का type पता करें, क्योंकि आपके code में उन्हें declare करना ज़रूरी है।",
-      "typesHiddenC": "आपका function किसी array की length को उस array के ठीक बाद एक int के रूप में लेता है, और return किया गया array अपनी length आख़िरी parameter int* out_len में रखता है।",
       "starterComment": "अपना code यहाँ लिखें"
     },
     "probeableSpec": {

@@ -368,7 +368,6 @@ class TestProbeableCodeProblemCreationRegression:
             "reference_solution": "def mystery(x):\n    return x * 2",
             "function_signature": "def mystery(x: int) -> int",
             "function_name": "mystery",
-            "show_function_signature": False,
             "probe_mode": "cooldown",
             "max_probes": 15,
             "cooldown_attempts": 5,
@@ -387,7 +386,6 @@ class TestProbeableCodeProblemCreationRegression:
         assert problem.max_probes == 15
         assert problem.cooldown_attempts == 5
         assert problem.cooldown_refill == 3
-        assert problem.show_function_signature is False
 
 
 # =============================================================================
@@ -416,7 +414,6 @@ class TestProbeableSpecProblemCreationRegression:
             "reference_solution": "def discover(x: int) -> int:\n    return x ** 2",
             "function_signature": "def discover(x: int) -> int",
             "function_name": "discover",
-            "show_function_signature": True,
             "probe_mode": "explore",
             "max_probes": 20,
             "difficulty": "advanced",
@@ -431,7 +428,6 @@ class TestProbeableSpecProblemCreationRegression:
         problem = ProbeableSpecProblem.objects.get(title="Regression ProbeableSpec")
         assert problem.probe_mode == "explore"
         assert problem.max_probes == 20
-        assert problem.show_function_signature is True
 
 
 # =============================================================================
@@ -681,7 +677,7 @@ class TestProbeableSpecProblemUpdateRegression:
     UPDATE regression tests for ProbeableSpec problem.
 
     These tests verify type-specific fields (probe_mode, max_probes,
-    cooldown_attempts, cooldown_refill, show_function_signature) are
+    cooldown_attempts, cooldown_refill) are
     correctly updated via PUT.
     """
 
@@ -698,7 +694,6 @@ class TestProbeableSpecProblemUpdateRegression:
             "difficulty": "intermediate",
             "probe_mode": "explore",
             "max_probes": probeable_spec_problem.max_probes,
-            "show_function_signature": probeable_spec_problem.show_function_signature,
         }
 
         response = admin_client.put(
@@ -725,7 +720,6 @@ class TestProbeableSpecProblemUpdateRegression:
             "max_probes": 25,
             "cooldown_attempts": 7,
             "cooldown_refill": 10,
-            "show_function_signature": probeable_spec_problem.show_function_signature,
         }
 
         response = admin_client.put(
@@ -738,31 +732,6 @@ class TestProbeableSpecProblemUpdateRegression:
         assert probeable_spec_problem.max_probes == 25
         assert probeable_spec_problem.cooldown_attempts == 7
         assert probeable_spec_problem.cooldown_refill == 10
-
-    def test_update_probeable_spec_show_function_signature(
-        self, admin_client, probeable_spec_problem
-    ):
-        """Update show_function_signature boolean and verify persistence."""
-        # Factory default is True, update to False
-        data = {
-            "title": probeable_spec_problem.title,
-            "reference_solution": probeable_spec_problem.reference_solution,
-            "function_signature": probeable_spec_problem.function_signature,
-            "function_name": probeable_spec_problem.function_name,
-            "difficulty": "intermediate",
-            "probe_mode": probeable_spec_problem.probe_mode,
-            "max_probes": probeable_spec_problem.max_probes,
-            "show_function_signature": False,
-        }
-
-        response = admin_client.put(
-            f"/api/admin/problems/{probeable_spec_problem.slug}/", data, format="json"
-        )
-
-        assert response.status_code == status.HTTP_200_OK, f"Failed: {response.data}"
-
-        probeable_spec_problem.refresh_from_db()
-        assert probeable_spec_problem.show_function_signature is False
 
     def test_update_probeable_spec_preserves_type_specific_fields_on_base_update(
         self, admin_client, probeable_spec_problem
@@ -779,7 +748,6 @@ class TestProbeableSpecProblemUpdateRegression:
             "difficulty": "advanced",
             "probe_mode": probeable_spec_problem.probe_mode,
             "max_probes": probeable_spec_problem.max_probes,
-            "show_function_signature": probeable_spec_problem.show_function_signature,
         }
 
         response = admin_client.put(

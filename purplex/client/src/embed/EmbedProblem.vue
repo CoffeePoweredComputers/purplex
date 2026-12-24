@@ -154,7 +154,7 @@
         :activity-type="problem.problem_type"
         v-bind="{ ...feedbackProps, ...embedFeedbackOptions }"
         :notches="6"
-        :reference-code="problem.reference_solution || ''"
+        :reference-code="feedbackProps.segmentation?.reference_code || ''"
         :segmentation-enabled="problem.feedback_config?.show_segmentation === true"
         :programming-language="problem.programming_language ?? null"
         :is-loading="submitting"

@@ -2,7 +2,7 @@
 ARG WEB_IMAGE_TAG=latest
 FROM purplex_web:${WEB_IMAGE_TAG} as web
 
-FROM nginx:1.25-alpine
+FROM nginx:1.31-alpine
 
 # Copy frontend dist files from web image
 COPY --from=web /app/purplex/client/dist /usr/share/nginx/html

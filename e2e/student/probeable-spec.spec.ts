@@ -1,5 +1,5 @@
 /**
- * E2E: Probeable Spec workflows (C24a-C24d).
+ * E2E: Probeable Spec workflows (C24a-C24e).
  *
  * Problem: e2e-probeable-spec-open, index 5 of the e2e-probeable set.
  *   def square(x: int) -> int, reference `return x * x`, probe_mode explore.
@@ -263,5 +263,29 @@ test.describe('C24 Probeable Spec', () => {
 
     // The dropdown shows each attempt's tests_passed/total_tests from history.
     await expect(items.locator('.attempt-tests')).toHaveText(['2/2', '2/2']);
+  });
+
+  test('C24e the hidden code arrives with the segment analysis, not before', async ({ page }) => {
+    // p=8 e2e-probeable-spec-segmented: cube, segmentation on. One grading.
+    test.setTimeout(GRADE_TIMEOUT + 30_000);
+    const reference = 'return x * x * x';
+    const user = freshStudent('c24e');
+    await injectUser(page, user);
+    await enrollUser(page, user);
+    await grantAiConsent(page, user);
+
+    const setResponse = page.waitForResponse(
+      (resp) => new URL(resp.url()).pathname.endsWith(`/problem-sets/${PROBLEM_SET}/`),
+    );
+    await page.goto(`/courses/CS101-2024/problem-set/${PROBLEM_SET}?p=8`, { waitUntil: 'networkidle' });
+    const payload = await (await setResponse).text();
+    expect(payload).toContain('e2e-probeable-spec-segmented');
+    expect(payload).not.toContain(reference);
+
+    await submitExplanation(page, 'Returns the given whole number cubed.');
+    const card = page.locator('.feedback-container .metric-card');
+    await expect(card).toHaveClass(/status-success/, { timeout: GRADE_TIMEOUT });
+    await card.click();
+    await expect(page.locator('.segment-mapping-modal .code-display')).toContainText(reference);
   });
 });

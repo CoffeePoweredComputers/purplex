@@ -18,14 +18,15 @@ on:
       - 'Dockerfile*'
       - '.trivyignore'
       - '.github/workflows/security.yml'
+      - '.github/scripts/security-scan-needed.sh'
+  # No `paths:` here. The scans below are required checks, and a workflow
+  # skipped by a path filter never reports them, which blocks the merge.
+  # The expensive jobs always start and skip their steps instead, decided by
+  # .github/scripts/security-scan-needed.sh. Keep that decision inside each
+  # job: in a separate job, its failure would skip the scans, and GitHub
+  # counts a skipped job as a passed required check.
   pull_request:
     branches: [master]
-    paths:
-      - 'requirements.txt'
-      - 'purplex/**/*.py'
-      - 'purplex/client/package.json'
-      - 'purplex/client/yarn.lock'
-      - 'Dockerfile*'
 
 permissions:
   contents: read
@@ -38,22 +39,32 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check whether this scan is needed
+        id: scan
+        run: .github/scripts/security-scan-needed.sh | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up Python
+        if: steps.scan.outputs.needed != 'false'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
 
       - name: Install dependencies
+        if: steps.scan.outputs.needed != 'false'
         run: pip install -r requirements.txt
 
       - name: Run pip-audit
+        if: steps.scan.outputs.needed != 'false'
         run: |
           pip install pip-audit
           pip-audit --desc on || true
 
       - name: Check frontend dependencies
+        if: steps.scan.outputs.needed != 'false'
         working-directory: purplex/client
         run: |
           yarn install --frozen-lockfile
@@ -64,14 +75,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check whether this scan is needed
+        id: scan
+        run: .github/scripts/security-scan-needed.sh | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up Python
+        if: steps.scan.outputs.needed != 'false'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
 
       - name: Run Bandit
+        if: steps.scan.outputs.needed != 'false'
         run: |
           pip install bandit
           bandit -r purplex/ -ll -x '*/migrations/*' -f json -o bandit-report.json || true
@@ -79,12 +98,13 @@ jobs:
 
       - name: Upload Bandit results
         uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.scan.outputs.needed != 'false'
         with:
           name: bandit-report
           path: bandit-report.json
 
       - name: Run Semgrep
+        if: steps.scan.outputs.needed != 'false'
         uses: semgrep/semgrep-action@v1
         with:
           config: p/django p/python

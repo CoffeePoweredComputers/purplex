@@ -167,8 +167,9 @@ class InstructorProblemListView(APIView):
 
     def get(self, request):
         problems = InstructorContentService.get_instructor_problems(request.user)
-        serializer = ProblemPolymorphicListSerializer(problems, many=True)
-        return Response(serializer.data)
+        data = ProblemPolymorphicListSerializer(problems, many=True).data
+        InstructorContentService.add_answer_exposure(problems, data, request.user)
+        return Response(data)
 
     def post(self, request):
         data, problem_set_slugs = AdminProblemService.prepare_problem_data(request.data)
