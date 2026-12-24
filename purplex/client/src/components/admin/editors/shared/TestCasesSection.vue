@@ -181,8 +181,8 @@
           v-if="editor.testCases.isTestFailed(index, editor.ui.ui.testResults)"
           class="failure-msg"
         >
-          {{ $t('admin.submissions.expected') }} {{ JSON.stringify(editor.ui.ui.testResults?.results[index]?.expected_output) }} |
-          {{ $t('admin.submissions.got') }} {{ JSON.stringify(editor.ui.ui.testResults?.results[index]?.actual_output) }}
+          {{ $t('admin.submissions.expected') }} {{ formatResult(editor.ui.ui.testResults?.results[index]?.expected_output) }} |
+          {{ $t('admin.submissions.got') }} {{ formatResult(editor.ui.ui.testResults?.results[index]?.actual_output) }}
           <span v-if="editor.ui.ui.testResults?.results[index]?.error">
             | {{ $t('common.error') }}: {{ editor.ui.ui.testResults?.results[index]?.error }}
           </span>
@@ -202,6 +202,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UseProblemEditorReturn } from '@/composables/admin/useProblemEditor'
+import { formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
 
 interface Props {
   editor: UseProblemEditorReturn
@@ -244,6 +245,12 @@ const canTestReason = computed(() => {
 })
 
 // ===== Helper Functions =====
+
+/** A result value: JSON for Python, a literal of the language in Java and C. */
+function formatResult(value: unknown): string | undefined {
+  const language = props.editor.programmingLanguage.value
+  return isPythonLanguage(language) ? JSON.stringify(value) : formatValue(value, language)
+}
 
 /**
  * Get parameter count for grid layout.

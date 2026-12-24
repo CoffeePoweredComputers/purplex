@@ -29,6 +29,7 @@ def _variation_system_prompt(
     count: int,
     language: Language | None = None,
     signature: str | None = None,
+    show_signature: bool = False,
 ) -> str:
     """Build the system prompt asking the LLM for ``count`` implementations.
 
@@ -38,7 +39,9 @@ def _variation_system_prompt(
     ``count=5`` the text is the original EiPL prompt, unchanged.
 
     Languages with a ``signature_stub`` (Java) get ``_typed_variation_prompt``
-    instead, which needs the problem's canonical ``signature``.
+    instead, which needs the problem's canonical ``signature``. For Python the
+    signature is left out unless ``show_signature`` is set (Prompt problems):
+    then it is stated as in the typed prompt, and each stub shows it.
 
     Raises:
         ValueError: ``count`` is below 1, or a typed language's prompt has no
@@ -49,6 +52,7 @@ def _variation_system_prompt(
     language = language or get_language(DEFAULT_LANGUAGE)
     if language.signature_stub is not None:
         return _typed_variation_prompt(function_name, count, language, signature)
+    shown_signature = (signature or "").strip().rstrip(":") if show_signature else ""
     number = _NUMBER_WORDS.get(count, str(count))
     if count == 1:
         request = (
@@ -74,12 +78,25 @@ def _variation_system_prompt(
         else [f"implementation {i}" for i in range(1, count + 1)]
     )
     stubs = "".join(
-        f"```{language.fence}\n{language.function_stub(function_name, label)}\n```\n"
+        f"```{language.fence}\n"
+        + (
+            f"{shown_signature}:\n    {language.comment_prefix} {label}"
+            if shown_signature
+            else language.function_stub(function_name, label)
+        )
+        + "\n```\n"
         for label in labels
+    )
+    signature_section = (
+        "Signature (use it exactly; the parameter and return types matter):\n"
+        f"{shown_signature}\n\n"
+        if shown_signature
+        else ""
     )
     return (
         f"\n{request} based on the user's description.\n"
         "The function should match this problem:\n\n"
+        f"{signature_section}"
         f"Guidelines:\n{numbered}\n\n"
         f"Format your response as:\n{stubs}"
     )
@@ -289,6 +306,9 @@ class AITestGenerationService:
                 count,
                 language,
                 signature=problem.function_signature,
+                # Prompt problems show students the signature. EiPL keeps its
+                # original prompt: there the description alone is graded.
+                show_signature=problem.polymorphic_type == "prompt",
             )
 
             # Build messages for AI API call
