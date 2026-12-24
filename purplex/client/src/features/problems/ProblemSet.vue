@@ -244,6 +244,7 @@
               :problem-set-slug="$route.params.slug"
               :current-attempts="getCurrentProblemAttempts()"
               :programming-language="currentProgrammingLanguage"
+              :active-hint-types="Object.keys(hintsByType)"
               @hint-used="onHintUsed"
               @hint-toggled="onHintToggled"
               @show-original="onShowOriginal"
@@ -455,6 +456,7 @@ export default {
             modifiedCode,
             subgoalMarkers,
             hasActiveHints,
+            hintsByType,
             activeOverlays,
             applyHint,
             removeHint,
@@ -493,6 +495,7 @@ export default {
             modifiedCode,
             subgoalMarkers,
             hasActiveHints,
+            hintsByType,
             activeOverlays,
             applyHint,
             removeHint,
@@ -2041,6 +2044,10 @@ export default {
                         this.logger.info('Applied hint', { hintType });
                     } else {
                         this.logger.error('Failed to apply hint', { hintType });
+                        this.notify.error(
+                            this.$t('problems.hintButton.applyFailed'),
+                            this.$t('problems.hintButton.applyFailedDetail')
+                        );
                     }
                 } else {
                     // Remove the hint using the composable

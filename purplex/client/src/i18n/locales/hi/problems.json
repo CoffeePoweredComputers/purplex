@@ -172,6 +172,8 @@
       "nextHintUnlocks": "अगला hint {count} प्रयासों के बाद unlock होगा",
       "showOriginal": "Original दिखाएँ",
       "clearAllHints": "सभी hints हटाएँ",
+      "applyFailed": "Hint लागू नहीं हुआ",
+      "applyFailedDetail": "यह hint code में नहीं दिखाया जा सका। कृपया फिर से कोशिश करें।",
       "hintTypes": {
         "variable_fade": "Variable Fade",
         "subgoal_highlight": "Subgoal Highlighting",

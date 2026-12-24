@@ -279,6 +279,8 @@
       "nextHintUnlocks": "La siguiente pista se desbloquea después de {count} intentos",
       "showOriginal": "Mostrar Original",
       "clearAllHints": "Limpiar Todas las Pistas",
+      "applyFailed": "Pista no aplicada",
+      "applyFailedDetail": "No se pudo mostrar esta pista en el código. Inténtalo de nuevo.",
       "hintTypes": {
         "variable_fade": "Desvanecimiento de Variables",
         "subgoal_highlight": "Resaltado de Subobjetivos",

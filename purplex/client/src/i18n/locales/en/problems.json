@@ -279,6 +279,8 @@
       "nextHintUnlocks": "Next hint unlocks after {count} attempts",
       "showOriginal": "Show Original",
       "clearAllHints": "Clear All Hints",
+      "applyFailed": "Hint not applied",
+      "applyFailedDetail": "This hint could not be shown in the code. Please try again.",
       "hintTypes": {
         "variable_fade": "Variable Fade",
         "subgoal_highlight": "Subgoal Highlighting",
