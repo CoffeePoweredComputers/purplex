@@ -174,6 +174,8 @@
       "nextHintUnlocks": "తదుపరి hint {count} ప్రయత్నాల తర్వాత unlock అవుతుంది",
       "showOriginal": "Original చూపించండి",
       "clearAllHints": "అన్ని hints తీసివేయండి",
+      "applyFailed": "Hint వర్తించలేదు",
+      "applyFailedDetail": "ఈ hint ను code లో చూపించలేకపోయాము. దయచేసి మళ్ళీ ప్రయత్నించండి.",
       "hintTypes": {
         "variable_fade": "Variable Fade",
         "subgoal_highlight": "Subgoal Highlighting",

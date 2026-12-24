@@ -167,6 +167,7 @@ class TestProbeableCodeExtractTestResults:
     def test_extract_test_results_with_data(self, handler):
         """Should extract test results from code variations."""
         test_exec = MagicMock()
+        test_exec.test_case.is_hidden = False
         test_exec.passed = True
         test_exec.input_values = [5]
         test_exec.expected_output = "10"
@@ -175,6 +176,7 @@ class TestProbeableCodeExtractTestResults:
 
         mock_test_execs = MagicMock()
         mock_test_execs.order_by.return_value = mock_test_execs
+        mock_test_execs.select_related.return_value = mock_test_execs
         mock_test_execs.exists.return_value = True
         mock_test_execs.__iter__ = lambda self: iter([test_exec])
 
@@ -219,6 +221,7 @@ class TestProbeableCodeExtractTestResults:
     def test_extract_test_results_duplicate_keys(self, handler):
         """Should include both 'test_results' and 'results' keys."""
         test_exec = MagicMock()
+        test_exec.test_case.is_hidden = False
         test_exec.passed = True
         test_exec.input_values = [1]
         test_exec.expected_output = "1"
@@ -227,6 +230,7 @@ class TestProbeableCodeExtractTestResults:
 
         mock_test_execs = MagicMock()
         mock_test_execs.order_by.return_value = mock_test_execs
+        mock_test_execs.select_related.return_value = mock_test_execs
         mock_test_execs.exists.return_value = True
         mock_test_execs.__iter__ = lambda self: iter([test_exec])
 
@@ -253,6 +257,7 @@ class TestProbeableCodeExtractTestResults:
         test_execs = []
         for passed in (True, False, True):
             test_exec = MagicMock()
+            test_exec.test_case.is_hidden = False
             test_exec.passed = passed
             test_exec.input_values = [1]
             test_exec.expected_output = "1"
@@ -262,6 +267,7 @@ class TestProbeableCodeExtractTestResults:
 
         mock_test_execs = MagicMock()
         mock_test_execs.order_by.return_value = mock_test_execs
+        mock_test_execs.select_related.return_value = mock_test_execs
         mock_test_execs.exists.return_value = True
         mock_test_execs.__iter__ = lambda self: iter(test_execs)
 

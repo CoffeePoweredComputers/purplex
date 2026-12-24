@@ -531,9 +531,15 @@ class ProgressService:
 
     @staticmethod
     def _extract_test_results(submission, problem):
-        """Transform TestExecution objects to frontend format by delegating to handler."""
+        """The submission's tests as its author may see them, from the handler."""
+        from .course_service import CourseService
+
         handler = get_handler(submission.submission_type)
-        return handler.extract_test_results(submission, problem)
+        return handler.extract_test_results(
+            submission,
+            problem,
+            show_hidden=CourseService.sees_hidden_tests(submission),
+        )
 
     @staticmethod
     def get_refute_result(submission, *, may_run: bool = True) -> dict | None:

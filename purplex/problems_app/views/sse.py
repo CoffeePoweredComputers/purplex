@@ -23,6 +23,7 @@ from django.views import View
 from django.views.decorators.cache import never_cache
 
 from purplex.embed.services.session_service import is_anonymous_account
+from purplex.problems_app.handlers.student_tests import task_error_shown
 from purplex.problems_app.services.task_ownership_service import user_owns_task
 from purplex.users_app.authentication import PurplexAuthentication
 
@@ -171,7 +172,8 @@ class CleanTaskSSEView(View):
                     )
                 else:
                     yield self._format_sse_event(
-                        "failed", {"task_id": task_id, "error": str(result.info)}
+                        "failed",
+                        {"task_id": task_id, "error": task_error_shown(result.info)},
                     )
                 return
 
@@ -342,7 +344,7 @@ class CleanBatchSSEView(View):
                     if result.successful():
                         status_data["result"] = result.result
                     else:
-                        status_data["error"] = str(result.info)
+                        status_data["error"] = task_error_shown(result.info)
 
                 yield self._format_sse_event("status", status_data)
 

@@ -174,6 +174,8 @@
       "nextHintUnlocks": "下一个提示将在 {count} 次尝试后解锁",
       "showOriginal": "显示原始内容",
       "clearAllHints": "清除所有提示",
+      "applyFailed": "提示未应用",
+      "applyFailedDetail": "无法在代码中显示此提示。请重试。",
       "hintTypes": {
         "variable_fade": "Variable Fade",
         "subgoal_highlight": "Subgoal Highlighting",
