@@ -66,7 +66,7 @@ defineProps<Props>()
   align-items: center;
   gap: var(--spacing-sm);
   margin: var(--spacing-md) 0 var(--spacing-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
 }
 
@@ -121,7 +121,7 @@ defineProps<Props>()
 }
 
 .terminal-empty {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-style: italic;
   text-align: center;
   padding: var(--spacing-lg);

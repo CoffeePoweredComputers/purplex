@@ -2243,7 +2243,7 @@ export default {
     background: var(--color-bg-panel);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-md);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
 }
 
 .problem-set-container {
@@ -2361,7 +2361,7 @@ export default {
 }
 
 .progress-stat.remaining {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
 }
 
 .problem-progress {
@@ -2595,7 +2595,7 @@ export default {
 }
 
 .problem-image-placeholder {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     font-style: italic;
     text-align: center;
     padding: var(--spacing-xl);
@@ -2757,7 +2757,7 @@ export default {
 
 .zoom-level {
     font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     min-width: 45px;
     text-align: center;
     font-weight: 600;

@@ -615,16 +615,11 @@ onBeforeUnmount(() => {
 
 .size-label {
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-weight: 500;
   user-select: none;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-}
-
-.size-controls-group:hover .size-label {
-  opacity: 1;
-  color: var(--color-text-secondary);
 }
 
 .size-controls {
@@ -638,7 +633,7 @@ onBeforeUnmount(() => {
 .size-btn {
   background: transparent;
   border: none;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   width: 28px;
   height: 28px;
   border-radius: var(--radius-xs);
@@ -653,7 +648,7 @@ onBeforeUnmount(() => {
 
 .size-btn:hover {
   background: var(--color-bg-input);
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
 }
 
 .size-btn.active {
@@ -753,7 +748,7 @@ onBeforeUnmount(() => {
 
 .selector-label {
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   line-height: 1;
 }
 
@@ -864,7 +859,7 @@ h4.section-title {
 .section-title {
   font-size: var(--font-size-xs);
   font-weight: 600;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -998,7 +993,7 @@ ul.tests-list {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .value-content {

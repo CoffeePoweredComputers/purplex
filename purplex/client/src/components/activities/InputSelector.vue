@@ -77,6 +77,6 @@ const InputComponent = computed(() => {
 .activity-input-fallback {
   padding: var(--spacing-lg);
   text-align: center;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 </style>
