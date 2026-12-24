@@ -39,6 +39,10 @@ VALUE_READERS = {
     "problems_app/repositories/problem_set_membership_repository.py": (
         "problem payload; filters is_hidden"
     ),
+    "problems_app/repositories/test_case_repository.py": (
+        "get_first_visible_sample_inputs: inputs of a sample that is not hidden, "
+        "never an expected value (#170)"
+    ),
     "problems_app/models/test_case.py": "the model",
     "problems_app/views/admin_views.py": "authoring",
     "problems_app/management/commands/seed_lab_compsci101_courses.py": "seeding",

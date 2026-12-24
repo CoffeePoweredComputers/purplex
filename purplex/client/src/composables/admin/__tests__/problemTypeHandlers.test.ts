@@ -300,6 +300,24 @@ describe('problemTypeHandlers', () => {
     })
   })
 
+  it.each([
+    ['probeable_code', 'probeableCodeConfig'],
+    ['probeable_spec', 'probeableSpecConfig'],
+  ] as const)('%s round-trips the default question', (type, key) => {
+    const bundle = withSetup(() => {
+      const context = { signature: () => 'def f(x: int) -> int' }
+      return {
+        ...composables,
+        probeableCodeConfig: useProbeableCodeConfig(context),
+        probeableSpecConfig: useProbeableSpecConfig(context),
+      }
+    })
+    const data = { problem_type: type, probe_mode: 'explore', default_probe: { x: 5 } }
+    problemTypeHandlers[type].load(data as unknown as ProblemDetailed, bundle)
+    expect(bundle[key].defaultProbeText.value).toBe('5')
+    expect(problemTypeHandlers[type].save(bundle).default_probe).toEqual({ x: 5 })
+  })
+
   describe('Refute handler', () => {
     it('should load refute config', () => {
       const mockData = {

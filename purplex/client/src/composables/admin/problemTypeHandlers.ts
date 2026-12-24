@@ -117,6 +117,7 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
           cooldown_attempts: data.cooldown_attempts,
           cooldown_refill: data.cooldown_refill,
           probe_first_reminder: data.probe_first_reminder,
+          default_probe: data.default_probe,
         });
       }
     },
@@ -134,6 +135,7 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
           cooldown_attempts: data.cooldown_attempts,
           cooldown_refill: data.cooldown_refill,
           probe_first_reminder: data.probe_first_reminder,
+          default_probe: data.default_probe,
         });
       }
       // Segmentation config (probeable_spec also supports segmentation)

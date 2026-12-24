@@ -485,6 +485,9 @@
         "refillSeconds": "Seconds until one comes back",
         "submissionsToRefill": "Submissions to refill",
         "probesPerRefill": "Questions per refill",
+        "defaultProbe": "Default question",
+        "defaultProbeHint": "The student's question box starts with this call. Asking it does not use up a question. If empty, it starts with the first sample test case that is not hidden, or stays empty if there is none. Choose a call whose answer fits every reading of the statement.",
+        "defaultProbeKept": "This problem has a saved default question that cannot be shown here. It is kept until you type another one.",
         "reminder": "Remind students to ask before they submit",
         "reminderHint": "Submitting without a new question since the last submission asks for one confirmation, unless no questions are left. The student can always submit.",
         "modes": {
@@ -505,7 +508,8 @@
           "maxProbesMin": "Questions must be at least 1",
           "refillSecondsRange": "Seconds until one comes back must be between {min} and {max}",
           "cooldownAttemptsMin": "Submissions to refill must be at least 1",
-          "cooldownRefillMin": "Questions per refill must be at least 1"
+          "cooldownRefillMin": "Questions per refill must be at least 1",
+          "defaultProbeMissing": "The default question needs a value for {names}"
         }
       },
       "eipl": {

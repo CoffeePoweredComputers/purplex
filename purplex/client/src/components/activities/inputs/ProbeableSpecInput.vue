@@ -23,6 +23,7 @@
       :args-line="argsLine"
       :line-error="lineError"
       :can-probe="canProbe"
+      :can-ask="canAsk"
       :is-executing="probing"
       :has-valid-inputs="hasValidInputs"
       :input-errors="inputErrors"
@@ -157,6 +158,7 @@ const {
   functionName,
   parameters,
   canProbe,
+  canAsk,
   probeCountDisplay,
   probeRule,
   probeStatusHint,

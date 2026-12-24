@@ -73,6 +73,7 @@ class TestExecuteProbe:
             id=1,
             reference_solution="def f(x):\n    return x",
             function_name="f",
+            function_signature="",
             probe_mode=mode,
             max_probes=3,
             refill_seconds=60,
