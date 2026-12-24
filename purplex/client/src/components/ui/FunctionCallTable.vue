@@ -136,7 +136,7 @@ function parseParamNames(signature: string): string[] {
 }
 
 .table-empty {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-style: italic;
   text-align: center;
   padding: var(--spacing-lg);

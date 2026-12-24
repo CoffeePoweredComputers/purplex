@@ -917,14 +917,10 @@ export default defineComponent({
   border: none;
   cursor: pointer;
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   transition: var(--transition-fast);
   font-weight: 400;
   font-family: inherit;
-}
-
-.attempt-dropdown-trigger:hover {
-  color: var(--color-text-secondary);
 }
 
 .attempt-dropdown-trigger.is-active {
@@ -938,7 +934,6 @@ export default defineComponent({
 
 .attempt-text {
   font-size: 12px;
-  opacity: 0.7;
 }
 
 .attempt-score-badge {
@@ -980,7 +975,6 @@ export default defineComponent({
 
 .dropdown-arrow {
   font-size: 10px;
-  opacity: 0.4;
   transition: transform 0.2s;
 }
 
@@ -1016,7 +1010,7 @@ export default defineComponent({
   cursor: pointer;
   transition: var(--transition-fast);
   font-size: 11px;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   border-radius: 3px;
   position: relative;
   background: transparent;
@@ -1033,7 +1027,6 @@ export default defineComponent({
 
 .attempt-item-minimal:hover {
   background: var(--color-overlay-subtle);
-  color: var(--color-text-secondary);
 }
 
 .attempt-item-minimal.is-current {
@@ -1089,7 +1082,6 @@ export default defineComponent({
 .attempt-tests {
   flex: 1;
   text-align: right;
-  opacity: 0.6;
 }
 
 .best-mark {
@@ -1145,7 +1137,7 @@ export default defineComponent({
 .card-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   letter-spacing: 0.5px;
   margin-bottom: var(--spacing-md);
 }
@@ -1198,12 +1190,12 @@ export default defineComponent({
 .status-metric {
   margin-left: auto;
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .card-description {
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 /* Action Column */
@@ -1388,7 +1380,7 @@ export default defineComponent({
 }
 
 .empty-state p {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-base);
   margin: 0;
 }

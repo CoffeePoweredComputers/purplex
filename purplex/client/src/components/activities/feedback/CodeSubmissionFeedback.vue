@@ -733,13 +733,12 @@ onBeforeUnmount(() => {
   border: none;
   cursor: pointer;
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   transition: var(--transition-fast);
   font-weight: 400;
 }
 
 .attempt-dropdown-trigger:hover {
-  color: var(--color-text-secondary);
   background: transparent;
 }
 
@@ -764,7 +763,6 @@ onBeforeUnmount(() => {
 
 .attempt-text {
   font-size: 12px;
-  opacity: 0.7;
 }
 
 .attempt-score-badge {
@@ -796,7 +794,6 @@ onBeforeUnmount(() => {
 
 .dropdown-arrow {
   font-size: 10px;
-  opacity: 0.4;
   transition: transform 0.2s;
 }
 
@@ -840,7 +837,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   transition: var(--transition-fast);
   font-size: 11px;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   border-radius: 3px;
   position: relative;
   background: transparent;
@@ -862,7 +859,6 @@ onBeforeUnmount(() => {
 
 .attempt-item-minimal:hover {
   background: var(--color-overlay-subtle);
-  color: var(--color-text-secondary);
 }
 
 .attempt-item-minimal:focus:not(:focus-visible) {
@@ -921,14 +917,12 @@ onBeforeUnmount(() => {
 
 .attempt-tests {
   font-size: 10px;
-  opacity: 0.6;
   min-width: 30px;
 }
 
 .attempt-time {
   margin-left: auto;
   font-size: 10px;
-  opacity: 0.5;
 }
 
 .best-mark {
@@ -1179,7 +1173,7 @@ details:not([open]) .group-icon {
 }
 
 .empty-state p {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-base);
   margin: 0;
 }

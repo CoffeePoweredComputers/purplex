@@ -231,6 +231,8 @@ export interface BaseProblem {
   // Segmentation settings (model fields)
   segmentation_enabled?: boolean;
   segmentation_config?: SegmentationConfig;
+  segmentation_threshold?: number;
+  requires_highlevel_comprehension?: boolean;
   // Prompt config (model field for prompt type)
   prompt_config?: { image_url?: string; image_alt_text?: string };
 }
