@@ -10,6 +10,35 @@ from purplex.problems_app.models import Problem, TestCase
 from .base_repository import BaseRepository
 
 
+def _is_what_a_browser_sends(sent: Any, stored: Any) -> bool:
+    """Whether ``sent`` is ``stored`` after JavaScript read and wrote its JSON.
+
+    JavaScript has only doubles: 2.0 comes back as 2, an integer above 2**53
+    rounded, and one too large for a double as null.
+    """
+    if isinstance(stored, bool) or isinstance(sent, bool):
+        return stored is sent
+    if isinstance(stored, int | float):
+        try:
+            as_double = float(stored)
+        except OverflowError:
+            return sent is None
+        return isinstance(sent, int | float) and sent == as_double
+    if isinstance(stored, list):
+        return (
+            isinstance(sent, list)
+            and len(sent) == len(stored)
+            and all(map(_is_what_a_browser_sends, sent, stored))
+        )
+    if isinstance(stored, dict):
+        return (
+            isinstance(sent, dict)
+            and sent.keys() == stored.keys()
+            and all(_is_what_a_browser_sends(sent[key], stored[key]) for key in stored)
+        )
+    return type(sent) is type(stored) and sent == stored
+
+
 class TestCaseRepository(BaseRepository):
     """
     Repository for all TestCase-related database queries.
@@ -154,6 +183,10 @@ class TestCaseRepository(BaseRepository):
     ) -> list[dict[str, Any]]:
         """Put the stored values where the author did not edit them.
 
+        A stored value that is no longer the one the author loaded (someone else
+        saved meanwhile) is not kept: the values sent belong with the solution
+        sent.
+
         Args:
             problem: The problem being updated, or None for a new one.
             test_cases: Its test cases as sent, with valid ids. ``kept_inputs``
@@ -170,16 +203,24 @@ class TestCaseRepository(BaseRepository):
             positions = fields.pop("kept_inputs", [])
             keeps_output = fields.pop("kept_expected_output", False)
             test_case = stored.get(fields.get("id"))
-            if test_case is not None:
-                if "inputs" in fields:
-                    fields["inputs"] = [
-                        test_case.inputs[i]
-                        if i in positions and i < len(test_case.inputs)
-                        else value
-                        for i, value in enumerate(fields["inputs"])
-                    ]
-                if keeps_output:
-                    fields["expected_output"] = test_case.expected_output
+            if test_case is not None and "inputs" in fields:
+                fields["inputs"] = [
+                    test_case.inputs[i]
+                    if i in positions
+                    and i < len(test_case.inputs)
+                    and _is_what_a_browser_sends(value, test_case.inputs[i])
+                    else value
+                    for i, value in enumerate(fields["inputs"])
+                ]
+            if (
+                test_case is not None
+                and keeps_output
+                and "expected_output" in fields
+                and _is_what_a_browser_sends(
+                    fields["expected_output"], test_case.expected_output
+                )
+            ):
+                fields["expected_output"] = test_case.expected_output
             result.append(fields)
         return result
 

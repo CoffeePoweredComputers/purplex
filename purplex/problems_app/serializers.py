@@ -141,6 +141,12 @@ class TestCaseSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {"description": {"trim_whitespace": False}}
 
+    def validate_inputs(self, value):
+        """One value per parameter, so always a list."""
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Must be a list of input values.")
+        return value
+
 
 class SavedTestCaseSerializer(TestCaseSerializer):
     """A test case saved with its problem: ``id`` names the stored one.
@@ -148,8 +154,9 @@ class SavedTestCaseSerializer(TestCaseSerializer):
     A test case without an id, or with a null one, is new.
 
     ``kept_inputs`` (positions) and ``kept_expected_output`` name the values the
-    author did not edit. The stored ones stay: a browser cannot send every number
-    back as it is (2.0, integers above 2**53).
+    author did not edit. The stored ones stay, unless they changed since the
+    author loaded them: a browser cannot send every number back as it is (2.0,
+    integers above 2**53).
     """
 
     id = serializers.IntegerField(required=False, allow_null=True)
@@ -775,13 +782,12 @@ class AdminRefuteProblemSerializer(RefuteProblemSerializer):
 
         category_ids = validated_data.pop("category_ids", None)
 
-        # A question_text sent blank, or one that repeated the claim, follows the
-        # claim. One the author wrote is left as it is.
+        # A blank question_text, or one that repeated the claim, follows the claim.
+        # One the author wrote is left as it is.
         claim = validated_data.get("claim_text")
         question = validated_data.get("question_text", instance.question_text)
         repeats_claim = question == instance.claim_text
-        sent_blank = "question_text" in validated_data and not question
-        if claim and (repeats_claim or sent_blank):
+        if claim and (repeats_claim or not question):
             validated_data["question_text"] = claim
 
         with transaction.atomic():

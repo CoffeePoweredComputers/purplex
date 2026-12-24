@@ -224,35 +224,89 @@ class TestValuesTheEditorCannotSend:
         assert self.rows(problem) == before
         assert not [key for tc in saved for key in tc if key.startswith("kept")]
 
-    def test_the_stored_value_is_the_one_checked(self, admin_user, instructor):
-        """A kept value is not what was sent, so the sent one is not judged."""
+    def test_a_value_changed_in_another_tab_is_not_kept(self, admin_user, instructor):
+        """The last save wins as a whole: its solution with its own tests."""
         problem = DebugFixProblemFactory(
-            programming_language="java",
-            function_name="same",
-            function_signature="def same(n: int) -> int",
-            reference_solution="static int same(int n) { return n; }",
-            buggy_code="static int same(int n) { return 0; }",
+            function_name="f",
+            function_signature="def f(a: int) -> int",
+            reference_solution="def f(a):\n    return a * a\n",
         )
-        stored = TestCaseFactory(problem=problem, inputs=[1], expected_output=1)
+        test = TestCaseFactory(problem=problem, inputs=[2], expected_output=4)
         client = client_for("admin", admin_user, instructor)
         url = f"/api/admin/problems/{problem.slug}/"
-        test = {
-            "id": stored.id,
-            "inputs": [2**31],
-            "expected_output": 2**31,
-            "kept_inputs": [0],
-            "kept_expected_output": True,
+        tab_a = client.get(url).data
+        tab_b = {
+            "reference_solution": "def f(a):\n    return a**3\n",
+            "test_cases": [{"id": test.id, "inputs": [3], "expected_output": 27}],
         }
+        assert client.put(url, tab_b, format="json").status_code == 200
 
-        response = client.put(url, {"test_cases": [test]}, format="json")
+        response = client.put(
+            url,
+            {
+                "title": "A new title",
+                "reference_solution": tab_a["reference_solution"],
+                "test_cases": [unedited(tc) for tc in tab_a["test_cases"]],
+            },
+            format="json",
+        )
 
         assert response.status_code == 200, response.data
-        stored.refresh_from_db()
-        assert (stored.inputs, stored.expected_output) == ([1], 1)
+        problem.refresh_from_db()
+        test.refresh_from_db()
+        assert problem.reference_solution == "def f(a):\n    return a * a\n"
+        assert (test.inputs, test.expected_output) == ([2], 4)
 
-        edited = {**test, "kept_inputs": []}
-        response = client.put(url, {"test_cases": [edited]}, format="json")
+    @pytest.mark.parametrize(
+        "stored, sent, kept",
+        [
+            (2.0, 2, True),
+            (BIG, 2**53, True),
+            (10**400, None, True),
+            ({"a": [1.0, None]}, {"a": [1, None]}, True),
+            (None, None, True),
+            (3, 2, False),
+            (True, 1, False),
+            (1, True, False),
+            (None, "None", False),
+            ("4", 4, False),
+            (0, None, False),
+            ([1, 2], [1], False),
+            ({"a": 1}, {"b": 1}, False),
+        ],
+    )
+    def test_kept_only_if_it_is_what_was_loaded(
+        self, stored, sent, kept, admin_user, instructor
+    ):
+        problem = DebugFixProblemFactory()
+        test = TestCaseFactory(problem=problem, inputs=[stored], expected_output=1)
+        client = client_for("admin", admin_user, instructor)
+        payload = {"id": test.id, "inputs": [sent], "expected_output": 1}
+        response = client.put(
+            f"/api/admin/problems/{problem.slug}/",
+            {"test_cases": [{**payload, "kept_inputs": [0]}]},
+            format="json",
+        )
+        assert response.status_code == 200, response.data
+        test.refresh_from_db()
+        assert json.dumps(test.inputs) == json.dumps([stored if kept else sent])
+
+    @pytest.mark.parametrize("inputs", [5, {"a": 1}, "ab"])
+    @pytest.mark.parametrize("is_new", [True, False])
+    def test_inputs_must_be_a_list(self, inputs, is_new, admin_user, instructor):
+        problem = DebugFixProblemFactory()
+        test = TestCaseFactory(problem=problem, inputs=[1], expected_output=1)
+        client = client_for("admin", admin_user, instructor)
+        payload = {"inputs": inputs, "expected_output": 1}
+        response = client.put(
+            f"/api/admin/problems/{problem.slug}/",
+            {"test_cases": [payload if is_new else {**payload, "id": test.id}]},
+            format="json",
+        )
         assert response.status_code == 400
+        assert "inputs" in response.data["test_cases"][0]
+        test.refresh_from_db()
+        assert test.inputs == [1]
 
     def test_only_the_edited_value_changes(self, problem, save):
         before = json.loads(self.rows(problem))
@@ -339,10 +393,13 @@ class TestRefuteQuestionText:
 
         return save
 
-    @pytest.mark.parametrize("question", ["Disprove the claim below.", ""])
-    def test_unchanged_save_keeps_it(self, question, save_claim):
-        problem = RefuteProblemFactory(question_text=question)
-        assert save_claim(problem, problem.claim_text) == question
+    def test_unchanged_save_keeps_it(self, save_claim):
+        problem = RefuteProblemFactory(question_text="Disprove the claim below.")
+        assert save_claim(problem, problem.claim_text) == "Disprove the claim below."
+
+    def test_a_blank_one_is_filled_from_the_claim(self, save_claim):
+        problem = RefuteProblemFactory(claim_text="old", question_text="")
+        assert save_claim(problem, "f is never 0") == "f is never 0"
 
     def test_the_authors_own_survives_a_new_claim(self, save_claim):
         problem = RefuteProblemFactory(question_text="Disprove the claim below.")
