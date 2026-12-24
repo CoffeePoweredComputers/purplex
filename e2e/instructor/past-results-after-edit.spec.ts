@@ -20,6 +20,11 @@ import { codeFeedback } from '../helpers/selectors';
 import { submitDebugFixAndWait } from '../helpers/submission';
 import { enrollUser, freshStudent, injectUser } from '../helpers/users';
 
+// The hidden test. Long, because the page also shows titles and ids that hold
+// a timestamp.
+const HIDDEN_INPUT = 1987654321;
+const HIDDEN_EXPECTED = 2 * HIDDEN_INPUT;
+
 const plain = { description: '', is_hidden: false, is_sample: false };
 
 async function create(page: Page, role: 'admin' | 'instructor', path: string, body: object) {
@@ -38,7 +43,8 @@ async function expectOriginalResults(page: Page) {
   await expect(failing.nth(1).locator('.test-call')).toHaveText('double(3)');
   await expect(failing.nth(1).locator('.expected')).toHaveText('6');
   await expect(page.locator(codeFeedback.hiddenLine)).toHaveText('0 of 1 hidden test passed');
-  await expect(page.locator('body')).not.toContainText('777');
+  await expect(page.locator('body')).not.toContainText(String(HIDDEN_INPUT));
+  await expect(page.locator('body')).not.toContainText(String(HIDDEN_EXPECTED));
 }
 
 test('earlier results survive an edited and two deleted tests', async ({ page }) => {
@@ -60,7 +66,7 @@ test('earlier results survive an edited and two deleted tests', async ({ page })
     test_cases: [
       { ...plain, inputs: [1], expected_output: 2, order: 0 },
       { ...plain, inputs: [3], expected_output: 6, order: 1 },
-      { ...plain, inputs: [777], expected_output: 1554, is_hidden: true, order: 2 },
+      { ...plain, inputs: [HIDDEN_INPUT], expected_output: HIDDEN_EXPECTED, is_hidden: true, order: 2 },
     ],
   });
   await create(page, 'instructor', '/api/instructor/courses/create/', {
