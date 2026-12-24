@@ -282,6 +282,9 @@ import type { ProblemEditorEmits, ProblemEditorProps } from './types'
 import type { ProblemFormState } from '@/composables/admin/useProblemForm'
 import type { FunctionCall, TerminalInteraction, TerminalRun } from '@/types'
 import { log } from '@/utils/logger'
+import { formatValue, isPythonLanguage } from '../../../utils/valueFormat'
+import { parseCFamilyLiteral } from '../../activities/inputs/shared/cFamilyLiteral'
+import { toValue } from '../../activities/inputs/shared/pythonLiteral'
 import Editor from '@/features/editor/Editor.vue'
 import TerminalDisplay from '@/components/ui/TerminalDisplay.vue'
 import FunctionCallTable from '@/components/ui/FunctionCallTable.vue'
@@ -379,9 +382,19 @@ function removeCall(ci: number) {
   editor.value.promptConfig.setFunctionCalls(calls)
 }
 
+/**
+ * One typed value: JSON, or in Java and C a literal of the language ({1, 2}).
+ * Throws when it is neither.
+ */
+function parseCallValue(raw: string): unknown {
+  const language = editor.value.programmingLanguage.value
+  const node = isPythonLanguage(language) ? null : parseCFamilyLiteral(raw, language as string)
+  return node ? toValue(node) : JSON.parse(raw)
+}
+
 function updateCallArgs(ci: number, raw: string) {
   try {
-    const parsed = JSON.parse(`[${raw}]`)
+    const parsed = parseCallValue(`[${raw}]`) as unknown[]
     const calls = functionTableCalls.value.map((call, i) =>
       i === ci ? { ...call, args: parsed } : call
     )
@@ -393,7 +406,7 @@ function updateCallArgs(ci: number, raw: string) {
 
 function updateCallReturnValue(ci: number, raw: string) {
   try {
-    const parsed = JSON.parse(raw)
+    const parsed = parseCallValue(raw)
     const calls = functionTableCalls.value.map((call, i) =>
       i === ci ? { ...call, return_value: parsed } : call
     )
@@ -404,11 +417,12 @@ function updateCallReturnValue(ci: number, raw: string) {
 }
 
 function formatArgs(args: unknown[]): string {
-  return args.map(a => JSON.stringify(a)).join(', ')
+  return args.map(formatReturnValue).join(', ')
 }
 
 function formatReturnValue(val: unknown): string {
-  return JSON.stringify(val)
+  const language = editor.value.programmingLanguage.value
+  return isPythonLanguage(language) ? JSON.stringify(val) : formatValue(val, language)
 }
 
 // ===== Image handling =====
