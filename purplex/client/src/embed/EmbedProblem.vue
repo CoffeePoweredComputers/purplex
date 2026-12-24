@@ -1,7 +1,7 @@
 <template>
   <div
     class="embed-problem"
-    :class="{ 'is-narrow': narrow }"
+    :class="{ 'is-narrow': narrow, 'is-growing': growFrame }"
   >
     <!-- Narrow frame: the two panes become two tabs -->
     <div
@@ -33,6 +33,7 @@
     <div
       v-show="!narrow || activeTab === 'problem'"
       id="embed-pane-problem"
+      ref="workPane"
       class="embed-pane embed-pane--work"
       v-bind="paneAttrs('problem')"
     >
@@ -187,6 +188,9 @@
  * changes height. The results pane is there from the start: an empty state,
  * then the grading state, then the feedback. In a narrow frame the panes are
  * two tabs, and the Results tab opens when grading finishes.
+ *
+ * With `growFrame` (PrairieLearn) the host is asked for a taller frame when
+ * the left pane does not fit, so its submit button is never below the fold.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -205,18 +209,28 @@ import type {
 } from '@/components/activities/types'
 import { starterCode } from '../components/activities/inputs/shared/starterCode'
 import type { EmbedBridge } from '@/composables/useEmbedBridge'
-import type { FunctionTableDisplayData, TerminalDisplayData } from '@/types'
+import type {
+  FunctionTableDisplayData,
+  TerminalDisplayData,
+  UnifiedSubmissionResult,
+} from '@/types'
 import EmbedCodePanel from './EmbedCodePanel.vue'
 import { EMBED_MESSAGE_KEYS } from './embedErrors'
 import { NARROW_FRAME_QUERY } from './embedLayout'
+import { feedbackFor } from './embedResults'
 import { restorableAnswer } from './embedState'
+import { useFrameGrowth } from './useFrameGrowth'
 import { useEmbedSubmission } from './useEmbedSubmission'
 
 const props = defineProps<{
   problem: ActivityProblem
-  bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent' | 'hostState'>
+  bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent' | 'hostState' | 'growFrame'>
   /** PrairieLearn embeds: fetches the signed score of a graded submission. */
   scoreToken?: (submissionId: string) => Promise<string | null>
+  /** PrairieLearn embeds: what the student last submitted here, graded. */
+  lastSubmission?: UnifiedSubmissionResult | null
+  /** Ask the host for a taller frame when the problem does not fit. */
+  growFrame?: boolean
 }>()
 
 /** Prompt's display data: terminal runs or a function-call table. */
@@ -234,7 +248,14 @@ const descriptionHtml = computed(() =>
 const TABS = ['problem', 'results'] as const
 type Tab = (typeof TABS)[number]
 
-const activeTab = ref<Tab>('problem')
+// The last submission starts the page: its answer in the input, its result in
+// the results pane. Nothing is reported to the host for it.
+const lastAnswer = props.lastSubmission?.user_input ?? ''
+const lastFeedback = props.lastSubmission
+  ? feedbackFor(props.problem, props.lastSubmission, lastAnswer)
+  : null
+
+const activeTab = ref<Tab>(lastFeedback ? 'results' : 'problem')
 const narrow = ref(false)
 let narrowQuery: MediaQueryList | null = null
 
@@ -247,6 +268,11 @@ onMounted(() => {
   onNarrowChange()
   narrowQuery?.addEventListener('change', onNarrowChange)
 })
+
+const workPane = ref<HTMLElement | null>(null)
+if (props.growFrame) {
+  useFrameGrowth(workPane, height => props.bridge.growFrame(height))
+}
 
 /** Tab panel roles, only while the panes are tabs. */
 function paneAttrs(tab: Tab): Record<string, string> {
@@ -282,7 +308,7 @@ const embedFeedbackOptions = computed<Record<string, boolean>>(() => {
 
 const { t } = useI18n()
 
-const answer = ref('')
+const answer = ref(lastAnswer)
 const attempts = ref(0)
 // Hints opened since the last submission, sent with the next one.
 const attemptHints = ref<Set<string>>(new Set())
@@ -293,7 +319,11 @@ const {
   problem: submissionProblem,
   submit,
   dispose,
-} = useEmbedSubmission({ bridge: props.bridge, scoreToken: props.scoreToken })
+} = useEmbedSubmission({
+  bridge: props.bridge,
+  scoreToken: props.scoreToken,
+  initialFeedback: lastFeedback,
+})
 
 // A graded attempt may unlock hints; in a narrow frame, show its results.
 watch(feedback, (graded) => {
@@ -468,6 +498,12 @@ onBeforeUnmount(() => {
 
 .embed-input :deep(.code-editor-wrapper) > .ace_editor {
   min-height: max(6rem, 50vh);
+}
+
+/* A frame that grows with its content: a height of its own for the code
+   editor (the input's), since half the frame would grow along with it. */
+.embed-problem.is-growing .embed-input :deep(.code-editor-wrapper) > .ace_editor {
+  min-height: 300px;
 }
 
 .section-header {

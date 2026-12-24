@@ -704,6 +704,43 @@ class RefuteHandler(ActivityHandler):
             "function_signature": refute.function_signature,
         }
 
+    def _outcome_fields(
+        self,
+        refute: "RefuteProblem",
+        args: dict[str, Any],
+        exec_result: dict[str, Any],
+        claim_disproven: bool,
+    ) -> dict[str, Any]:
+        """What the student is told about one counterexample they submitted."""
+        ran = exec_result["success"]
+        return {
+            "input_args": args,
+            "result_value": (
+                self._serialize_result(exec_result["result"]) if ran else None
+            ),
+            "claim_disproven": claim_disproven,
+            "execution_success": ran,
+            "execution_error": None if ran else exec_result["error"],
+            "claim_text": refute.claim_text,
+            "function_signature": refute.function_signature,
+        }
+
+    def rebuild_result_fields(self, submission: "Submission") -> dict[str, Any] | None:
+        """Run the submitted input again to show what the function returned.
+
+        The returned value is not stored. The verdict is: it is the one the
+        submission was graded with. None when the function could not be run.
+        """
+        refute = _ensure_refute_problem(submission.problem)
+        try:
+            args = _parse_args(submission.raw_input)
+        except ValueError:
+            return None
+        exec_result = self._run_reference(refute, args)
+        if exec_result.get("error_type") in UNGRADED_ERROR_TYPES:
+            return None
+        return self._outcome_fields(refute, args, exec_result, submission.is_correct)
+
     def test_counterexample(
         self,
         problem: "RefuteProblem",
@@ -808,12 +845,8 @@ class RefuteHandler(ActivityHandler):
         # Determine if claim is disproven using predicate or legacy pattern matching
         if exec_result["success"]:
             claim_disproven = self._claim_disproven(refute, args, exec_result["result"])
-            result_value = self._serialize_result(exec_result["result"])
-            execution_error = None
         else:
             claim_disproven = False
-            result_value = None
-            execution_error = exec_result["error"]
 
         is_correct = claim_disproven
         score = 100 if is_correct else 0
@@ -834,7 +867,7 @@ class RefuteHandler(ActivityHandler):
 
         logger.info(
             f"Refute submission {submission.submission_id}: "
-            f"args={args}, result={result_value}, disproven={claim_disproven}, score={score}"
+            f"args={args}, result={exec_result.get('result')}, disproven={claim_disproven}, score={score}"
         )
 
         # Build result data
@@ -846,13 +879,7 @@ class RefuteHandler(ActivityHandler):
             "completion_status": submission.completion_status,
             "problem_slug": problem.slug,
             "user_input": raw_input,
-            "input_args": args,
-            "result_value": result_value,
-            "claim_disproven": claim_disproven,
-            "execution_success": exec_result["success"],
-            "execution_error": execution_error,
-            "claim_text": refute.claim_text,
-            "function_signature": refute.function_signature,
+            **self._outcome_fields(refute, args, exec_result, claim_disproven),
             "result": self.serialize_result(submission),
         }
 

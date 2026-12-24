@@ -1,0 +1,22 @@
+{
+  "uuid": "cea6c2dd-6ac5-41af-a506-8248701b97a2",
+  "type": "Homework",
+  "title": "Keep submitting to one Purplex problem",
+  "set": "Homework",
+  "number": "2",
+  "singleVariant": true,
+  "allowAccess": [
+    {
+      "startDate": "2020-01-01T00:00:01",
+      "endDate": "2400-01-01T00:00:00",
+      "credit": 100
+    }
+  ],
+  "zones": [
+    {
+      "questions": [
+        { "id": "purplex-debug-fix", "autoPoints": 10, "maxAutoPoints": 10 }
+      ]
+    }
+  ]
+}

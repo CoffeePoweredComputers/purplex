@@ -71,11 +71,12 @@ const PROBLEM = {
 function mountProblem(
   problem: object = PROBLEM,
   feedbackStub: object = FeedbackStub,
-  hostState: Ref<unknown> = ref(null)
+  hostState: Ref<unknown> = ref(null),
+  extraProps: object = {}
 ) {
-  const bridge = { reportScore: vi.fn(), sendEvent: vi.fn(), hostState }
+  const bridge = { reportScore: vi.fn(), sendEvent: vi.fn(), growFrame: vi.fn(), hostState }
   const wrapper = mount(EmbedProblem, {
-    props: { problem: problem as never, bridge },
+    props: { problem: problem as never, bridge, ...extraProps },
     global: {
       stubs: {
         EmbedCodePanel: CodePanelStub,
@@ -470,6 +471,36 @@ describe('EmbedProblem', () => {
     ])('ignores a state of %s', (_label, state) => {
       const { wrapper } = mountProblem(PROBLEM, FeedbackStub, ref(state))
       expect(value(wrapper)).toBe('')
+    })
+  })
+
+  describe('with the last submission (after PrairieLearn reloaded the page)', () => {
+    const LAST = {
+      submission_id: 's1',
+      score: 50,
+      user_input: 'my last answer',
+      result: { variations: [{ code: 'a' }], test_results: [{ success: true }, { success: false }] },
+    }
+
+    it('starts with its answer and result, and reports nothing to the host', async () => {
+      const { wrapper, bridge } = mountProblem(PROBLEM, FeedbackStub, ref(null), {
+        lastSubmission: LAST,
+      })
+      await flushPromises()
+      expect(wrapper.find('.submit-stub').attributes('data-value')).toBe('my last answer')
+      expect(wrapper.find('.feedback-stub').text()).toBe('false 1 1')
+      expect(wrapper.find('.embed-results-empty').exists()).toBe(false)
+      expect(bridge.reportScore).not.toHaveBeenCalled()
+      expect(bridge.sendEvent).not.toHaveBeenCalled()
+    })
+
+    it('restores a Refute answer whose outcome could not be rebuilt', async () => {
+      const { wrapper } = mountProblem({ ...PROBLEM, problem_type: 'refute' }, FeedbackStub, ref(null), {
+        lastSubmission: { ...LAST, user_input: '{"x":-3}', result: {} },
+      })
+      await flushPromises()
+      expect(wrapper.find('.submit-stub').attributes('data-value')).toBe('{"x":-3}')
+      expect(wrapper.find('.embed-results-empty').exists()).toBe(true)
     })
   })
 })

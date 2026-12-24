@@ -15,6 +15,7 @@ const { bridge } = vi.hoisted(() => ({
     reportScore: vi.fn(),
     sendEvent: vi.fn(),
     requestFrameHeight: vi.fn(),
+    growFrame: vi.fn(),
     dispose: vi.fn(),
   },
 }))
@@ -28,6 +29,8 @@ const EmbedProblemStub = {
     problem: { type: Object, required: true },
     bridge: { type: Object, required: true },
     scoreToken: { type: Function, required: false, default: undefined },
+    lastSubmission: { type: Object, required: false, default: undefined },
+    growFrame: { type: Boolean, required: false, default: false },
   },
   render(this: { problem: { slug: string } }) {
     return h('div', { class: 'problem-stub' }, this.problem.slug)
@@ -206,6 +209,23 @@ describe('EmbedApp in a PrairieLearn embed', () => {
     await flushPromises()
     expect(recordConsent).not.toHaveBeenCalled()
     expect(wrapper.find('.problem-stub').exists()).toBe(true)
+  })
+
+  it.each([
+    ['passes on the last submission', () => Promise.resolve({ submission_id: 's1' }), { submission_id: 's1' }],
+    ['opens the problem without it when it fails', () => Promise.reject(refusal(500)), null],
+  ])('%s', async (_label, lastSubmission, expected) => {
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p1', problem_type: 'debug_fix' } })
+    const wrapper = mountPl({
+      setLaunch: vi.fn(),
+      consentStatus: vi.fn().mockResolvedValue(status(false, false, true)),
+      lastSubmission,
+    })
+    launch.value = 'pxl1.a.b'
+    await flushPromises()
+    const stub = wrapper.findComponent(EmbedProblemStub)
+    expect(stub.props('lastSubmission')).toEqual(expected)
+    expect(stub.props('growFrame')).toBe(true)
   })
 
   it('asks only about research when the problem needs no AI', async () => {

@@ -39,6 +39,8 @@ export interface EmbedSubmissionOptions {
   stream?: StreamService
   /** PrairieLearn embeds: the signed score token of a graded submission. */
   scoreToken?: (submissionId: string) => Promise<string | null>
+  /** Feedback of an earlier submission, shown until the next one. */
+  initialFeedback?: EmbedFeedback | null
 }
 
 export function useEmbedSubmission(options: EmbedSubmissionOptions) {
@@ -47,7 +49,7 @@ export function useEmbedSubmission(options: EmbedSubmissionOptions) {
   const { bridge } = options
 
   const submitting = ref(false)
-  const feedback = ref<EmbedFeedback | null>(null)
+  const feedback = ref<EmbedFeedback | null>(options.initialFeedback ?? null)
   const problem = ref<SubmissionProblem | null>(null)
   let disconnect: (() => void) | null = null
 

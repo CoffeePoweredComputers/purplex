@@ -15,8 +15,9 @@ Vite).
 
 Also here: the visitor-session endpoint (POST /api/embed/session/), the
 in-embed consent endpoint (GET/POST /api/embed/consent/), the embed's problem
-(GET /api/embed/problem/) and, for PrairieLearn embeds, the score-token
-endpoint (POST /api/embed/score/).
+(GET /api/embed/problem/) and, for PrairieLearn embeds, the student's last
+submission (GET /api/embed/last-submission/) and the score-token endpoint
+(POST /api/embed/score/).
 """
 
 import logging
@@ -294,6 +295,30 @@ class EmbedConsentView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class EmbedLastSubmissionView(APIView):
+    """GET /api/embed/last-submission/: what the student last submitted here.
+
+    ``{"submission": ...}``: their newest graded submission to the question
+    of their launch, as it was reported when it was graded, or null.
+    PrairieLearn visitors only (403 for any other embed token); 404 while
+    DEMO_EMBED_ENABLED is off.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not settings.DEMO_EMBED_ENABLED:
+            return error_response("Not found", ErrorCode.NOT_FOUND, 404)
+        scope = session_service.embed_scope_of(request)
+        if scope is None:
+            return error_response("Only for embed visitors", ErrorCode.FORBIDDEN, 403)
+        try:
+            submission = prairielearn_service.last_submission(request.user, scope)
+        except EmbedRefusal as refusal:
+            return _refusal_response(refusal)
+        return Response({"submission": submission})
 
 
 class EmbedScoreView(APIView):

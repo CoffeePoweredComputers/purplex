@@ -8,6 +8,7 @@ so tokens here are signed with Purplex's own module, as Purplex signs them.
 """
 
 import json
+import math
 import re
 import time
 from html import unescape
@@ -115,6 +116,7 @@ def test_element_uses_only_the_standard_library_and_its_copy():
         "__future__",
         "html",
         "json",
+        "math",
         "os",
         "re",
         "typing",
@@ -286,6 +288,23 @@ class TestRender:
         data["raw_submitted_answers"]["purplex"] = "' onfocus='alert(1)"
         assert "value=''" in element.render(ELEMENT_HTML, data)
 
+    def test_recorded_percent_is_the_score_grade_accepted(self, element, server_files):
+        def recorded(token, partial):
+            data = element_data(server_files)
+            data["raw_submitted_answers"]["purplex"] = token
+            data["partial_scores"]["purplex"] = partial
+            html = element.render(ELEMENT_HTML, data)
+            match = re.search(r"data-recorded-percent='(\d+)'", html)
+            return match and match.group(1)
+
+        token = _score_token(score=57)
+        assert recorded(token, _graded(element, server_files, token)) == "57"
+        # Not graded, refused, or no result: never said to be saved.
+        assert recorded(token, {}) is None
+        forged = _score_token(score=57, secret=OLD_SECRET)
+        assert recorded(forged, _graded(element, server_files, forged)) is None
+        assert recorded("", {"feedback": "Purplex score: 57%."}) is None
+
     def test_answer_panel_is_empty(self, element, server_files):
         assert (
             element.render(ELEMENT_HTML, element_data(server_files, panel="answer"))
@@ -317,6 +336,13 @@ class TestGrade:
         assert partial["score"] == score / 100
         assert partial["weight"] == 1
         assert partial["feedback"] == f"Purplex score: {score}%."
+
+    def test_prairielearn_badge_shows_every_reported_percent(self, element):
+        # PrairieLearn shows floor(score * 100); 0.57 * 100 is 56.99…
+        for percent in range(101):
+            score = element._score_of(percent)
+            assert math.floor(score * 100) == percent
+            assert score == pytest.approx(percent / 100)
 
     def test_token_from_a_key_being_rotated_out_still_counts(
         self, element, server_files

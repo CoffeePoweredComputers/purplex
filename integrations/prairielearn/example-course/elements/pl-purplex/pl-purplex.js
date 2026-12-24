@@ -5,6 +5,8 @@
  *   posted only to the configured Purplex origin;
  * - on SPLICE.reportScoreAndState, writes its score_token into the hidden
  *   input that Save & Grade submits, and says so;
+ * - on lti.frameResize, makes the frame taller when Purplex says its problem
+ *   does not fit (never shorter than the height the author gave);
  * - with auto-grade on (data-auto-grade="any" or "full", the default), then
  *   presses PrairieLearn's own Save & Grade button for the student, and
  *   keeps PrairieLearn's Save and Save & Grade buttons hidden meanwhile.
@@ -31,7 +33,16 @@
  *   grade the rest half-finished.
  * - Never stranded: if the grade button is missing or disabled, the submit
  *   is cancelled, does not start within FALLBACK_MS, or anything throws,
- *   the buttons come back with "Press Save & Grade to record your score."
+ *   the buttons come back with "Press Save & Grade to record your score.";
+ *   a submit that failed or got no answer in ANSWER_MS also shows an error
+ *   with "Try again".
+ * - "Saving your score to PrairieLearn…" covers the frame for at least
+ *   SAVING_MIN_MS before the submit, until the page is replaced.
+ * - The page PrairieLearn answers with is scrolled to the frame, once, and
+ *   says "Saved to PrairieLearn" when it was rendered with that score.
+ *
+ * PrairieLearn shows its "Correct answer" panel on a full score even when no
+ * element has anything to put in it; such an empty panel is hidden.
  *
  * The listener is installed when this file loads (PrairieLearn puts element
  * scripts in the page head), before any iframe can send its first message.
@@ -45,6 +56,18 @@
   var HIDDEN = 'pl-purplex-hidden-control';
   var CONTROLS = 'button[name="__action"][value="grade"], button[name="__action"][value="save"]';
   var GRADE = 'button[name="__action"][value="grade"]';
+  // Tallest frame, as MAX_HEIGHT in pl-purplex.py.
+  var MAX_FRAME_PX = 2000;
+  // sessionStorage: this tab is reloading its page to record a score.
+  var RETURN_KEY = 'pl-purplex-return';
+  var RETURN_MS = 120000;
+  // How long "Saving…" shows at least before the page reloads.
+  var SAVING_MIN_MS = 1000;
+  // How long PrairieLearn may take to answer the submit.
+  var ANSWER_MS = 30000;
+  var SAVING = 'Saving your score to PrairieLearn…';
+  var NOT_SAVED = 'Your score was not saved to PrairieLearn.';
+  var NO_ANSWER = 'PrairieLearn has not answered. Your score may not be saved.';
   var MANUAL = 'Press Save & Grade to record your score.';
 
   function elementFor(source) {
@@ -153,7 +176,69 @@
     form.removeAttribute('data-submitted');
   }
 
+  /** The page's address without its query: PrairieLearn adds ?variant_id=. */
+  function pagePath() {
+    return window.location.pathname.replace(/\/+$/, '');
+  }
+
+  /** Storage can be blocked; the page is then not scrolled. */
+  function rememberReturn(submission) {
+    try {
+      window.sessionStorage.setItem(
+        RETURN_KEY,
+        JSON.stringify({ path: pagePath(), at: Date.now(), submission: submission }),
+      );
+    } catch (error) {
+      // Nothing to do.
+    }
+  }
+
+  function forgetReturn() {
+    try {
+      window.sessionStorage.removeItem(RETURN_KEY);
+    } catch (error) {
+      // Nothing to do.
+    }
+  }
+
+  /** What an auto-grade that asked for this page load left, or null (once). */
+  function takeReturn() {
+    try {
+      var saved = JSON.parse(window.sessionStorage.getItem(RETURN_KEY));
+      forgetReturn();
+      return saved && saved.path === pagePath() && Math.abs(Date.now() - saved.at) < RETURN_MS
+        ? saved
+        : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /** Make the frame `height` px high inside its border, if that is taller. */
+  function growFrame(frame, height) {
+    if (typeof height !== 'number' || !isFinite(height)) {
+      return;
+    }
+    var border = frame.offsetHeight - frame.clientHeight;
+    var wanted = Math.min(MAX_FRAME_PX, Math.ceil(height) + border);
+    if (wanted > frame.offsetHeight) {
+      frame.style.height = wanted + 'px';
+    }
+  }
+
+  /** Hide PrairieLearn's answer panel when no element rendered anything in it. */
+  function hideEmptyAnswerPanels() {
+    var bodies = document.querySelectorAll('.question-container .grading-block .answer-body');
+    for (var i = 0; i < bodies.length; i += 1) {
+      if (bodies[i].childElementCount === 0 && bodies[i].textContent.trim() === '') {
+        bodies[i].closest('.grading-block').classList.add('d-none');
+      }
+    }
+  }
+
   function fallBack(root, prefix) {
+    forgetReturn();
+    clearNotices(root);
     var form = root.closest('form');
     if (form && root.hasAttribute('data-auto-graded')) {
       undoSubmitting(form);
@@ -229,8 +314,96 @@
       return;
     }
 
+    save(root, received);
+  }
+
+  /** Whatever this script put over or above the frame. */
+  function clearNotices(root) {
+    var notices = root.querySelectorAll('.pl-purplex-saving, .pl-purplex-notice');
+    for (var i = 0; i < notices.length; i += 1) {
+      notices[i].parentNode.removeChild(notices[i]);
+    }
+  }
+
+  /** A line above the frame. */
+  function addNotice(root, kind, text) {
+    var notice = document.createElement('div');
+    notice.className = 'pl-purplex-notice alert alert-' + kind + ' py-2 px-3 mb-2';
+    notice.setAttribute('role', kind === 'danger' ? 'alert' : 'status');
+    notice.textContent = text;
+    root.insertBefore(notice, root.firstChild);
+    return notice;
+  }
+
+  /** Cover the frame while the score is on its way, message in view. */
+  function showSaving(root) {
+    var frame = root.querySelector('iframe.pl-purplex-frame');
+    var rect = frame.getBoundingClientRect();
+    var from = Math.max(0, -rect.top);
+    var to = Math.min(rect.height, window.innerHeight - rect.top);
+    var middle = to > from ? (from + to) / 2 : rect.height / 2;
+
+    // Before offsetTop below, which counts from the nearest positioned element.
+    root.classList.add('position-relative');
+    var cover = document.createElement('div');
+    cover.className = 'pl-purplex-saving position-absolute w-100 rounded bg-body';
+    // The status line under the frame says it to a screen reader.
+    cover.setAttribute('aria-hidden', 'true');
+    cover.style.top = frame.offsetTop + 'px';
+    cover.style.left = frame.offsetLeft + 'px';
+    cover.style.height = frame.offsetHeight + 'px';
+    var box = document.createElement('div');
+    box.className =
+      'position-absolute start-50 translate-middle d-flex align-items-center gap-3 ' +
+      'bg-body text-body border border-primary rounded shadow px-4 py-3';
+    box.style.top = middle + 'px';
+    var spinner = document.createElement('span');
+    spinner.className = 'pl-purplex-spinner spinner-border text-primary';
+    var text = document.createElement('strong');
+    text.textContent = SAVING;
+    box.appendChild(spinner);
+    box.appendChild(text);
+    cover.appendChild(box);
+    root.appendChild(cover);
+  }
+
+  /** The submit did not get through: say so, and offer it again. */
+  function saveFailed(root, received, reason) {
+    fallBack(root, received);
+    var notice = addNotice(root, 'danger', reason + ' ');
+    var retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'pl-purplex-retry btn btn-danger btn-sm ms-2';
+    retry.textContent = 'Try again';
+    retry.addEventListener('click', function () {
+      save(root, received);
+    });
+    notice.appendChild(retry);
+    notice.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+
+  /** Say the score is being saved, then submit the question form. */
+  function save(root, received) {
+    clearNotices(root);
     root.setAttribute('data-auto-graded', '');
-    setStatus(root, received + ' Recording your score…');
+    setStatus(root, received + ' ' + SAVING);
+    showSaving(root);
+    setTimeout(function () {
+      try {
+        submitForm(root, received);
+      } catch (error) {
+        saveFailed(root, received, NOT_SAVED);
+      }
+    }, SAVING_MIN_MS);
+  }
+
+  function submitForm(root, received) {
+    var form = root.closest('form');
+    var button = form.querySelector(GRADE);
+    if (!button || button.disabled) {
+      fallBack(root, received);
+      return;
+    }
     var started = false;
     var leaving = false;
     function onSubmit(event) {
@@ -242,28 +415,52 @@
     function onLeave() {
       leaving = true;
     }
+    function giveUp(reason) {
+      form.removeEventListener('submit', onSubmit);
+      window.removeEventListener('beforeunload', onLeave);
+      window.removeEventListener('pagehide', onLeave);
+      saveFailed(root, received, reason);
+    }
     form.addEventListener('submit', onSubmit, { once: true });
     window.addEventListener('beforeunload', onLeave);
     window.addEventListener('pagehide', onLeave);
+    var input = root.querySelector('input[type="hidden"]');
+    rememberReturn(submissionOf(input.value));
     setTimeout(function () {
       if (!started || !leaving) {
-        form.removeEventListener('submit', onSubmit);
-        fallBack(root, received);
+        giveUp(NOT_SAVED);
+        return;
       }
+      // On its way. This page is gone once PrairieLearn answers.
+      setTimeout(function () {
+        giveUp(NO_ANSWER);
+      }, ANSWER_MS - FALLBACK_MS);
     }, FALLBACK_MS);
-    try {
-      if (typeof form.requestSubmit === 'function') {
-        form.requestSubmit(button);
-      } else {
-        button.click();
-      }
-    } catch (error) {
-      try {
-        button.click();
-      } catch (clickError) {
-        fallBack(root, received);
-      }
+    if (typeof form.requestSubmit === 'function') {
+      form.requestSubmit(button);
+    } else {
+      button.click();
     }
+  }
+
+  /*
+   * On the page an auto-grade came back with: go to the frame and, when
+   * PrairieLearn's own record holds that submission's score, say it is saved.
+   */
+  function welcomeBack(root, submission) {
+    var percentSaved = root.getAttribute('data-recorded-percent');
+    if (
+      percentSaved !== null &&
+      submission &&
+      submission === root.getAttribute('data-rendered-submission')
+    ) {
+      addNotice(root, 'success', 'Saved to PrairieLearn: ' + percentSaved + '%.');
+      // Highlighted once the frame has the result back (its "loaded" event).
+      root.setAttribute('data-highlight', '');
+    }
+    // Not animated (Bootstrap makes scrolling smooth): the frame loading would
+    // cut the animation short.
+    root.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
   function setUpAll() {
@@ -276,6 +473,11 @@
       }
       setUp(roots[i]);
     }
+    hideEmptyAnswerPanels();
+    var back = takeReturn();
+    if (back && roots.length > 0) {
+      welcomeBack(roots[0], back.submission);
+    }
   }
 
   if (document.readyState === 'loading') {
@@ -283,6 +485,13 @@
   } else {
     setUpAll();
   }
+
+  // Back to a page kept as it was when it submitted: load it afresh.
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted && document.querySelector('.pl-purplex[data-auto-graded]')) {
+      window.location.reload();
+    }
+  });
 
   window.addEventListener('message', function (event) {
     if (!event.source) {
@@ -313,6 +522,19 @@
         root.setAttribute('data-launched', '');
         target.postMessage({ subject: 'purplex.launch', launch: launch }, origin);
       }
+      return;
+    }
+
+    if (message.subject === 'SPLICE.sendEvent') {
+      if (message.name === 'loaded' && root.hasAttribute('data-highlight')) {
+        root.removeAttribute('data-highlight');
+        found.frame.classList.add('pl-purplex-highlight');
+      }
+      return;
+    }
+
+    if (message.subject === 'lti.frameResize') {
+      growFrame(found.frame, message.height);
       return;
     }
 

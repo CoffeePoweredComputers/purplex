@@ -21,7 +21,8 @@ EMBED_ALLOWED_VIEWS: dict[str, str | None] = {
     "sse_token": None,
     "embed_consent": None,
     "embed_problem": None,
-    # PrairieLearn visitors only (the view refuses any other embed token).
+    # PrairieLearn visitors only (the views refuse any other embed token).
+    "embed_last_submission": None,
     "embed_score": None,
     # Language metadata (labels, editor modes); no user data.
     "programming_languages": None,

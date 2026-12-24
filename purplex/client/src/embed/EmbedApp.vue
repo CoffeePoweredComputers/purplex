@@ -122,6 +122,8 @@
       :problem="problem"
       :bridge="bridge"
       :score-token="identified ? session.scoreToken : undefined"
+      :last-submission="lastSubmission"
+      :grow-frame="identified"
     />
 
     <!-- Hint messages (HintButton reports through useNotification) -->
@@ -143,13 +145,16 @@
  * launch from the host page (`purplex.launch`), opens an identified session
  * with it, asks for the consent the student has not given yet (AI processing
  * when the problem needs it; research use, optional), then shows the
- * problem. Its scores carry a signed `score_token`.
+ * problem, with the student's last submission and its result: PrairieLearn
+ * reloads its page to record a score, which starts this page over. Its scores
+ * carry a signed `score_token`, and its frame grows to fit the problem.
  */
 import axios from 'axios'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ActivityProblem } from '@/components/activities/types'
 import NotificationToast from '@/components/NotificationToast.vue'
 import { useEmbedBridge } from '@/composables/useEmbedBridge'
+import type { UnifiedSubmissionResult } from '@/types'
 import { log } from '@/utils/logger'
 import EmbedProblem from './EmbedProblem.vue'
 import { EMBED_MESSAGE_KEYS, embedProblemKind, type EmbedProblemKind } from './embedErrors'
@@ -159,7 +164,7 @@ import { type EmbedConsentStatus, type EmbedSession, PROBLEM_URL } from './embed
 
 type IdentifiedSession = Pick<
   EmbedSession,
-  'setLaunch' | 'consentStatus' | 'recordConsent' | 'scoreToken'
+  'setLaunch' | 'consentStatus' | 'recordConsent' | 'lastSubmission' | 'scoreToken'
 >
 
 const props = withDefaults(
@@ -189,6 +194,7 @@ const identified = props.mode === 'pl'
 const screen = ref<Screen>(identified ? 'waiting' : 'notice')
 const errorKind = ref<EmbedProblemKind>('generic')
 const problem = ref<ActivityProblem | null>(null)
+const lastSubmission = ref<UnifiedSubmissionResult | null>(null)
 const bridge = useEmbedBridge({ acceptLaunch: identified })
 const consent = ref<{
   askAi: boolean
@@ -204,8 +210,22 @@ function fail(error: unknown): void {
   screen.value = 'error'
 }
 
+/** The student works on without it when it cannot be had. */
+async function loadLastSubmission(): Promise<UnifiedSubmissionResult | null> {
+  try {
+    return (await props.session.lastSubmission?.()) ?? null
+  } catch (error) {
+    log.warn('Embed: last submission unavailable', error)
+    return null
+  }
+}
+
 async function loadProblem(): Promise<void> {
-  const { data } = await axios.get<ActivityProblem>(PROBLEM_URL)
+  const [{ data }, last] = await Promise.all([
+    axios.get<ActivityProblem>(PROBLEM_URL),
+    identified ? loadLastSubmission() : null,
+  ])
+  lastSubmission.value = last
   problem.value = data
   screen.value = isEmbeddableType(data.problem_type) ? 'problem' : 'unsupported'
   bridge.sendEvent('loaded', { problem_type: data.problem_type })

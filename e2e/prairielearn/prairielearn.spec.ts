@@ -38,6 +38,8 @@ const LAUNCH_WAIT = 20_000;
 
 const AUTO = 'Fix the function (Purplex Debug-fix)';
 const MANUAL = 'Fix the function, Save & Grade by hand (Purplex Debug-fix)';
+// The assessment whose questions stay open after a graded submission.
+const ONE_VARIANT = 'Keep submitting to one Purplex problem';
 const FULL_ONLY = 'Fix the function, full score only (Purplex Debug-fix)';
 
 // Passes one of the problem's two tests (n=1), so Purplex scores it 50%.
@@ -79,14 +81,18 @@ function titled(title: string): RegExp {
 }
 
 /** A new student, signed in, on the question titled `title`. */
-async function openQuestion(browser: Browser, title: string) {
+async function openQuestion(
+  browser: Browser,
+  title: string,
+  assessment = 'Purplex problems',
+) {
   const context = await browser.newContext();
   const page = await context.newPage();
   const uid = uniqueUid();
   await signIn(page, uid);
   // Self-enrolment is on in the example course instance.
   await page.goto(`${PL}${courseInstancePath}/assessments`);
-  await page.getByRole('link', { name: 'Purplex problems' }).click();
+  await page.getByRole('link', { name: assessment }).click();
   await page.getByRole('link', { name: titled(title) }).click();
   await expect(page.locator('.pl-purplex')).toBeVisible();
   return { context, page, uid };
@@ -292,6 +298,58 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     await context.close();
   });
 
+  test('after an auto-grade the page shows the answer, its result and that it is saved', async ({
+    browser,
+  }) => {
+    const { context, page } = await openQuestion(browser, AUTO, ONE_VARIANT);
+    await launched(page);
+    await submitInFrame(page, HALF_SUM_TO_N);
+
+    // Said while it is happening; the page is then replaced.
+    const saving = page.locator('.pl-purplex-saving');
+    await expect(saving).toHaveText('Saving your score to PrairieLearn…', {
+      timeout: GRADING_TIMEOUT,
+    });
+    await expect(submissions(page)).toHaveCount(1, { timeout: GRADING_TIMEOUT });
+    await expect(submissionScore(page)).toHaveText('50%');
+    await expect(saving).toHaveCount(0);
+    await expect(page.locator('.pl-purplex-notice')).toHaveText('Saved to PrairieLearn: 50%.');
+    await expect(page.locator('.pl-purplex-notice')).toBeInViewport();
+    await expect(page.locator('iframe.pl-purplex-frame')).toHaveClass(/pl-purplex-highlight/, {
+      timeout: 20_000,
+    });
+
+    // The new frame holds the submitted answer and its result.
+    const frame = await purplexFrame(page);
+    await expect(frame.locator('#embed-pane-results')).toContainText('Failing Tests (1)');
+    const problemTab = frame.locator('#embed-tab-problem');
+    if (await problemTab.isVisible()) {
+      await problemTab.click();
+    }
+    await expect(frame.locator('#codeEditor .ace_content')).toContainText('return 1');
+    // The whole left pane fits: its submit button is not below the fold.
+    await expect
+      .poll(() =>
+        frame.locator('#embed-pane-problem').evaluate((p) => p.scrollHeight - p.clientHeight),
+      )
+      .toBeLessThanOrEqual(1);
+
+    // A plain visit neither claims a save nor scrolls.
+    await page.goto(page.url());
+    await expect((await purplexFrame(page)).locator('.embed-problem')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator('.pl-purplex-notice')).toHaveCount(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    // A full score: PrairieLearn's empty "Correct answer" panel stays away.
+    await submitInFrame(page, FIXED_SUM_TO_N);
+    await expect(submissions(page)).toHaveCount(2, { timeout: GRADING_TIMEOUT });
+    await expect(submissionScore(page)).toHaveText('100%');
+    await expect(page.locator('.answer-body')).toBeHidden();
+    await context.close();
+  });
+
   test('auto-grade-on="full": a lower score shows the buttons, a full score auto-grades', async ({
     browser,
   }) => {
@@ -350,6 +408,11 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     await expect(gradeButton(page)).toBeEnabled();
     await expect(saveButton(page)).toBeEnabled();
     await expect(submissions(page)).toHaveCount(0);
+    await expect(page.locator('.pl-purplex-saving')).toHaveCount(0);
+    await expect(page.locator('.pl-purplex-notice')).toContainText(
+      'Your score was not saved to PrairieLearn.',
+    );
+    await expect(page.locator('.pl-purplex-retry')).toBeVisible();
     await context.close();
   });
 

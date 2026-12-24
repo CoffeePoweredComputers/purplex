@@ -317,6 +317,24 @@ describe('RefuteInput', () => {
     expect(wrapper.emitted('submit')).toHaveLength(1)
   })
 
+  it.each([
+    [undefined, '[1, 2]', 'False'],
+    ['java', '{1, 2}', 'false'],
+    ['c', '{1, 2}', 'false'],
+  ])('starts with a stored counterexample as %s literals', (language, xs, ok) => {
+    const wrapper = mount(RefuteInput, {
+      props: { problem: refute(language, PARAMS), modelValue: '{"xs":[1,2],"ok":false}' },
+    })
+    const value = (id: string) => (wrapper.find(id).element as HTMLInputElement).value
+    expect([value('#param-xs'), value('#param-ok')]).toEqual([xs, ok])
+  })
+
+  it.each(['', 'not json', '3', '{"xs":[1,2]}'])('leaves the inputs alone for %j', (modelValue) => {
+    const wrapper = mount(RefuteInput, { props: { problem: refute('java', PARAMS), modelValue } })
+    const values = wrapper.findAll('.param-input').map(i => (i.element as HTMLInputElement).value)
+    expect(values).toEqual(['', ''])
+  })
+
   it('shows no result beside arguments it does not belong to', async () => {
     vi.mocked(axios.post).mockResolvedValue({ data: { success: true, result: null, claim_disproven: true } })
     const wrapper = await attempt(refute('java', PARAMS), { xs: '{1, 2}', ok: 'false' })

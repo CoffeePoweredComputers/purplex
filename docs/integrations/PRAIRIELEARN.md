@@ -177,8 +177,8 @@ whole directory into the course's `elements/`):
 |---|---|
 | `pl-purplex.py` | Controller: `prepare()`, `render()`, `parse()`, `grade()`. Python standard library only. |
 | `purplex_pl_protocol.py` | Verbatim copy of `purplex/embed/pl_protocol.py` (a unit test checks byte equality and runs the shared vectors on it). |
-| `pl-purplex.js` | Browser side: answers `SPLICE.getState`, hands over the launch, catches the score token, auto-grades. |
-| `pl-purplex.css` | One rule: the class that hides PrairieLearn's Save buttons while auto-grade is on. |
+| `pl-purplex.js` | Browser side: answers `SPLICE.getState`, hands over the launch, catches the score token, auto-grades, says what is happening while it does, grows the frame. |
+| `pl-purplex.css` | Hides PrairieLearn's Save buttons while auto-grade is on; the short highlight of a saved result. |
 | `info.json` | Dependencies (the script and the style sheet). The frame is styled with Bootstrap classes PrairieLearn already loads. |
 
 ```html
@@ -192,7 +192,7 @@ whole directory into the course's `elements/`):
 | `course-instance`, `assessment` | `""` | Labels signed into the launch and checked in `grade()`, like `question`. |
 | `answers-name` | `purplex` | Name of the submitted answer. |
 | `weight` | 1 | Weight of the element's score. |
-| `height` | 600 | Frame height in px (320..2000). |
+| `height` | 600 | Frame height in px to start with (320..2000). The frame grows, up to 2000, when the problem needs more (`lti.frameResize`); it never shrinks. |
 | `auto-grade` | `true` | Save and grade the question as soon as Purplex reports a score, with PrairieLearn's Save and Save & Grade buttons hidden. `false`: the student presses Save & Grade. Spends an attempt per report: see [Auto-grade](#auto-grade). |
 | `auto-grade-on` | `any` | `any`: auto-grade any reported score. `full`: only a full score (1.0); a lower score brings the buttons back so the student can record it or keep working. |
 
@@ -255,8 +255,15 @@ What each function does:
   assessment), "This Purplex result is too old to
   count…" (older than 24 h).
 
-The example course (`integrations/prairielearn/example-course/`) has one
-homework with four questions: a Debug-fix problem three ways
+  The recorded score is the smallest number at or above N/100 that
+  PrairieLearn shows as N%: it shows `floor(score * 100)`, and 0.57 * 100 is
+  a little under 57. (With a `weight` other than 1 PrairieLearn's own
+  weighted average can still round a badge down by one.)
+
+The example course (`integrations/prairielearn/example-course/`) has a second
+homework with one question and `"singleVariant": true`, whose question stays
+open after a graded submission (see [After the reload](#after-the-reload)),
+and a first with four questions: a Debug-fix problem three ways
 (`purplex-debug-fix` with the default auto-grade, `purplex-debug-fix-manual`
 with `auto-grade="false"`, `purplex-debug-fix-full` with
 `auto-grade-on="full"`; one embed, a `question` label each) and an EiPL
@@ -281,7 +288,9 @@ On by default. What `pl-purplex.js` does with `auto-grade` on:
   The buttons may show for a moment before the script hides them.
 - **When a score token arrives** (from the element's own iframe and the
   Purplex origin, well-formed, the existing checks) it writes the token
-  into the hidden input and presses PrairieLearn's own button:
+  into the hidden input, covers the frame with "Saving your score to
+  PrairieLearn…" for at least `SAVING_MIN_MS` (one constant in
+  `pl-purplex.js`, 1000 ms), then presses PrairieLearn's own button:
   `form.requestSubmit(gradeButton)` (falling back to `gradeButton.click()`
   where `requestSubmit` is missing), so PrairieLearn's own submit handler,
   CSRF token and variant fields are used. It never builds a request.
@@ -291,7 +300,8 @@ On by default. What `pl-purplex.js` does with `auto-grade` on:
   offers Save & Grade (for example an assessment with several attempts per
   variant); a token for the Purplex submission the page was rendered with
   is never submitted again. PrairieLearn's homework default (one graded
-  submission per variant) closes the variant after the first.
+  submission per variant) closes the variant after the first; set
+  `"singleVariant": true` on the assessment to let students keep submitting.
 - **`auto-grade-on="full"`**: only a score of exactly 1.0 is submitted. A
   lower score is written into the hidden input and the buttons come back
   with "Purplex result received: N%. Press Save & Grade to record this
@@ -304,6 +314,8 @@ On by default. What `pl-purplex.js` does with `auto-grade` on:
   come back (with PrairieLearn's "submitting" state undone if the page did
   not leave) and the element says "Purplex result received: N%. Press Save &
   Grade to record your score." From then on that page is the manual flow.
+  A submit that did not start, or that PrairieLearn has not answered within
+  30 s (`ANSWER_MS`), also shows an error above the frame with **Try again**.
 - **Staff**: the instructor's question preview auto-grades like a student
   page (it has Save & Grade). Staff viewing a student's open variant get no
   Save buttons, no launch and nothing hidden.
@@ -327,9 +339,31 @@ Limits:
   half-finished). Detection is by the form's named inputs at load and again
   when the token arrives; an element that adds its inputs later, or keeps
   its answer outside the form, is not seen.
-- **The frame reloads.** Auto-grade reloads the PrairieLearn page right
-  after Purplex reports, so the frame starts over; the score and
-  PrairieLearn's submission panel ("Purplex score: N%.") are what remain.
+- **A closed variant shows no frame.** When the graded submission closes
+  the variant, the reloaded page has no Purplex frame, so there is nothing to
+  show again; PrairieLearn's submission panel ("Purplex score: N%.") remains.
+
+### After the reload
+
+Recording a score reloads the PrairieLearn page, and the frame starts over
+with a new launch. So that the student still sees what they did:
+
+- The embed asks Purplex for the student's last submission
+  (`GET /api/embed/last-submission/`) and shows its answer in the input and
+  its result in the results pane. Purplex answers with the newest **graded**
+  submission of the same student, embed, variant, question, course instance
+  and assessment, made through the embed, or null. It is built by the code
+  that built the result the first time, so locked probeable tests, a withheld
+  reference solution and withheld MCQ answers stay withheld. It carries no
+  score token and reports nothing to PrairieLearn. Refute runs the reference
+  function again on the stored input to show what it returned; the verdict is
+  the stored one.
+- The page is scrolled to the frame. When PrairieLearn itself rendered the
+  page with that submission's accepted score, "Saved to PrairieLearn: N%."
+  shows above the frame and the frame's outline pulses once (no motion with
+  `prefers-reduced-motion`). A page opened any other way does neither: a note
+  in `sessionStorage`, read once, tells them apart. It decides only the
+  scrolling and that line, never a score.
 
 ## What a student sees
 
@@ -417,8 +451,8 @@ like the anonymous demo:
   (50 submissions a minute) applies;
 - result streams last `SSE_MAX_STREAM_SECONDS`, not the demo's 600 s;
 - what still applies to every embed token: the deny-by-default scope gate
-  (`purplex/embed/scope.py`; the score endpoint `embed_score` refuses any
-  non-PrairieLearn token) and its 16 KB request body limit.
+  (`purplex/embed/scope.py`; the endpoints `embed_score` and
+  `embed_last_submission` refuse any non-PrairieLearn token) and its 16 KB request body limit.
 
 Why: the plan reserves `celery-demo`/`dind-demo` and the demo caps for
 anonymous internet traffic; PrairieLearn students are known, signed in by
@@ -601,7 +635,9 @@ it, and record the result on #227 / #228:
   inclusion and exclusion, score tokens (verification with
   `pl_protocol.verify_score`, other students, ungraded, earlier, another
   embed or launch, not submitted through the embed, other problem, demo
-  visitors), admin key shown once, account deletion.
+  visitors), the last submission (per type, other students, variants,
+  questions and embeds, ungraded, hidden data), admin key shown once,
+  account deletion.
 - `tests/integration/test_embed_url_denial.py` walks every URL with a
   PrairieLearn token too.
 - `e2e/embed/prairielearn.spec.ts` (host profile `pl-mock`, Chromium and
@@ -639,7 +675,10 @@ it, and record the result on #227 / #228:
   click; fallbacks: a cancelled submit and a missing Save & Grade button
   bring live buttons back with "Press Save & Grade to record your score."
   and submit nothing; another answer input in the form stops auto-grade;
-  the instructor preview auto-grades. EiPL asks for AI consent. Negative: a
+  the instructor preview auto-grades. After an auto-grade in the
+  one-variant homework: the saving message, the restored answer and result,
+  "Saved to PrairieLearn", a frame that fits, no scroll on a plain visit.
+  EiPL asks for AI consent. Negative: a
   score message posted from the page console is ignored; one posted from
   the Purplex frame's console with a token signed with a guessed secret is
   relayed, auto-graded and scores 0; a genuine token from the first variant
