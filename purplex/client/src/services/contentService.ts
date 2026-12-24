@@ -109,7 +109,7 @@ export interface ContentApiService {
   updateProblemSet(slug: string, data: Record<string, unknown>): Promise<ProblemSet>;
   deleteProblemSet(slug: string): Promise<void>;
 
-  // Categories (admin-only, but interface is consistent)
+  // Categories (every role may read them, only admins may create them)
   getCategories(): Promise<ProblemCategory[]>;
   createCategory(data: { name: string; color?: string; description?: string }): Promise<ProblemCategory>;
 
@@ -297,9 +297,9 @@ class ContentServiceImpl implements ContentApiService {
 
   async getCategories(): Promise<ProblemCategory[]> {
     try {
-      // Categories are always fetched from admin endpoint (shared resource)
+      // Categories are a shared resource: one endpoint for every role
       const response: AxiosResponse<ProblemCategory[]> = await axios.get(
-        '/api/admin/categories/'
+        '/api/categories/'
       );
       return response.data;
     } catch (error) {

@@ -189,11 +189,6 @@ onMounted(async () => {
     editor.categories.loadCategories(),
   ]);
 
-  // If creating new, set default type
-  if (!slugFromRoute.value && editor.availableTypes.value.length > 0) {
-    editor.form.setField('problem_type', editor.availableTypes.value[0].type);
-  }
-
   log.info('Shell initialization complete', {
     availableTypes: editor.availableTypes.value.length,
     categories: editor.categories.categories.value.length,
