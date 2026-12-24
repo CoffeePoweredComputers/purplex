@@ -118,6 +118,8 @@ export interface UseTestCasesReturn {
     inputs: unknown[];
     expected_output: unknown;
     description: string;
+    is_hidden: boolean;
+    is_sample: boolean;
     order: number;
     /** The stored test case this one is; a new one has none */
     id?: number;
@@ -265,7 +267,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
       expected_output: '',
       description: '',
       is_hidden: false,
-      is_sample: true,
+      is_sample: false,
       order: testCases.value.length,
       error: null,
     });
@@ -594,7 +596,9 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
   // ===== Conversion Methods =====
 
   /**
-   * Convert test cases for backend API
+   * Convert test cases for backend API. The server replaces the stored test
+   * cases with these, so every stored field must be here, also the ones the
+   * editor does not show (is_hidden, is_sample): one left out is lost (#322).
    */
   const convertForBackend = (
     functionParameters: FunctionParameter[] = [],
@@ -603,6 +607,8 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     inputs: unknown[];
     expected_output: unknown;
     description: string;
+    is_hidden: boolean;
+    is_sample: boolean;
     order: number;
     id?: number;
   }> => {
@@ -643,6 +649,8 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
         inputs: convertedInputs,
         expected_output: convertedOutput,
         description: tc.description || '',
+        is_hidden: tc.is_hidden,
+        is_sample: tc.is_sample,
         order: Number(tc.order) || 0,
         // The server updates the test case with this id in place, so results
         // of past submissions keep their test (#327).
