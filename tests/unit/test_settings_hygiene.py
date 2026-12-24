@@ -313,6 +313,37 @@ class TestCeleryConfiguration:
         assert shadowed == []
 
 
+class TestRateLimitRedisDatabase:
+    """Database of probe history, probe counters, rate limits and demo caps."""
+
+    @pytest.mark.parametrize(
+        ("overrides", "expected"),
+        [
+            # Live student data is in database 2: another default would lose it.
+            pytest.param({}, 2, id="default"),
+            pytest.param({"REDIS_RATE_LIMIT_DB": "8"}, 8, id="configured"),
+        ],
+    )
+    def test_database_the_client_connects_to(self, overrides, expected, tmp_path):
+        """Read from the client itself, under the production settings."""
+        probe = (
+            "import django; django.setup(); "
+            "from purplex.utils.redis_client import get_rate_limit_client; "
+            "pool = get_rate_limit_client().connection_pool; "
+            "print(pool.connection_kwargs['db'])"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            env={**_environment_for("production", tmp_path), **overrides},
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert result.returncode == 0, result.stderr
+        assert int(result.stdout.strip().splitlines()[-1]) == expected
+
+
 class TestNoUnreadSettings:
     def test_every_data_retention_window_is_read(self):
         """A retention window nobody reads documents a deletion that never runs."""

@@ -25,16 +25,13 @@ from purplex.problems_app.services.probe_service import (
 pytestmark = [pytest.mark.unit]
 
 ORACLE_CALL = "purplex.problems_app.services.oracle_service.OracleService.call"
-HIDDEN = "These inputs could not be evaluated. Try different values."
 COMPILER_TEXT = "Solution.java:3: error: return secret * 42"
 
-# (error_type, error, probe text with the signature shown, probe text with it
-# hidden, Refute text). ``error`` is what the oracle reports.
+# (error_type, error, probe text, Refute text). ``error`` is what the oracle reports.
 OUTCOMES = [
     (
         "FunctionNotFound",
         "f",
-        "Function 'f' not defined in reference solution",
         "Function 'f' not defined in reference solution",
         "Function 'f' not defined in code",
     ),
@@ -42,13 +39,11 @@ OUTCOMES = [
         "Timeout",
         "Oracle exceeded the 3s time limit.",
         "The oracle took too long on these inputs. Try smaller values.",
-        "The oracle took too long on these inputs. Try smaller values.",
         "The function took too long on these inputs. Try smaller values.",
     ),
     (
         "MemoryError",
         "",
-        "The oracle ran out of memory on these inputs. Try smaller values.",
         "The oracle ran out of memory on these inputs. Try smaller values.",
         "The function ran out of memory on these inputs. Try smaller values.",
     ),
@@ -56,13 +51,11 @@ OUTCOMES = [
         "InputTooLarge",
         "Inputs exceed the 10000-byte limit.",
         "Probe inputs are too large.",
-        "Probe inputs are too large.",
         "These inputs are too large.",
     ),
     (
         "Busy",
         "Too many oracle runs in progress.",
-        "The oracle is busy right now. Try again in a moment.",
         "The oracle is busy right now. Try again in a moment.",
         "The checker is busy right now. Try again in a moment.",
     ),
@@ -70,48 +63,41 @@ OUTCOMES = [
         "SandboxError",
         "The oracle could not be run.",
         "The oracle could not be run.",
-        HIDDEN,
         "The checker is temporarily unavailable. Try again in a moment.",
     ),
     (
         "SerializationError",
         "Result could not be serialized: x",
         "Result could not be serialized: x",
-        HIDDEN,
         "Result could not be serialized: x",
     ),
     (
         "TypeError",
         "f() missing 1 required positional argument: 'y'",
         "Invalid arguments: f() missing 1 required positional argument: 'y'",
-        HIDDEN,
         "f() missing 1 required positional argument: 'y'",
     ),
     (
         "ValueError",
         "invalid literal for int() with base 10: 'a'",
         "invalid literal for int() with base 10: 'a'",
-        HIDDEN,
         "invalid literal for int() with base 10: 'a'",
     ),
     (
         "ZeroDivisionError",
         "division by zero",
         "division by zero",
-        HIDDEN,
         "division by zero",
     ),
     (
         "InvalidInput",
         "Parameter s: a C string cannot contain the NUL character",
         "Parameter s: a C string cannot contain the NUL character",
-        HIDDEN,
         "Parameter s: a C string cannot contain the NUL character",
     ),
     (
         "CompileError",
         COMPILER_TEXT,
-        "The oracle for this problem is not working. Please tell your instructor.",
         "The oracle for this problem is not working. Please tell your instructor.",
         "The function for this problem is not working. Please tell your instructor.",
     ),
@@ -123,29 +109,22 @@ class TestOracleOutcomes:
     @pytest.mark.parametrize("language", ["python", "java", "c"])
     @pytest.mark.parametrize("row", OUTCOMES, ids=OUTCOME_IDS)
     def test_probe(self, row, language):
-        error_type, error, shown, hidden, _ = row
+        error_type, error, message, _ = row
         outcome = {"ok": False, "error_type": error_type, "error": error}
         with patch(ORACLE_CALL, return_value=outcome):
-            results = [
-                ProbeService._execute_oracle(
-                    "code",
-                    "f",
-                    {"x": 1},
-                    reveal_types=reveal,
-                    language=language,
-                    signature="def f(x: int) -> int",
-                )
-                for reveal in (True, False)
-            ]
-        assert results == [
-            {"success": False, "result": None, "error": shown},
-            {"success": False, "result": None, "error": hidden},
-        ]
+            result = ProbeService._execute_oracle(
+                "code",
+                "f",
+                {"x": 1},
+                language=language,
+                signature="def f(x: int) -> int",
+            )
+        assert result == {"success": False, "result": None, "error": message}
 
     @pytest.mark.parametrize("language", ["python", "java", "c"])
     @pytest.mark.parametrize("row", OUTCOMES, ids=OUTCOME_IDS)
     def test_refute(self, row, language):
-        error_type, error, _, _, expected = row
+        error_type, error, _, expected = row
         outcome = {"ok": False, "error_type": error_type, "error": error}
         with patch(ORACLE_CALL, return_value=outcome):
             result = _safe_execute("code", "f", {"x": 1}, language=language)
@@ -205,17 +184,11 @@ class TestProbeLimitMessages:
         assert result["error"] == "No probes remaining"
 
 
-INVALID = "That value is not valid for parameter 'p'"
-
-
 class TestInputCheckMessages:
     @pytest.mark.parametrize("language", ["python", "java", "c"])
-    @pytest.mark.parametrize("reveal", [True, False])
-    def test_names(self, language, reveal):
+    def test_names(self, language):
         def check(args):
-            return validate_probe_input(
-                "def f(p: int) -> int", args, reveal_types=reveal, language=language
-            )
+            return validate_probe_input("def f(p: int) -> int", args, language=language)
 
         assert check({}) == (False, "Missing required parameters: p")
         assert check({"p": 1, "z": 2}) == (False, "Unknown parameters: z")
@@ -244,10 +217,6 @@ class TestInputCheckMessages:
     def test_python_values(self, hint, value, message):
         signature = f"def f(p: {hint}) -> int"
         assert validate_probe_input(signature, {"p": value}) == (False, message)
-        assert validate_probe_input(signature, {"p": value}, reveal_types=False) == (
-            False,
-            INVALID,
-        )
 
     def test_python_ints_are_not_limited_to_32_bits(self):
         assert validate_probe_input("def f(p: int) -> int", {"p": 2**80}) == (
@@ -297,9 +266,6 @@ class TestInputCheckMessages:
             False,
             f"Parameter 'p' {message}",
         )
-        assert validate_probe_input(
-            signature, {"p": value}, language=language, reveal_types=False
-        ) == (False, INVALID)
 
     @pytest.mark.parametrize("language", ["java", "c"])
     @pytest.mark.parametrize(

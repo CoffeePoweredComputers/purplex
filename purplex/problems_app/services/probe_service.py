@@ -42,11 +42,6 @@ PROBE_HISTORY_PREFIX = "probe:history:"
 # TTL for probe data (7 days)
 PROBE_DATA_TTL = 60 * 60 * 24 * 7
 
-# Shown instead of the raw oracle exception when the signature is hidden, so the
-# error text cannot reveal parameter types the instructor chose to hide.
-HIDDEN_ORACLE_ERROR = "These inputs could not be evaluated. Try different values."
-
-# Shown in both reveal modes: neither reveals anything about parameter types.
 ORACLE_TIMEOUT_ERROR = "The oracle took too long on these inputs. Try smaller values."
 ORACLE_MEMORY_ERROR = (
     "The oracle ran out of memory on these inputs. Try smaller values."
@@ -108,7 +103,6 @@ class ProbeService:
             problem.reference_solution,
             problem.function_name,
             probe_input,
-            reveal_types=getattr(problem, "show_function_signature", True),
             demo=demo,
             language=language_for(problem).key,
             signature=getattr(problem, "function_signature", None),
@@ -134,9 +128,6 @@ class ProbeService:
     ) -> tuple[bool, str | None]:
         """Validate probe input against the problem's function signature.
 
-        Type names appear in error messages only when the problem shows its
-        signature to students.
-
         Args:
             problem: The probeable problem being probed.
             probe_input: Dictionary of parameter name -> value.
@@ -147,7 +138,6 @@ class ProbeService:
         return validate_probe_input(
             problem.function_signature,
             probe_input,
-            reveal_types=getattr(problem, "show_function_signature", True),
             language=language_for(problem).key,
         )
 
@@ -319,7 +309,6 @@ class ProbeService:
         function_name: str,
         args: dict[str, Any],
         *,
-        reveal_types: bool = True,
         demo: bool = False,
         language: str = DEFAULT_LANGUAGE,
         signature: str | None = None,
@@ -334,9 +323,6 @@ class ProbeService:
             reference_code: The reference solution code
             function_name: Name of the function to call
             args: Arguments to pass to the function
-            reveal_types: When False (signature hidden), oracle exceptions are
-                replaced by HIDDEN_ORACLE_ERROR so their text cannot leak
-                parameter types.
             demo: Run in the demo pool (see OracleService).
             language: The problem's programming language key.
             signature: The problem's canonical signature; a compiled language
@@ -373,9 +359,6 @@ class ProbeService:
             message = ORACLE_BUSY_ERROR
         elif error_type == "CompileError":
             message = ORACLE_COMPILE_ERROR
-        elif not reveal_types:
-            logger.info("Oracle %s hidden from student: %s", error_type, error)
-            message = HIDDEN_ORACLE_ERROR
         elif error_type == "TypeError":
             # Usually wrong number/type of arguments
             message = f"Invalid arguments: {error}"
@@ -622,7 +605,6 @@ def validate_probe_input(
     signature: str,
     probe_input: dict[str, Any],
     *,
-    reveal_types: bool = True,
     language: str = DEFAULT_LANGUAGE,
 ) -> tuple[bool, str | None]:
     """
@@ -644,8 +626,6 @@ def validate_probe_input(
     Args:
         signature: The function signature
         probe_input: Dictionary of parameter name -> value
-        reveal_types: When False, type-mismatch messages do not name the
-            expected type (used when the signature is hidden from students).
         language: The problem's programming language key.
 
     Returns:
@@ -682,21 +662,15 @@ def validate_probe_input(
             problem_text = _compiled_type_error(param["type"], value, language)
             if problem_text is None:
                 continue
-            if not reveal_types:
-                return False, f"That value is not valid for parameter '{name}'"
             return False, f"Parameter '{name}' {problem_text}"
         kind = normalize_primitive_type(param["type"])
         if kind is not None:
             if _matches_primitive(value, kind):
                 continue
-            if not reveal_types:
-                return False, f"That value is not valid for parameter '{name}'"
             return False, f"Parameter '{name}' must be {_KIND_ARTICLES[kind]} {kind}"
         spec = normalize_container_type(param["type"])
         if spec is None or _matches_container(value, spec):
             continue
-        if not reveal_types:
-            return False, f"That value is not valid for parameter '{name}'"
         return False, f"Parameter '{name}' must be {_container_description(spec)}"
 
     return True, None

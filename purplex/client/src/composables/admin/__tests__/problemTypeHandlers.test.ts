@@ -215,7 +215,6 @@ describe('problemTypeHandlers', () => {
 
       problemTypeHandlers.probeable_code.load(mockData, composables)
 
-      expect(composables.probeableCodeConfig.showFunctionSignature.value).toBe(false)
       expect(composables.probeableCodeConfig.probeMode.value).toBe('cooldown')
       expect(composables.probeableCodeConfig.maxProbes.value).toBe(15)
       expect(composables.probeableCodeConfig.cooldownAttempts.value).toBe(5)
@@ -238,13 +237,17 @@ describe('problemTypeHandlers', () => {
     })
 
     it('should save probeable code config', () => {
+      problemTypeHandlers.probeable_code.load(
+        { show_function_signature: false, probe_mode: 'block' } as unknown as ProblemDetailed,
+        composables,
+      )
       composables.probeableCodeConfig.setProbeMode('explore')
-      composables.probeableCodeConfig.setShowFunctionSignature(true)
 
       const saved = problemTypeHandlers.probeable_code.save(composables)
 
       expect(saved.probe_mode).toBe('explore')
-      expect(saved.show_function_signature).toBe(true)
+      // Retired option: not sent, whatever the problem stored
+      expect(saved).not.toHaveProperty('show_function_signature')
     })
   })
 
@@ -256,7 +259,6 @@ describe('problemTypeHandlers', () => {
         max_probes: 20,
         cooldown_attempts: 3,
         cooldown_refill: 5,
-        show_function_signature: true,
         segmentation_config: {
           enabled: true,
           threshold: 3,
@@ -269,8 +271,7 @@ describe('problemTypeHandlers', () => {
 
       problemTypeHandlers.probeable_spec.load(mockData, composables)
 
-      // Probe config — all 5 fields
-      expect(composables.probeableSpecConfig.showFunctionSignature.value).toBe(true)
+      // Probe config — all 4 fields
       expect(composables.probeableSpecConfig.probeMode.value).toBe('block')
       expect(composables.probeableSpecConfig.maxProbes.value).toBe(20)
       expect(composables.probeableSpecConfig.cooldownAttempts.value).toBe(3)

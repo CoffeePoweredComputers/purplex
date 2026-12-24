@@ -119,7 +119,6 @@ class TestAdminProblemCreateAPI:
             "reference_solution": "def mystery(x):\n    return x * 2",
             "function_signature": "def mystery(x: int) -> int",
             "function_name": "mystery",
-            "show_function_signature": True,
             "probe_mode": "explore",
             "max_probes": 10,
             "difficulty": "intermediate",

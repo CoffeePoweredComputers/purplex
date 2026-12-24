@@ -31,7 +31,6 @@ pytestmark = pytest.mark.docker_sandbox
 
 # Fixtures of the inherited tests.
 probeable_problem = api.probeable_problem
-hidden_signature_problem = api.hidden_signature_problem
 refute_problem_fixture = api.refute_problem_fixture
 without_free_slots = test_oracle_messages.without_free_slots
 eager_demo = embed.eager_demo

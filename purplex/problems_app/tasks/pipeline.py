@@ -233,6 +233,7 @@ def _build_cached_eipl_result(submission: "Submission") -> dict[str, Any]:
             "segment_count": seg.segment_count,
             "comprehension_level": seg.comprehension_level,
             "segments": seg.segments,
+            "reference_code": seg.reference_code,
             "passed": seg.segment_count <= threshold,
             "threshold": threshold,
             "feedback": seg.feedback_message,
@@ -356,7 +357,6 @@ def run_code_submission(
     *,
     language: str = DEFAULT_LANGUAGE,
     signature: str | None = None,
-    reveal_signature: bool = True,
 ) -> dict[str, Any]:
     """Charge one submission and run it against its test cases.
 
@@ -367,8 +367,7 @@ def run_code_submission(
     ``language`` and ``signature`` are the problem's programming language and
     canonical signature; a compiled language needs the signature. A compile
     error comes back as a run where every test failed with the compiler
-    message as its error; with ``reveal_signature`` False (the problem hides its
-    signature from students) that message does not state the signature.
+    message as its error.
 
     Raises:
         ExecutionRateLimitedError: the user is over the limit; nothing ran.
@@ -388,7 +387,6 @@ def run_code_submission(
                 enforce_rate_limit=False,
                 language=language,
                 signature=signature,
-                reveal_signature=reveal_signature,
             )
         )
 
@@ -448,8 +446,6 @@ def test_variation_helper(
                 enforce_rate_limit=False,
                 language=problem.programming_language,
                 signature=problem.function_signature,
-                # Only Probeable problems can hide it.
-                reveal_signature=getattr(problem, "show_function_signature", True),
             )
         )
 
@@ -1259,11 +1255,18 @@ def execute_eipl_pipeline(
         # Spec/prompt submissions share this pipeline; serialize with their own handler.
         handler = get_handler(submission.submission_type)
 
+        # The code the segments map to; the recorded analysis decides whether
+        # the student may have it.
+        segmentation = submission_result.get("segmentation")
+        if segmentation:
+            recorded = getattr(submission, "segmentation", None)
+            segmentation["reference_code"] = recorded and recorded.reference_code
+
         # Legacy fields for backward compatibility during migration
         legacy_fields = {
             "variations": submission_result.get("variations", []),
             "test_results": submission_result.get("test_results", []),
-            "segmentation": submission_result.get("segmentation"),
+            "segmentation": segmentation,
             "successful_variations": submission_result.get("successful_variations", 0),
             "total_variations": submission_result.get("total_variations", 0),
             "passing_variations": submission_result.get("passing_variations", 0),
@@ -1822,7 +1825,6 @@ def execute_probeable_code_pipeline(
             user_id,
             language=problem.programming_language,
             signature=problem.function_signature,
-            reveal_signature=problem.show_function_signature,
         )
 
         publish_progress(

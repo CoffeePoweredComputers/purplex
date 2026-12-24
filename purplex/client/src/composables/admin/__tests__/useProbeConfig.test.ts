@@ -11,7 +11,6 @@ describe('useProbeConfig', () => {
 
   describe('initial state', () => {
     it('should initialize with default values', () => {
-      expect(probe.showFunctionSignature.value).toBe(true)
       expect(probe.probeMode.value).toBe('block')
       expect(probe.maxProbes.value).toBe(10)
       expect(probe.cooldownAttempts.value).toBe(3)
@@ -117,7 +116,6 @@ describe('useProbeConfig', () => {
   describe('loadConfig', () => {
     it('should load all config values', () => {
       const config: ProbeConfig = {
-        show_function_signature: false,
         probe_mode: 'cooldown',
         max_probes: 15,
         cooldown_attempts: 5,
@@ -126,7 +124,6 @@ describe('useProbeConfig', () => {
 
       probe.loadConfig(config)
 
-      expect(probe.showFunctionSignature.value).toBe(false)
       expect(probe.probeMode.value).toBe('cooldown')
       expect(probe.maxProbes.value).toBe(15)
       expect(probe.cooldownAttempts.value).toBe(5)
@@ -158,14 +155,6 @@ describe('useProbeConfig', () => {
   })
 
   describe('setters', () => {
-    it('should set show function signature', () => {
-      probe.setShowFunctionSignature(false)
-      expect(probe.showFunctionSignature.value).toBe(false)
-
-      probe.setShowFunctionSignature(true)
-      expect(probe.showFunctionSignature.value).toBe(true)
-    })
-
     it('should set probe mode', () => {
       probe.setProbeMode('explore')
       expect(probe.probeMode.value).toBe('explore')
@@ -212,7 +201,6 @@ describe('useProbeConfig', () => {
 
   describe('getConfigForApi', () => {
     it('should return current config state', () => {
-      probe.setShowFunctionSignature(false)
       probe.setProbeMode('cooldown')
       probe.setMaxProbes(20)
       probe.setCooldownAttempts(4)
@@ -221,7 +209,6 @@ describe('useProbeConfig', () => {
       const config = probe.getConfigForApi()
 
       expect(config).toEqual({
-        show_function_signature: false,
         probe_mode: 'cooldown',
         max_probes: 20,
         cooldown_attempts: 4,
@@ -259,7 +246,6 @@ describe('useProbeConfig', () => {
 
   describe('reset', () => {
     it('should reset to defaults', () => {
-      probe.setShowFunctionSignature(false)
       probe.setProbeMode('explore')
       probe.setMaxProbes(50)
       probe.setCooldownAttempts(10)
@@ -267,7 +253,6 @@ describe('useProbeConfig', () => {
 
       probe.reset()
 
-      expect(probe.showFunctionSignature.value).toBe(true)
       expect(probe.probeMode.value).toBe('block')
       expect(probe.maxProbes.value).toBe(10)
       expect(probe.cooldownAttempts.value).toBe(3)

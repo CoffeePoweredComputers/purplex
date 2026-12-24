@@ -303,7 +303,6 @@ class Command(BaseCommand):
                 "function_signature": "def mystery(lst: list[int]) -> list[int]",
                 "function_name": "mystery",
                 "reference_solution": ("def mystery(lst):\n    return sorted(lst)"),
-                "show_function_signature": True,
                 "probe_mode": "explore",
                 "max_probes": 10,
                 "cooldown_attempts": 3,
@@ -326,7 +325,6 @@ class Command(BaseCommand):
                 "function_signature": "def double(n: int) -> int",
                 "function_name": "double",
                 "reference_solution": "def double(n):\n    return n * 2",
-                "show_function_signature": True,
                 "probe_mode": "explore",
                 "max_probes": 10,
                 "cooldown_attempts": 3,
@@ -347,7 +345,6 @@ class Command(BaseCommand):
                 "function_signature": "def discover(x: int) -> int",
                 "function_name": "discover",
                 "reference_solution": "def discover(x):\n    return x ** 2",
-                "show_function_signature": True,
                 "probe_mode": "cooldown",
                 "max_probes": 10,
                 "cooldown_attempts": 3,
@@ -752,10 +749,11 @@ class Command(BaseCommand):
         #   p=1  e2e-probeable-cooldown   code, cooldown 2 probes, +2 per submit
         #   p=2  e2e-probeable-locked     code, explore, 4 tests (truncation)
         #   p=3  e2e-probeable-errors     code, block 3, recip(0) raises
-        #   p=4  e2e-probeable-hidden     code, explore, hidden signature
+        #   p=4  e2e-probeable-hidden     code, explore, stored hidden setting (ignored)
         #   p=5  e2e-probeable-spec-open  spec, explore, no segmentation
         #   p=6  e2e-probeable-cooldown-2 code, cooldown 1 probe, +1 per 2 submits
         #   p=7  e2e-probeable-list       code, explore, tag(items: list[str], prefix)
+        #   p=8  e2e-probeable-spec-segmented  spec, explore, segment analysis
         #
         # These slugs are separate from the older probeable problems so their
         # defaults can be relied on (get_or_create ignores changed defaults).
@@ -982,7 +980,6 @@ class Command(BaseCommand):
                     "function_signature": add_signature,
                     "function_name": "add",
                     "reference_solution": add_reference,
-                    "show_function_signature": True,
                     "probe_mode": "block",
                     "max_probes": 3,
                     "cooldown_attempts": 3,
@@ -999,7 +996,6 @@ class Command(BaseCommand):
                     "function_signature": add_signature,
                     "function_name": "add",
                     "reference_solution": add_reference,
-                    "show_function_signature": True,
                     "probe_mode": "cooldown",
                     "max_probes": 2,
                     "cooldown_attempts": 1,
@@ -1016,7 +1012,6 @@ class Command(BaseCommand):
                     "function_signature": "def clamp(n: int) -> int",
                     "function_name": "clamp",
                     "reference_solution": "def clamp(n):\n    return max(0, min(n, 10))",
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                 },
                 [([5], 5, True), ([0], 0, False), ([-3], 0, False), ([20], 10, False)],
@@ -1030,7 +1025,6 @@ class Command(BaseCommand):
                     "function_signature": recip_signature,
                     "function_name": "recip",
                     "reference_solution": recip_reference,
-                    "show_function_signature": True,
                     "probe_mode": "block",
                     "max_probes": 3,
                 },
@@ -1040,11 +1034,12 @@ class Command(BaseCommand):
                 ProbeableCodeProblem,
                 "e2e-probeable-hidden",
                 {
-                    "title": "E2E Probeable: Hidden Signature",
+                    "title": "E2E Probeable: Stored Hidden Setting",
                     "description": "Probe the function, then write it.",
                     "function_signature": recip_signature,
                     "function_name": "recip",
                     "reference_solution": recip_reference,
+                    # The retired option, as old problems stored it: ignored.
                     "show_function_signature": False,
                     "probe_mode": "explore",
                 },
@@ -1059,7 +1054,6 @@ class Command(BaseCommand):
                     "function_signature": "def square(x: int) -> int",
                     "function_name": "square",
                     "reference_solution": "def square(x):\n    return x * x",
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                     # Plain pass/fail grade: no comprehension analysis.
                     "segmentation_config": {"enabled": False},
@@ -1078,7 +1072,6 @@ class Command(BaseCommand):
                     "function_signature": add_signature,
                     "function_name": "add",
                     "reference_solution": add_reference,
-                    "show_function_signature": True,
                     "probe_mode": "cooldown",
                     "max_probes": 1,
                     "cooldown_attempts": 2,
@@ -1101,10 +1094,25 @@ class Command(BaseCommand):
                         "def tag(items, prefix):\n"
                         "    return [prefix + item for item in items]"
                     ),
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                 },
                 [([["a", "b"], "x"], ["xa", "xb"], True)],
+            ),
+            (
+                # Segment analysis shows the code only with a passed result.
+                ProbeableSpecProblem,
+                "e2e-probeable-spec-segmented",
+                {
+                    "title": "E2E Probeable: Explain It in Few Words",
+                    "description": "Probe the function, then explain it.",
+                    "function_signature": "def cube(x: int) -> int",
+                    "function_name": "cube",
+                    "reference_solution": "def cube(x):\n    return x * x * x",
+                    "probe_mode": "explore",
+                    "segmentation_config": {"enabled": True},
+                    "requires_highlevel_comprehension": True,
+                },
+                [([3], 27, True), ([-2], -8, False)],
             ),
         ]
 
@@ -1365,7 +1373,6 @@ class Command(BaseCommand):
                         "    return word.repeat(Math.max(0, times));\n"
                         "}"
                     ),
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                 },
                 [
@@ -1396,7 +1403,6 @@ class Command(BaseCommand):
                         "    return count;\n"
                         "}"
                     ),
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                 },
                 [
@@ -1419,7 +1425,6 @@ class Command(BaseCommand):
                         "    return of != 0 && n % of == 0;\n"
                         "}"
                     ),
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                     "segmentation_config": {"enabled": False},
                 },
@@ -1445,7 +1450,6 @@ class Command(BaseCommand):
                         "    return best;\n"
                         "}"
                     ),
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                     "segmentation_config": {"enabled": False},
                 },
