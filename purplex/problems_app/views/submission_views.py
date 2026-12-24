@@ -113,6 +113,14 @@ class ActivitySubmissionView(APIView):
                     ErrorCode.NOT_ENROLLED,
                     enrollment_result["status_code"],
                 )
+            # The course decides the deadline and who is staff, so the client
+            # cannot name one that does not have the problem set.
+            if not CourseService.course_has_problem_set(course, problem_set):
+                return error_response(
+                    "Problem set does not belong to this course",
+                    ErrorCode.VALIDATION_ERROR,
+                    400,
+                )
 
         # Get handler for this problem type
         problem_type = problem.problem_type
@@ -395,7 +403,7 @@ class SubmissionHistoryView(APIView):
 
         # Format submission data for frontend
         submission_history = []
-        staff_view: dict[int | None, bool] = {}  # by course
+        staff_view: dict[tuple, bool] = {}  # by course and problem set
         for index, submission in enumerate(submissions):
             # Get test execution summary (use prefetched data, avoid extra queries)
             test_executions = list(submission.test_executions.all())
@@ -407,11 +415,10 @@ class SubmissionHistoryView(APIView):
 
             # Hidden tests are counts unless the student is staff here, and
             # probeable tests lock after the first failure.
-            if submission.course_id not in staff_view:
-                staff_view[submission.course_id] = CourseService.sees_hidden_tests(
-                    request.user, problem, submission.course
-                )
-            show_hidden = staff_view[submission.course_id]
+            context = (submission.course_id, submission.problem_set_id)
+            if context not in staff_view:
+                staff_view[context] = CourseService.sees_hidden_tests(submission)
+            show_hidden = staff_view[context]
             ladder = submission.submission_type in ("probeable_code", "probeable_spec")
             tests_of = partial(
                 build_history_tests, show_hidden=show_hidden, ladder=ladder

@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from purplex.submissions.models import CodeVariation, TestExecution
 
 # Shown on a visible test instead of the output of a run that stopped early:
-# all tests ran in that one process, so its output can hold a hidden input.
+# its tests shared one process, so its output can hold a hidden input.
 RUN_STOPPED_MESSAGE = "The run stopped before all tests finished."
 
 
@@ -67,10 +67,13 @@ def _error_shown(
     execution: "TestExecution", hidden_tests: dict[str, int] | None
 ) -> str | None:
     # Imported here: the services package imports the handlers.
-    from purplex.problems_app.services.test_grading import RUN_STOPPED_ERROR_TYPE
+    from purplex.problems_app.services.test_grading import (
+        RUN_STOPPED_ERROR_TYPE,
+        load_error,
+    )
 
     if hidden_tests and execution.error_type == RUN_STOPPED_ERROR_TYPE:
-        return RUN_STOPPED_MESSAGE
+        return load_error(execution.error_message or "") or RUN_STOPPED_MESSAGE
     return execution.error_message
 
 

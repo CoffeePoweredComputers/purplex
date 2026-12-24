@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from celery.signals import task_success
+from django.core.cache import cache
 from django.db import DataError
 from django.test import Client
 from django.urls import reverse
@@ -20,8 +21,12 @@ from rest_framework.test import APIClient
 from purplex.embed.services import session_service
 from purplex.problems_app.handlers.student_tests import RUN_STOPPED_MESSAGE
 from purplex.problems_app.services import test_grading
+from purplex.problems_app.services.course_service import CourseService
 from purplex.problems_app.services.mock_openai import _MockCompletions
 from purplex.problems_app.services.segmentation_service import SegmentationService
+from purplex.problems_app.services.task_ownership_service import (
+    submission_context_key,
+)
 from purplex.problems_app.tasks import pipeline
 from purplex.problems_app.views import sse
 from purplex.submissions.models import Submission, TestExecution
@@ -232,6 +237,15 @@ def completed(grader) -> dict:
     return event["result"]
 
 
+def retried_result(submission) -> dict:
+    """The completion event of a task that finds its submission graded."""
+    build = {
+        "debug_fix": pipeline._build_cached_debug_fix_result,
+        "probeable_code": pipeline._build_cached_probeable_code_result,
+    }.get(submission.problem.problem_type, pipeline._build_cached_eipl_result)
+    return build(submission)
+
+
 def get(world, name, *args, **query):
     response = world.client.get(reverse(name, args=args), query)
     assert response.status_code == 200, response.content
@@ -314,11 +328,7 @@ class TestStudentResults:
         """A task that finds its submission already graded sends that result."""
         world = make_world(problem_type)
         submit_in(world)
-        build = {
-            "debug_fix": pipeline._build_cached_debug_fix_result,
-            "probeable_code": pipeline._build_cached_probeable_code_result,
-        }.get(problem_type, pipeline._build_cached_eipl_result)
-        result = build(Submission.objects.get())
+        result = retried_result(Submission.objects.get())
         assert LEAK not in json.dumps(result)
         for entry in result["result"]["test_results"]:
             assert_redacted_entry(entry, problem_type)
@@ -453,6 +463,150 @@ class TestStaffResults:
         submit_in(world)
         for name, response in result_responses(world).items():
             assert LEAK not in response.content.decode(), name
+
+
+def crafted_course(world, role):
+    """Another course, without the problem set, where the student is staff."""
+    course = CourseFactory()
+    CourseEnrollmentFactory(course=course, user=world.user)
+    CourseInstructorFactory(course=course, user=world.user, role=role)
+    return course
+
+
+class TestCourseWithoutTheProblemSet:
+    """The client names the course, so being staff there must not count."""
+
+    @pytest.mark.parametrize("role", ["primary", "ta"])
+    @pytest.mark.parametrize("problem_type", list(CODE_TYPES))
+    def test_submission_is_refused(self, grader, problem_type, role):
+        world = make_world(problem_type)
+        response = world.client.post(
+            reverse("submit_activity"),
+            {
+                "problem_slug": world.problem.slug,
+                "raw_input": "def f(a):\n    return a",
+                "problem_set_slug": world.problem_set.slug,
+                "course_id": crafted_course(world, role).course_id,
+            },
+            format="json",
+        )
+        assert response.status_code == 400
+        assert response.json()["error"] == "Problem set does not belong to this course"
+        assert not Submission.objects.exists()
+        assert grader.events == []
+
+    @pytest.mark.parametrize("role", ["primary", "ta"])
+    @pytest.mark.parametrize("problem_type", list(CODE_TYPES))
+    def test_stored_submission_is_redacted(self, grader, problem_type, role):
+        """One accepted before such submissions were refused."""
+        world = make_world(problem_type)
+        course = crafted_course(world, role)
+        with patch.object(CourseService, "course_has_problem_set", return_value=True):
+            submit(
+                world.client,
+                world.problem,
+                problem_set_slug=world.problem_set.slug,
+                course_id=course.course_id,
+            )
+        submission = Submission.objects.get()
+        assert submission.course == course
+
+        live = json.dumps(retried_result(submission))
+        assert "seen-2-input" in live
+        assert LEAK not in live
+        slug = world.problem.slug
+        for name in ("submission_history", "last_submission"):
+            response = get(world, name, slug)
+            assert "seen-2-input" in response.content.decode()
+            assert LEAK not in response.content.decode(), name
+
+    @pytest.mark.parametrize("identified", [False, True], ids=["demo", "prairielearn"])
+    @pytest.mark.parametrize("role", ["primary", "ta"])
+    def test_embed_visitor_cannot_name_a_course(
+        self, grader, settings, identified, role
+    ):
+        problem = DebugFixProblemFactory(is_active=True)
+        add_tests(problem)
+        if identified:
+            settings.PRAIRIELEARN_EMBED_ENABLED = True
+            embed = PrairieLearnEmbedFactory(problem=problem)
+            user, token = pl_visitor(embed)
+        else:
+            embed = EmbedFactory(problem=problem)
+            user, token = visitor(embed)
+        course = crafted_course(SimpleNamespace(user=user), role)
+        response = embed_client(token).post(
+            reverse("submit_activity"),
+            {
+                "problem_slug": problem.slug,
+                "raw_input": "def f(a):\n    return a",
+                "course_id": course.course_id,
+            },
+            format="json",
+        )
+        assert response.status_code == 400, response.content
+        assert "course_id is not allowed" in response.json()["error"]
+        assert not Submission.objects.exists()
+        # Without a course the visitor is a student.
+        submit(embed_client(token), problem)
+        assert "seen-2-input" in json.dumps(completed(grader))
+        assert LEAK not in json.dumps(grader.events)
+
+
+class TestErrorText:
+    def test_failure_in_the_batch_stream(self):
+        world = make_world("eipl")
+        cache.set(submission_context_key("task-1"), {"user_id": world.user.id}, 60)
+        failed = MagicMock(status="FAILURE")
+        failed.ready.return_value = True
+        failed.successful.return_value = False
+        failed.info = DataError("CONTEXT: JSON data, line 1: LEAK-1-input")
+        token = AuthenticationService.create_sse_session(world.user)
+        with (
+            patch.object(sse, "AsyncResult", return_value=failed),
+            patch.object(sse.redis, "Redis"),
+            patch.object(sse, "pubsub_messages", return_value=[None]),
+        ):
+            response = Client().get(
+                reverse("task_batch_stream"),
+                {"sse_token": token, "task_ids": "task-1"},
+            )
+            assert response.status_code == 200
+            sent = b"".join(response.streaming_content).decode()
+        assert '"error"' in sent
+        assert LEAK not in sent
+
+    def test_progress_of_a_version_whose_test_run_raised(self, grader):
+        world = make_world("eipl")
+        with patch(
+            f"{PIPELINE}.test_variation_helper",
+            side_effect=RuntimeError("could not run LEAK-1-input"),
+        ):
+            submit_in(world)
+        assert "Testing failed" in json.dumps(grader.events)
+        assert LEAK not in json.dumps(grader.events)
+
+    @pytest.mark.parametrize("problem_type", list(CODE_TYPES))
+    def test_code_that_does_not_load_shows_its_traceback(self, grader, problem_type):
+        traceback = (
+            'Traceback (most recent call last):\n  File "<string>", line 5, '
+            "in <module>\nNameError: name 'x' is not defined"
+        )
+
+        def not_loaded(code, function_name, test_cases, **kwargs):
+            output = f"hello\n{traceback}"
+            return test_grading.failed_run(
+                test_cases,
+                function_name,
+                error=output,
+                row_error=output,
+                row_error_type=test_grading.RUN_STOPPED_ERROR_TYPE,
+            )
+
+        grader.sandbox.test_solution.side_effect = not_loaded
+        submit_in(make_world(problem_type))
+        entry = completed(grader)["result"]["test_results"][0]
+        assert {row["error"] for row in entry["test_results"]} == {traceback}
 
 
 class TestOtherShapes:

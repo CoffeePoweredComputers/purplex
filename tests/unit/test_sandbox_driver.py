@@ -263,7 +263,11 @@ class TestDriverSingleMode:
         dies = "import sys\nprint('boom happened')\nsys.exit(7)\n" + ADD
         stdout, _ = run_driver(tmp_path, manifest(), dies, single_harness(INPUTS))
         assert records_of(stdout) == [
-            {"index": i, "error": "Exited with status 7: boom happened"}
+            {
+                "index": i,
+                "error": "Exited with status 7: boom happened",
+                "stopped": True,
+            }
             for i in range(3)
         ]
 
@@ -382,8 +386,8 @@ class TestDriverSingleModeRecords:
         stdout, _ = run_driver(tmp_path, manifest(), code, streaming_harness(INPUTS))
         assert records_of(stdout) == [
             {"index": 0, "value": 3},
-            {"index": 1, "error": "Exited with status 9: dying"},
-            {"index": 2, "error": "Exited with status 9: dying"},
+            {"index": 1, "error": "Exited with status 9: dying", "stopped": True},
+            {"index": 2, "error": "Exited with status 9: dying", "stopped": True},
         ]
 
     def test_result_line_wins_over_records(self, tmp_path):

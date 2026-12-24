@@ -11,13 +11,25 @@ Stdlib-only, no Django imports.
 """
 
 import json
+import re
 from collections.abc import Callable
 from typing import Any
 
-# error_type of every row of a run that stopped early, when the error text they
-# share may hold what the code printed or an input: any test's, so with hidden
-# tests it is not shown to students (handlers/student_tests.py).
+# error_type of the rows of a run that stopped early, in any language, when
+# their error text may hold what the code printed or an input. It may be another
+# test's, so with hidden tests students do not see it (handlers/student_tests.py).
 RUN_STOPPED_ERROR_TYPE = "runtime_error"
+
+# A Python traceback that starts in the submitted module itself, down to the
+# first line of its exception. Compile-time errors have no header.
+_MODULE_TRACEBACK_RE = re.compile(
+    r"Traceback \(most recent call last\):\n"
+    r'  File "<string>", line \d+, in <module>\n'
+    r"(?:[ ].*\n)*\S.*"
+)
+_COMPILE_ERROR_RE = re.compile(
+    r'\s*File "<string>", line \d+\n(?:[ ].*\n)*(?:Syntax|Indentation|Tab)Error: .*'
+)
 
 # Error for a test the sandbox reported nothing about.
 NO_RESULT_ERROR = "No result (the program exited before this test ran)"
@@ -146,7 +158,8 @@ def grade(
         test_cases: The host's test cases (``inputs``, ``expected_output`` and
             optionally ``id``). They alone decide how many rows there are.
         records: What the sandbox reported, keyed by test index: either
-            ``{"value": <JSON-decoded return value>}`` or ``{"error": str}``.
+            ``{"value": <JSON-decoded return value>}`` or ``{"error": str}``,
+            with ``"stopped": True`` if the text quotes the run's output.
             Untrusted, and only ever used as the actual value or error text.
             An index with no record is a failed row.
         function_name: Name of the tested function, for display.
@@ -173,6 +186,8 @@ def grade(
             row["error"] = NO_RESULT_ERROR
         elif "error" in record:
             row["error"] = record["error"]
+            if record.get("stopped"):
+                row["error_type"] = RUN_STOPPED_ERROR_TYPE
         else:
             row["actual_output"] = record["value"]
             row["isSuccessful"] = _passed(record["value"], row["expected_output"])
@@ -186,6 +201,23 @@ def grade(
         "results": results,
         "success": passed_count == len(test_cases),
     }
+
+
+def load_error(output: str) -> str | None:
+    """The error that kept Python code from loading, from a stopped run's output.
+
+    Only the final traceback, without anything printed before or after it. It
+    cannot hold a test's input, because no test ran: None if it passes through
+    the test loop or does not start in the module's own code.
+    """
+    compile_error = _COMPILE_ERROR_RE.match(output)
+    if compile_error:
+        return compile_error.group().strip()
+    header = output.rfind("Traceback (most recent call last):")
+    traceback = _MODULE_TRACEBACK_RE.match(output, header) if header >= 0 else None
+    if traceback is None or "_purplex_run_tests" in traceback.group():
+        return None
+    return traceback.group()
 
 
 def failed_run(

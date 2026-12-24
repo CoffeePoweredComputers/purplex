@@ -67,25 +67,33 @@ class CourseService:
         }
 
     @staticmethod
-    def sees_hidden_tests(user, problem, course) -> bool:
+    def course_has_problem_set(course, problem_set) -> bool:
+        """Whether a problem set is part of a course."""
+        return CourseProblemSetRepository.course_has_problem_set(course, problem_set)
+
+    @staticmethod
+    def sees_hidden_tests(submission) -> bool:
         """
-        Whether a user may see a problem's hidden tests in their own results.
+        Whether a submission's author may see the hidden tests in its results.
 
         True for admins, the problem's author, and the instructors and TAs of
-        the course the submission was made in. Everyone else gets counts only.
+        the submission's course. Everyone else gets counts only.
 
-        Args:
-            user: Django User instance (the submission's author)
-            problem: Problem instance
-            course: Course of the submission, or None
+        The client names the course when it submits, so a course counts only
+        if it has the submission's problem set: staff of one course are
+        students in the others.
         """
+        user, problem = submission.user, submission.problem
         profile = getattr(user, "profile", None)
         if user.is_superuser or (profile and profile.role == "admin"):
             return True
         if problem.created_by_id is not None and problem.created_by_id == user.id:
             return True
-        return course is not None and CourseInstructorRepository.is_course_instructor(
-            user, course
+        course = submission.course
+        return (
+            course is not None
+            and CourseInstructorRepository.is_course_instructor(user, course)
+            and CourseService.course_has_problem_set(course, submission.problem_set)
         )
 
     @staticmethod

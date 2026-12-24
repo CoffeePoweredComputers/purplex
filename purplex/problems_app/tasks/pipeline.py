@@ -178,7 +178,7 @@ def build_completion_result(
         "user_input": user_input,
         # Type-specific payload from handler
         "result": handler.serialize_result(
-            submission, show_hidden=shows_hidden_tests(submission)
+            submission, show_hidden=CourseService.sees_hidden_tests(submission)
         ),
     }
 
@@ -416,13 +416,6 @@ def recorded_error_type(row: dict[str, Any]) -> str:
     if row.get("pass", False) or row.get("isSuccessful", False):
         return "none"
     return row.get("error_type") or "wrong_output"
-
-
-def shows_hidden_tests(submission: "Submission") -> bool:
-    """Whether the submission's author, who gets the result, is staff for it."""
-    return CourseService.sees_hidden_tests(
-        submission.user, submission.problem, submission.course
-    )
 
 
 def test_variation_helper(
@@ -1365,7 +1358,7 @@ def _build_cached_debug_fix_result(existing: "Submission") -> dict[str, Any]:
         "completion_status": existing.completion_status or "incomplete",
         "idempotent_hit": True,
         "result": handler.serialize_result(
-            existing, show_hidden=shows_hidden_tests(existing)
+            existing, show_hidden=CourseService.sees_hidden_tests(existing)
         ),
     }
 
@@ -1709,7 +1702,7 @@ def _build_cached_probeable_code_result(existing: "Submission") -> dict[str, Any
         "completion_status": existing.completion_status or "incomplete",
         "idempotent_hit": True,
         "result": handler.serialize_result(
-            existing, show_hidden=shows_hidden_tests(existing)
+            existing, show_hidden=CourseService.sees_hidden_tests(existing)
         ),
     }
 

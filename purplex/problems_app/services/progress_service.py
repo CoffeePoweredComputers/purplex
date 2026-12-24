@@ -538,9 +538,7 @@ class ProgressService:
         return handler.extract_test_results(
             submission,
             problem,
-            show_hidden=CourseService.sees_hidden_tests(
-                submission.user, problem, submission.course
-            ),
+            show_hidden=CourseService.sees_hidden_tests(submission),
         )
 
     @staticmethod
