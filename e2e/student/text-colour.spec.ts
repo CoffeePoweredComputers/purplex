@@ -1,8 +1,9 @@
 /**
  * E2E Tests: no gray text on the student problem pages (#234)
  *
- * Hints, labels and comments use the theme's primary text colour in both
- * themes. The embed has its own check in e2e/embed/demo.spec.ts.
+ * Hints, labels and line numbers use the theme's primary text colour in both
+ * themes; code comments have a colour of their own. The embed has its own
+ * check in e2e/embed/demo.spec.ts.
  *
  * Seeded data: e2e-debugfix-1 (e2e-code p=0, its code has a comment),
  * e2e-probeable-spec-open (e2e-probeable p=5, editor placeholder) and
@@ -26,6 +27,21 @@ async function primaryColour(page: Page): Promise<string> {
   });
 }
 
+/** WCAG contrast ratio between two opaque computed colours, `rgb(r, g, b)`. */
+function contrast(a: string, b: string): number {
+  const luminance = (colour: string) => {
+    const channels = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(colour);
+    if (!channels) throw new Error(`not an opaque rgb() colour: ${colour}`);
+    const [red, green, blue] = channels.slice(1).map((channel) => {
+      const c = Number(channel) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  };
+  const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (light + 0.05) / (dark + 0.05);
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`${theme}: editor hint, line numbers, comments and placeholder`, async ({ page }) => {
     await navigateAsFreshStudent(page, `text-${theme}`, '/home');
@@ -35,7 +51,18 @@ for (const theme of ['light', 'dark'] as const) {
     const comment = page.locator('.ace_comment').first();
     await expect(comment).toBeVisible();
     const primary = await primaryColour(page);
-    await expect(comment).toHaveCSS('color', primary);
+    // Comments stand apart from the text and the code, and stay readable.
+    const colours = await comment.evaluate((el) => {
+      const editor = getComputedStyle(el.closest('.ace_editor')!);
+      return {
+        comment: getComputedStyle(el).color,
+        code: editor.color,
+        background: editor.backgroundColor,
+      };
+    });
+    expect(colours.comment).not.toBe(primary);
+    expect(colours.comment).not.toBe(colours.code);
+    expect(contrast(colours.comment, colours.background)).toBeGreaterThanOrEqual(4.5);
     await expect(page.locator('.ace_gutter-cell').first()).toHaveCSS('color', primary);
     await expect(page.locator('.editor-escape-hint').first()).toHaveCSS('color', primary);
 
