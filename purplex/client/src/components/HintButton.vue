@@ -87,7 +87,7 @@
                     :checked="isHintActive(hint.type)"
                     :aria-label="$t('problems.hintButton.toggleAriaLabel', { title: hint.title })"
                     class="hint-checkbox"
-                    @change="toggleHint(hint.type)"
+                    @change="onCheckboxChange(hint.type, $event)"
                     @keydown.enter.prevent="toggleHint(hint.type)"
                     @keydown.space.prevent="toggleHint(hint.type)"
                   >
@@ -156,6 +156,7 @@
 </template>
 
 <script lang="ts">
+import type { PropType } from 'vue'
 import { problemService } from '@/services/problemService'
 import { useNotification } from '@/composables/useNotification'
 import { log } from '@/utils/logger'
@@ -181,6 +182,11 @@ export default {
       default: 0,
       validator: (value) => value >= 0
     },
+    /** Types of the hints applied to the code now (useEditorHints owns them) */
+    activeHintTypes: {
+      type: Array as PropType<string[]>,
+      default: () => []
+    },
     /** Programming language of the problem (null = default language) */
     programmingLanguage: {
       type: String,
@@ -201,7 +207,6 @@ export default {
       hintContent: {},
       expandedHint: null,
       lastAttemptCount: 0,
-      activeHints: new Set(), // Track which hints are currently applied to editor
       menuPosition: { top: 0, left: 0 } // Position for fixed positioning
     }
   },
@@ -237,7 +242,7 @@ export default {
       return this.currentAttempts > this.lastAttemptCount && this.availableHintsCount > 0
     },
     hasAnyActiveHints() {
-      return this.activeHints.size > 0
+      return this.activeHintTypes.length > 0
     }
   },
   watch: {
@@ -311,6 +316,18 @@ export default {
       }
     },
 
+    /**
+     * The browser flips the checkbox before the hint is applied. When it is
+     * not applied, `activeHintTypes` does not change and Vue leaves the
+     * checkbox as it is, so set it back here.
+     */
+    async onCheckboxChange(hintType: string, event: Event) {
+      const checkbox = event.target as HTMLInputElement
+      await this.toggleHint(hintType)
+      await this.$nextTick()
+      checkbox.checked = this.isHintActive(hintType)
+    },
+
     async toggleHint(hintType) {
       if (this.loading) {return}
 
@@ -318,7 +335,6 @@ export default {
 
       if (isActive) {
         // Remove hint
-        this.activeHints.delete(hintType)
         this.$emit('hint-toggled', {
           hintType,
           isActive: false,
@@ -331,7 +347,6 @@ export default {
         }
 
         if (this.hintContent[hintType]) {
-          this.activeHints.add(hintType)
           const transformedData = this.transformHintDataForProcessor(hintType)
           this.$emit('hint-toggled', {
             hintType,
@@ -528,7 +543,7 @@ export default {
     },
 
     isHintActive(hintType) {
-      return this.activeHints.has(hintType)
+      return this.activeHintTypes.includes(hintType)
     },
 
     getOriginalHintData(hintType) {
@@ -591,7 +606,6 @@ export default {
     },
 
     removeAllHints() {
-      this.activeHints.clear()
       this.$emit('remove-all-hints')
     },
 
@@ -610,7 +624,6 @@ export default {
     clearHintState() {
       // Clear all hint-related state when switching problems
       this.hintContent = {}
-      this.activeHints.clear()
       this.hintsUsed = []
       this.expandedHint = null
       this.showMenu = false

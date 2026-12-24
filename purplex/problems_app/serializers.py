@@ -200,6 +200,12 @@ class StudentProblemSerializer(ProblemSerializer):
     segmentation_config = serializers.ReadOnlyField(default=None)
     requires_highlevel_comprehension = serializers.ReadOnlyField(default=None)
     segmentation_threshold = serializers.ReadOnlyField(default=None)
+    test_cases = serializers.SerializerMethodField()
+
+    def get_test_cases(self, problem) -> list[dict]:
+        """The tests students may see: never a hidden one."""
+        visible = [tc for tc in problem.test_cases.all() if not tc.is_hidden]
+        return TestCaseSerializer(visible, many=True).data
 
 
 class McqProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):

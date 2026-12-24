@@ -78,6 +78,8 @@ export const codeFeedback = {
   passingItem: '.test-ladder .ledger-row.pass',
   /** 'N more tests · unlock when test K passes' (only when locked > 0) */
   lockedRow: '.test-ladder .ledger-row.lock .row-body',
+  /** '3 of 5 hidden tests passed' (only when the problem has hidden tests) */
+  hiddenLine: '.feedback-container .hidden-tests-line',
   /** Attempts dropdown trigger (.attempt-text 'n/total', .attempt-score-badge) */
   attemptTrigger: '.attempt-dropdown-trigger',
   /** Attempts dropdown panel */

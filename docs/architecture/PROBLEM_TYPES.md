@@ -416,7 +416,7 @@ class ActivityHandler(ABC):
 
     @abstractmethod
     def extract_test_results(
-        self, submission: 'Submission', problem: 'Problem'
+        self, submission: 'Submission', problem: 'Problem', *, show_hidden: bool = False
     ) -> List[Dict[str, Any]]:
         """Extract test results in frontend-compatible format."""
 
@@ -434,13 +434,29 @@ class ActivityHandler(ABC):
         """Return frontend rendering configuration."""
 
     @abstractmethod
-    def serialize_result(self, submission: 'Submission') -> Dict[str, Any]:
+    def serialize_result(
+        self, submission: 'Submission', *, show_hidden: bool = False
+    ) -> Dict[str, Any]:
         """Serialize submission result for API response."""
 
     @abstractmethod
     def get_admin_config(self) -> Dict[str, Any]:
         """Return admin UI configuration."""
 ```
+
+## Hidden Tests
+
+A test case marked `is_hidden` never reaches students, only a count of how many passed (`hidden_tests: {"passed", "total"}`, shown as "3 of 5 hidden tests passed"). Course instructors, TAs, admins and the problem's author see every row (`CourseService.sees_hidden_tests`). The course must contain the submission's problem set: the client names the course, and staff of one course are students in the others. A submission that names a course without the problem set is refused.
+
+- Results are stored in full and redacted when they are read, in `handlers/student_tests.py`. Every channel builds its rows there: the live result, submission history, last submission, and embeds. Handlers redact unless they are passed `show_hidden=True`.
+- Python and Java run all tests in one process, so when a run stops early its output ends up on rows of other tests and may hold a hidden input. Such rows are stored with `error_type="runtime_error"`, and with hidden tests present students see "The run stopped before all tests finished." instead. If Python code did not load (a syntax error, an undefined name at module level), they see that traceback, without anything else the code printed. C runs each test in its own process, so its output stays on its own row.
+- Probeable types lock their visible tests after the first visible failure; hidden tests are not part of that ladder.
+- `tests/unit/test_hidden_test_architecture.py` fails when another module reads a stored test's values, serializes them, or asks for hidden tests. Its docstring lists what it cannot see.
+
+Not covered:
+
+- Code written to leak its own inputs. All Python and Java tests share a process, so code can keep what it was called with and return it from a later visible test, or put it in an exit message that looks like a load error (`raise SystemExit("Traceback...")`), without a wrong return value.
+- Where the visible rows stop: if a run ends early, the first row without a result shows roughly where a hidden test sits in the order.
 
 ## Adding New Types
 

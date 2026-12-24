@@ -244,6 +244,7 @@
               :problem-set-slug="$route.params.slug"
               :current-attempts="getCurrentProblemAttempts()"
               :programming-language="currentProgrammingLanguage"
+              :active-hint-types="Object.keys(hintsByType)"
               @hint-used="onHintUsed"
               @hint-toggled="onHintToggled"
               @show-original="onShowOriginal"
@@ -400,6 +401,7 @@ import {
     supportsSuggestedTrace
 } from '../../composables/useProgrammingLanguages'
 import { submitErrorNotice } from './submitError'
+import { hiddenTestsText, isPassingRow } from '@/components/activities/feedback/feedbackTests'
 import { sseService } from '@/services/sseService'
 import { submissionService } from '@/services/submissionService'
 import { ref } from 'vue'
@@ -455,6 +457,7 @@ export default {
             modifiedCode,
             subgoalMarkers,
             hasActiveHints,
+            hintsByType,
             activeOverlays,
             applyHint,
             removeHint,
@@ -493,6 +496,7 @@ export default {
             modifiedCode,
             subgoalMarkers,
             hasActiveHints,
+            hintsByType,
             activeOverlays,
             applyHint,
             removeHint,
@@ -1109,6 +1113,7 @@ export default {
                         testsPassed: variation.tests_passed,
                         totalTests: variation.total_tests,
                         lockedCount: variation.locked_count ?? 0,
+                        hidden_tests: variation.hidden_tests ?? null,
                         results: testResultsArray.map(tr => ({
                             pass: tr.passed,
                             isSuccessful: tr.passed,
@@ -1121,13 +1126,14 @@ export default {
                     };
                     testResultsPerVariation.push(varTestResults);
                 });
-            } else if (data.test_results && data.test_results.length > 0) {
+            } else if (data.test_results?.length > 0 || data.hidden_tests) {
                 // For non-variation submissions, use top-level test_results
                 const varTestResults = {
                     success: attempt.passed_all_tests,
                     testsPassed: attempt.tests_passed,
                     totalTests: attempt.total_tests,
                     lockedCount: attempt.locked_count ?? 0,
+                    hidden_tests: data.hidden_tests ?? null,
                     results: data.test_results.map(tr => ({
                         pass: tr.passed,
                         isSuccessful: tr.passed,
@@ -1478,13 +1484,21 @@ export default {
                             const allPassed = totalTestsRun > 0 && totalTestsPassed === totalTestsRun;
                             const ladder = testResults[0] || {};
                             const lockedCount = ladder.lockedCount ?? 0;
-                            const failedTestNumber = ladder.visibleCount ?? (ladder.test_results || ladder.results || []).length;
-                            const message = allPassed
-                                ? this.$t('problems.problemSet.notify.testsPassed', { problem: problemIdentifier, passed: totalTestsPassed, total: totalTestsRun })
-                                : this.$t(
+                            const visibleTests = ladder.test_results || ladder.results || [];
+                            const failedTestNumber = ladder.visibleCount ?? visibleTests.length;
+                            // Every visible test passed: only hidden ones, which have no number, failed.
+                            const onlyHiddenFailed = ladder.hidden_tests && visibleTests.every(isPassingRow);
+                            let message;
+                            if (allPassed) {
+                                message = this.$t('problems.problemSet.notify.testsPassed', { problem: problemIdentifier, passed: totalTestsPassed, total: totalTestsRun });
+                            } else if (onlyHiddenFailed) {
+                                message = `${problemIdentifier}: ${hiddenTestsText(ladder.hidden_tests, this.$t)}`;
+                            } else {
+                                message = this.$t(
                                     lockedCount > 0 ? 'problems.problemSet.notify.ladderFailed' : 'problems.problemSet.notify.ladderFailedLast',
                                     { problem: problemIdentifier, n: failedTestNumber, locked: lockedCount }
                                 );
+                            }
                             // A too-detailed explanation (probeable_spec) keeps the problem open: warn
                             if (allPassed && finalStatus === 'completed') {
                                 this.notify.success(message);
@@ -2041,6 +2055,10 @@ export default {
                         this.logger.info('Applied hint', { hintType });
                     } else {
                         this.logger.error('Failed to apply hint', { hintType });
+                        this.notify.error(
+                            this.$t('problems.hintButton.applyFailed'),
+                            this.$t('problems.hintButton.applyFailedDetail')
+                        );
                     }
                 } else {
                     // Remove the hint using the composable

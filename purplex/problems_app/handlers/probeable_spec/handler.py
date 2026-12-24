@@ -170,14 +170,18 @@ class ProbeableSpecHandler(ActivityHandler):
         return [v.generated_code for v in variations]
 
     def extract_test_results(
-        self, submission: "Submission", problem: "Problem"
+        self,
+        submission: "Submission",
+        problem: "Problem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
         """Return the generated version's tests as the probeable ladder.
 
         Same shape and locking as ``probeable_code``: pass counts cover every
         test, rows after the first failure are reported as ``lockedCount``.
         """
-        return build_test_ladder(submission, problem)
+        return build_test_ladder(submission, problem, show_hidden=show_hidden)
 
     def count_variations(self, submission: "Submission") -> int:
         """Count total variations for submission."""
@@ -251,7 +255,9 @@ class ProbeableSpecHandler(ActivityHandler):
             },
         }
 
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """Serialize like ``probeable_code``, plus the explanation and segmentation.
 
         ``student_code`` is the one version the LLM wrote from the student's
@@ -266,7 +272,7 @@ class ProbeableSpecHandler(ActivityHandler):
 
         if hasattr(submission, "problem") and submission.problem:
             result["test_results"] = self.extract_test_results(
-                submission, submission.problem
+                submission, submission.problem, show_hidden=show_hidden
             )
 
         # Serialize segmentation (full data for modal display)

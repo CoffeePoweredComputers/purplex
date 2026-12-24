@@ -3,6 +3,7 @@
  */
 
 import { formatValue } from '../../../utils/valueFormat'
+import type { HiddenTests } from '../types'
 
 /** One graded test as the feedback components receive it (backend row, flattened). */
 export interface FeedbackTestRow {
@@ -24,4 +25,15 @@ export function isPassingRow(test: FeedbackTestRow): boolean {
  */
 export function formatTestValue(value: unknown, language?: string | null): string {
   return formatValue(value, language, 'compact')
+}
+
+/** "3 of 5 hidden tests passed". */
+export function hiddenTestsText(
+  { passed, total }: HiddenTests,
+  t: (key: string, params: Record<string, unknown>) => string
+): string {
+  return t(total === 1 ? 'feedback.tests.hiddenPassedOne' : 'feedback.tests.hiddenPassed', {
+    passed,
+    total,
+  })
 }

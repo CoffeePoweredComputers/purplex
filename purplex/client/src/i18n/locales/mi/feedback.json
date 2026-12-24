@@ -62,7 +62,9 @@
       "gotInline": "i riro mai",
       "expectedInline": "i tūmanakohia",
       "lockedRow": "{count} atu anō ngā test · ka wewete ina tutuki te test {n}",
-      "lockedRowOne": "1 atu anō te test · ka wewete ina tutuki te test {n}"
+      "lockedRowOne": "1 atu anō te test · ka wewete ina tutuki te test {n}",
+      "hiddenPassed": "{passed} o ngā hidden tests e {total} kua tutuki",
+      "hiddenPassedOne": "{passed} o te hidden test kotahi kua tutuki"
     },
     "attempts": {
       "label": "Ngā Submission o Mua:",

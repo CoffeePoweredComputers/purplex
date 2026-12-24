@@ -279,7 +279,8 @@ test.describe('Demo embed on a foreign host', () => {
     );
 
     expect(await expectScoreInRange(page)).toBe(1);
-    await expect(frame.locator(codeFeedback.pipPass)).toHaveCount(3);
+    await expect(frame.locator(codeFeedback.pipPass)).toHaveCount(2);
+    await expect(frame.locator(codeFeedback.hiddenLine)).toHaveText('1 of 1 hidden test passed');
     await expect(frame.locator(codeFeedback.pipFail)).toHaveCount(0);
   });
 
