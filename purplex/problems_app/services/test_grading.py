@@ -14,6 +14,11 @@ import json
 from collections.abc import Callable
 from typing import Any
 
+# error_type of every row of a run that stopped early, when the error text they
+# share may hold what the code printed or an input: any test's, so with hidden
+# tests it is not shown to students (handlers/student_tests.py).
+RUN_STOPPED_ERROR_TYPE = "runtime_error"
+
 # Error for a test the sandbox reported nothing about.
 NO_RESULT_ERROR = "No result (the program exited before this test ran)"
 
@@ -184,13 +189,23 @@ def grade(
 
 
 def failed_run(
-    test_cases: list[dict], function_name: str, error: str, row_error: str
+    test_cases: list[dict],
+    function_name: str,
+    error: str,
+    row_error: str,
+    row_error_type: str | None = None,
 ) -> dict[str, Any]:
-    """The result for a run that produced nothing gradable: every test fails."""
+    """The result for a run that produced nothing gradable: every test fails.
+
+    ``row_error_type`` is stored with each row (``TestExecution.error_type``);
+    see ``RUN_STOPPED_ERROR_TYPE``.
+    """
     results = []
     for index, test_case in enumerate(test_cases):
         row = _row(index, test_case, f"{function_name}(...)")
         row["error"] = row_error
+        if row_error_type is not None:
+            row["error_type"] = row_error_type
         results.append(row)
     return {
         "error": error,

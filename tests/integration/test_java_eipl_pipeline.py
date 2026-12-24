@@ -13,6 +13,7 @@ import pytest
 from django.core.cache import cache
 from django.test import override_settings
 
+from purplex.problems_app.handlers import get_handler
 from purplex.problems_app.languages import JAVA
 from purplex.problems_app.services import test_grading
 from purplex.problems_app.services.mock_openai import _MockCompletions
@@ -171,8 +172,18 @@ class TestJavaEiplPipeline:
         assert [v.generated_code for v in variations][0] == REFERENCE.strip()
         assert all(v.tests_passed == 2 for v in variations)
 
-        # The calls shown to the student are written in Java.
+        # The calls are written in Java; the student gets the visible one.
         assert [row["function_call"] for row in rows(result, 0)] == [
+            "countAbove({1, 5, 7}, 5, true)",
+        ]
+        assert result["result"]["test_results"][0]["hidden_tests"] == {
+            "passed": 1,
+            "total": 1,
+        }
+        staff = get_handler("eipl").serialize_result(submission, show_hidden=True)
+        assert [
+            row["function_call"] for row in staff["test_results"][0]["results"]
+        ] == [
             "countAbove({1, 5, 7}, 5, true)",
             "countAbove({1, 2}, 0, false)",
         ]
@@ -215,7 +226,11 @@ class TestJavaEiplPipeline:
         errors = TestExecution.objects.filter(code_variation=variations[2])
         assert errors.count() == 2
         assert all(e.error_message == COMPILE_ERROR for e in errors)
-        assert [row["error"] for row in rows(result, 2)] == [COMPILE_ERROR] * 2
+        assert [row["error"] for row in rows(result, 2)] == [COMPILE_ERROR]
+        assert result["result"]["test_results"][2]["hidden_tests"] == {
+            "passed": 0,
+            "total": 1,
+        }
         # Correctness gate: no segmentation while a version fails.
         assert len(prompts) == 1
 

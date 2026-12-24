@@ -62,7 +62,9 @@
       "gotInline": "मिला",
       "expectedInline": "expected",
       "lockedRow": "{count} और tests · test {n} pass होने पर unlock होंगे",
-      "lockedRowOne": "1 और test · test {n} pass होने पर unlock होगा"
+      "lockedRowOne": "1 और test · test {n} pass होने पर unlock होगा",
+      "hiddenPassed": "{total} में से {passed} hidden tests pass हुए",
+      "hiddenPassedOne": "1 में से {passed} hidden test pass हुआ"
     },
     "attempts": {
       "label": "पिछले submissions:",

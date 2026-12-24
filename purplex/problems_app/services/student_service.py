@@ -9,7 +9,6 @@ from ..repositories import (
     ProblemCategoryRepository,
     ProblemRepository,
     ProblemSetMembershipRepository,
-    TestCaseRepository,
 )
 
 # Import models only for type hints
@@ -126,19 +125,6 @@ class StudentService:
         # options are the same ones with only what the student chooses from.
         if "options" in problem_data:
             problem_data["options"] = config.get("input", {}).get("options")
-
-    @staticmethod
-    def get_visible_test_cases(problem: "Problem") -> "QuerySet":
-        """
-        Get only non-hidden test cases for a problem.
-
-        Args:
-            problem: Problem instance
-
-        Returns:
-            QuerySet of visible test cases
-        """
-        return TestCaseRepository.get_visible_test_cases(problem)
 
     @staticmethod
     def get_public_problem_sets() -> "QuerySet":

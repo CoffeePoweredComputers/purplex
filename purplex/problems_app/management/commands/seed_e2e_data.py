@@ -949,6 +949,9 @@ class Command(BaseCommand):
         Test case ``inputs`` is the positional argument list, so ``add(1, 2)``
         is ``[1, 2]`` and ``clamp(5)`` is ``[5]``.
 
+        A test that is no sample is hidden: students get a count, not a row.
+        All of clamp's are samples, so its ladder has a rung for each.
+
         Designed outcomes on e2e-probeable-locked (tests run in order
         5, 0, -3, 20; rows after the first failure are locked):
             return n                        -> 2/4, 3 rows (1 failing), 1 locked
@@ -1029,7 +1032,7 @@ class Command(BaseCommand):
                     "reference_solution": "def clamp(n):\n    return max(0, min(n, 10))",
                     "probe_mode": "explore",
                 },
-                [([5], 5, True), ([0], 0, False), ([-3], 0, False), ([20], 10, False)],
+                [([5], 5, True), ([0], 0, True), ([-3], 0, True), ([20], 10, True)],
             ),
             (
                 ProbeableCodeProblem,

@@ -578,7 +578,11 @@ class RefuteHandler(ActivityHandler):
         return [submission.raw_input] if submission.raw_input else []
 
     def extract_test_results(
-        self, submission: "Submission", problem: "RefuteProblem"
+        self,
+        submission: "Submission",
+        problem: "RefuteProblem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
         """Extract test results for refute (single result)."""
         # Parse type-specific data if available
@@ -679,7 +683,9 @@ class RefuteHandler(ActivityHandler):
 
         return "{" + ", ".join(examples) + "}"
 
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """Serialize refute submission result for API response."""
         refute = _ensure_refute_problem(submission.problem)
 

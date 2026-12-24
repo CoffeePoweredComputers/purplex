@@ -190,7 +190,10 @@
                     </h4>
                     <span class="section-meta">{{ v.testsPassed }}/{{ v.testsTotal }}</span>
                   </div>
-                  <ul class="tests-list">
+                  <ul
+                    v-if="v.tests.length > 0"
+                    class="tests-list"
+                  >
                     <li
                       v-for="(test, ti) in v.tests"
                       :key="`test-${ti}`"
@@ -222,6 +225,7 @@
                       </div>
                     </li>
                   </ul>
+                  <HiddenTestsLine :hidden-tests="v.hiddenTests" />
                 </div>
               </div>
             </div>
@@ -246,6 +250,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } fro
 import { readPreference, savePreference } from '@/utils/preferenceStorage'
 import { useI18n } from 'vue-i18n'
 import Editor from '@/features/editor/Editor.vue'
+import HiddenTestsLine from '@/components/activities/feedback/HiddenTestsLine.vue'
+import type { HiddenTests } from '@/components/activities/types'
 import { useFocusTrap } from '@/composables/useFocusTrap'
 
 type SizePreset = 'small' | 'medium' | 'large' | 'fullscreen'
@@ -264,6 +270,8 @@ interface Variant {
   testsPassed: number
   testsTotal: number
   tests: Test[]
+  /** Counts of the hidden tests, which are not in `tests` */
+  hiddenTests?: HiddenTests | null
 }
 
 interface SizePresetConfig {

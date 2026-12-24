@@ -1352,6 +1352,31 @@ def _strip_result_lines(text: str) -> str:
     return "\n".join(kept).strip() or "Code execution failed"
 
 
+_HOST_TIMEOUT_RE = re.compile(rf"{re.escape(HOST_TIMEOUT_ERROR)} [\d.]+ seconds")
+# A traceback (or a syntax error's first line) that opens the output, so the
+# code printed nothing before it.
+_TRACEBACK_START_RE = re.compile(
+    r'Traceback \(most recent call last\):|File "<string>", line \d+'
+)
+_TEST_LOOP_RE = re.compile(r"in _purplex_run_tests\b|^\s*_purplex_run_tests\(", re.M)
+
+
+def _stopped_before_tests(error: str) -> bool:
+    """True if a failed run's error text cannot hold a test's input.
+
+    That is the host's own timeout message, or a traceback from loading the
+    code (a syntax error, an undefined name at module level). Any other output
+    of a failed run may carry what the code printed while it was called with
+    the tests' inputs, hidden ones included.
+    """
+    if _HOST_TIMEOUT_RE.fullmatch(error):
+        return True
+    return (
+        _TRACEBACK_START_RE.match(error) is not None
+        and _TEST_LOOP_RE.search(error) is None
+    )
+
+
 class ExecutionRateLimitedError(Exception):
     """The user started too many code executions in the current minute.
 
@@ -2344,8 +2369,13 @@ class DockerExecutionService:
                 # The problem's signature or test inputs do not fit the
                 # language (an authoring error); nothing can run.
                 message = f"These tests cannot be run in {lang.label}: {e}"
+                # The message can quote the input that does not fit.
                 return test_grading.failed_run(
-                    test_cases, function_name, error=message, row_error=message
+                    test_cases,
+                    function_name,
+                    error=message,
+                    row_error=message,
+                    row_error_type=test_grading.RUN_STOPPED_ERROR_TYPE,
                 )
             result = self._execute_argv(
                 self._driver_argv(job, len(test_cases)),
@@ -2636,7 +2666,15 @@ class DockerExecutionService:
         )
         logger.warning(f"Docker execution failed: {error_message}")
         failed = test_grading.failed_run(
-            test_cases, function_name, error=error_message, row_error=error_message
+            test_cases,
+            function_name,
+            error=error_message,
+            row_error=error_message,
+            row_error_type=(
+                None
+                if _stopped_before_tests(error_message)
+                else test_grading.RUN_STOPPED_ERROR_TYPE
+            ),
         )
         if result.get("error_type") == SANDBOX_ERROR_TYPE:
             failed["error_type"] = SANDBOX_ERROR_TYPE

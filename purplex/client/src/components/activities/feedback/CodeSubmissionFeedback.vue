@@ -245,6 +245,8 @@
         </section>
       </template>
 
+      <HiddenTestsLine :hidden-tests="hiddenTests" />
+
       <slot name="after-results" />
     </template>
 
@@ -289,6 +291,8 @@ import PyTutorModal from '@/modals/PyTutorModal.vue'
 import { PythonTutorService } from '@/services/pythonTutor.service'
 import { supportsSuggestedTrace } from '../../../composables/useProgrammingLanguages'
 import type { SubmissionHistoryItem } from '@/types'
+import type { HiddenTests } from '../types'
+import HiddenTestsLine from './HiddenTestsLine.vue'
 import TestLadder from './TestLadder.vue'
 import { type FeedbackTestRow, formatTestValue, isPassingRow } from './feedbackTests'
 
@@ -315,6 +319,8 @@ interface Props {
   lockedCount?: number
   /** Total test count including locked ones (ladder only) */
   totalCount?: number | null
+  /** Counts of the hidden tests, which have no rows here */
+  hiddenTests?: HiddenTests | null
   /** Show the debugger button on failing tests */
   canDebug?: boolean
   /** Programming language of the code (Python when absent) */
@@ -332,6 +338,7 @@ const props = withDefaults(defineProps<Props>(), {
   layout: 'groups',
   lockedCount: 0,
   totalCount: null,
+  hiddenTests: null,
   canDebug: true,
   language: null,
   showSubmittedCode: true,

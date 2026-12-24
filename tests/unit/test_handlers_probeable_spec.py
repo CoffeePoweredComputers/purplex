@@ -250,6 +250,7 @@ def _variations_with(test_execs, tests_passed, tests_total):
     """Mock ``submission.code_variations`` holding one variation."""
     mock_test_execs = MagicMock()
     mock_test_execs.order_by.return_value = mock_test_execs
+    mock_test_execs.select_related.return_value = mock_test_execs
     mock_test_execs.exists.return_value = bool(test_execs)
     mock_test_execs.__iter__ = lambda self: iter(test_execs)
 
@@ -266,6 +267,7 @@ def _variations_with(test_execs, tests_passed, tests_total):
 
 def _test_exec(passed, value=1):
     test_exec = MagicMock()
+    test_exec.test_case.is_hidden = False
     test_exec.passed = passed
     test_exec.input_values = [value]
     test_exec.expected_output = str(value)

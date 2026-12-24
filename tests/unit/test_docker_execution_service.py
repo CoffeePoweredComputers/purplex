@@ -2323,6 +2323,64 @@ class TestParseResultRecords:
         assert value[1] == float("inf")
 
 
+class TestRunStoppedMarker:
+    """Rows of a run whose error text may hold a hidden test's input are marked.
+
+    All tests run in one process, so what it printed is on every row, visible
+    ones included (handlers/student_tests.py shows students a fixed text).
+    """
+
+    CASES = [
+        {"inputs": [1], "expected_output": 1},
+        {"inputs": [7], "expected_output": 7},
+    ]
+
+    def _error_types(self, service, error, **kwargs):
+        result = service._grade_run(
+            {"success": False, "error": error},
+            self.CASES,
+            "f",
+            compiled=False,
+            **kwargs,
+        )
+        assert [row["error"] for row in result["results"]] == [error, error]
+        return {row.get("error_type") for row in result["results"]}
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            "called with 7",
+            "called with 7\nTraceback (most recent call last):\nSystemExit",
+            "Traceback (most recent call last):\n"
+            '  File "<string>", line 9, in <module>\n'
+            '  File "<string>", line 5, in _purplex_run_tests\nKeyboardInterrupt: 7',
+            "Code execution timed out after 5 seconds\n7",
+        ],
+        ids=["output", "output-first", "in-the-tests", "timeout-look-alike"],
+    )
+    def test_marked(self, docker_service, error):
+        assert self._error_types(docker_service, error) == {
+            test_grading.RUN_STOPPED_ERROR_TYPE
+        }
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            "Code execution timed out after 5 seconds",
+            "Traceback (most recent call last):\n"
+            "  File \"<string>\", line 1, in <module>\nNameError: name 'x' ...",
+            "File \"<string>\", line 2\n    return (n\nSyntaxError: '(' was never closed",
+        ],
+        ids=["timeout", "module-level", "syntax"],
+    )
+    def test_not_marked_before_the_tests(self, docker_service, error):
+        assert self._error_types(docker_service, error) == {None}
+
+    def test_other_failures_are_not_marked(self):
+        result = test_grading.failed_run(self.CASES, "f", "no", "no")
+        assert all("error_type" not in row for row in result["results"])
+
+
 class TestHostGrading:
     """Tests for test_grading.grade(): rows come only from the host's test cases."""
 

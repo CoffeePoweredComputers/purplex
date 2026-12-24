@@ -67,6 +67,28 @@ class CourseService:
         }
 
     @staticmethod
+    def sees_hidden_tests(user, problem, course) -> bool:
+        """
+        Whether a user may see a problem's hidden tests in their own results.
+
+        True for admins, the problem's author, and the instructors and TAs of
+        the course the submission was made in. Everyone else gets counts only.
+
+        Args:
+            user: Django User instance (the submission's author)
+            problem: Problem instance
+            course: Course of the submission, or None
+        """
+        profile = getattr(user, "profile", None)
+        if user.is_superuser or (profile and profile.role == "admin"):
+            return True
+        if problem.created_by_id is not None and problem.created_by_id == user.id:
+            return True
+        return course is not None and CourseInstructorRepository.is_course_instructor(
+            user, course
+        )
+
+    @staticmethod
     def get_course_by_id(
         course_id: str,
         require_active: bool = True,

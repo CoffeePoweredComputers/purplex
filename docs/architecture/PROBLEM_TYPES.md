@@ -390,7 +390,7 @@ class ActivityHandler(ABC):
 
     @abstractmethod
     def extract_test_results(
-        self, submission: 'Submission', problem: 'Problem'
+        self, submission: 'Submission', problem: 'Problem', *, show_hidden: bool = False
     ) -> List[Dict[str, Any]]:
         """Extract test results in frontend-compatible format."""
 
@@ -408,13 +408,26 @@ class ActivityHandler(ABC):
         """Return frontend rendering configuration."""
 
     @abstractmethod
-    def serialize_result(self, submission: 'Submission') -> Dict[str, Any]:
+    def serialize_result(
+        self, submission: 'Submission', *, show_hidden: bool = False
+    ) -> Dict[str, Any]:
         """Serialize submission result for API response."""
 
     @abstractmethod
     def get_admin_config(self) -> Dict[str, Any]:
         """Return admin UI configuration."""
 ```
+
+## Hidden Tests
+
+A test case marked `is_hidden` never reaches students, only a count of how many passed (`hidden_tests: {"passed", "total"}`, shown as "3 of 5 hidden tests passed"). Course instructors, TAs, admins and the problem's author see every row (`CourseService.sees_hidden_tests`).
+
+- Results are stored in full and redacted when they are read, in `handlers/student_tests.py`. Every channel builds its rows there: the live result, submission history, last submission, and embeds. Handlers redact unless they are passed `show_hidden=True`.
+- Python tests share one process, so when a run stops early its output is on every row and may hold a hidden input. Such rows are stored with `error_type="runtime_error"`, and with hidden tests present students see "The run stopped before all tests finished." instead.
+- Probeable types lock their visible tests after the first visible failure; hidden tests are not part of that ladder.
+- `tests/unit/test_hidden_test_architecture.py` fails when another module reads a stored test's values.
+
+Not covered: code written to leak its own inputs (for example, one that keeps what it was called with and returns it from a later, visible test), because all tests run the student's code in one process.
 
 ## Adding New Types
 
