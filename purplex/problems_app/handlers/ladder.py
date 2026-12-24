@@ -2,14 +2,15 @@
 
 ``probeable_code`` (the student's code) and ``probeable_spec`` (one version the
 LLM wrote from the student's explanation) both grade a single piece of code and
-show its tests as one ordered ladder: rows up to and including the first
-failure are visible, the rest are locked (see ``truncate_to_first_failure``).
+show its tests as one ordered ladder: visible rows up to and including the
+first visible failure, the rest locked (see ``truncate_to_first_failure``).
+Hidden tests are no rungs of it: students get their counts, so a hidden test is
+never the failure shown in detail (see ``student_tests``).
 """
 
 from typing import TYPE_CHECKING, Any
 
-from .base import ActivityHandler
-from .result_visibility import truncate_to_first_failure
+from .student_tests import build_version_result
 
 if TYPE_CHECKING:
     from purplex.problems_app.models import Problem
@@ -17,16 +18,16 @@ if TYPE_CHECKING:
 
 
 def build_test_ladder(
-    submission: "Submission", problem: "Problem"
+    submission: "Submission", problem: "Problem", *, show_hidden: bool = False
 ) -> list[dict[str, Any]]:
     """Return the single-entry ladder for a submission's graded code.
 
-    Pass counts cover every test; only the visible rows are truncated.
+    Pass counts cover every test; only the rows are truncated.
 
     Returns:
-        ``[]`` when the submission has no code variation, otherwise one dict
-        with ``success``, ``testsPassed``, ``totalTests``, ``test_results``
-        (and its alias ``results``), ``lockedCount`` and ``visibleCount``.
+        ``[]`` when the submission has no code variation, otherwise one
+        ``build_version_result`` dict with ``lockedCount`` and
+        ``visibleCount``.
     """
     if (
         not hasattr(submission, "code_variations")
@@ -37,33 +38,6 @@ def build_test_ladder(
     variation = submission.code_variations.first()
     if not variation:
         return []
-
-    rows = []
-    test_execs = variation.test_executions.all().order_by("execution_order")
-    if test_execs.exists():
-        for test_exec in test_execs:
-            rows.append(
-                {
-                    "isSuccessful": test_exec.passed,
-                    "function_call": ActivityHandler._format_function_call(
-                        problem.function_name, test_exec.input_values
-                    ),
-                    "expected_output": test_exec.expected_output,
-                    "actual_output": test_exec.actual_output,
-                    "error": test_exec.error_message,
-                }
-            )
-
-    visible, locked = truncate_to_first_failure(rows, passed_key="isSuccessful")
     return [
-        {
-            "success": variation.tests_passed == variation.tests_total
-            and variation.tests_total > 0,
-            "testsPassed": variation.tests_passed,
-            "totalTests": variation.tests_total,
-            "test_results": visible,
-            "results": visible,  # Duplicate for frontend compatibility
-            "lockedCount": locked,
-            "visibleCount": len(visible),
-        }
+        build_version_result(variation, problem, show_hidden=show_hidden, ladder=True)
     ]

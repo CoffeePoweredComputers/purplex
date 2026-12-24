@@ -7,6 +7,8 @@ import uuid
 
 from django.contrib.auth.models import User
 from django.db import models
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
 
 from purplex.problems_app.languages import DEFAULT_LANGUAGE
 
@@ -148,6 +150,23 @@ class Submission(models.Model):
         help_text="True if submitted after soft deadline",
     )
 
+    # What was in force when a probeable problem was submitted, so later edits to
+    # the problem do not rewrite history. db_default keeps inserts that omit the
+    # column (older workers mid-deploy) valid.
+    probe_context = models.JSONField(
+        default=dict,
+        db_default={},
+        blank=True,
+        help_text=(
+            "Probeable types only, {} otherwise. Always: {schema_version: int, "
+            "probe_mode: str, probe_first_reminder: bool} and the settings that "
+            "mode uses (max_probes, refill_seconds, cooldown_attempts, "
+            "cooldown_refill: int). Only with BEHAVIORAL_TRACKING consent: "
+            "{probes_since_last_submission: int, reminder: not_shown | accepted "
+            "| declined | null}"
+        ),
+    )
+
     # Async processing - unique constraint prevents duplicate submissions on task retry
     celery_task_id = models.CharField(
         max_length=255, null=True, blank=True, unique=True
@@ -176,7 +195,27 @@ class TestExecution(models.Model):
     submission = models.ForeignKey(
         Submission, on_delete=models.CASCADE, related_name="test_executions"
     )
-    test_case = models.ForeignKey("problems_app.TestCase", on_delete=models.CASCADE)
+    # Null once the author deleted the test: the result keeps its own copy of
+    # the values it was run with.
+    test_case = models.ForeignKey(
+        "problems_app.TestCase", on_delete=models.SET_NULL, null=True, blank=True
+    )
+    is_hidden = models.BooleanField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The test was hidden from students when it ran, or when it was "
+            "deleted. Null: not recorded. Read hidden_from_students instead"
+        ),
+    )
+    # db_default keeps inserts that omit the column (older workers mid-deploy) valid.
+    test_description = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        db_default="",
+        help_text="The test's description when it ran",
+    )
 
     # Link to specific code variation (for EiPL submissions with multiple variations)
     code_variation = models.ForeignKey(
@@ -232,6 +271,31 @@ class TestExecution(models.Model):
 
     def __str__(self):
         return f"Test {self.execution_order} for submission {self.submission.submission_id}: {'✓' if self.passed else '✗'}"
+
+    @property
+    def hidden_from_students(self) -> bool:
+        """Whether students must not see this result, now or ever.
+
+        True when the test was hidden when it ran, is hidden now, or was hidden
+        when it was deleted. A deleted test whose flag was never recorded counts
+        as hidden.
+        """
+        if self.test_case is None:
+            return self.is_hidden is not False
+        return bool(self.is_hidden) or self.test_case.is_hidden
+
+
+@receiver(pre_delete, sender="problems_app.TestCase")
+def keep_results_of_deleted_test_hidden(sender, instance, using, **kwargs):
+    """Record on its results that a test was hidden, before it is gone.
+
+    A signal, so that every way to delete a test is covered (the Django admin
+    too). Its results may have been made while the test was still visible.
+    """
+    if instance.is_hidden:
+        TestExecution.objects.using(using).filter(test_case=instance).update(
+            is_hidden=True
+        )
 
 
 class HintActivation(models.Model):
@@ -366,6 +430,22 @@ class SegmentationAnalysis(models.Model):
             models.Index(fields=["comprehension_level", "segment_count"]),
         ]
 
+    @property
+    def reference_code(self) -> str | None:
+        """The reference solution the segments map to, once it is no secret.
+
+        For Prompt and Probeable Spec it is the hidden answer, so it is given
+        only for a submission that passed every test, and only while the problem
+        shows the analysis. ``passed_all_tests`` is also true when there was
+        nothing to test (no code could be generated): the score is 0 then.
+        """
+        submission = self.submission
+        problem = submission.problem
+        solved = submission.passed_all_tests and submission.score > 0
+        if not solved or not problem.segmentation_enabled:
+            return None
+        return problem.reference_solution
+
     def __str__(self):
         return f"Segmentation for {self.submission.submission_id}: {self.segment_count} segments ({self.comprehension_level})"
 
@@ -457,7 +537,8 @@ class ActivityEvent(models.Model):
     payload = models.JSONField(
         default=dict,
         help_text="Event-specific data. Schema varies by event_type: "
-        "probe.execute: {input: dict, output: str, success: bool, probe_mode: str, probes_remaining: int}; "
+        "probe.execute: {input: dict, output: str, success: bool, probe_mode: str, probes_remaining: int, "
+        "course_id: str, rules (schema_version 2): dict, see Submission.probe_context}; "
         "hint.view: {hint_type: str, problem_slug: str}; "
         "refute.attempt: {input: dict, output: str, claim_disproven: bool, success: bool}",
     )

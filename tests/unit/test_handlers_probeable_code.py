@@ -167,6 +167,7 @@ class TestProbeableCodeExtractTestResults:
     def test_extract_test_results_with_data(self, handler):
         """Should extract test results from code variations."""
         test_exec = MagicMock()
+        test_exec.hidden_from_students = False
         test_exec.passed = True
         test_exec.input_values = [5]
         test_exec.expected_output = "10"
@@ -175,6 +176,7 @@ class TestProbeableCodeExtractTestResults:
 
         mock_test_execs = MagicMock()
         mock_test_execs.order_by.return_value = mock_test_execs
+        mock_test_execs.select_related.return_value = mock_test_execs
         mock_test_execs.exists.return_value = True
         mock_test_execs.__iter__ = lambda self: iter([test_exec])
 
@@ -219,6 +221,7 @@ class TestProbeableCodeExtractTestResults:
     def test_extract_test_results_duplicate_keys(self, handler):
         """Should include both 'test_results' and 'results' keys."""
         test_exec = MagicMock()
+        test_exec.hidden_from_students = False
         test_exec.passed = True
         test_exec.input_values = [1]
         test_exec.expected_output = "1"
@@ -227,6 +230,7 @@ class TestProbeableCodeExtractTestResults:
 
         mock_test_execs = MagicMock()
         mock_test_execs.order_by.return_value = mock_test_execs
+        mock_test_execs.select_related.return_value = mock_test_execs
         mock_test_execs.exists.return_value = True
         mock_test_execs.__iter__ = lambda self: iter([test_exec])
 
@@ -253,6 +257,7 @@ class TestProbeableCodeExtractTestResults:
         test_execs = []
         for passed in (True, False, True):
             test_exec = MagicMock()
+            test_exec.hidden_from_students = False
             test_exec.passed = passed
             test_exec.input_values = [1]
             test_exec.expected_output = "1"
@@ -262,6 +267,7 @@ class TestProbeableCodeExtractTestResults:
 
         mock_test_execs = MagicMock()
         mock_test_execs.order_by.return_value = mock_test_execs
+        mock_test_execs.select_related.return_value = mock_test_execs
         mock_test_execs.exists.return_value = True
         mock_test_execs.__iter__ = lambda self: iter(test_execs)
 
@@ -302,7 +308,6 @@ class TestProbeableCodeConfig:
         problem = MagicMock()
         problem.function_signature = "f(x: int) -> int"
         problem.function_name = "f"
-        problem.show_function_signature = True
         problem.probe_mode = "explore"
         problem.max_probes = 10
         problem.cooldown_attempts = 3
@@ -331,7 +336,6 @@ class TestProbeableCodeConfig:
 
     def test_get_problem_config_probe_settings(self, handler):
         problem = MagicMock()
-        problem.show_function_signature = True
         problem.probe_mode = "cooldown"
         problem.max_probes = 15
         problem.cooldown_attempts = 5
@@ -348,21 +352,13 @@ class TestProbeableCodeConfig:
         assert config["probe"]["function_signature"] == "solve(x: int) -> int"
         assert config["probe"]["function_name"] == "solve"
 
-    def test_get_problem_config_signature_hidden(self, handler):
+    def test_get_problem_config_ignores_a_stored_hidden_setting(self, handler):
         problem = MagicMock()
         problem.show_function_signature = False
         problem.function_signature = "solve(x: int) -> int"
         config = handler.get_problem_config(problem)
-        assert config["probe"]["function_signature"] is None
-        # Parameter names are still needed to render probe inputs, but their
-        # types are hidden when show_function_signature is off.
-        assert config["probe"]["parameters"] == [{"name": "x", "type": ""}]
-
-    def test_get_problem_config_signature_shown_includes_types(self, handler):
-        problem = MagicMock()
-        problem.show_function_signature = True
-        problem.function_signature = "solve(x: int) -> int"
-        config = handler.get_problem_config(problem)
+        assert config["display"]["show_function_signature"] is True
+        assert config["probe"]["function_signature"] == "solve(x: int) -> int"
         assert config["probe"]["parameters"] == [{"name": "x", "type": "int"}]
 
     def test_get_problem_config_hints_disabled(self, handler, mock_problem):

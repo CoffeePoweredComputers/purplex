@@ -15,6 +15,7 @@ const { bridge } = vi.hoisted(() => ({
     reportScore: vi.fn(),
     sendEvent: vi.fn(),
     requestFrameHeight: vi.fn(),
+    growFrame: vi.fn(),
     dispose: vi.fn(),
   },
 }))
@@ -22,12 +23,15 @@ vi.mock('@/composables/useEmbedBridge', () => ({ useEmbedBridge: () => bridge })
 
 testI18n.global.mergeLocaleMessage('en', embedMessages)
 
+const restore = vi.fn((_last: unknown) => true)
 const EmbedProblemStub = {
   name: 'EmbedProblem',
+  methods: { restore: (last: unknown) => restore(last) },
   props: {
     problem: { type: Object, required: true },
     bridge: { type: Object, required: true },
     scoreToken: { type: Function, required: false, default: undefined },
+    growFrame: { type: Boolean, required: false, default: false },
   },
   render(this: { problem: { slug: string } }) {
     return h('div', { class: 'problem-stub' }, this.problem.slug)
@@ -206,6 +210,47 @@ describe('EmbedApp in a PrairieLearn embed', () => {
     await flushPromises()
     expect(recordConsent).not.toHaveBeenCalled()
     expect(wrapper.find('.problem-stub').exists()).toBe(true)
+  })
+
+  describe('the last submission', () => {
+    function mountReturning(lastSubmission: () => Promise<unknown>) {
+      restore.mockReset().mockReturnValue(true)
+      bridge.sendEvent.mockClear()
+      vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p1', problem_type: 'debug_fix' } })
+      const wrapper = mountPl({
+        setLaunch: vi.fn(),
+        consentStatus: vi.fn().mockResolvedValue(status(false, false, true)),
+        lastSubmission,
+      })
+      launch.value = 'pxl1.a.b'
+      return wrapper
+    }
+    const LOADED = { problem_type: 'debug_fix' }
+
+    it('does not hold up the problem, and is named in "loaded" once it shows', async () => {
+      let arrive: (last: unknown) => void = () => {}
+      const wrapper = mountReturning(() => new Promise(resolve => (arrive = resolve)))
+      await flushPromises()
+      expect(wrapper.findComponent(EmbedProblemStub).props('growFrame')).toBe(true)
+      expect(bridge.sendEvent).not.toHaveBeenCalled()
+
+      arrive({ submission_id: 's1' })
+      await flushPromises()
+      expect(restore).toHaveBeenCalledWith({ submission_id: 's1' })
+      expect(bridge.sendEvent.mock.calls).toEqual([['loaded', { ...LOADED, submission_id: 's1' }]])
+    })
+
+    it.each([
+      ['there is none', () => Promise.resolve(null), true],
+      ['it fails to load', () => Promise.reject(refusal(500)), true],
+      ['the student has already started', () => Promise.resolve({ submission_id: 's1' }), false],
+    ])('names none when %s', async (_label, lastSubmission, taken) => {
+      const wrapper = mountReturning(lastSubmission)
+      restore.mockReturnValue(taken)
+      await flushPromises()
+      expect(wrapper.find('.problem-stub').exists()).toBe(true)
+      expect(bridge.sendEvent.mock.calls).toEqual([['loaded', LOADED]])
+    })
   })
 
   it('asks only about research when the problem needs no AI', async () => {

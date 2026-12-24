@@ -83,6 +83,23 @@
             :placeholder="$t('admin.problemSets.descriptionPlaceholder')"
           />
         </div>
+
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input
+              v-model="formData.reveal_mcq_answers"
+              type="checkbox"
+            >
+            <span>{{ $t('admin.problemSets.revealMcqAnswers') }}</span>
+          </label>
+          <div
+            v-if="answerShownIn"
+            class="validation-warning"
+          >
+            <span class="warning-icon">!</span>
+            {{ $t('admin.problemSets.answersShownElsewhere', { sets: answerShownIn }) }}
+          </div>
+        </div>
       </div>
 
       <!-- Problems Section -->
@@ -117,7 +134,16 @@
                 class="problem-item selected"
               >
                 <span class="problem-order">{{ index + 1 }}</span>
-                <span class="problem-title">{{ getProblemTitle(slug) }}</span>
+                <span class="problem-title">
+                  <!-- A new tab, so that unsaved changes here are kept -->
+                  <router-link
+                    v-if="canEditProblem(slug)"
+                    :to="ctx.paths.editProblem(slug)"
+                    target="_blank"
+                    class="problem-link"
+                  >{{ getProblemTitle(slug) }}</router-link>
+                  <template v-else>{{ getProblemTitle(slug) }}</template>
+                </span>
                 <span class="problem-type">{{ getProblemType(slug) }}</span>
                 <div class="problem-actions">
                   <button
@@ -251,6 +277,7 @@ const formData = reactive({
   title: '',
   description: '',
   is_public: false,
+  reveal_mcq_answers: true,
 });
 
 // Computed: filter available problems (not already selected and matching search)
@@ -265,6 +292,18 @@ const filteredAvailableProblems = computed(() => {
   });
 });
 
+// Other public sets that show students the answer of an MCQ in this set, as
+// text for the note; empty while this set shows the answers itself.
+const answerShownIn = computed(() => {
+  if (formData.reveal_mcq_answers) {return '';}
+  const names = availableProblems.value
+    .filter(p => selectedProblemSlugs.value.includes(p.slug))
+    .flatMap(p => p.answer_shown_in ?? [])
+    .filter(set => set.slug === null || set.slug !== slugFromRoute.value)
+    .map(set => set.title ?? t('admin.problemSets.anotherPublicSet'));
+  return [...new Set(names)].join(', ');
+});
+
 // Validation
 const canSave = computed(() => {
   const title = (formData.title || '').trim();
@@ -275,6 +314,11 @@ const canSave = computed(() => {
 function getProblemTitle(slug: string): string {
   const problem = availableProblems.value.find(p => p.slug === slug);
   return problem?.title || slug;
+}
+
+// The list holds only the problems that this user can edit
+function canEditProblem(slug: string): boolean {
+  return availableProblems.value.some(p => p.slug === slug);
 }
 
 function getProblemType(slug: string): string {
@@ -306,6 +350,7 @@ async function loadProblemSet(slug: string): Promise<void> {
     formData.title = problemSet.title;
     formData.description = problemSet.description || '';
     formData.is_public = problemSet.is_public ?? false;
+    formData.reveal_mcq_answers = problemSet.reveal_mcq_answers ?? true;
 
     // Extract problem slugs in order (slug is nested under problem object)
     if (problemSet.problems_detail) {
@@ -328,6 +373,7 @@ function resetForm(): void {
   formData.title = '';
   formData.description = '';
   formData.is_public = false;
+  formData.reveal_mcq_answers = true;
   selectedProblemSlugs.value = [];
   problemSearch.value = '';
   error.value = null;
@@ -366,6 +412,7 @@ async function handleSave(): Promise<void> {
       title: formData.title.trim(),
       description: formData.description.trim(),
       is_public: formData.is_public,
+      reveal_mcq_answers: formData.reveal_mcq_answers,
       problem_slugs: selectedProblemSlugs.value,
     };
 
@@ -608,6 +655,32 @@ onMounted(async () => {
   accent-color: var(--color-accent);
 }
 
+.validation-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-warning-overlay);
+  border: 1px solid var(--color-warning-accent);
+  border-radius: var(--radius-base);
+  color: var(--color-warning);
+  font-size: var(--font-size-sm);
+}
+
+.warning-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  background: var(--color-warning);
+  color: var(--color-text-on-filled);
+  border-radius: 50%;
+  font-weight: bold;
+  font-size: var(--font-size-xs);
+  flex-shrink: 0;
+}
+
 /* Problems Section */
 .problems-loading {
   display: flex;
@@ -725,6 +798,10 @@ onMounted(async () => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.problem-link {
+  color: var(--color-accent);
 }
 
 .problem-type {

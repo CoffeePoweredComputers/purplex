@@ -262,6 +262,7 @@ function mountPanel(overrides: Record<string, unknown> = {}) {
       probeStatusClass: 'status-available',
       probeCountDisplay: '2 left',
       probeStatusText: '',
+      probeRule: 'Unlimited questions',
       probeParams: [
         { name: 'tasks', type: 'list[str]' },
         { name: 'start', type: 'int' },
@@ -293,7 +294,7 @@ describe('ProbePanel call line', () => {
     expect(args.attributes('aria-multiline')).toBe('false')
     // The keyboard behaviour (Enter probes) is described to AT
     expect(args.attributes('aria-describedby')).toBe('probe-args-help')
-    expect(wrapper.find('#probe-args-help').text()).toBe('Enter probes.')
+    expect(wrapper.find('#probe-args-help').text()).toBe('Press Enter to ask.')
     expect(args.attributes('aria-label')).toBe('Arguments for schedule')
     // Signature visible: the placeholder carries each parameter's declared type
     expect(args.attributes('data-placeholder')).toBe('tasks: list[str], start: int')

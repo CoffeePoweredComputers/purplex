@@ -216,7 +216,7 @@ const lockedText = computed(() =>
 
 .pip.lock {
   background: var(--color-bg-input);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   border-style: dashed;
 }
 
@@ -241,7 +241,7 @@ const lockedText = computed(() =>
 }
 
 .row-num {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -252,7 +252,7 @@ const lockedText = computed(() =>
 }
 
 .arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   margin: 0 var(--spacing-xs);
 }
 
@@ -292,7 +292,7 @@ const lockedText = computed(() =>
 }
 
 .diff-label {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .diff-sign.got,
@@ -316,7 +316,7 @@ const lockedText = computed(() =>
 .ledger-row.lock {
   grid-template-columns: 2ch 1fr;
   background: var(--color-bg-section);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-family: inherit;
 }
 

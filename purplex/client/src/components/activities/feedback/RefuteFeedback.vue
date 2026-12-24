@@ -131,6 +131,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionHistoryItem } from '../types'
+import { resolveApiError } from '../../../utils/errorResolver'
+import { callForDisplay } from '../../../utils/signatureForm'
+import { formatValue, isPythonLanguage } from '../../../utils/valueFormat'
 
 const { t } = useI18n()
 
@@ -140,6 +143,8 @@ interface RefuteResult {
   result_value: unknown
   execution_success: boolean
   execution_error?: string
+  execution_error_code?: string
+  execution_error_params?: Record<string, unknown>
   claim_text?: string
   function_signature?: string
   score?: number
@@ -158,6 +163,8 @@ interface Props {
   submissionHistory?: SubmissionHistoryItem[]
   /** Title for the feedback section */
   title?: string
+  /** Programming language of the problem (Python when absent) */
+  programmingLanguage?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -167,6 +174,7 @@ const props = withDefaults(defineProps<Props>(), {
   isNavigating: false,
   submissionHistory: () => [],
   title: '',
+  programmingLanguage: null,
 })
 
 defineEmits<{
@@ -176,18 +184,36 @@ defineEmits<{
 const hasResult = computed(() => props.refuteResult !== null)
 const isCounterexampleFound = computed(() => props.refuteResult?.claim_disproven ?? false)
 const executionSuccess = computed(() => props.refuteResult?.execution_success ?? false)
-const executionError = computed(() => props.refuteResult?.execution_error ?? '')
+const executionError = computed(() => {
+  const result = props.refuteResult
+  // An exception without a text has a code only
+  return result?.execution_error || result?.execution_error_code
+    ? resolveApiError(
+        {
+          error: result.execution_error,
+          code: result.execution_error_code,
+          error_params: result.execution_error_params,
+        },
+        'feedback.refute.executionError',
+        t,
+      )
+    : ''
+})
 const score = computed(() => props.refuteResult?.score ?? (isCounterexampleFound.value ? 100 : 0))
 const claimText = computed(() => props.refuteResult?.claim_text ?? t('feedback.refute.noClaimSpecified'))
 
 const formattedInput = computed(() => {
   const args = props.refuteResult?.input_args
   if (!args) {return '{}'}
+  if (!isPythonLanguage(props.programmingLanguage)) {
+    return callForDisplay(args, props.refuteResult?.function_signature ?? '', props.programmingLanguage)
+  }
   return JSON.stringify(args, null, 2)
 })
 
 const formattedResult = computed(() => {
   const result = props.refuteResult?.result_value
+  if (!isPythonLanguage(props.programmingLanguage)) {return formatValue(result, props.programmingLanguage)}
   if (result === undefined || result === null) {return 'null'}
   if (typeof result === 'string') {return `"${result}"`}
   if (typeof result === 'object') {return JSON.stringify(result)}

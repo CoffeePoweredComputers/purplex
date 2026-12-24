@@ -431,13 +431,16 @@ describe('useProbeState status display', () => {
     return withSetup(() => useProbeState(problem))
   }
 
-  it('shows the backend remaining count in block mode without a hint', async () => {
+  it('shows the backend remaining count in timed mode without a hint', async () => {
     const state = setup({
-      mode: 'block',
+      mode: 'timed',
       remaining: 7,
       used: 3,
       can_probe: true,
-      message: '7 probes remaining',
+      message: 'backend English text',
+      max_probes: 10,
+      refill_seconds: 60,
+      seconds_to_next_probe: 60,
     })
     await flushPromises()
     expect(state.probeCountDisplay.value).toBe('7 left')
@@ -456,7 +459,7 @@ describe('useProbeState status display', () => {
     await flushPromises()
     expect(state.probeCountDisplay.value).toBe('0 left')
     expect(state.probeStatusHint.value).toBe(
-      'No probes remaining. Submit 2 more times to unlock more probes.'
+      'No questions left. Submit 2 more times to ask more.'
     )
   })
 
@@ -471,19 +474,25 @@ describe('useProbeState status display', () => {
     })
     await flushPromises()
     expect(state.probeStatusHint.value).toBe(
-      'No probes remaining. Submit 1 more time to unlock more probes.'
+      'No questions left. Submit 1 more time to ask more.'
     )
   })
 
-  it('shows the translated exhausted hint in block mode', async () => {
+  it('leaves an empty timed refill to the rule line, which counts down', async () => {
     const state = setup({
-      mode: 'block',
+      mode: 'timed',
       remaining: 0,
       used: 10,
       can_probe: false,
       message: 'backend English text',
+      max_probes: 10,
+      refill_seconds: 60,
+      seconds_to_next_probe: 42,
     })
     await flushPromises()
-    expect(state.probeStatusHint.value).toBe('No probes remaining.')
+    expect(state.probeStatusHint.value).toBe('')
+    expect(state.probeRule.value).toBe(
+      '10 questions; one comes back every 60 s (next in 0:42)'
+    )
   })
 })

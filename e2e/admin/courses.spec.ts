@@ -91,6 +91,31 @@ test.describe('Admin Course Management', () => {
     expect(problemSets.length).toBeGreaterThanOrEqual(1);
   });
 
+  test('admin can add, reorder and remove a course problem set', async ({ page }) => {
+    await navigateAs(page, 'admin', `/admin/courses/${COURSE_ID}/problem-sets`);
+    const rows = page.locator('.problem-sets-table tbody tr');
+    const cells = rows.locator('td:nth-child(2)');
+    await expect(rows.first()).toBeVisible();
+    const before = await cells.allTextContents();
+
+    const available = page.locator('.available-item').first();
+    const title = (await available.locator('h4').textContent())!;
+    await available.locator('.add-button').click();
+    await expect(rows).toHaveCount(before.length + 1);
+    await expect(rows.last()).toContainText(title);
+
+    await rows.last().getByTitle('Move up').click();
+    await expect(page.getByText('Order saved')).toBeVisible();
+    await page.reload();
+    await expect(rows.nth(before.length - 1)).toContainText(title);
+
+    await rows.nth(before.length - 1).locator('.remove-button').click();
+    await page.locator('.dialog .btn-danger').click();
+    await expect(cells).toHaveText(before);
+    await page.reload();
+    await expect(cells).toHaveText(before);
+  });
+
   test('admin course management page shows CS101-2024', async ({ page }) => {
     await navigateAs(page, 'admin', '/admin/courses');
 

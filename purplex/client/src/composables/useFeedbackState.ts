@@ -13,6 +13,7 @@
  */
 
 import { type DeepReadonly, reactive, readonly } from 'vue';
+import type { RefuteResult } from '../embed/embedResults';
 import type { UnifiedSubmissionResult } from '../types';
 
 // ===== FEEDBACK TYPES =====
@@ -79,6 +80,8 @@ export interface FeedbackSegmentationData {
   confidence_score?: number;
   suggested_improvements?: string[];
   code_mappings?: unknown;
+  /** The reference solution the segments map to; null until every test passed */
+  reference_code?: string | null;
 }
 
 /**
@@ -100,6 +103,8 @@ export interface FeedbackState {
   segmentationData: FeedbackSegmentationData | null;
   /** MCQ result data (MCQ-specific) */
   mcqResult: McqResultData | null;
+  /** Outcome of a counterexample (Refute-specific) */
+  refuteResult: RefuteResult | null;
   /** Unified submission result - contains type-specific data in 'result' field */
   unifiedResult: UnifiedSubmissionResult | null;
 }
@@ -116,6 +121,7 @@ export interface FeedbackSetData {
   userPrompt?: string;
   segmentationData?: FeedbackSegmentationData | null;
   mcqResult?: McqResultData | null;
+  refuteResult?: RefuteResult | null;
   unifiedResult?: UnifiedSubmissionResult | null;
 }
 
@@ -129,6 +135,7 @@ const createInitialState = (): FeedbackState => ({
   userPrompt: '',
   segmentationData: null,
   mcqResult: null,
+  refuteResult: null,
   unifiedResult: null,
 });
 
@@ -182,6 +189,7 @@ export const useFeedbackState = (): UseFeedbackStateReturn => {
     state.userPrompt = '';
     state.segmentationData = null;
     state.mcqResult = null;
+    state.refuteResult = null;
     state.unifiedResult = null;
   };
 
@@ -212,6 +220,9 @@ export const useFeedbackState = (): UseFeedbackStateReturn => {
     if (data.mcqResult !== undefined) {
       state.mcqResult = data.mcqResult;
     }
+    if (data.refuteResult !== undefined) {
+      state.refuteResult = data.refuteResult;
+    }
     if (data.unifiedResult !== undefined) {
       state.unifiedResult = data.unifiedResult;
     }
@@ -229,6 +240,7 @@ export const useFeedbackState = (): UseFeedbackStateReturn => {
       state.userPrompt !== '' ||
       state.segmentationData !== null ||
       state.mcqResult !== null ||
+      state.refuteResult !== null ||
       state.unifiedResult !== null
     );
   };

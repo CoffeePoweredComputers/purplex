@@ -1,5 +1,13 @@
 <template>
   <div class="probe-panel">
+    <!-- The rule in force. Not a live region: it changes every second while a question comes back -->
+    <p
+      v-if="probeRule"
+      class="probe-rule"
+    >
+      {{ probeRule }}
+    </p>
+
     <div class="probe-input-wrapper">
       <div class="probe-row">
         <div class="probe-call">
@@ -26,6 +34,7 @@
               :aria-disabled="editable ? undefined : 'true'"
               :aria-invalid="hasErrors ? 'true' : undefined"
               :aria-describedby="hasErrors ? 'probe-field-errors probe-args-help' : 'probe-args-help'"
+              @focus="$emit('touch-args')"
               @input="onArgsInput"
               @keydown="onArgsKeydown"
               @paste="onArgsPaste"
@@ -36,13 +45,13 @@
           <span
             class="fn-result"
             :class="{
-              'has-result': displayResult !== null,
+              'has-result': shownResult,
               'result-flash': showResultFlash,
               'is-cached': isDuplicate
             }"
             :aria-label="isDuplicate ? $t('problems.probe.cachedResultAriaLabel', { result: formatOutput(cachedResult) }) : undefined"
           >
-            {{ displayResult !== null ? formatOutput(displayResult) : '?' }}
+            {{ shownResult ? formatOutput(shownResult.output) : '?' }}
           </span>
         </div>
 
@@ -81,7 +90,7 @@
       <button
         class="probe-btn"
         :class="{ 'is-duplicate': isDuplicate && canProbe }"
-        :disabled="!canProbe || isExecuting || !hasValidInputs || isDuplicate"
+        :disabled="!mayAsk || isExecuting || !hasValidInputs || isDuplicate"
         :aria-busy="isExecuting"
         :aria-disabled="isDuplicate && canProbe"
         :title="buttonTooltip"
@@ -192,6 +201,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ProbeHistoryEntry, ProbeParameter } from '../../types'
 import { useFocusTrap } from '@/composables/useFocusTrap'
+import { parameterForDisplay } from '../../../../utils/signatureForm'
 import { stableStringify } from './probeArgs'
 
 const { t } = useI18n()
@@ -201,10 +211,14 @@ interface Props {
   probeStatusClass: string
   probeCountDisplay: string
   probeStatusText?: string
+  /** The rule the student asks questions under, in plain words */
+  probeRule: string
   probeParams: ProbeParameter[]
   argsLine: string
   lineError: string | null
   canProbe: boolean
+  /** Whether the call in the line may be asked: the free one may with none left */
+  canAsk?: boolean
   isExecuting: boolean
   hasValidInputs: boolean
   inputErrors: Record<string, string>
@@ -214,13 +228,20 @@ interface Props {
   cachedResult: unknown
   formatFunctionCall: (input: Record<string, unknown>) => string
   formatOutput: (output: unknown) => string
+  /** Programming language of the problem (Python when absent) */
+  language?: string | null
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  probeStatusText: '',
+  canAsk: false,
+  language: null,
+})
 
 const emit = defineEmits<{
   (e: 'execute-probe'): void
   (e: 'update-args', text: string): void
+  (e: 'touch-args'): void
 }>()
 
 /** 'plaintext-only' where supported; older browsers reject it and get plain 'true'. */
@@ -238,12 +259,11 @@ const EDITABLE_MODE = detectEditableMode()
 
 const argsRef = ref<HTMLElement | null>(null)
 
+const mayAsk = computed(() => props.canProbe || props.canAsk)
 const editable = computed(() => props.canProbe && !props.isExecuting)
 const hasErrors = computed(() => !!props.lineError || Object.keys(props.inputErrors).length > 0)
-// Parameter names are not secret, so they show even when the signature is hidden
-// Types show only when the signature is visible: the backend sends '' otherwise
 const argsPlaceholder = computed(() =>
-  props.probeParams.map(p => (p.type ? `${p.name}: ${p.type}` : p.name)).join(', ')
+  props.probeParams.map(p => parameterForDisplay(p, props.language)).join(', ')
 )
 
 // Keep the DOM in step when the line changes from outside (e.g. reset on a new
@@ -336,7 +356,7 @@ function onArgsKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter') {
     // One logical line: Enter probes, Shift+Enter does nothing
     event.preventDefault()
-    if (!event.shiftKey && !props.isExecuting && props.canProbe && props.hasValidInputs && !props.isDuplicate) {
+    if (!event.shiftKey && !props.isExecuting && mayAsk.value && props.hasValidInputs && !props.isDuplicate) {
       emit('execute-probe')
     }
     return
@@ -388,20 +408,13 @@ const uniqueHistory = computed(() => {
   })
 })
 
-// Get the last result to display inline
-const lastResult = computed(() => {
-  if (props.probeHistory.length === 0) {
-    return null
-  }
-  return props.probeHistory[0].output
-})
-
-// Display result: show cached result when duplicate, otherwise last result
-const displayResult = computed(() => {
+// Result beside the call line: that of the call in it, or the latest one while
+// the line is empty. An edited call has none yet. Wrapped, as a result may be null.
+const shownResult = computed((): { output: unknown } | null => {
   if (props.isDuplicate) {
-    return props.cachedResult
+    return { output: props.cachedResult }
   }
-  return lastResult.value
+  return props.argsLine.trim() === '' ? props.probeHistory[0] ?? null : null
 })
 
 // Tooltip for button - changes based on state
@@ -412,18 +425,25 @@ const buttonTooltip = computed(() => {
   if (props.probeStatusClass === 'status-explore') {
     return t('problems.probe.tooltipUnlimited')
   }
-  if (props.probeStatusClass === 'status-exhausted') {
+  if (props.probeStatusClass === 'status-exhausted' && (!props.canAsk || props.isDuplicate)) {
     return t('problems.probe.tooltipExhausted')
   }
   return t('problems.probe.tooltipDefault')
 })
 
-// Screen reader announcement for duplicate state
+// Questions came back (after a wait or a submission): said once, as the rule
+// line is not a live region
+const availableAgain = ref(false)
+watch(() => props.canProbe, (can, could) => {
+  availableAgain.value = can && !could
+})
+
+// Screen reader announcement: a question already asked, or questions being back
 const srAnnouncement = computed(() => {
   if (props.isDuplicate) {
     return t('problems.probe.srDuplicate', { result: props.formatOutput(props.cachedResult) })
   }
-  return ''
+  return availableAgain.value ? t('problems.probe.srAvailable') : ''
 })
 
 // Flash animation when new result arrives
@@ -442,6 +462,14 @@ watch(() => props.probeHistory.length, () => {
 .probe-panel {
   background: var(--color-bg-panel);
   border-radius: var(--radius-lg);
+}
+
+.probe-rule {
+  margin: 0 var(--spacing-lg) var(--spacing-sm);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
 }
 
 /* ===========================================
@@ -493,7 +521,7 @@ watch(() => props.probeHistory.length, () => {
   background: var(--color-bg-hover);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   font-weight: 500;
   cursor: pointer;
@@ -517,7 +545,7 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .fn-paren {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-weight: 400;
 }
 
@@ -579,19 +607,21 @@ watch(() => props.probeHistory.length, () => {
 
 .call-args:empty::before {
   content: attr(data-placeholder);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
+  font-style: italic;
   pointer-events: none;
 }
 
 .fn-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   margin: 0 var(--spacing-sm);
 }
 
 .fn-result {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-style: italic;
   min-width: 24px;
+  overflow-wrap: anywhere;
   text-align: center;
   transition: all 0.3s ease;
 }
@@ -793,7 +823,7 @@ watch(() => props.probeHistory.length, () => {
   background: var(--color-bg-hover);
   border: none;
   border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   cursor: pointer;
   font-size: var(--font-size-sm);
   transition: all 0.2s ease;
@@ -829,21 +859,24 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .modal-index {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   min-width: 32px;
-  opacity: 0.7;
 }
 
 .modal-call {
   color: var(--color-text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .modal-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .modal-result {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--color-success);
   font-weight: 600;
 }
@@ -851,7 +884,7 @@ watch(() => props.probeHistory.length, () => {
 .empty-state {
   text-align: center;
   padding: var(--spacing-xl);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
 }
 </style>

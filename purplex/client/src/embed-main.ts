@@ -16,6 +16,7 @@ import './style.css'
 import { i18n } from './i18n'
 import embedMessages from './i18n/locales/en/embed.json'
 import { setSSETokenSource } from './services/sseTokenSource'
+import { installVueErrorHandler } from './utils/vueErrorHandler'
 import { setPageTheme } from './composables/useTheme'
 import EmbedApp from './embed/EmbedApp.vue'
 import { frameHeightFromSearch, themeFromSearch } from './embed/embedLayout'
@@ -55,6 +56,7 @@ const app = createApp(EmbedApp, {
   mode,
   frameHeight: frameHeightFromSearch(window.location.search),
 }).use(i18n)
+installVueErrorHandler(app)
 
 // Mount once the language is in place, so the notice never shows in English
 // first. A locale that fails to load leaves the page in English.

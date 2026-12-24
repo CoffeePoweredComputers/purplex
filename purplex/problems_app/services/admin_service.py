@@ -5,7 +5,13 @@ from typing import TYPE_CHECKING, Any, Optional
 
 from django.core.exceptions import ValidationError
 
-from ..languages import DEFAULT_LANGUAGE, LANGUAGES
+from ..languages import (
+    DEFAULT_LANGUAGE,
+    LANGUAGES,
+    default_function_name,
+    get_language,
+)
+from ..probe_modes import probe_settings_errors
 from ..repositories import (
     ProblemCategoryRepository,
     ProblemRepository,
@@ -463,7 +469,9 @@ class AdminProblemService:
         Merges ``attrs`` (validated serializer data, possibly partial) over
         the existing ``problem``, so a partial update is checked as the
         problem will be saved: the stored test cases are checked when the
-        update leaves them out. Python problems get no checks here.
+        update leaves them out. A Refute problem's claim predicate and known
+        counterexample are checked too, and its reference solution is
+        compiled. Python problems get no checks here.
 
         Args:
             attrs: Validated fields being written.
@@ -472,6 +480,8 @@ class AdminProblemService:
         Returns:
             Field name to error messages; empty when the problem is valid.
         """
+        from .oracle_service import OracleService
+        from .probe_service import validate_probe_input
         from .test_case_service import TestCaseService
         from .validation_service import ProblemValidationService
 
@@ -498,6 +508,81 @@ class AdminProblemService:
             test_cases,
         ):
             errors.setdefault(field, []).append(message)
+        if "function_signature" in errors:
+            return errors  # the checks below read its parameters
+
+        # Refute only: other problem types have neither field.
+        signature = current("function_signature") or ""
+        predicate_error = ProblemValidationService.validate_claim_predicate(
+            current("claim_predicate") or "", signature
+        )
+        if predicate_error:
+            errors["claim_predicate"] = [predicate_error]
+        counterexample = current("expected_counterexample")
+        if counterexample:
+            if not isinstance(counterexample, dict):
+                errors["expected_counterexample"] = [
+                    "Must be an object mapping parameter names to values"
+                ]
+            else:
+                is_valid, message = validate_probe_input(
+                    signature, counterexample, language=language
+                )
+                if not is_valid:
+                    errors["expected_counterexample"] = [message]
+
+        # The other types' editors run the reference solution against the test
+        # cases. Refute has none, so a mistake would first reach the students.
+        if not errors and current("claim_text") is not None:
+            solution = current("reference_solution") or ""
+            message = OracleService.compile_error(
+                solution,
+                default_function_name(get_language(language), signature, solution)
+                or "f",
+                language=language,
+                signature=signature,
+            )
+            if message:
+                errors["reference_solution"] = [
+                    f"The reference solution does not compile:\n{message}"
+                ]
+        return errors
+
+    @staticmethod
+    def validate_probe_settings(
+        attrs: dict, problem: Optional["Problem"] = None
+    ) -> dict[str, str]:
+        """Check a probeable problem's probe settings as they will be saved.
+
+        Args:
+            attrs: Validated fields being written, possibly partial.
+            problem: The problem being updated, or ``None`` on create.
+
+        Returns:
+            Field name to error message; empty when the settings are valid.
+        """
+        from .probe_service import validate_probe_input
+
+        def current(field: str) -> Any:
+            return attrs.get(field, getattr(problem, field, None))
+
+        errors = probe_settings_errors(current)
+        default_probe = current("default_probe")
+        if default_probe is None:
+            return errors
+        if not isinstance(default_probe, dict):
+            errors["default_probe"] = (
+                "Must be an object mapping parameter names to values"
+            )
+            return errors
+        # Checked on every save, so a changed signature cannot strand it.
+        is_valid, message = validate_probe_input(
+            current("function_signature") or "",
+            default_probe,
+            language=current("programming_language") or DEFAULT_LANGUAGE,
+        )
+        if not is_valid:
+            errors["default_probe"] = message
         return errors
 
     @staticmethod
@@ -552,18 +637,55 @@ class AdminProblemService:
         return ProblemCategoryRepository.get_categories_by_ids(category_ids)
 
     @staticmethod
-    def create_test_case(problem: "Problem", test_case_data: dict) -> "TestCase":
-        """
-        Create a test case for a problem.
+    def validate_test_case_ids(problem: "Problem", test_cases: list[dict]) -> list[str]:
+        """Check that the ids in a payload name this problem's test cases, once each.
 
         Args:
-            problem: Problem instance
-            test_case_data: Test case data
+            problem: The problem being updated.
+            test_cases: Its test cases as sent; a new one has no ``id``.
 
         Returns:
-            Created TestCase instance
+            Error messages; empty when the ids are valid.
         """
-        return TestCaseRepository.create(problem=problem, **test_case_data)
+        known = {tc.id for tc in TestCaseRepository.get_problem_test_cases(problem)}
+        errors = []
+        seen = set()
+        for number, test_case in enumerate(test_cases, start=1):
+            test_case_id = test_case.get("id")
+            if test_case_id is None:
+                continue
+            if test_case_id not in known:
+                errors.append(
+                    f"Test {number}: this problem has no test case with id "
+                    f"{test_case_id}. It may have been deleted; reload the problem."
+                )
+            elif test_case_id in seen:
+                errors.append(f"Test {number}: test case {test_case_id} is sent twice.")
+            seen.add(test_case_id)
+        return errors
+
+    @staticmethod
+    def with_kept_values(
+        problem: Optional["Problem"], test_cases: list[dict]
+    ) -> list[dict]:
+        """Put the stored values where the author did not edit them.
+
+        See ``TestCaseRepository.with_kept_values``.
+        """
+        return TestCaseRepository.with_kept_values(problem, test_cases)
+
+    @staticmethod
+    def save_test_cases(problem: "Problem", test_cases: list[dict]) -> None:
+        """Make ``test_cases``, in this order, the test cases of ``problem``.
+
+        Stored ones are updated in place, so past results keep their test. Call
+        it in a transaction.
+
+        Args:
+            problem: The problem being saved.
+            test_cases: Validated data; ``id`` names a stored test case.
+        """
+        TestCaseRepository.save_problem_test_cases(problem, test_cases)
 
     @staticmethod
     def create_course(validated_data: dict) -> "Course":

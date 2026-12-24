@@ -6,15 +6,23 @@ or memory-hungry call stall the whole (gevent) worker, so it runs here instead:
 a fresh interpreter with CPU, memory and wall-clock limits and an empty
 environment, so no secrets from the worker's environment reach the child.
 
-This is a resource boundary, not a security boundary. The reference solution
-is trusted code written by an instructor or TA (students only supply JSON
-arguments). The restricted builtins only guard against accidents: Python code
-can escape them, and the child runs as the same OS user with the same
-filesystem and network access as the worker.
+``OracleService`` (oracle_service.py) is the only caller. It starts this
+script in one of two places (``settings.ORACLE_TRANSPORT``):
 
-This module is stdlib-only and has no Django imports. The parent runs it as a
-plain script by file path (``python -I -S oracle_sandbox.py``), so the child
-never imports ``purplex.problems_app.services``.
+- ``docker``: inside a sandbox container, through ``DockerExecutionService``.
+- ``process``: as a child of the web worker (``run_oracle_sandboxed``). That
+  is a resource boundary, not a security boundary. The reference solution is
+  trusted code written by an instructor or TA (students only supply JSON
+  arguments). The restricted builtins only guard against accidents: Python
+  code can escape them, and the child runs as the same OS user with the same
+  filesystem and network access as the worker.
+
+The child side, the request, the reading of the child's outcome and the
+concurrency slots are the same code for both.
+
+This module is stdlib-only and has no Django imports. The child runs it as a
+plain script (``python -I -S oracle_sandbox.py``, or its source with ``-c``),
+so it never imports ``purplex.problems_app.services``.
 
 Child protocol: argv carries the limits (``<cpu_s> <memory_bytes>``), which the
 child applies to itself before reading its request; then one JSON object
@@ -27,16 +35,23 @@ parent, so callers receive the same Python types the oracle returned.
 
 import builtins
 import json
-import logging
-import os
 import resource
 import signal
-import subprocess  # nosec B404 - fixed argv, no shell
 import sys
-import threading
 from typing import Any
 
-logger = logging.getLogger(__name__)
+# The parent side's imports. The child starts for every oracle call, in a
+# container with a CPU quota, and needs none of these. (No "from __future__"
+# import in this module: exec() would apply it to the oracle's code.)
+if __name__ != "__main__":
+    import logging
+    import os
+    import subprocess  # nosec B404 - fixed argv, no shell
+    import threading
+    from collections.abc import Iterator
+    from contextlib import contextmanager
+
+    logger = logging.getLogger(__name__)
 
 # Builtins available to oracle code. Single source of truth for the probe
 # service and the refute handler. No __import__ or __build_class__.
@@ -204,6 +219,12 @@ def main() -> None:
     sys.stdout.flush()
 
 
+# The child stops here; nothing below is needed (or imported) in it.
+if __name__ == "__main__":
+    main()
+    sys.exit()
+
+
 # --- Parent side --------------------------------------------------------------
 
 
@@ -231,6 +252,46 @@ def _get_slots(
         if pool not in _slots:
             _slots[pool] = threading.BoundedSemaphore(max(1, int(max_concurrent)))
         return _slots[pool]
+
+
+@contextmanager
+def oracle_slot(
+    max_concurrent: int, pool: str, queue_timeout_s: float
+) -> Iterator[dict[str, Any] | None]:
+    """Hold one slot of ``pool``; yields the Busy failure if none frees up."""
+    slots = _get_slots(max_concurrent, pool)
+    if not slots.acquire(timeout=queue_timeout_s):
+        logger.warning(
+            "Oracle sandbox busy: %s children already running in pool %s",
+            max_concurrent,
+            pool,
+        )
+        yield _failure("Busy", "Too many oracle runs in progress.")
+        return
+    try:
+        yield None
+    finally:
+        slots.release()
+
+
+def check_input_size(
+    args: dict[str, Any], max_input_bytes: int
+) -> dict[str, Any] | None:
+    """The failure for arguments that are too large or not JSON, else None."""
+    try:
+        encoded_args = json.dumps(args)
+    except (TypeError, ValueError) as e:
+        return _failure("SerializationError", f"Inputs could not be encoded: {e}")
+    if len(encoded_args) > max_input_bytes:
+        return _failure(
+            "InputTooLarge", f"Inputs exceed the {max_input_bytes}-byte limit."
+        )
+    return None
+
+
+def encode_request(code: str, function_name: str, args: dict[str, Any]) -> str:
+    """The child's request, in ASCII."""
+    return json.dumps({"code": code, "function_name": function_name, "args": args})
 
 
 def run_oracle_sandboxed(
@@ -271,36 +332,29 @@ def run_oracle_sandboxed(
         non-string dict-key types; bytes become str and other iterables
         become lists.
     """
-    try:
-        encoded_args = json.dumps(args)
-    except (TypeError, ValueError) as e:
-        return _failure("SerializationError", f"Inputs could not be encoded: {e}")
-    if len(encoded_args) > max_input_bytes:
-        return _failure(
-            "InputTooLarge", f"Inputs exceed the {max_input_bytes}-byte limit."
-        )
+    failure = check_input_size(args, max_input_bytes)
+    if failure is not None:
+        return failure
+    request = encode_request(code, function_name, args).encode("utf-8")
 
-    request = json.dumps(
-        {"code": code, "function_name": function_name, "args": args}
-    ).encode("utf-8")
-    memory_bytes = int(memory_mb * 2**20)
+    with oracle_slot(max_concurrent, pool, queue_timeout_s) as busy:
+        if busy is not None:
+            return busy
+        return _execute_child(request, child_args(cpu_s, memory_mb), timeout_s)
 
-    slots = _get_slots(max_concurrent, pool)
-    if not slots.acquire(timeout=queue_timeout_s):
-        logger.warning(
-            "Oracle sandbox busy: %s children already running in pool %s",
-            max_concurrent,
-            pool,
-        )
-        return _failure("Busy", "Too many oracle runs in progress.")
-    try:
-        return _execute_child(request, cpu_s, memory_bytes, timeout_s)
-    finally:
-        slots.release()
+
+def child_args(cpu_s: int, memory_mb: int) -> list[str]:
+    """The child's command-line arguments (see the module docstring)."""
+    return [str(int(cpu_s)), str(int(memory_mb * 2**20))]
+
+
+def timeout_failure(timeout_s: float) -> dict[str, Any]:
+    """The outcome of a child that ran into its wall-clock limit."""
+    return _failure("Timeout", f"Oracle exceeded the {timeout_s}s time limit.")
 
 
 def _execute_child(
-    request: bytes, cpu_s: int, memory_bytes: int, timeout_s: float
+    request: bytes, limits: list[str], timeout_s: float
 ) -> dict[str, Any]:
     """Spawn one child for ``request`` and translate its exit into a result."""
     try:
@@ -310,7 +364,7 @@ def _execute_child(
         # The child applies the rlimits itself (see main), so no Python code
         # runs in the parent between fork and exec.
         with subprocess.Popen(  # nosec B603 - fixed argv, no shell
-            [sys.executable, "-I", "-S", __file__, str(int(cpu_s)), str(memory_bytes)],
+            [sys.executable, "-I", "-S", __file__, *limits],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -322,9 +376,7 @@ def _execute_child(
             except subprocess.TimeoutExpired:
                 _kill_process_group(proc)
                 proc.communicate()  # reap and drain; nothing holds the pipes now
-                return _failure(
-                    "Timeout", f"Oracle exceeded the {timeout_s}s time limit."
-                )
+                return timeout_failure(timeout_s)
             except BaseException:
                 _kill_process_group(proc)
                 raise
@@ -332,22 +384,29 @@ def _execute_child(
         # Raised when fork/exec fails (e.g. the process table is full).
         logger.warning("Oracle sandbox could not run: %s", e)
         return _failure("SandboxError", SANDBOX_FAILED)
-    returncode = proc.returncode
+    return read_outcome(
+        proc.returncode,
+        stdout.decode("utf-8", "replace"),
+        stderr.decode("utf-8", "replace"),
+    )
 
+
+def read_outcome(returncode: int, stdout: str, stderr: str) -> dict[str, Any]:
+    """Translate the exit and output of a finished child into a result."""
     # SIGXCPU at the CPU rlimit's soft limit: the oracle ran out of time, same
     # as a wall-clock timeout. Any other signal, including SIGKILL from the
     # OOM killer, falls through and is logged as a sandbox failure.
     if returncode == -signal.SIGXCPU:
         return _failure("Timeout", "Oracle exceeded its CPU time limit.")
 
-    stderr_tail = stderr.decode("utf-8", "replace")[-500:]
+    stderr_tail = stderr[-500:]
     if returncode != 0:
         logger.warning(
             "Oracle sandbox exited with code %s: %s", returncode, stderr_tail
         )
         return _failure("SandboxError", SANDBOX_FAILED)
 
-    lines = stdout.decode("utf-8", "replace").strip().splitlines()
+    lines = stdout.strip().splitlines()
     try:
         payload = json.loads(lines[-1], object_hook=_from_wire)
     except (IndexError, KeyError, TypeError, ValueError):
@@ -358,7 +417,3 @@ def _execute_child(
     if payload.get("error_type") == "SandboxError":
         logger.warning("Oracle sandbox reported a failure: %s", stderr_tail)
     return payload
-
-
-if __name__ == "__main__":
-    main()

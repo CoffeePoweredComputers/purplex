@@ -62,7 +62,9 @@
       "gotInline": "వచ్చింది",
       "expectedInline": "expected",
       "lockedRow": "ఇంకా {count} tests · test {n} pass అయినప్పుడు unlock అవుతాయి",
-      "lockedRowOne": "ఇంకా 1 test · test {n} pass అయినప్పుడు unlock అవుతుంది"
+      "lockedRowOne": "ఇంకా 1 test · test {n} pass అయినప్పుడు unlock అవుతుంది",
+      "hiddenPassed": "{total} hidden tests లో {passed} pass అయ్యాయి",
+      "hiddenPassedOne": "1 hidden test లో {passed} pass అయింది"
     },
     "attempts": {
       "label": "మునుపటి submissions:",
@@ -78,6 +80,7 @@
       "correct": "సరైనది!",
       "partiallyCorrect": "పాక్షికంగా సరైనది",
       "incorrect": "తప్పు",
+      "notYetCorrect": "ఇంకా సరైనది కాదు",
       "score": "Score: {score}%",
       "yourAnswer": "మీ సమాధానం",
       "correctAnswer": "సరైన సమాధానం",
@@ -90,8 +93,7 @@
       "generatedCode": "Generate చేసిన code",
       "submitToSeeResults": "Test results చూడటానికి మీ solution ని submit చేయండి",
       "debugTestCase": "Test case ని debug చేయండి: {call}",
-      "testResults": "Test results",
-      "probeLoading": "లోడ్ అవుతోంది..."
+      "testResults": "Test results"
     },
     "refute": {
       "title": "Counterexample ఫలితం",

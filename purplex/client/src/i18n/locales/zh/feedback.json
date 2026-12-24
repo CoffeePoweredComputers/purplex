@@ -62,7 +62,9 @@
       "gotInline": "实际",
       "expectedInline": "预期",
       "lockedRow": "还有 {count} 个测试 · 测试 {n} 通过后解锁",
-      "lockedRowOne": "还有 1 个测试 · 测试 {n} 通过后解锁"
+      "lockedRowOne": "还有 1 个测试 · 测试 {n} 通过后解锁",
+      "hiddenPassed": "{total} 个隐藏测试中通过了 {passed} 个",
+      "hiddenPassedOne": "1 个隐藏测试中通过了 {passed} 个"
     },
     "attempts": {
       "label": "之前的提交：",
@@ -78,6 +80,7 @@
       "correct": "正确！",
       "partiallyCorrect": "部分正确",
       "incorrect": "错误",
+      "notYetCorrect": "尚未正确",
       "score": "得分：{score}%",
       "yourAnswer": "你的答案",
       "correctAnswer": "正确答案",
@@ -90,8 +93,7 @@
       "generatedCode": "生成的代码",
       "submitToSeeResults": "提交你的解答以查看测试结果",
       "debugTestCase": "调试测试用例：{call}",
-      "testResults": "测试结果",
-      "probeLoading": "加载中..."
+      "testResults": "测试结果"
     },
     "refute": {
       "title": "反例结果",

@@ -9,7 +9,9 @@
     layout="ladder"
     :locked-count="lockedCount"
     :total-count="totalCount"
+    :hidden-tests="hiddenTests"
     :can-debug="!isSpec"
+    :language="programmingLanguage"
     :code-title="isSpec ? $t('feedback.codeSubmission.generatedCode') : undefined"
     :show-submitted-code="isSpec || showSubmittedCode"
     @load-attempt="$emit('load-attempt', $event)"
@@ -29,6 +31,7 @@
         :locked="!versionPassed"
         :reference-code="referenceCode"
         :user-prompt="userPrompt"
+        :language="programmingLanguage"
       />
     </template>
   </CodeSubmissionFeedback>
@@ -87,6 +90,8 @@ interface Props {
   title?: string
   /** Show the student's own code (probeable_code); generated code is always shown */
   showSubmittedCode?: boolean
+  /** Programming language of the problem (Python when absent) */
+  programmingLanguage?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -102,6 +107,7 @@ const props = withDefaults(defineProps<Props>(), {
   submissionHistory: () => [],
   title: '',
   showSubmittedCode: true,
+  programmingLanguage: null,
 })
 
 defineEmits<{
@@ -148,10 +154,15 @@ const flatTestResults = computed(() => {
  */
 const lockedCount = computed(() => entry.value?.lockedCount ?? 0)
 
-/** Total over every test, including locked ones. */
-const totalCount = computed(() => entry.value?.totalTests ?? null)
+const hiddenTests = computed(() => entry.value?.hidden_tests ?? null)
 
-/** The single version passed every test, locked ones included. */
+/** The ladder's length: every test, locked ones included, but no hidden ones. */
+const totalCount = computed(() => {
+  const total = entry.value?.totalTests
+  return total === undefined ? null : total - (hiddenTests.value?.total ?? 0)
+})
+
+/** The single version passed every test, locked and hidden ones included. */
 const versionPassed = computed(() => {
   const e = entry.value
   if (!e) {return false}

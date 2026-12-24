@@ -239,7 +239,6 @@ defineExpose({ open })
 
 .metric-card.status-locked {
   border-left-color: var(--color-bg-disabled);
-  opacity: 0.6;
   cursor: not-allowed;
 }
 
@@ -250,7 +249,7 @@ defineExpose({ open })
 .card-label {
   font-size: 11px;
   font-weight: 600;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   letter-spacing: 0.5px;
   margin-bottom: var(--spacing-md);
 }
@@ -301,17 +300,16 @@ defineExpose({ open })
 .status-metric {
   margin-left: auto;
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .metric-hint {
-  color: var(--color-text-muted);
-  opacity: 0.7;
+  color: var(--color-text-primary);
 }
 
 .card-description {
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .card-action {

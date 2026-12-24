@@ -3,6 +3,7 @@ Repository for Submission model operations.
 Handles all database queries related to submissions.
 """
 
+from datetime import datetime
 from typing import Any
 
 from django.core.paginator import Paginator
@@ -268,6 +269,16 @@ class SubmissionRepository(BaseRepository[Submission]):
         )
 
     @classmethod
+    def last_submitted_at(cls, user_id: int, problem_id: int) -> datetime | None:
+        """When a user last submitted to a problem, in any course (None: never)."""
+        return (
+            Submission.objects.filter(user_id=user_id, problem_id=problem_id)
+            .order_by("-submitted_at")
+            .values_list("submitted_at", flat=True)
+            .first()
+        )
+
+    @classmethod
     def count_for_problem(cls, problem) -> int:
         """
         Count total submissions for a problem.
@@ -439,6 +450,31 @@ class SubmissionRepository(BaseRepository[Submission]):
         Returns:
             Submission with related data or None
         """
+        return cls._newest_first(user, problem, problem_set, course).first()
+
+    @classmethod
+    def get_latest_completed(
+        cls, user, problem, problem_set=None, course=None, *, among=None
+    ):
+        """The newest graded submission, with variation data prefetched.
+
+        Args:
+            user: User instance or id
+            problem: Problem instance or id
+            problem_set: Optional problem set filter
+            course: Optional course filter
+            among: Only submissions with these ids (a list or a subquery)
+
+        Returns:
+            Submission with related data or None
+        """
+        queryset = cls._newest_first(user, problem, problem_set, course)
+        if among is not None:
+            queryset = queryset.filter(id__in=among)
+        return queryset.filter(execution_status="completed").first()
+
+    @staticmethod
+    def _newest_first(user, problem, problem_set=None, course=None):
         filters = {"user": user, "problem": problem}
 
         if problem_set:
@@ -453,8 +489,7 @@ class SubmissionRepository(BaseRepository[Submission]):
                 "code_variations__test_executions__test_case",
                 "segmentation",
             )
-            .order_by("-submitted_at")
-            .first()
+            .order_by("-submitted_at", "-id")
         )
 
     @classmethod
@@ -488,6 +523,6 @@ class SubmissionRepository(BaseRepository[Submission]):
         return list(
             Submission.objects.filter(**filters)
             .select_related("problem_set", "course", "segmentation")
-            .prefetch_related("code_variations", "test_executions")
+            .prefetch_related("code_variations", "test_executions__test_case")
             .order_by("-submitted_at")[:limit]
         )

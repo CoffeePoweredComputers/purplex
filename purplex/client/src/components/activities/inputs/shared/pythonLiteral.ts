@@ -5,17 +5,17 @@
  * converts the result to the JSON value the probe API receives. Pure functions.
  */
 
-/** A parsed Python literal, keeping int vs float so item types can be checked. */
-export type PyNode =
+/** A parsed literal (Python, Java or C), keeping int vs float so item types can be checked. */
+export type LiteralNode =
   | { k: 'int'; v: number }
   | { k: 'float'; v: number }
   | { k: 'str'; v: string }
   | { k: 'bool'; v: boolean }
   | { k: 'none' }
-  | { k: 'list'; items: PyNode[] }
-  | { k: 'dict'; entries: [PyNode, PyNode][] }
+  | { k: 'list'; items: LiteralNode[] }
+  | { k: 'dict'; entries: [LiteralNode, LiteralNode][] }
 
-const NAME_LITERALS: Record<string, PyNode> = {
+const NAME_LITERALS: Record<string, LiteralNode> = {
   True: { k: 'bool', v: true },
   False: { k: 'bool', v: false },
   None: { k: 'none' },
@@ -40,7 +40,7 @@ const NAME_TOKEN = /[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*/uy
  * lists, tuples and sets (all become lists), and dicts with scalar keys.
  * Trailing commas are accepted. Returns null when the text is not a literal.
  */
-export function parsePythonLiteral(text: string): PyNode | null {
+export function parsePythonLiteral(text: string): LiteralNode | null {
   let pos = 0
 
   const skipSpace = () => {
@@ -49,7 +49,7 @@ export function parsePythonLiteral(text: string): PyNode | null {
     }
   }
 
-  const parseString = (): PyNode | null => {
+  const parseString = (): LiteralNode | null => {
     const quote = text[pos++]
     let out = ''
     while (pos < text.length) {
@@ -98,7 +98,7 @@ export function parsePythonLiteral(text: string): PyNode | null {
   }
 
   // Items up to `close`, separated by commas, trailing comma allowed
-  const parseItems = (close: string, first: PyNode[] = []): { items: PyNode[]; sawComma: boolean } | null => {
+  const parseItems = (close: string, first: LiteralNode[] = []): { items: LiteralNode[]; sawComma: boolean } | null => {
     const items = first
     // Called with a first item only once its trailing comma is consumed
     let sawComma = first.length > 0
@@ -128,7 +128,7 @@ export function parsePythonLiteral(text: string): PyNode | null {
     }
   }
 
-  const parseBrace = (): PyNode | null => {
+  const parseBrace = (): LiteralNode | null => {
     pos++
     skipSpace()
     if (text[pos] === '}') {
@@ -149,8 +149,8 @@ export function parsePythonLiteral(text: string): PyNode | null {
       }
       return text[pos++] === '}' ? { k: 'list', items: [first] } : null
     }
-    const entries: [PyNode, PyNode][] = []
-    let key: PyNode | null = first
+    const entries: [LiteralNode, LiteralNode][] = []
+    let key: LiteralNode | null = first
     for (;;) {
       // Keys must be scalars: a JSON object can only carry those
       if (!key || key.k === 'list' || key.k === 'dict') {
@@ -182,7 +182,7 @@ export function parsePythonLiteral(text: string): PyNode | null {
     }
   }
 
-  const parseValue = (): PyNode | null => {
+  const parseValue = (): LiteralNode | null => {
     skipSpace()
     const ch = text[pos]
     if (ch === '"' || ch === "'") {
@@ -230,7 +230,7 @@ export function parsePythonLiteral(text: string): PyNode | null {
 }
 
 /** Whether any int in the literal is too large to survive JSON losslessly. */
-export function hasUnsafeInt(node: PyNode): boolean {
+export function hasUnsafeInt(node: LiteralNode): boolean {
   switch (node.k) {
     case 'int':
       return !Number.isSafeInteger(node.v)
@@ -244,14 +244,14 @@ export function hasUnsafeInt(node: PyNode): boolean {
 }
 
 /** Python json.dumps spelling of a scalar dict key. */
-function keyToString(node: PyNode): string {
+function keyToString(node: LiteralNode): string {
   if (node.k === 'none') {
     return 'null'
   }
   return 'v' in node ? String(node.v) : ''
 }
 
-export function toValue(node: PyNode): unknown {
+export function toValue(node: LiteralNode): unknown {
   switch (node.k) {
     case 'none':
       return null

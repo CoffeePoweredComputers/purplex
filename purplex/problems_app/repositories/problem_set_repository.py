@@ -208,7 +208,9 @@ class ProblemSetRepository(BaseRepository):
         """Get all problem sets associated with a course."""
         return list(
             ProblemSet.objects.filter(courses=course).order_by(
-                "courseproblemset__order"
+                "courseproblemset__order",
+                "courseproblemset__added_at",
+                "courseproblemset__id",
             )
         )
 
@@ -218,7 +220,11 @@ class ProblemSetRepository(BaseRepository):
         return list(
             ProblemSet.objects.filter(
                 courses=course, courseproblemset__is_required=True
-            ).order_by("courseproblemset__order")
+            ).order_by(
+                "courseproblemset__order",
+                "courseproblemset__added_at",
+                "courseproblemset__id",
+            )
         )
 
     @classmethod
@@ -227,7 +233,11 @@ class ProblemSetRepository(BaseRepository):
         return list(
             ProblemSet.objects.filter(
                 courses=course, courseproblemset__is_required=False
-            ).order_by("courseproblemset__order")
+            ).order_by(
+                "courseproblemset__order",
+                "courseproblemset__added_at",
+                "courseproblemset__id",
+            )
         )
 
     @classmethod
@@ -242,6 +252,7 @@ class ProblemSetRepository(BaseRepository):
             description=f"Copy of {original_set.title}",
             created_by=user,
             is_public=False,  # Start as unpublished
+            reveal_mcq_answers=original_set.reveal_mcq_answers,
         )
 
         # Copy problem memberships

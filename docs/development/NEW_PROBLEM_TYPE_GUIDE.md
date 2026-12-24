@@ -1121,8 +1121,8 @@ bug_hints = models.JSONField(
 |--------|---------------|
 | **Display** | Code viewer (reference_solution) + claim text |
 | **Input** | JSON object with function arguments (e.g., `{"x": -5}`) |
-| **Validation** | JSON must include all function parameters |
-| **Pipeline** | Synchronous - executes in-process with restricted globals |
+| **Validation** | JSON must give every function parameter a value of its declared type |
+| **Pipeline** | Synchronous - one oracle call (`OracleService.call`); the claim predicate is a Python expression evaluated on the host |
 | **Grading** | Binary: claim disproven = complete, not disproven = incomplete |
 | **Feedback** | Function result, whether claim was disproven |
 
@@ -1152,11 +1152,11 @@ expected_counterexample = models.JSONField(
 
 ### Probeable Code
 
-**Purpose**: Student discovers function behavior by querying an oracle, then writes code.
+**Purpose**: Student asks the client (the reference solution) questions about an incomplete request, then writes the code.
 
 | Aspect | Specification |
 |--------|---------------|
-| **Display** | Function signature (optional), oracle query interface, code editor |
+| **Display** | Function signature, oracle query interface, code editor |
 | **Input** | Probe queries (sync) + code submission (async) |
 | **Validation** | Code must be syntactically valid |
 | **Pipeline** | Async - executes student code in Docker against test cases |
@@ -1167,30 +1167,32 @@ expected_counterexample = models.JSONField(
 
 **Model fields**:
 ```python
-show_function_signature = models.BooleanField(default=True)
 probe_mode = models.CharField(
-    choices=[("block", "Block after limit"), ("cooldown", "Cooldown refill"), ("explore", "Unlimited")],
+    choices=[("explore", "Unlimited"), ("timed", "Timed refill"), ("cooldown", "Submit to refill")],
     default="explore"
 )
 max_probes = models.PositiveIntegerField(default=10)
+refill_seconds = models.PositiveIntegerField(default=60)  # 10 to 1800
 cooldown_attempts = models.PositiveIntegerField(default=3)
 cooldown_refill = models.PositiveIntegerField(default=5)
+probe_first_reminder = models.BooleanField(default=False)
+default_probe = models.JSONField(null=True, blank=True)  # parameter name to value
 ```
 
 **Probe modes**:
-- `block`: N probes total, then disabled permanently
+- `explore`: unlimited
+- `timed`: N probes; one comes back every `refill_seconds`
 - `cooldown`: N probes -> submit X times -> get M more probes
-- `explore`: Unlimited probing
 
 ---
 
 ### Probeable Spec
 
-**Purpose**: Like Probeable Code, but student writes NL explanation instead of code.
+**Purpose**: Like Probeable Code, but the student writes a specification instead of code.
 
 | Aspect | Specification |
 |--------|---------------|
-| **Display** | Function signature (optional), oracle interface, text area |
+| **Display** | Function signature, oracle interface, text area |
 | **Input** | Probe queries (sync) + NL explanation submission (async) |
 | **Validation** | Explanation length requirements |
 | **Pipeline** | Async - LLM generates code from explanation, tests in Docker |

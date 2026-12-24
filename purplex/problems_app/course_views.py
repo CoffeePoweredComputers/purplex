@@ -10,7 +10,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from purplex.problems_app.repositories import CourseInstructorRepository
-from purplex.users_app.permissions import IsAdmin, IsCourseInstructor, IsInstructor
+from purplex.users_app.permissions import (
+    IsAdmin,
+    IsCourseInstructor,
+    IsInstructor,
+    IsPrimaryCourseInstructor,
+)
 from purplex.users_app.repositories.user_repository import UserRepository
 from purplex.utils.error_codes import ErrorCode, error_response
 
@@ -20,9 +25,11 @@ from .serializers import (
     CourseEnrollSerializer,
     CourseListSerializer,
     CourseLookupSerializer,
+    CourseProblemSetOrderSerializer,
     InstructorCourseListSerializer,
 )
 from .services.course_service import CourseService
+from .views.instructor_content_views import InstructorCourseProblemSetManageView
 
 logger = logging.getLogger(__name__)
 
@@ -278,27 +285,35 @@ class InstructorCourseProgressView(APIView):
 class InstructorCourseProblemSetOrderView(APIView):
     """Reorder problem sets in a course"""
 
-    permission_classes = [IsCourseInstructor]
+    # As for changing one set's order (InstructorCourseProblemSetManageView)
+    permission_classes = [IsPrimaryCourseInstructor]
+    include_deleted_courses = False
 
     def put(self, request, course_id):
-        """Update problem set ordering"""
-        course = CourseService.get_course_by_id(course_id, require_active=True)
+        """Save the order: {"order": [every CourseProblemSet id of the course]}"""
+        course = CourseService.get_course_by_id(
+            course_id,
+            require_active=False,
+            include_deleted=self.include_deleted_courses,
+        )
         if not course:
             return error_response("Course not found", ErrorCode.NOT_FOUND, 404)
 
         self.check_object_permissions(request, course)
 
-        # Expect data like: [{"problem_set_id": 1, "order": 0}, ...]
-        ordering_data = request.data.get("ordering", [])
+        serializer = CourseProblemSetOrderSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        success = CourseService.reorder_course_problem_sets(course, ordering_data)
-
-        if success:
-            return Response({"message": "Problem sets reordered successfully"})
-        else:
+        if not CourseService.reorder_course_problem_sets(
+            course, serializer.validated_data["order"]
+        ):
             return error_response(
-                "Failed to reorder problem sets", ErrorCode.SERVER_ERROR, 500
+                "The order must list each of the course's problem sets once",
+                ErrorCode.VALIDATION_ERROR,
+                400,
             )
+        return Response({"message": "Problem sets reordered successfully"})
 
 
 # Student Course Views
@@ -444,28 +459,9 @@ class AdminCourseProblemSetsView(APIView):
         if not course:
             return error_response("Course not found", ErrorCode.NOT_FOUND, 404)
 
-        # Get problem sets with their order and required status
-        course_problem_sets = CourseService.get_course_problem_sets(course)
-
-        response_data = []
-        for cps in course_problem_sets:
-            response_data.append(
-                {
-                    "id": cps["course_problem_set_id"],
-                    "problem_set": {
-                        "slug": cps["problem_set"]["slug"],
-                        "title": cps["problem_set"]["title"],
-                        "problems_count": cps["problem_set"]["problems_count"],
-                    },
-                    "order": cps["order"],
-                    "is_required": cps["is_required"],
-                    "due_date": cps["due_date"],
-                    "deadline_type": cps["deadline_type"],
-                    "added_at": cps.get("added_at"),  # This might not be in the dict
-                }
-            )
-
-        return Response(response_data)
+        return Response(
+            CourseService.get_course_problem_sets_for_editor(course, viewer=None)
+        )
 
     def post(self, request, course_id):
         """Add a problem set to a course"""
@@ -570,6 +566,23 @@ class AdminCourseProblemSetsView(APIView):
             return error_response(result["error"], ErrorCode.NOT_FOUND, 404)
 
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AdminCourseProblemSetManageView(InstructorCourseProblemSetManageView):
+    """The instructor endpoint for any course, with every problem editable."""
+
+    permission_classes = [IsAdmin]
+    include_deleted_courses = True
+
+    def get_viewer(self, request):
+        return None
+
+
+class AdminCourseProblemSetOrderView(InstructorCourseProblemSetOrderView):
+    """The instructor endpoint for any course."""
+
+    permission_classes = [IsAdmin]
+    include_deleted_courses = True
 
 
 class AdminAvailableProblemSetsView(APIView):

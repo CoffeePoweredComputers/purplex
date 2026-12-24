@@ -113,6 +113,8 @@ ALLOWED_RUNTIME_MODEL_IMPORTS = {
     # PrairieLearn embeds record in-embed consent through ConsentService
     # (enums only)
     "prairielearn_service.py": {"ConsentMethod", "ConsentType"},
+    # Probe service - consent check before storing how a student probed (an enum)
+    "probe_service.py": {"ConsentType"},
     # Activity event service - model import for _prepare_event, consent check
     "activity_event_service.py": {"ActivityEvent", "ConsentType"},
     # Activity event repository - data access layer for append-only events

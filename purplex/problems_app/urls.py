@@ -5,6 +5,8 @@ from .course_views import (  # Admin course views; Instructor course views; Stud
     AdminCourseAvailableProblemSetsView,
     AdminCourseDetailView,
     AdminCourseListCreateView,
+    AdminCourseProblemSetManageView,
+    AdminCourseProblemSetOrderView,
     AdminCourseProblemSetsView,
     AdminCourseStudentsView,
     AdminInstructorsListView,
@@ -299,6 +301,23 @@ urlpatterns = [
         "admin/courses/<str:course_id>/problem-sets/",
         AdminCourseProblemSetsView.as_view(),
         name="admin_course_problemsets",
+    ),
+    # The course page's endpoints, the same as under instructor/. They must stay
+    # above the slug route, which would match them.
+    path(
+        "admin/courses/<str:course_id>/problem-sets/manage/",
+        AdminCourseProblemSetManageView.as_view(),
+        name="admin_course_problemset_manage",
+    ),
+    path(
+        "admin/courses/<str:course_id>/problem-sets/reorder/",
+        AdminCourseProblemSetOrderView.as_view(),
+        name="admin_course_reorder",
+    ),
+    path(
+        "admin/courses/<str:course_id>/problem-sets/<int:membership_id>/",
+        AdminCourseProblemSetManageView.as_view(),
+        name="admin_course_problemset_by_id",
     ),
     path(
         "admin/courses/<str:course_id>/problem-sets/<str:problem_set_slug>/",

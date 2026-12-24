@@ -245,6 +245,8 @@
         </section>
       </template>
 
+      <HiddenTestsLine :hidden-tests="hiddenTests" />
+
       <slot name="after-results" />
     </template>
 
@@ -289,6 +291,8 @@ import PyTutorModal from '@/modals/PyTutorModal.vue'
 import { PythonTutorService } from '@/services/pythonTutor.service'
 import { supportsSuggestedTrace } from '../../../composables/useProgrammingLanguages'
 import type { SubmissionHistoryItem } from '@/types'
+import type { HiddenTests } from '../types'
+import HiddenTestsLine from './HiddenTestsLine.vue'
 import TestLadder from './TestLadder.vue'
 import { type FeedbackTestRow, formatTestValue, isPassingRow } from './feedbackTests'
 
@@ -315,6 +319,8 @@ interface Props {
   lockedCount?: number
   /** Total test count including locked ones (ladder only) */
   totalCount?: number | null
+  /** Counts of the hidden tests, which have no rows here */
+  hiddenTests?: HiddenTests | null
   /** Show the debugger button on failing tests */
   canDebug?: boolean
   /** Programming language of the code (Python when absent) */
@@ -332,6 +338,7 @@ const props = withDefaults(defineProps<Props>(), {
   layout: 'groups',
   lockedCount: 0,
   totalCount: null,
+  hiddenTests: null,
   canDebug: true,
   language: null,
   showSubmittedCode: true,
@@ -726,13 +733,12 @@ onBeforeUnmount(() => {
   border: none;
   cursor: pointer;
   font-size: var(--font-size-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   transition: var(--transition-fast);
   font-weight: 400;
 }
 
 .attempt-dropdown-trigger:hover {
-  color: var(--color-text-secondary);
   background: transparent;
 }
 
@@ -757,7 +763,6 @@ onBeforeUnmount(() => {
 
 .attempt-text {
   font-size: 12px;
-  opacity: 0.7;
 }
 
 .attempt-score-badge {
@@ -789,7 +794,6 @@ onBeforeUnmount(() => {
 
 .dropdown-arrow {
   font-size: 10px;
-  opacity: 0.4;
   transition: transform 0.2s;
 }
 
@@ -833,7 +837,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
   transition: var(--transition-fast);
   font-size: 11px;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   border-radius: 3px;
   position: relative;
   background: transparent;
@@ -855,7 +859,6 @@ onBeforeUnmount(() => {
 
 .attempt-item-minimal:hover {
   background: var(--color-overlay-subtle);
-  color: var(--color-text-secondary);
 }
 
 .attempt-item-minimal:focus:not(:focus-visible) {
@@ -914,14 +917,12 @@ onBeforeUnmount(() => {
 
 .attempt-tests {
   font-size: 10px;
-  opacity: 0.6;
   min-width: 30px;
 }
 
 .attempt-time {
   margin-left: auto;
   font-size: 10px;
-  opacity: 0.5;
 }
 
 .best-mark {
@@ -1172,7 +1173,7 @@ details:not([open]) .group-icon {
 }
 
 .empty-state p {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-base);
   margin: 0;
 }

@@ -12,6 +12,7 @@
  */
 import axios, { type AxiosInstance } from 'axios'
 import { ref } from 'vue'
+import type { ProbeReminderOutcome } from '@/components/activities/inputs/shared/useAskFirstReminder'
 import type { ActivityProblem } from '@/components/activities/types'
 import type { EmbedBridge } from '@/composables/useEmbedBridge'
 import { type SSEErrorPayload, sseService } from '@/services/sseService'
@@ -94,11 +95,13 @@ export function useEmbedSubmission(options: EmbedSubmissionOptions) {
   /**
    * @param hintTypes Hints the visitor turned on for this attempt, sent as
    *   `activated_hints` the way ProblemSet.vue sends them (omitted when none).
+   * @param probeReminder Probeable types: what happened with the ask-first reminder.
    */
   async function submit(
     target: ActivityProblem,
     rawInput: string,
-    hintTypes: readonly string[] = []
+    hintTypes: readonly string[] = [],
+    probeReminder?: ProbeReminderOutcome
   ): Promise<void> {
     if (submitting.value) {
       return
@@ -113,6 +116,9 @@ export function useEmbedSubmission(options: EmbedSubmissionOptions) {
       const body: Record<string, unknown> = { problem_slug: target.slug, raw_input: rawInput }
       if (hintTypes.length > 0) {
         body.activated_hints = hintTypes.map(hint_type => ({ hint_type, trigger_type: 'manual' }))
+      }
+      if (probeReminder) {
+        body.probe_reminder = probeReminder
       }
       const { data } = await http.post<SubmitResponse>(SUBMIT_URL, body)
       if (data.status === 'complete') {

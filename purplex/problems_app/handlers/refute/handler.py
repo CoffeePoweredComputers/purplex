@@ -2,14 +2,26 @@
 Refute (Counterexample) Handler.
 
 Handles problems where students must find input that disproves a claim about a function.
-Processing is synchronous - no Celery needed since we execute code in-process.
+Processing is synchronous - no Celery needed: one oracle call runs the function.
+The claim predicate is a Python expression evaluated on the host over the returned
+value, whatever language the function is written in.
 """
 
+import ast
 import json
 import logging
 import re
 from typing import TYPE_CHECKING, Any
 
+from ...languages import (
+    DEFAULT_LANGUAGE,
+    ValueType,
+    default_function_name,
+    language_for,
+)
+from ...languages.literals import check_value
+from ...languages.signature import parse_function_signature, value_type
+from ...oracle_errors import FUNCTION, oracle_error_fields
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -17,6 +29,7 @@ from ..base import (
     SubmissionOutcome,
     ValidationResult,
 )
+from . import outcome_cache
 
 if TYPE_CHECKING:
     from purplex.problems_app.models import RefuteProblem
@@ -47,62 +60,102 @@ def _ensure_refute_problem(problem: Any) -> "RefuteProblem":
     )
 
 
-def _parse_function_args(signature: str) -> list[dict[str, str]]:
+# Function name of a signature, with or without the canonical ``def``.
+_SIGNATURE_NAME_RE = re.compile(r"\s*(?:def\s+)?(\w+)\s*\(")
+
+
+def _defined_names(code: str) -> set[str]:
+    """Names a Python module binds with ``def``, ``class`` or an assignment.
+
+    Empty when the code does not parse.
     """
-    Parse function signature to extract parameter names and types.
+    try:
+        pending: list[ast.AST] = list(ast.parse(code).body)
+    except (SyntaxError, ValueError):
+        return set()
+    names = set()
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+            names.add(node.id)
+        elif not isinstance(node, (ast.Lambda, ast.comprehension)):
+            pending.extend(ast.iter_child_nodes(node))
+    return names
 
-    Args:
-        signature: Function signature like "f(x: int, y: str) -> bool"
 
-    Returns:
-        List of dicts with 'name' and 'type' keys
+def reference_function_name(refute: "RefuteProblem") -> str:
+    """Name of the reference function to call.
+
+    Java and C take the canonical signature's name. A Python signature may
+    leave out ``def``. Refute used to call ``f`` for every signature written
+    with ``def``, so a problem whose solution binds ``f`` and not the
+    signature's name still runs ``f``.
     """
-    # Extract the part between parentheses
-    match = re.search(r"\(([^)]*)\)", signature)
-    if not match:
-        return []
+    language = language_for(refute)
+    signature = refute.function_signature
+    reference = refute.reference_solution
+    if language.key != DEFAULT_LANGUAGE:
+        return default_function_name(language, signature, reference) or "f"
+    match = _SIGNATURE_NAME_RE.match(signature)
+    name = match.group(1) if match else "f"
+    defined = _defined_names(reference)
+    return "f" if name not in defined and "f" in defined else name
 
-    params_str = match.group(1).strip()
-    if not params_str:
-        return []
 
-    params = []
-    for param in params_str.split(","):
-        param = param.strip()
-        if ":" in param:
-            name, type_hint = param.split(":", 1)
-            params.append({"name": name.strip(), "type": type_hint.strip()})
-        else:
-            params.append({"name": param, "type": "Any"})
+def _parse_args(raw_input: str) -> Any:
+    """Decode a submitted counterexample.
 
-    return params
+    Raises:
+        ValueError: Not JSON. NaN and Infinity are not, although Python's
+            parser takes them; ``/test-counterexample/`` refuses them too.
+    """
+
+    def refuse(constant: str) -> None:
+        raise ValueError(f"{constant} is not a JSON value")
+
+    return json.loads(raw_input.strip(), parse_constant=refuse)
 
 
 def _safe_execute(
-    code: str, function_name: str, args: dict[str, Any], *, demo: bool = False
+    code: str,
+    function_name: str,
+    args: dict[str, Any],
+    *,
+    demo: bool = False,
+    language: str = DEFAULT_LANGUAGE,
+    signature: str | None = None,
 ) -> dict[str, Any]:
     """
     Execute function code safely with provided arguments.
 
-    Runs in a separate, resource-limited process (see oracle_sandbox) so a
-    slow or memory-hungry function cannot stall the web worker.
+    Runs isolated and resource-limited (see OracleService) so a slow or
+    memory-hungry function cannot stall the web worker.
 
     Args:
         code: The function code to execute
         function_name: Name of the function to call
         args: Arguments to pass to the function
         demo: An anonymous demo visitor's run: it uses the oracle's separate
-            demo pool (get_sandbox_limits), never the slots students use.
+            demo pool, never the slots students use.
+        language: The problem's programming language key.
+        signature: The problem's canonical signature; a compiled language
+            needs it.
 
     Returns:
         Dict with 'success', 'result', 'error' keys.
     """
     # Imported here: the services package imports the handler registry.
-    from purplex.problems_app.services.oracle_sandbox import run_oracle_sandboxed
-    from purplex.problems_app.services.probe_service import get_sandbox_limits
+    from purplex.problems_app.services.oracle_service import OracleService
 
-    outcome = run_oracle_sandboxed(
-        code, function_name, args, **get_sandbox_limits(demo=demo)
+    outcome = OracleService.call(
+        code,
+        function_name,
+        args,
+        language=language,
+        signature=signature,
+        demo=demo,
     )
     if outcome["ok"]:
         return {"success": True, "result": outcome["result"], "error": None}
@@ -120,6 +173,11 @@ def _safe_execute(
         error = "The checker is busy right now. Try again in a moment."
     elif error_type == "SandboxError":
         error = "The checker is temporarily unavailable. Try again in a moment."
+    elif error_type == "CompileError":
+        # Never the compiler's text: a fixed message, as for probes.
+        error = (
+            "The function for this problem is not working. Please tell your instructor."
+        )
     else:
         error = outcome.get("error", "")
     return {
@@ -130,27 +188,52 @@ def _safe_execute(
     }
 
 
-# Sandbox outcomes that are failures of the checker, not of the function.
-INFRASTRUCTURE_ERROR_TYPES = frozenset({"SandboxError", "Busy"})
+# "list[int]" also contains "int": placeholders test for these first.
+_ARRAY_TYPES = frozenset(
+    {
+        ValueType.LIST_OF_INT,
+        ValueType.LIST_OF_FLOAT,
+        ValueType.LIST_OF_BOOL,
+        ValueType.LIST_OF_STR,
+    }
+)
 
+# Restricted builtins a claim predicate may use.
+PREDICATE_BUILTINS: dict[str, Any] = {
+    "abs": abs,
+    "all": all,
+    "any": any,
+    "bool": bool,
+    "len": len,
+    "max": max,
+    "min": min,
+    "sorted": sorted,
+    "sum": sum,
+    "isinstance": isinstance,
+    "int": int,
+    "float": float,
+    "str": str,
+    "list": list,
+    "dict": dict,
+    "set": set,
+    "tuple": tuple,
+    "True": True,
+    "False": False,
+    "None": None,
+}
 
-def _extract_function_name(signature: str) -> str:
-    """
-    Extract function name from signature.
-
-    Args:
-        signature: Function signature like "f(x: int) -> int"
-
-    Returns:
-        Function name (e.g., "f")
-    """
-    match = re.match(r"(\w+)\s*\(", signature)
-    return match.group(1) if match else "f"
+# Outcomes that say nothing about the counterexample: the checker failed, the
+# problem's own function does not compile, or the inputs never reached it.
+UNGRADED_ERROR_TYPES = frozenset(
+    {"SandboxError", "Busy", "CompileError", "InvalidInput"}
+)
 
 
 @register_handler("refute")
 class RefuteHandler(ActivityHandler):
     """Handler for Refute (Counterexample) problems."""
+
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
 
     @property
     def type_name(self) -> str:
@@ -177,8 +260,8 @@ class RefuteHandler(ActivityHandler):
 
         # Parse as JSON
         try:
-            args = json.loads(text)
-        except json.JSONDecodeError as e:
+            args = _parse_args(text)
+        except ValueError as e:
             return ValidationResult(is_valid=False, error=f"Invalid JSON format: {e}")
 
         if not isinstance(args, dict):
@@ -187,7 +270,7 @@ class RefuteHandler(ActivityHandler):
             )
 
         # Get expected parameter names
-        params = _parse_function_args(refute.function_signature)
+        params = parse_function_signature(refute.function_signature)
         expected_names = {p["name"] for p in params}
 
         # Check if all required parameters are provided
@@ -209,12 +292,31 @@ class RefuteHandler(ActivityHandler):
                 error=f"Unknown parameter(s): {', '.join(sorted(unknown))}",
             )
 
-        # Note: JSON already restricts to safe types (str, int, float, bool, None, list, dict)
-        # No additional validation needed
+        # The same value check as POST .../test-counterexample/, so an input
+        # is graded only if it can also be tested (issue #163). Imported here:
+        # the services package imports the handler registry.
+        from purplex.problems_app.services.probe_service import validate_probe_input
 
-        return ValidationResult(is_valid=True)
+        is_valid, error = validate_probe_input(
+            refute.function_signature, args, language=language_for(refute).key
+        )
+        return ValidationResult(is_valid=is_valid, error=error)
 
     # --- Submission Processing ---
+
+    @staticmethod
+    def _run_reference(
+        refute: "RefuteProblem", args: dict[str, Any], *, demo: bool = False
+    ) -> dict[str, Any]:
+        """Call the problem's function with the student's arguments."""
+        return _safe_execute(
+            refute.reference_solution,
+            reference_function_name(refute),
+            args,
+            demo=demo,
+            language=language_for(refute).key,
+            signature=refute.function_signature,
+        )
 
     def process_submission(
         self, submission: "Submission", raw_input: str, problem: "RefuteProblem"
@@ -227,13 +329,9 @@ class RefuteHandler(ActivityHandler):
         refute = _ensure_refute_problem(problem)
 
         # Parse input
-        args = json.loads(raw_input.strip())
+        args = _parse_args(raw_input)
 
-        # Get function name from signature
-        func_name = _extract_function_name(refute.function_signature)
-
-        # Execute the function
-        exec_result = _safe_execute(refute.reference_solution, func_name, args)
+        exec_result = self._run_reference(refute, args)
 
         # Check if execution failed
         if not exec_result["success"]:
@@ -252,12 +350,7 @@ class RefuteHandler(ActivityHandler):
         result_value = exec_result["result"]
 
         # Determine if the claim is disproven using predicate or legacy pattern matching
-        claim_disproven = self._evaluate_claim(
-            claim_predicate=getattr(refute, "claim_predicate", ""),
-            claim_text=refute.claim_text,
-            result=result_value,
-            input_args=args,
-        )
+        claim_disproven = self._claim_disproven(refute, args, result_value)
 
         return ProcessingResult(
             success=True,
@@ -269,6 +362,30 @@ class RefuteHandler(ActivityHandler):
                 "claim_disproven": claim_disproven,
                 "result_value": self._serialize_result(result_value),
             },
+        )
+
+    def _claim_disproven(
+        self, refute: "RefuteProblem", args: dict[str, Any], result: Any
+    ) -> bool:
+        """Whether calling the function with ``args`` disproves the claim.
+
+        A Java or C function gets its arguments converted to their declared
+        types, so the claim is checked over those: the JSON integer
+        1152921504606847000 is the double 2**60 to the function, and Python
+        would find the two unequal.
+        """
+        if language_for(refute).key != DEFAULT_LANGUAGE:
+            args = {
+                param["name"]: check_value(
+                    value_type(param["type"]), args[param["name"]]
+                )
+                for param in parse_function_signature(refute.function_signature)
+            }
+        return self._evaluate_claim(
+            claim_predicate=getattr(refute, "claim_predicate", ""),
+            claim_text=refute.claim_text,
+            result=result,
+            input_args=args,
         )
 
     def _evaluate_claim(
@@ -294,37 +411,17 @@ class RefuteHandler(ActivityHandler):
                 # value: student-supplied keys can never override it (issue
                 # #213). If the function has a real parameter named "result",
                 # the predicate still sees the return value under that name,
-                # not the argument.
-                context = {**input_args, "result": result}
-
-                # Restricted builtins for predicate evaluation
-                safe_builtins = {
-                    "abs": abs,
-                    "all": all,
-                    "any": any,
-                    "bool": bool,
-                    "len": len,
-                    "max": max,
-                    "min": min,
-                    "sum": sum,
-                    "isinstance": isinstance,
-                    "int": int,
-                    "float": float,
-                    "str": str,
-                    "list": list,
-                    "dict": dict,
-                    "set": set,
-                    "tuple": tuple,
-                    "True": True,
-                    "False": False,
-                    "None": None,
+                # not the argument. All names are globals: a generator or
+                # comprehension in the predicate cannot see eval's locals.
+                context = {
+                    **input_args,
+                    "result": result,
+                    "__builtins__": dict(PREDICATE_BUILTINS),
                 }
 
                 # Evaluate predicate - True means claim holds, False means disproven
                 # nosec B307: eval used with restricted builtins (no file/network access)
-                claim_holds = eval(
-                    claim_predicate, {"__builtins__": safe_builtins}, context
-                )  # nosec B307
+                claim_holds = eval(claim_predicate, context)  # nosec B307
                 return not claim_holds  # Return True if claim is disproven
 
             except Exception:
@@ -482,7 +579,11 @@ class RefuteHandler(ActivityHandler):
         return [submission.raw_input] if submission.raw_input else []
 
     def extract_test_results(
-        self, submission: "Submission", problem: "RefuteProblem"
+        self,
+        submission: "Submission",
+        problem: "RefuteProblem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
         """Extract test results for refute (single result)."""
         # Parse type-specific data if available
@@ -522,7 +623,7 @@ class RefuteHandler(ActivityHandler):
         refute = _ensure_refute_problem(problem)
 
         # Parse parameters from signature
-        params = _parse_function_args(refute.function_signature)
+        params = parse_function_signature(refute.function_signature)
 
         return {
             "display": {
@@ -534,7 +635,7 @@ class RefuteHandler(ActivityHandler):
                 # Include claim and function info for frontend rendering
                 "claim_text": refute.claim_text,
                 "function_signature": refute.function_signature,
-                "function_name": _extract_function_name(refute.function_signature),
+                "function_name": reference_function_name(refute),
             },
             "input": {
                 "type": "json",
@@ -564,7 +665,9 @@ class RefuteHandler(ActivityHandler):
             name = param["name"]
             type_hint = param["type"].lower()
 
-            if "int" in type_hint:
+            if value_type(param["type"]) in _ARRAY_TYPES:
+                examples.append(f'"{name}": []')
+            elif "int" in type_hint:
                 examples.append(f'"{name}": 0')
             elif "float" in type_hint:
                 examples.append(f'"{name}": 0.0')
@@ -581,7 +684,9 @@ class RefuteHandler(ActivityHandler):
 
         return "{" + ", ".join(examples) + "}"
 
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """Serialize refute submission result for API response."""
         refute = _ensure_refute_problem(submission.problem)
 
@@ -607,6 +712,72 @@ class RefuteHandler(ActivityHandler):
             "function_signature": refute.function_signature,
         }
 
+    def _outcome_fields(
+        self,
+        refute: "RefuteProblem",
+        args: dict[str, Any],
+        exec_result: dict[str, Any],
+        claim_disproven: bool,
+    ) -> dict[str, Any]:
+        """What the student is told about one counterexample they submitted."""
+        ran = exec_result["success"]
+        failure = {}
+        if not ran:
+            fields = oracle_error_fields(
+                FUNCTION, exec_result.get("error_type"), exec_result["error"]
+            )
+            failure = {
+                "execution_error_code": fields["code"],
+                "execution_error_params": fields["error_params"],
+            }
+        return {
+            "input_args": args,
+            "result_value": (
+                self._serialize_result(exec_result["result"]) if ran else None
+            ),
+            "claim_disproven": claim_disproven,
+            "execution_success": ran,
+            "execution_error": None if ran else exec_result["error"],
+            **failure,
+            "claim_text": refute.claim_text,
+            "function_signature": refute.function_signature,
+        }
+
+    def rebuild_result_fields(
+        self, submission: "Submission", *, may_run: bool = True
+    ) -> dict[str, Any] | None:
+        """What ``submit`` told the student, kept in a cache since then.
+
+        When it is no longer there, the submitted input is run again (unless
+        ``may_run`` is false) to get the returned value, which is not stored.
+        None when there is nothing consistent to show: the run failed, or it
+        disagrees with the verdict the submission was graded with (the problem
+        was edited since). That is remembered for a few minutes, so reloading
+        does not run it each time, unless the sandbox was at fault.
+        """
+        cached = outcome_cache.load(submission.submission_id)
+        if cached is not None:
+            return cached or None
+        if not may_run:
+            return None
+        refute = _ensure_refute_problem(submission.problem)
+        try:
+            args = _parse_args(submission.raw_input)
+        except ValueError:
+            return None
+        exec_result = self._run_reference(refute, args)
+        if not exec_result["success"]:
+            if exec_result.get("error_type") not in ("Busy", "SandboxError"):
+                outcome_cache.store_no_outcome(submission.submission_id)
+            return None
+        disproven = self._claim_disproven(refute, args, exec_result["result"])
+        if disproven != submission.is_correct:
+            outcome_cache.store_no_outcome(submission.submission_id)
+            return None
+        fields = self._outcome_fields(refute, args, exec_result, disproven)
+        outcome_cache.store(submission.submission_id, fields)
+        return fields
+
     def test_counterexample(
         self,
         problem: "RefuteProblem",
@@ -630,13 +801,7 @@ class RefuteHandler(ActivityHandler):
         """
         refute = _ensure_refute_problem(problem)
 
-        # Get function name from signature
-        func_name = _extract_function_name(refute.function_signature)
-
-        # Execute the function
-        exec_result = _safe_execute(
-            refute.reference_solution, func_name, input_args, demo=demo
-        )
+        exec_result = self._run_reference(refute, input_args, demo=demo)
 
         if not exec_result["success"]:
             return {
@@ -644,17 +809,15 @@ class RefuteHandler(ActivityHandler):
                 "result": None,
                 "claim_disproven": False,
                 "error": exec_result["error"],
+                **oracle_error_fields(
+                    FUNCTION, exec_result.get("error_type"), exec_result["error"]
+                ),
             }
 
         result_value = exec_result["result"]
 
         # Evaluate if claim is disproven
-        claim_disproven = self._evaluate_claim(
-            claim_predicate=getattr(refute, "claim_predicate", ""),
-            claim_text=refute.claim_text,
-            result=result_value,
-            input_args=input_args,
-        )
+        claim_disproven = self._claim_disproven(refute, input_args, result_value)
 
         return {
             "success": True,
@@ -696,7 +859,7 @@ class RefuteHandler(ActivityHandler):
         """
         Execute refute submission synchronously.
 
-        No Celery needed - we execute code in-process with restrictions.
+        No Celery needed - the function runs once, in the oracle's sandbox.
         An embed visitor's submission (``context["demo"]``) runs in the
         oracle's demo pool, never in the slots students use.
         """
@@ -704,44 +867,26 @@ class RefuteHandler(ActivityHandler):
 
         # Parse input
         try:
-            args = json.loads(raw_input.strip())
-        except json.JSONDecodeError as e:
+            args = _parse_args(raw_input)
+        except ValueError as e:
             return SubmissionOutcome(
                 complete=True, submission=submission, error=f"Invalid JSON input: {e}"
             )
 
-        # Get function name from signature
-        func_name = _extract_function_name(refute.function_signature)
+        exec_result = self._run_reference(refute, args, demo=bool(context.get("demo")))
 
-        # Execute the function
-        exec_result = _safe_execute(
-            refute.reference_solution,
-            func_name,
-            args,
-            demo=bool(context.get("demo")),
-        )
-
-        # A failure of the sandbox itself (not of the function) says nothing
-        # about the counterexample, so do not grade or persist the attempt.
-        if exec_result.get("error_type") in INFRASTRUCTURE_ERROR_TYPES:
+        # Nothing was learned about the counterexample, so do not grade or
+        # persist the attempt.
+        if exec_result.get("error_type") in UNGRADED_ERROR_TYPES:
             return SubmissionOutcome(
                 complete=True, submission=submission, error=exec_result["error"]
             )
 
         # Determine if claim is disproven using predicate or legacy pattern matching
         if exec_result["success"]:
-            claim_disproven = self._evaluate_claim(
-                claim_predicate=getattr(refute, "claim_predicate", ""),
-                claim_text=refute.claim_text,
-                result=exec_result["result"],
-                input_args=args,
-            )
-            result_value = self._serialize_result(exec_result["result"])
-            execution_error = None
+            claim_disproven = self._claim_disproven(refute, args, exec_result["result"])
         else:
             claim_disproven = False
-            result_value = None
-            execution_error = exec_result["error"]
 
         is_correct = claim_disproven
         score = 100 if is_correct else 0
@@ -762,8 +907,13 @@ class RefuteHandler(ActivityHandler):
 
         logger.info(
             f"Refute submission {submission.submission_id}: "
-            f"args={args}, result={result_value}, disproven={claim_disproven}, score={score}"
+            f"args={args}, result={exec_result.get('result')}, disproven={claim_disproven}, score={score}"
         )
+
+        outcome_fields = self._outcome_fields(
+            refute, args, exec_result, claim_disproven
+        )
+        outcome_cache.store(submission.submission_id, outcome_fields)
 
         # Build result data
         result_data = {
@@ -774,13 +924,7 @@ class RefuteHandler(ActivityHandler):
             "completion_status": submission.completion_status,
             "problem_slug": problem.slug,
             "user_input": raw_input,
-            "input_args": args,
-            "result_value": result_value,
-            "claim_disproven": claim_disproven,
-            "execution_success": exec_result["success"],
-            "execution_error": execution_error,
-            "claim_text": refute.claim_text,
-            "function_signature": refute.function_signature,
+            **outcome_fields,
             "result": self.serialize_result(submission),
         }
 

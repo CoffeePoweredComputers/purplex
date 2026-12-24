@@ -20,11 +20,13 @@
  * in memory only (a reload brings a new launch) and a 401 is not retried with
  * a new session: the visitor is told to reload the page.
  */
+import type { UnifiedSubmissionResult } from '@/types'
 import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios'
 
 export const SESSION_URL = '/api/embed/session/'
 export const CONSENT_URL = '/api/embed/consent/'
 export const PROBLEM_URL = '/api/embed/problem/'
+export const LAST_SUBMISSION_URL = '/api/embed/last-submission/'
 export const SCORE_URL = '/api/embed/score/'
 export const SSE_TOKEN_URL = '/api/auth/sse-token/'
 const STORAGE_PREFIX = 'purplex_embed_token:'
@@ -80,6 +82,8 @@ export interface EmbedSession {
   consentStatus: () => Promise<EmbedConsentStatus>
   /** Identified sessions: record the visitor's answers on the consent screen. */
   recordConsent: (choices: EmbedConsentChoices) => Promise<EmbedConsentStatus>
+  /** Identified sessions: the student's last graded submission here, or null. */
+  lastSubmission: () => Promise<UnifiedSubmissionResult | null>
   /** Identified sessions: the signed score of one graded submission, or null. */
   scoreToken: (submissionId: string) => Promise<string | null>
 }
@@ -258,6 +262,13 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
     return response.data
   }
 
+  async function lastSubmission(): Promise<UnifiedSubmissionResult | null> {
+    const response = await http.get<{ submission: UnifiedSubmissionResult | null }>(
+      LAST_SUBMISSION_URL
+    )
+    return response.data?.submission ?? null
+  }
+
   async function scoreToken(submissionId: string): Promise<string | null> {
     const response = await http.post<{ score_token?: string }>(SCORE_URL, {
       submission_id: submissionId,
@@ -273,6 +284,7 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
     setLaunch,
     consentStatus,
     recordConsent,
+    lastSubmission,
     scoreToken,
   }
 }

@@ -128,6 +128,38 @@ describe('useTestCases in a language other than Python', () => {
     expect(saved.inputs).toEqual([[1, 2]])
   })
 
+  it.each(['java', 'c'])('takes %s array literals', (language) => {
+    const { tc } = setup(language)
+    const testCase = makeCase(['{1, 2, 3}', '{"a", "b"}', '{1, 2}'], '{true, false}')
+    const params = [param('list[int]'), param('list[str]'), param('str')]
+    params.forEach((_, i) => {
+      expect(tc.getParameterValidationError(testCase, i, params)).toBeNull()
+    })
+    expect(tc.getOutputValidationError(testCase, 'list[bool]')).toBeNull()
+
+    tc.setTestCases([testCase])
+    const [saved] = tc.convertForBackend(params, 'list[bool]')
+    // Text typed for a string stays text
+    expect(saved.inputs).toEqual([[1, 2, 3], ['a', 'b'], '{1, 2}'])
+    expect(saved.expected_output).toEqual([true, false])
+  })
+
+  it('checks the items of an array literal', () => {
+    const { tc } = setup('java')
+    expect(tc.getParameterValidationError(makeCase(['{1, "x"}'], ''), 0, [param('list[int]')])).toBe(
+      'Expected a Java int[] value.',
+    )
+    expect(tc.getOutputValidationError(makeCase([], '{3000000000}'), 'list[int]')).toBe(
+      '3000000000 does not fit a Java int (-2147483648 to 2147483647).',
+    )
+  })
+
+  it('does not take array literals in Python', () => {
+    const { tc } = setup(null)
+    const testCase = makeCase(['{1, 2}'], '')
+    expect(tc.getParameterValidationError(testCase, 0, [param('list[int]')])).not.toBeNull()
+  })
+
   it('keeps Python booleans and None capitalized', () => {
     const { tc } = setup(null)
     tc.loadFromBackend([makeCase([true, null], false)])

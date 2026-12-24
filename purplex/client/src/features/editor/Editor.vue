@@ -195,20 +195,25 @@ function syncEscapeHintDescription(): void {
   }
 }
 
+/**
+ * Ace's minLines for this content: the prop, or the content plus the
+ * extraLines buffer when that is more. The buffer keeps the last line off the
+ * bottom edge, also when the content has exactly minLines lines.
+ */
+function minLinesFor(value: string, minLines: number): number {
+  return props.extraLines > 0
+    ? Math.max(minLines, value.split('\n').length + props.extraLines)
+    : minLines
+}
+
 /* Simple editor initialization */
 function editorInit(editorInstance: AceEditor): void {
   editor.value = editorInstance
   const baseMaxLines = props.maxLines ?? props.characterLimit ?? undefined
 
-  // Calculate minLines: use prop value, but if extraLines is set and content
-  // exceeds minLines, add buffer lines
-  let effectiveMinLines = props.minLines ?? undefined
-  if (props.extraLines > 0 && effectiveMinLines !== undefined) {
-    const contentLines = (props.value?.split('\n').length ?? 0)
-    if (contentLines > effectiveMinLines) {
-      effectiveMinLines = contentLines + props.extraLines
-    }
-  }
+  const effectiveMinLines = props.minLines === null
+    ? undefined
+    : minLinesFor(props.value, props.minLines)
 
   editorInstance.setOptions({
     showGutter: props.showGutter,
@@ -298,10 +303,7 @@ watch(() => props.value, (newValue) => {
     // Update minLines if extraLines is set - only when value actually changes
     // Placed before resize so it's included in the same synchronous render pass
     if (props.extraLines > 0 && props.minLines !== null) {
-      const contentLines = newValue.split('\n').length
-      const effectiveMinLines = contentLines > props.minLines
-        ? contentLines + props.extraLines
-        : props.minLines
+      const effectiveMinLines = minLinesFor(newValue, props.minLines)
       if (effectiveMinLines !== lastMinLines) {
         lastMinLines = effectiveMinLines
         editor.value.setOption('minLines', effectiveMinLines)
@@ -343,7 +345,7 @@ defineExpose({
   .editor-escape-hint {
     margin: var(--spacing-xs) 0 0;
     font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     text-align: left;
   }
 
@@ -399,12 +401,12 @@ defineExpose({
   /* Gutter styling */
   :deep(.ace_gutter) {
     background: var(--color-bg-section);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     border-right: 1px solid var(--color-bg-input);
   }
 
   :deep(.ace_gutter-cell) {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     padding-right: var(--spacing-md);
     padding-left: var(--spacing-sm);
   }
@@ -474,7 +476,7 @@ defineExpose({
 
   /* Fold widgets */
   :deep(.ace_fold-widget) {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
   }
 
   :deep(.ace_fold-widget:hover) {
@@ -495,6 +497,17 @@ defineExpose({
      so fullLine marker backgrounds show through consistently across all themes */
   :deep(.ace_comment) {
     background-color: transparent !important;
+  }
+
+  /* Ace's own themes gray out comments and fade the placeholder */
+  :deep(.ace_content .ace_comment) {
+    color: var(--color-syntax-comment);
+  }
+
+  :deep(.ace_content .ace_placeholder) {
+    color: var(--color-text-primary);
+    font-style: italic;
+    opacity: 1;
   }
 
   /* Hide cursor only for read-only editors */

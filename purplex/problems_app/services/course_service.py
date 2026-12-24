@@ -67,6 +67,36 @@ class CourseService:
         }
 
     @staticmethod
+    def course_has_problem_set(course, problem_set) -> bool:
+        """Whether a problem set is part of a course."""
+        return CourseProblemSetRepository.course_has_problem_set(course, problem_set)
+
+    @staticmethod
+    def sees_hidden_tests(submission) -> bool:
+        """
+        Whether a submission's author may see the hidden tests in its results.
+
+        True for admins, the problem's author, and the instructors and TAs of
+        the submission's course. Everyone else gets counts only.
+
+        The client names the course when it submits, so a course counts only
+        if it has the submission's problem set: staff of one course are
+        students in the others.
+        """
+        user, problem = submission.user, submission.problem
+        profile = getattr(user, "profile", None)
+        if user.is_superuser or (profile and profile.role == "admin"):
+            return True
+        if problem.created_by_id is not None and problem.created_by_id == user.id:
+            return True
+        course = submission.course
+        return (
+            course is not None
+            and CourseInstructorRepository.is_course_instructor(user, course)
+            and CourseService.course_has_problem_set(course, submission.problem_set)
+        )
+
+    @staticmethod
     def get_course_by_id(
         course_id: str,
         require_active: bool = True,
@@ -367,7 +397,7 @@ class CourseService:
         # Get problem sets for this course (ordered)
         course_problem_sets = (
             course.courseproblemset_set.select_related("problem_set")
-            .order_by("order")
+            .order_by("order", "added_at", "id")
             .all()
         )
         problem_sets = [
@@ -508,21 +538,20 @@ class CourseService:
         return progress_data
 
     @staticmethod
-    def reorder_course_problem_sets(
-        course, ordering_data: list[dict[str, Any]]
-    ) -> bool:
+    def reorder_course_problem_sets(course, membership_ids: list[int]) -> bool:
         """
-        Update problem set ordering for a course.
+        Put a course's problem sets in the given order.
 
         Args:
             course: Course instance
-            ordering_data: List of {'problem_set_id': int, 'order': int}
+            membership_ids: The ids of all the course's CourseProblemSet rows,
+                in the new order
 
         Returns:
-            True if successful
+            False, with nothing changed, if the ids are not exactly the
+            course's rows
         """
-        # Use repository method for bulk reordering
-        return CourseProblemSetRepository.reorder_problem_sets(course, ordering_data)
+        return CourseProblemSetRepository.reorder_problem_sets(course, membership_ids)
 
     # Course-Problem Set Management Methods
 
@@ -537,6 +566,89 @@ class CourseService:
             List of dicts with problem set data
         """
         return CourseRepository.get_course_problem_sets_with_data(course.id)
+
+    @staticmethod
+    def get_course_problem_sets_for_editor(
+        course, viewer: "User | None"
+    ) -> list[dict[str, Any]]:
+        """
+        Get a course's problem sets, with their problems, for its editors.
+
+        Args:
+            course: Course instance
+            viewer: The instructor, who can edit only their own problems;
+                None if every problem can be edited (admins)
+
+        Returns:
+            List of dicts matching the frontend's CourseProblemSet type
+        """
+        return [
+            {
+                "id": item["course_problem_set_id"],
+                "problem_set": {
+                    "slug": item["problem_set"]["slug"],
+                    "title": item["problem_set"]["title"],
+                    "description": item["problem_set"]["description"],
+                    "problems_count": item["problem_set"]["problems_count"],
+                    "problems": [
+                        {
+                            "slug": problem["slug"],
+                            "title": problem["title"],
+                            "is_active": problem["is_active"],
+                            "can_edit": viewer is None
+                            or problem["created_by_id"] == viewer.id,
+                        }
+                        for problem in item["problem_set"]["problems"]
+                    ],
+                },
+                "order": item["order"],
+                "is_required": item["is_required"],
+                "due_date": item["due_date"],
+                "deadline_type": item["deadline_type"],
+            }
+            for item in CourseService.get_course_problem_sets(course)
+        ]
+
+    @staticmethod
+    def get_course_problem_set(
+        course,
+        membership_id: int | None = None,
+        problem_set_slug: str | None = None,
+    ) -> Any | None:
+        """Get a course's CourseProblemSet by its id or problem set slug."""
+        return CourseProblemSetRepository.get_in_course(
+            course, membership_id, problem_set_slug
+        )
+
+    @staticmethod
+    def get_or_add_course_problem_set(
+        course, problem_set, order: int | None = None, is_required: bool = True
+    ) -> tuple[Any, bool]:
+        """
+        Get a problem set's place in a course, adding it if it has none.
+
+        Args:
+            course: Course instance
+            problem_set: ProblemSet instance
+            order: Order position (after the last set if None)
+            is_required: Whether the problem set is required
+
+        Returns:
+            Tuple of (CourseProblemSet, whether it was added)
+        """
+        if order is None:
+            order = CourseProblemSetRepository.get_next_order(course)
+        return CourseProblemSetRepository.get_or_add(
+            course, problem_set, order, is_required
+        )
+
+    @staticmethod
+    def remove_course_problem_set(course, membership_id: int) -> bool:
+        """Remove a CourseProblemSet by its id; False if not in the course."""
+        deleted, _ = CourseProblemSetRepository.delete_by_filter(
+            course=course, id=membership_id
+        )
+        return deleted > 0
 
     @staticmethod
     def add_problem_set_to_course(

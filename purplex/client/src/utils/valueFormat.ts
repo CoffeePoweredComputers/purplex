@@ -183,6 +183,26 @@ const PYTHON_STYLES: Record<PythonValueStyle, (value: unknown) => string> = {
 
 // ===== JAVA AND C =====
 
+/** Invisible characters: controls, and separators other than the space. */
+const NOT_PRINTABLE = /[\p{C}\p{Z}]/u
+
+/**
+ * A string as Java or C writes it: JSON's escapes, with letters of every
+ * script as they are ("é") and invisible characters as \uXXXX. Mirrors
+ * display_string in languages/literals.py.
+ */
+function cFamilyString(value: string): string {
+  let out = ''
+  for (const ch of value) {
+    if (ch === ' ' || (ch !== '"' && ch !== '\\' && !NOT_PRINTABLE.test(ch))) {
+      out += ch
+    } else {
+      out += ch === '\x7f' ? '\\u007f' : jsonDumpsString(ch).slice(1, -1)
+    }
+  }
+  return `"${out}"`
+}
+
 interface CFamilySpelling {
   nullLiteral: string
   nan: string
@@ -213,7 +233,7 @@ function cFamilyValue(value: unknown, spelling: CFamilySpelling): string {
     if (value === -Infinity) {return spelling.negativeInfinity}
     return String(value)
   }
-  if (typeof value === 'string') {return jsonDumpsString(value)}
+  if (typeof value === 'string') {return cFamilyString(value)}
   if (Array.isArray(value)) {
     return '{' + value.map(item => cFamilyValue(item, spelling)).join(', ') + '}'
   }

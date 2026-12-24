@@ -79,6 +79,7 @@
       "tooltip": {
         "notAttempted": "{name} - Sin intentar",
         "inProgress": "{name} - En Progreso (Puntuación: {score}%)",
+        "inProgressNoScore": "{name} - En Progreso",
         "completed": "{name} - Completado (Puntuación: {score}%)"
       },
       "notify": {
@@ -157,37 +158,54 @@
       "selectFirst": "Por favor, selecciona una respuesta antes de enviar"
     },
     "probeableCode": {
-      "sectionLabel": "Descubre el Comportamiento de la Función y Replica la Implementación",
-      "instructions": "Prueba entradas de tu elección para descubrir qué hace la función, luego escribe código que lo reproduzca."
+      "sectionLabel": "Pregunta al Cliente y Luego Escribe el Código",
+      "instructions": "A la petición del cliente le faltan detalles. Pregúntale qué quiere para las entradas que elijas y luego escribe el código. Preguntar nunca baja tu puntuación.",
+      "starterComment": "escribe tu código aquí"
     },
     "probeableSpec": {
-      "sectionLabel": "Descubre y mejora la especificación",
-      "describeFunction": "Describe Qué Hace la Función",
-      "instructions": "Prueba entradas de tu elección para descubrir qué hace la función, luego explícalo en lenguaje sencillo."
+      "sectionLabel": "Pregunta al Cliente y Luego Escribe la Especificación",
+      "describeFunction": "Escribe la Especificación",
+      "instructions": "A la petición del cliente le faltan detalles. Pregúntale qué quiere para las entradas que elijas y luego escribe la especificación en lenguaje sencillo. Preguntar nunca baja tu puntuación."
     },
     "debugFix": {
       "sectionLabel": "Corrige el código con errores"
     },
     "probe": {
       "history": "Historial ({count})",
-      "historyAriaLabel": "Ver historial de sondeos ({count} entradas únicas)",
-      "probeHistory": "Historial de Sondeos",
-      "probing": "Sondeando",
-      "alreadyProbed": "Ya sondeado",
-      "probe": "Sondear",
+      "historyAriaLabel": "Ver tus preguntas ({count} preguntas distintas)",
+      "probeHistory": "Preguntas que Hiciste",
+      "probing": "Preguntando",
+      "alreadyProbed": "Ya preguntado",
+      "probe": "Preguntar al cliente",
       "remainingShort": "{count} restantes",
-      "exhaustedHint": "No quedan sondeos.",
-      "exhaustedRefill": "No quedan sondeos. Envía {count} veces más para desbloquear más sondeos.",
-      "exhaustedRefillOne": "No quedan sondeos. Envía 1 vez más para desbloquear más sondeos.",
-      "noProbesYet": "Aún no hay sondeos. Ingresa valores y haz clic en Sondear para descubrir el comportamiento de la función.",
-      "tooltipDuplicate": "Ya sondeaste estas entradas — el resultado se muestra arriba",
-      "tooltipUnlimited": "Sondeos ilimitados disponibles",
-      "tooltipExhausted": "No quedan sondeos",
-      "tooltipDefault": "Consultar el oráculo con estas entradas",
-      "srDuplicate": "Estas entradas ya fueron sondeadas. Resultado: {result}",
-      "cachedResultAriaLabel": "Resultado en caché: {result}",
+      "exhaustedRefill": "No quedan preguntas. Envía {count} veces más para poder preguntar más.",
+      "exhaustedRefillOne": "No quedan preguntas. Envía 1 vez más para poder preguntar más.",
+      "noProbesYet": "Aún no hay preguntas. Ingresa valores y pregunta al cliente qué quiere.",
+      "defaultFree": "Esta pregunta inicial es gratis.",
+      "tooltipDuplicate": "Ya preguntaste esto — la respuesta se muestra arriba",
+      "tooltipUnlimited": "Preguntas ilimitadas",
+      "tooltipExhausted": "No quedan preguntas",
+      "tooltipDefault": "Preguntar al cliente por estas entradas",
+      "srDuplicate": "Ya preguntaste esto. Respuesta: {result}",
+      "cachedResultAriaLabel": "Respuesta anterior: {result}",
       "argsAriaLabel": "Argumentos para {name}",
-      "argsHelp": "Enter sondea.",
+      "argsHelp": "Pulsa Enter para preguntar.",
+      "srAvailable": "Ya puedes volver a preguntar al cliente.",
+      "askFailed": "No se pudo contactar con el cliente. Inténtalo de nuevo.",
+      "rule": {
+        "unlimited": "Preguntas ilimitadas",
+        "timed": "1 pregunta; vuelve después de {interval} | {count} preguntas; una vuelve cada {interval}",
+        "next": "{rule} (la próxima en {time})",
+        "cooldown": "1 pregunta; cada envío devuelve {refill} | {count} preguntas; cada envío devuelve {refill}",
+        "cooldownEvery": "1 pregunta; cada {attempts} envíos devuelven {refill} | {count} preguntas; cada {attempts} envíos devuelven {refill}",
+        "seconds": "{count} s",
+        "minutes": "{count} min"
+      },
+      "reminder": {
+        "title": "¿Preguntar primero al cliente?",
+        "message": "No has preguntado nada al cliente desde tu último intento. ¿Enviar de todos modos?",
+        "confirm": "Enviar de todos modos"
+      },
       "lineError": {
         "unknownKeyword": "Argumento desconocido {name}",
         "duplicateArgument": "El argumento {name} se dio dos veces",
@@ -198,13 +216,17 @@
       "invalidType": {
         "int": "Debe ser un número entero (p. ej. 5)",
         "intRange": "El número entero es demasiado grande (máximo 15 dígitos)",
+        "int32Range": "Debe estar entre -2147483648 y 2147483647",
         "float": "Debe ser un número (p. ej. 1.5)",
         "bool": "Debe ser true o false",
         "list": "Debe ser una lista, p. ej. [1, 2, 3]",
+        "array": "Debe ser un arreglo, p. ej. {example}",
+        "arrayItems": "Cada elemento debe ser {kind}, p. ej. {example}",
         "listItems": "Cada elemento debe ser {kind}",
         "dict": "Debe ser un diccionario, p. ej. {'{'}\"a\": 1{'}'}",
         "dictItems": "Las claves deben ser {key} y los valores {value}",
-        "literal": "No es un valor de Python válido"
+        "literal": "No es un valor de {language} válido",
+        "singleQuotes": "Usa comillas dobles para una cadena de {language}, p. ej. \"abc\""
       }
     },
     "refute": {
@@ -214,7 +236,9 @@
       "disproves": "✓ REFUTA",
       "claimHolds": "la afirmación se mantiene",
       "submitCounterexample": "Enviar {call} como contraejemplo",
-      "keepTrying": "¡Sigue intentando! Encuentra una entrada que haga falsa la afirmación."
+      "keepTrying": "¡Sigue intentando! Encuentra una entrada que haga falsa la afirmación.",
+      "testFailed": "No se pudo probar la entrada. Inténtalo de nuevo.",
+      "argAriaLabel": "Ingresa un valor para {name} (tipo: {type})"
     },
     "activity": {
       "unknownType": "Tipo de actividad desconocido: {type}",
@@ -258,6 +282,8 @@
       "nextHintUnlocks": "La siguiente pista se desbloquea después de {count} intentos",
       "showOriginal": "Mostrar Original",
       "clearAllHints": "Limpiar Todas las Pistas",
+      "applyFailed": "Pista no aplicada",
+      "applyFailedDetail": "No se pudo mostrar esta pista en el código. Inténtalo de nuevo.",
       "hintTypes": {
         "variable_fade": "Desvanecimiento de Variables",
         "subgoal_highlight": "Resaltado de Subobjetivos",

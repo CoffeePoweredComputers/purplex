@@ -88,7 +88,7 @@ export { useDebugFixConfig } from './useDebugFixConfig';
 export type { UseDebugFixConfigReturn, DebugFixConfig, BugHint } from './useDebugFixConfig';
 
 // @internal - Base probe configuration (shared by Probeable Code and Probeable Spec)
-export { useProbeConfig, PROBE_MODES as BASE_PROBE_MODES } from './useProbeConfig';
+export { useProbeConfig, PROBE_MODES } from './useProbeConfig';
 export type {
   UseProbeConfigReturn,
   ProbeConfig,
@@ -96,14 +96,14 @@ export type {
 } from './useProbeConfig';
 
 // @internal - Probeable Code type configuration
-export { useProbeableCodeConfig, PROBE_MODES } from './useProbeableCodeConfig';
+export { useProbeableCodeConfig } from './useProbeableCodeConfig';
 export type {
   UseProbeableCodeConfigReturn,
   ProbeableCodeConfig,
 } from './useProbeableCodeConfig';
 
 // @internal - Probeable Spec type configuration (probe + segmentation)
-export { useProbeableSpecConfig, PROBE_MODES as PROBEABLE_SPEC_PROBE_MODES } from './useProbeableSpecConfig';
+export { useProbeableSpecConfig } from './useProbeableSpecConfig';
 export type {
   UseProbeableSpecConfigReturn,
   ProbeableSpecConfig,

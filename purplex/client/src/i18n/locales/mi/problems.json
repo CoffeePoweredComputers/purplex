@@ -1,6 +1,9 @@
 {
   "problems": {
     "problemSet": {
+      "tooltip": {
+        "inProgressNoScore": "{name} - Kei te haere"
+      },
       "problemImage": "Whakaahua Rapanga",
       "problemImageAlt": "Whakaahua rapanga",
       "noImageConfigured": "Kāore he whakaahua i whakaritea mō tēnei rapanga",
@@ -48,37 +51,54 @@
       "selectFirst": "Kōwhiria he whakautu i mua i te submit"
     },
     "probeableCode": {
-      "sectionLabel": "Tūhuratia te Whanonga o te Function, ka Tuhi Anō i Tōna Code",
-      "instructions": "Whakamātauria ētahi input e pai ana ki a koe kia kitea te mahi a te function, kātahi ka tuhi code e mahi ana i taua mahi anō."
+      "sectionLabel": "Pātai ki te Client, Kātahi ka Tuhi i te Code",
+      "instructions": "Kāore i whakamāramahia katoatia te tono a te client. Pātai atu he aha tāna e hiahia ai mō ētahi input e pai ana ki a koe, kātahi ka tuhi i te code. Kāore te pātai e whakaheke i tō score.",
+      "starterComment": "tuhia tō code ki konei"
     },
     "probeableSpec": {
-      "sectionLabel": "Tūhuratia, whakapaitia hoki te specification",
-      "describeFunction": "Whakamāramahia te Mahi a te Function",
-      "instructions": "Whakamātauria ētahi input e pai ana ki a koe kia kitea te mahi a te function, kātahi ka whakamārama ki te reo māmā."
+      "sectionLabel": "Pātai ki te Client, Kātahi ka Tuhi i te Specification",
+      "describeFunction": "Tuhia te Specification",
+      "instructions": "Kāore i whakamāramahia katoatia te tono a te client. Pātai atu he aha tāna e hiahia ai mō ētahi input e pai ana ki a koe, kātahi ka tuhi i te specification ki te reo māmā. Kāore te pātai e whakaheke i tō score."
     },
     "debugFix": {
       "sectionLabel": "Whakatikahia ngā bug o te code"
     },
     "probe": {
       "history": "Hītori ({count})",
-      "historyAriaLabel": "Tirohia te hītori o ngā probe ({count} input motuhake)",
-      "probeHistory": "Hītori o ngā Probe",
-      "probing": "E probe ana",
-      "alreadyProbed": "Kua probe kē",
-      "probe": "Probe",
+      "historyAriaLabel": "Tirohia ō pātai ({count} pātai motuhake)",
+      "probeHistory": "Ngā Pātai i Pātaihia e Koe",
+      "probing": "E pātai ana",
+      "alreadyProbed": "Kua pātaihia kētia",
+      "probe": "Pātai ki te client",
       "remainingShort": "{count} e toe ana",
-      "exhaustedHint": "Kua pau ngā probe.",
-      "exhaustedRefill": "Kua pau ngā probe. Me submit kia {count} atu anō ngā wā, kātahi ka wātea ētahi atu probe.",
-      "exhaustedRefillOne": "Kua pau ngā probe. Me submit kia 1 atu anō te wā, kātahi ka wātea ētahi atu probe.",
-      "noProbesYet": "Kāore anō he probe. Whakauruhia he uara, ka pāwhiri i te Probe kia kitea te whanonga o te function.",
-      "tooltipDuplicate": "Kua probe kē koe i ēnei input - kei runga ake te hua",
-      "tooltipUnlimited": "He mutunga kore ngā probe e wātea ana",
-      "tooltipExhausted": "Kua pau ngā probe",
-      "tooltipDefault": "Pātaihia te oracle ki ēnei input",
-      "srDuplicate": "Kua probe kē ēnei input. Hua: {result}",
-      "cachedResultAriaLabel": "Hua kua penapenatia: {result}",
+      "exhaustedRefill": "Kua pau ngā pātai. Me submit kia {count} atu anō ngā wā, kātahi ka āhei te pātai anō.",
+      "exhaustedRefillOne": "Kua pau ngā pātai. Me submit kia 1 atu anō te wā, kātahi ka āhei te pātai anō.",
+      "noProbesYet": "Kāore anō he pātai. Whakauruhia he uara, ka pātai ki te client he aha tāna e hiahia ai.",
+      "defaultFree": "He kore utu tēnei pātai tīmatanga.",
+      "tooltipDuplicate": "Kua pātaihia kētia tēnei e koe - kei runga ake te whakautu",
+      "tooltipUnlimited": "He mutunga kore ngā pātai",
+      "tooltipExhausted": "Kua pau ngā pātai",
+      "tooltipDefault": "Pātai ki te client mō ēnei input",
+      "srDuplicate": "Kua pātaihia kētia tēnei e koe. Whakautu: {result}",
+      "cachedResultAriaLabel": "Whakautu o mua: {result}",
       "argsAriaLabel": "Ngā argument mō {name}",
-      "argsHelp": "Whakauruhia ngā probe.",
+      "argsHelp": "Pēhia te Enter kia pātai.",
+      "srAvailable": "Ka taea te pātai anō ki te client.",
+      "askFailed": "Kāore i taea te whakapā atu ki te client. Whakamātau anō.",
+      "rule": {
+        "unlimited": "He mutunga kore ngā pātai",
+        "timed": "1 pātai; ka hoki mai i muri i te {interval} | {count} pātai; kotahi ka hoki mai ia {interval}",
+        "next": "{rule} (ko te mea e whai ake nei ā te {time})",
+        "cooldown": "1 pātai; mā te submit ka hoki mai te {refill} | {count} pātai; mā te submit ka hoki mai te {refill}",
+        "cooldownEvery": "1 pātai; ia {attempts} submission ka hoki mai te {refill} | {count} pātai; ia {attempts} submission ka hoki mai te {refill}",
+        "seconds": "{count} s",
+        "minutes": "{count} min"
+      },
+      "reminder": {
+        "title": "Me pātai ki te client i te tuatahi?",
+        "message": "Kāore anō koe kia pātai ki te client mai i tō whakamātau whakamutunga. Submit tonu?",
+        "confirm": "Submit tonu"
+      },
       "lineError": {
         "unknownKeyword": "Argument tē mōhiotia {name}",
         "duplicateArgument": "E rua ngā wā i hoatu ai te argument {name}",
@@ -89,13 +109,17 @@
       "invalidType": {
         "int": "Me noho hei tau tōpū (hei tauira 5)",
         "intRange": "He nui rawa te tau tōpū (15 mati te nuinga)",
+        "int32Range": "Me noho i waenga i te -2147483648 me te 2147483647",
         "float": "Me noho hei tau (hei tauira 1.5)",
         "bool": "Me noho hei true, hei false rānei",
         "list": "Me noho hei list, pērā i [1, 2, 3]",
+        "array": "Me noho hei array, pērā i {example}",
+        "arrayItems": "Me noho ia tūemi hei {kind}, pērā i {example}",
         "listItems": "Me noho ia tūemi hei {kind}",
         "dict": "Me noho hei dict, pērā i {'{'}\"a\": 1{'}'}",
         "dictItems": "Me noho ngā kī hei {key}, ngā uara hei {value}",
-        "literal": "Ehara i te uara Python tika"
+        "literal": "Ehara i te uara {language} tika",
+        "singleQuotes": "Whakamahia ngā double quotes mō te string {language}, pērā i \"abc\""
       }
     },
     "refute": {
@@ -105,7 +129,9 @@
       "disproves": "✓ KA WHAKAHĒ",
       "claimHolds": "e tū tonu ana te claim",
       "submitCounterexample": "Submit i te {call} hei counterexample",
-      "keepTrying": "Kia kaha tonu! Kimihia he input e hē ai te claim."
+      "keepTrying": "Kia kaha tonu! Kimihia he input e hē ai te claim.",
+      "testFailed": "Kāore i taea te whakamātau i te input. Whakamātau anō.",
+      "argAriaLabel": "Tāurua he uara mō {name} (type: {type})"
     },
     "activity": {
       "unknownType": "Momo ngohe tē mōhiotia: {type}",
@@ -149,6 +175,8 @@
       "nextHintUnlocks": "Ka wewete te hint panuku i muri i ngā ngana e {count}",
       "showOriginal": "Whakaaturia te Taketake",
       "clearAllHints": "Ūkuia ngā Hint Katoa",
+      "applyFailed": "Kāore te hint i whakamahia",
+      "applyFailedDetail": "Kāore i taea te whakaatu i tēnei hint i te code. Tēnā whakamātau anō.",
       "hintTypes": {
         "variable_fade": "Variable Fade",
         "subgoal_highlight": "Subgoal Highlighting",

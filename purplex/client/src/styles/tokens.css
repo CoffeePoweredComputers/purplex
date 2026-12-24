@@ -109,7 +109,7 @@
   /* Syntax highlighting (token colors — tomorrow_night_eighties palette) */
   --color-syntax-keyword: #c9c;
   --color-syntax-string: #9c9;
-  --color-syntax-comment: #999;
+  --color-syntax-comment: #fcd34d;
   --color-syntax-number: #f99157;
   --color-syntax-builtin: #69c;
   --color-syntax-variable: #f2777a;
@@ -269,7 +269,7 @@
   /* Syntax highlighting (token colors — tomorrow palette, number darkened for AA) */
   --color-syntax-keyword: #8959a8;
   --color-syntax-string: #718c00;
-  --color-syntax-comment: #8e908c;
+  --color-syntax-comment: #060;
   --color-syntax-number: #b45309;
   --color-syntax-builtin: #4271ae;
   --color-syntax-variable: #c82829;

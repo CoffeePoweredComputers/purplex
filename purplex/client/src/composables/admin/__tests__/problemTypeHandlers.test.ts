@@ -215,7 +215,6 @@ describe('problemTypeHandlers', () => {
 
       problemTypeHandlers.probeable_code.load(mockData, composables)
 
-      expect(composables.probeableCodeConfig.showFunctionSignature.value).toBe(false)
       expect(composables.probeableCodeConfig.probeMode.value).toBe('cooldown')
       expect(composables.probeableCodeConfig.maxProbes.value).toBe(15)
       expect(composables.probeableCodeConfig.cooldownAttempts.value).toBe(5)
@@ -238,13 +237,17 @@ describe('problemTypeHandlers', () => {
     })
 
     it('should save probeable code config', () => {
+      problemTypeHandlers.probeable_code.load(
+        { show_function_signature: false, probe_mode: 'cooldown' } as unknown as ProblemDetailed,
+        composables,
+      )
       composables.probeableCodeConfig.setProbeMode('explore')
-      composables.probeableCodeConfig.setShowFunctionSignature(true)
 
       const saved = problemTypeHandlers.probeable_code.save(composables)
 
       expect(saved.probe_mode).toBe('explore')
-      expect(saved.show_function_signature).toBe(true)
+      // Retired option: not sent, whatever the problem stored
+      expect(saved).not.toHaveProperty('show_function_signature')
     })
   })
 
@@ -252,11 +255,12 @@ describe('problemTypeHandlers', () => {
     it('should load both probe config and segmentation', () => {
       const mockData = {
         problem_type: 'probeable_spec',
-        probe_mode: 'block',
+        probe_mode: 'timed',
+        refill_seconds: 90,
+        probe_first_reminder: true,
         max_probes: 20,
         cooldown_attempts: 3,
         cooldown_refill: 5,
-        show_function_signature: true,
         segmentation_config: {
           enabled: true,
           threshold: 3,
@@ -269,9 +273,10 @@ describe('problemTypeHandlers', () => {
 
       problemTypeHandlers.probeable_spec.load(mockData, composables)
 
-      // Probe config — all 5 fields
-      expect(composables.probeableSpecConfig.showFunctionSignature.value).toBe(true)
-      expect(composables.probeableSpecConfig.probeMode.value).toBe('block')
+      // Probe config — all 6 fields
+      expect(composables.probeableSpecConfig.probeMode.value).toBe('timed')
+      expect(composables.probeableSpecConfig.refillSeconds.value).toBe(90)
+      expect(composables.probeableSpecConfig.probeFirstReminder.value).toBe(true)
       expect(composables.probeableSpecConfig.maxProbes.value).toBe(20)
       expect(composables.probeableSpecConfig.cooldownAttempts.value).toBe(3)
       expect(composables.probeableSpecConfig.cooldownRefill.value).toBe(5)
@@ -293,6 +298,24 @@ describe('problemTypeHandlers', () => {
       expect(saved.segmentation_threshold).toBe(5)
       expect(saved.requires_highlevel_comprehension).toBe(true)
     })
+  })
+
+  it.each([
+    ['probeable_code', 'probeableCodeConfig'],
+    ['probeable_spec', 'probeableSpecConfig'],
+  ] as const)('%s round-trips the default question', (type, key) => {
+    const bundle = withSetup(() => {
+      const context = { signature: () => 'def f(x: int) -> int' }
+      return {
+        ...composables,
+        probeableCodeConfig: useProbeableCodeConfig(context),
+        probeableSpecConfig: useProbeableSpecConfig(context),
+      }
+    })
+    const data = { problem_type: type, probe_mode: 'explore', default_probe: { x: 5 } }
+    problemTypeHandlers[type].load(data as unknown as ProblemDetailed, bundle)
+    expect(bundle[key].defaultProbeText.value).toBe('5')
+    expect(problemTypeHandlers[type].save(bundle).default_probe).toEqual({ x: 5 })
   })
 
   describe('Refute handler', () => {
@@ -320,7 +343,7 @@ describe('problemTypeHandlers', () => {
 
       expect(saved.claim_text).toBe('Test claim')
       expect(saved.claim_predicate).toBe('x < 0')
-      expect(saved.expected_counterexample).toBe('{"value": 0}')
+      expect(saved.expected_counterexample).toEqual({ value: 0 })
     })
 
     it('should round-trip refute: load -> edit -> save', () => {
@@ -343,8 +366,8 @@ describe('problemTypeHandlers', () => {
 
       expect(saved.claim_text).toBe('Modified claim that always fails')
       expect(saved.claim_predicate).toBe('modified > 0')
-      // expected_counterexample was not edited — verify it survived the round-trip
-      expect(saved.expected_counterexample).toBe('{}')
+      // expected_counterexample was not edited — not sent, so the server keeps it
+      expect(saved).not.toHaveProperty('expected_counterexample')
     })
 
     it('should handle missing refute fields gracefully', () => {

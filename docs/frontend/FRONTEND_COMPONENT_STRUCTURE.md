@@ -320,12 +320,12 @@ const PROBLEM_EDITORS: ProblemEditorRegistry = {
   probeable_code: {
     editor: () => import('./ProbeableCodeProblemEditor.vue'),
     label: 'Probeable Problem (Code)',
-    description: 'Student discovers behavior via oracle, writes code',
+    description: 'Student asks the client questions, then writes the code',
   },
   probeable_spec: {
     editor: () => import('./ProbeableSpecProblemEditor.vue'),
     label: 'Probeable Problem (Explanation)',
-    description: 'Student probes oracle, writes NL explanation',
+    description: 'Student asks the client questions, then writes the specification',
   },
   refute: {
     editor: () => import('./RefuteProblemEditor.vue'),
@@ -441,8 +441,9 @@ export interface SegmentationData {
 // Probe Types (for probeable problem types)
 export interface ProbeConfig {
   enabled?: boolean
-  mode?: 'explore' | 'cooldown'
+  mode?: ProbeMode  // 'explore' | 'timed' | 'cooldown'
   max_probes?: number
+  refill_seconds?: number
   cooldown_attempts?: number
   cooldown_refill?: number
   function_signature?: string
@@ -451,12 +452,18 @@ export interface ProbeConfig {
 }
 
 export interface ProbeStatus {
-  mode: 'block' | 'cooldown' | 'explore'
+  mode: ProbeMode
   remaining: number | null
   used: number
   can_probe: boolean
   message: string
-  submissions_to_next_refill?: number
+  reminder_due?: boolean
+  max_probes?: number
+  refill_seconds?: number                 // timed
+  seconds_to_next_probe?: number | null   // timed
+  cooldown_attempts?: number              // cooldown
+  cooldown_refill?: number                // cooldown
+  submissions_to_next_refill?: number | null
 }
 ```
 

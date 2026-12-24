@@ -13,6 +13,7 @@ import pytest
 from django.conf import settings
 from django.core.cache import cache
 
+from purplex.problems_app.handlers import get_handler
 from purplex.problems_app.services.docker_execution_service import (
     DockerExecutionService,
 )
@@ -95,9 +96,19 @@ def submit(service):
     cache.clear()
 
 
-def rows(result):
-    (variation,) = result["result"]["test_results"]
+def rows(submission):
+    """Every test's row, the hidden one included, as course staff get them."""
+    result = get_handler("debug_fix").serialize_result(submission, show_hidden=True)
+    (variation,) = result["test_results"]
     return variation["results"]
+
+
+def student_view(result):
+    """The rows' outcomes and the hidden tests' counts the student is sent."""
+    (variation,) = result["result"]["test_results"]
+    return [row["isSuccessful"] for row in variation["results"]], variation[
+        "hidden_tests"
+    ]
 
 
 class TestJavaDebugFixPipeline:
@@ -107,8 +118,9 @@ class TestJavaDebugFixPipeline:
         assert result["score"] == 100
         assert result["is_correct"] is True
         assert result["result"]["programming_language"] == "java"
-        assert [row["isSuccessful"] for row in rows(result)] == [True, True]
-        assert [row["actual_output"] for row in rows(result)] == [5, 33]
+        assert [row["isSuccessful"] for row in rows(submission)] == [True, True]
+        assert [row["actual_output"] for row in rows(submission)] == [5, 33]
+        assert student_view(result) == ([True], {"passed": 1, "total": 1})
         assert submission.programming_language == "java"
         assert submission.passed_all_tests is True
 
@@ -117,8 +129,8 @@ class TestJavaDebugFixPipeline:
 
         assert result["score"] == 0
         assert result["is_correct"] is False
-        assert [row["isSuccessful"] for row in rows(result)] == [False, False]
-        assert [row["actual_output"] for row in rows(result)] == [6, -280]
+        assert [row["isSuccessful"] for row in rows(submission)] == [False, False]
+        assert [row["actual_output"] for row in rows(submission)] == [6, -280]
         assert submission.passed_all_tests is False
 
     def test_compile_error_reaches_the_student(self, submit):
@@ -126,7 +138,7 @@ class TestJavaDebugFixPipeline:
 
         assert result["score"] == 0
         assert result["is_correct"] is False
-        errors = [row["error"] for row in rows(result)]
+        errors = [row["error"] for row in rows(submission)]
         assert len(errors) == 2
         for error in errors:
             # The compiler's message, at the line the student typed.

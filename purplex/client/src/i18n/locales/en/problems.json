@@ -79,6 +79,7 @@
       "tooltip": {
         "notAttempted": "{name} - Not attempted",
         "inProgress": "{name} - In Progress (Score: {score}%)",
+        "inProgressNoScore": "{name} - In Progress",
         "completed": "{name} - Completed (Score: {score}%)"
       },
       "notify": {
@@ -157,37 +158,54 @@
       "selectFirst": "Please select an answer before submitting"
     },
     "probeableCode": {
-      "sectionLabel": "Discover Function Behavior and Replicate Implementation",
-      "instructions": "Try inputs of your choice to discover what the function does, then write code that reproduces it."
+      "sectionLabel": "Ask the Client, Then Write the Code",
+      "instructions": "The client's request leaves things out. Ask what they want for inputs of your choice, then write the code. Asking never lowers your score.",
+      "starterComment": "write your code here"
     },
     "probeableSpec": {
-      "sectionLabel": "Discover and improve the specification",
-      "describeFunction": "Describe What the Function Does",
-      "instructions": "Try inputs of your choice to discover what the function does, then explain it in plain language."
+      "sectionLabel": "Ask the Client, Then Write the Specification",
+      "describeFunction": "Write the Specification",
+      "instructions": "The client's request leaves things out. Ask what they want for inputs of your choice, then write the specification in plain language. Asking never lowers your score."
     },
     "debugFix": {
       "sectionLabel": "Fix the buggy code"
     },
     "probe": {
       "history": "History ({count})",
-      "historyAriaLabel": "View probe history ({count} unique entries)",
-      "probeHistory": "Probe History",
-      "probing": "Probing",
-      "alreadyProbed": "Already probed",
-      "probe": "Probe",
+      "historyAriaLabel": "View your questions ({count} different questions)",
+      "probeHistory": "Questions You Asked",
+      "probing": "Asking",
+      "alreadyProbed": "Already asked",
+      "probe": "Ask the client",
       "remainingShort": "{count} left",
-      "exhaustedHint": "No probes remaining.",
-      "exhaustedRefill": "No probes remaining. Submit {count} more times to unlock more probes.",
-      "exhaustedRefillOne": "No probes remaining. Submit 1 more time to unlock more probes.",
-      "noProbesYet": "No probes yet. Enter values and click Probe to discover function behavior.",
-      "tooltipDuplicate": "You already probed these inputs - result shown above",
-      "tooltipUnlimited": "Unlimited probes available",
-      "tooltipExhausted": "No probes remaining",
-      "tooltipDefault": "Query the oracle with these inputs",
-      "srDuplicate": "These inputs were already probed. Result: {result}",
-      "cachedResultAriaLabel": "Cached result: {result}",
+      "exhaustedRefill": "No questions left. Submit {count} more times to ask more.",
+      "exhaustedRefillOne": "No questions left. Submit 1 more time to ask more.",
+      "noProbesYet": "No questions yet. Enter values and ask the client what they want.",
+      "defaultFree": "This starting question is free.",
+      "tooltipDuplicate": "You already asked this - the answer is shown above",
+      "tooltipUnlimited": "Unlimited questions",
+      "tooltipExhausted": "No questions left",
+      "tooltipDefault": "Ask the client about these inputs",
+      "srDuplicate": "You already asked this. Answer: {result}",
+      "cachedResultAriaLabel": "Earlier answer: {result}",
       "argsAriaLabel": "Arguments for {name}",
-      "argsHelp": "Enter probes.",
+      "argsHelp": "Press Enter to ask.",
+      "srAvailable": "You can ask the client again.",
+      "askFailed": "The client could not be reached. Try again.",
+      "rule": {
+        "unlimited": "Unlimited questions",
+        "timed": "1 question; it comes back after {interval} | {count} questions; one comes back every {interval}",
+        "next": "{rule} (next in {time})",
+        "cooldown": "1 question; submitting gives {refill} back | {count} questions; submitting gives {refill} back",
+        "cooldownEvery": "1 question; every {attempts} submissions give {refill} back | {count} questions; every {attempts} submissions give {refill} back",
+        "seconds": "{count} s",
+        "minutes": "{count} min"
+      },
+      "reminder": {
+        "title": "Ask the client first?",
+        "message": "You have not asked the client anything since your last attempt. Submit anyway?",
+        "confirm": "Submit anyway"
+      },
       "lineError": {
         "unknownKeyword": "Unknown argument {name}",
         "duplicateArgument": "Argument {name} given twice",
@@ -198,13 +216,17 @@
       "invalidType": {
         "int": "Must be a whole number (e.g. 5)",
         "intRange": "Whole number is too large (at most 15 digits)",
+        "int32Range": "Must be between -2147483648 and 2147483647",
         "float": "Must be a number (e.g. 1.5)",
         "bool": "Must be true or false",
         "list": "Must be a list, e.g. [1, 2, 3]",
+        "array": "Must be an array, e.g. {example}",
+        "arrayItems": "Every item must be {kind}, e.g. {example}",
         "listItems": "Every item must be {kind}",
         "dict": "Must be a dict, e.g. {'{'}\"a\": 1{'}'}",
         "dictItems": "Keys must be {key} and values {value}",
-        "literal": "Not a valid Python value"
+        "literal": "Not a valid {language} value",
+        "singleQuotes": "Use double quotes for a {language} string, e.g. \"abc\""
       }
     },
     "refute": {
@@ -214,7 +236,9 @@
       "disproves": "✓ DISPROVES",
       "claimHolds": "claim holds",
       "submitCounterexample": "Submit {call} as counterexample",
-      "keepTrying": "Keep trying! Find an input that makes the claim false."
+      "keepTrying": "Keep trying! Find an input that makes the claim false.",
+      "testFailed": "The input could not be tested. Try again.",
+      "argAriaLabel": "Enter value for {name} (type: {type})"
     },
     "activity": {
       "unknownType": "Unknown activity type: {type}",
@@ -258,6 +282,8 @@
       "nextHintUnlocks": "Next hint unlocks after {count} attempts",
       "showOriginal": "Show Original",
       "clearAllHints": "Clear All Hints",
+      "applyFailed": "Hint not applied",
+      "applyFailedDetail": "This hint could not be shown in the code. Please try again.",
       "hintTypes": {
         "variable_fade": "Variable Fade",
         "subgoal_highlight": "Subgoal Highlighting",

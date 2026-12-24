@@ -84,10 +84,16 @@ class TestEnabledLanguages:
         data = LanguageService.get_language_metadata()
 
         assert [lang["key"] for lang in data["languages"]] == ["python", "java"]
-        for problem_type in ("debug_fix", "eipl", "prompt"):
+        for problem_type in (
+            "debug_fix",
+            "eipl",
+            "prompt",
+            "probeable_code",
+            "probeable_spec",
+            "refute",
+        ):
             assert data["problem_types"][problem_type] == ["python", "java"]
-        for problem_type in ("probeable_code", "probeable_spec", "refute", "mcq"):
-            assert data["problem_types"][problem_type] == ["python"]
+        assert data["problem_types"]["mcq"] == ["python"]
 
 
 class TestLanguageDefaults:

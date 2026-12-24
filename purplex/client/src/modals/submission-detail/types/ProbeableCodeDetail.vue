@@ -8,7 +8,7 @@
       <h4 class="section-label">
         {{ $t('admin.submissions.detail.functionSignature') }}
       </h4>
-      <code class="signature-box">{{ typeData.function_signature }}</code>
+      <code class="signature-box">{{ signatureForDisplay(typeData.function_signature, submission.programming_language) }}</code>
     </div>
 
     <!-- Submitted code -->
@@ -17,7 +17,8 @@
         {{ $t('admin.submissions.detail.submittedCode') }}
       </h4>
       <Editor
-        :value="submission.processed_code || submission.raw_input || '# No code available'"
+        :value="submission.processed_code || submission.raw_input || commentLine(submission.programming_language, 'No code available')"
+        :language="submission.programming_language ?? 'python'"
         :read-only="true"
         height="350px"
         width="100%"
@@ -28,11 +29,13 @@
 
 <script setup lang="ts">
 import Editor from '@/features/editor/Editor.vue';
+import { commentLine } from '../../../composables/useProgrammingLanguages';
+import { signatureForDisplay } from '../../../utils/signatureForm';
 import type { ProbeableTypeData } from '@/types';
 
 defineProps<{
   typeData: ProbeableTypeData;
-  submission: { raw_input?: string; processed_code?: string };
+  submission: { raw_input?: string; processed_code?: string; programming_language?: string | null };
 }>();
 </script>
 

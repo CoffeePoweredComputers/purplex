@@ -17,7 +17,8 @@ from rest_framework.response import Response
 class ErrorCode:
     """Machine-readable error codes sent in API responses.
 
-    Frontend maps these to i18n keys: `errors.api.{code}`
+    Frontend maps these to i18n keys: `errors.api.{code}`. A response may add
+    `error_params`, the values of the message's placeholders.
     """
 
     # --- Generic ---
@@ -48,6 +49,32 @@ class ErrorCode:
     NOT_PROBEABLE = "not_probeable"
     NOT_REFUTABLE = "not_refutable"
     INVALID_INPUT = "invalid_input"
+
+    # --- Probe and Refute inputs (error_params: name or names, type) ---
+    INPUT_NOT_FINITE = "input_not_finite"
+    MISSING_PARAMETERS = "missing_parameters"
+    UNKNOWN_PARAMETERS = "unknown_parameters"
+    WRONG_TYPE = "wrong_type"
+    INT_OUT_OF_RANGE = "int_out_of_range"
+    FLOAT_NOT_EXACT = "float_not_exact"
+    NUL_IN_STRING = "nul_in_string"
+    INVALID_CHARACTER = "invalid_character"
+
+    # --- Oracle calls (problems_app/oracle_errors.py) ---
+    NO_PROBES_LEFT = "no_probes_left"
+    RESULT_UNUSABLE = "result_unusable"
+    CLIENT_TIMEOUT = "client_timeout"
+    CLIENT_MEMORY = "client_memory"
+    CLIENT_BUSY = "client_busy"
+    CLIENT_UNAVAILABLE = "client_unavailable"
+    CLIENT_BROKEN = "client_broken"
+    CLIENT_ERROR = "client_error"
+    FUNCTION_TIMEOUT = "function_timeout"
+    FUNCTION_MEMORY = "function_memory"
+    FUNCTION_BUSY = "function_busy"
+    FUNCTION_UNAVAILABLE = "function_unavailable"
+    FUNCTION_BROKEN = "function_broken"
+    FUNCTION_ERROR = "function_error"
 
     # --- Problem sets ---
     PROBLEM_SET_NOT_FOUND = "problem_set_not_found"

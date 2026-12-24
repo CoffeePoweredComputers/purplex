@@ -17,6 +17,7 @@
         { "id": "purplex-debug-fix", "autoPoints": 10, "maxAutoPoints": 10 },
         { "id": "purplex-debug-fix-manual", "autoPoints": 10, "maxAutoPoints": 10 },
         { "id": "purplex-debug-fix-full", "autoPoints": 10, "maxAutoPoints": 10 },
+        { "id": "purplex-debug-fix-one-variant", "autoPoints": 10, "maxAutoPoints": 10 },
         { "id": "purplex-eipl", "autoPoints": 10, "maxAutoPoints": 10 }
       ]
     }

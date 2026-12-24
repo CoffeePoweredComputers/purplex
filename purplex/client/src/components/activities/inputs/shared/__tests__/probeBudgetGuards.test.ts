@@ -5,7 +5,7 @@ import axios from 'axios'
 import { useProbeState } from '../useProbeState'
 import ProbePanel from '../ProbePanel.vue'
 import type { ActivityProblem } from '../../../types'
-import { withSetup } from '@/test/setup'
+import { testI18n, withSetup } from '@/test/setup'
 
 vi.mock('axios')
 
@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe('useProbeState budget guards', () => {
   it('does not post a probe for inputs that were already probed', async () => {
-    vi.mocked(axios.get).mockResolvedValue({ data: { can_probe: true, mode: 'block', remaining: 3 } })
+    vi.mocked(axios.get).mockResolvedValue({ data: { can_probe: true, mode: 'cooldown', remaining: 3 } })
     vi.mocked(axios.post).mockResolvedValue({ data: { success: true, result: 10 } })
     const state = withSetup(() => useProbeState(problem))
     await flushPromises()
@@ -33,6 +33,27 @@ describe('useProbeState budget guards', () => {
     expect(state.isDuplicate.value).toBe(true)
     await state.executeProbe()
     expect(axios.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a refused question by its code, not the server text', async () => {
+    vi.mocked(axios.get).mockResolvedValue({ data: { can_probe: true, mode: 'explore', remaining: null } })
+    const state = withSetup(() => useProbeState(problem))
+    await flushPromises()
+    state.setArgsLine('5')
+
+    // The function failed: a 200 with a code
+    vi.mocked(axios.post).mockResolvedValueOnce({
+      data: { success: false, error: 'Server text', code: 'client_error', error_params: { detail: 'KeyError' } },
+    })
+    await state.executeProbe()
+    expect(state.probeError.value).toBe(testI18n.global.t('errors.api.client_error', { detail: 'KeyError' }))
+
+    // The request was refused
+    vi.mocked(axios.post).mockRejectedValueOnce({
+      response: { status: 429, data: { error: 'Server text', code: 'rate_limited' } },
+    })
+    await state.executeProbe()
+    expect(state.probeError.value).toBe(testI18n.global.t('errors.api.rate_limited'))
   })
 
   it('re-fetches probe status when a submission finishes', async () => {
@@ -65,6 +86,7 @@ function mountPanel(overrides: Record<string, unknown>) {
       probeStatusClass: 'status-available',
       probeCountDisplay: '2 left',
       probeStatusText: '',
+      probeRule: 'Unlimited questions',
       probeParams: [{ name: 'x', type: 'int' }],
       argsLine: '5',
       lineError: null,
@@ -96,7 +118,7 @@ describe('ProbePanel duplicate and exhausted states', () => {
 
   it('shows the duplicate state while probes remain', () => {
     const button = mountPanel({}).find('.probe-btn')
-    expect(button.text()).toContain('Already probed')
+    expect(button.text()).toContain('Already asked')
     expect(button.classes()).toContain('is-duplicate')
     expect(button.find('.probe-count-badge').exists()).toBe(false)
   })
@@ -108,7 +130,7 @@ describe('ProbePanel duplicate and exhausted states', () => {
       probeCountDisplay: '0 left',
     })
     const button = wrapper.find('.probe-btn')
-    expect(button.text()).not.toContain('Already probed')
+    expect(button.text()).not.toContain('Already asked')
     expect(button.classes()).not.toContain('is-duplicate')
     expect(button.attributes('disabled')).toBeDefined()
     const badge = button.find('.probe-count-badge')

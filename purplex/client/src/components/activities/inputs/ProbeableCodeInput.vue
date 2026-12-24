@@ -3,7 +3,7 @@
     <!-- Section Header -->
     <div class="section-header">
       <div class="section-label">
-        {{ sectionLabel }}
+        {{ $t('problems.probeableCode.sectionLabel') }}
       </div>
     </div>
 
@@ -18,10 +18,12 @@
       :probe-status-class="probeStatusClass"
       :probe-count-display="probeCountDisplay"
       :probe-status-text="probeStatusHint"
+      :probe-rule="probeRule"
       :probe-params="parameters"
       :args-line="argsLine"
       :line-error="lineError"
       :can-probe="canProbe"
+      :can-ask="canAsk"
       :is-executing="probing"
       :has-valid-inputs="hasValidInputs"
       :input-errors="inputErrors"
@@ -31,8 +33,10 @@
       :cached-result="cachedResult"
       :format-function-call="formatFunctionCall"
       :format-output="formatOutput"
+      :language="problem?.programming_language"
       @execute-probe="executeProbe"
       @update-args="setArgsLine"
+      @touch-args="markArgsTouched"
     />
 
     <!-- Divider between probe and editor -->
@@ -53,8 +57,7 @@
       <Editor
         ref="editorRef"
         v-model:value="inputValue"
-        lang="python"
-        mode="python"
+        :language="problem?.programming_language ?? 'python'"
         height="300px"
         width="100%"
         :show-gutter="true"
@@ -91,6 +94,17 @@
         <span class="visually-hidden">{{ $t('problems.submission.testingWait') }}</span>
       </div>
     </button>
+
+    <!-- Asks once, never refuses -->
+    <ConfirmDialog
+      :visible="reminderVisible"
+      :title="$t('problems.probe.reminder.title')"
+      :message="$t('problems.probe.reminder.message')"
+      :confirm-label="$t('problems.probe.reminder.confirm')"
+      confirm-variant="warning"
+      @confirm="acceptReminder"
+      @cancel="declineReminder"
+    />
   </div>
 </template>
 
@@ -99,14 +113,17 @@
  * ProbeableCodeInput - Input component for Probeable Code activities.
  *
  * Split view with:
- * - Probe panel: Query the oracle (reference solution) with inputs
- * - Code editor: Write implementation that matches the discovered behavior
+ * - Probe panel: Ask the client (the reference solution) questions
+ * - Code editor: Write the code the client wants
  */
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Editor from '@/features/editor/Editor.vue'
 import ProbePanel from './shared/ProbePanel.vue'
+import { starterCode } from './shared/starterCode'
+import { type ProbeReminderOutcome, useAskFirstReminder } from './shared/useAskFirstReminder'
 import { useProbeState } from './shared/useProbeState'
+import ConfirmDialog from '../../ui/ConfirmDialog.vue'
 import type { ActivityProblem } from '../types'
 
 interface Props {
@@ -127,7 +144,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
-  (e: 'submit'): void
+  (e: 'submit', probeReminder: ProbeReminderOutcome): void
 }>()
 
 const editorRef = ref<InstanceType<typeof Editor> | null>(null)
@@ -141,8 +158,11 @@ const {
   functionName,
   parameters,
   canProbe,
+  canAsk,
   probeCountDisplay,
+  probeRule,
   probeStatusHint,
+  reminderDue,
   probeStatusClass,
   hasValidInputs,
   inputErrors,
@@ -153,13 +173,10 @@ const {
   formatFunctionCall,
   formatOutput,
   setArgsLine,
+  markArgsTouched,
 } = useProbeState(() => props.problem, { isSubmitting: () => props.disabled })
 
 const { t } = useI18n()
-
-const sectionLabel = computed(() => {
-  return props.problem?.display_config?.section_label || t('problems.probeableCode.sectionLabel')
-})
 
 const placeholder = computed(() => props.problem?.input_config?.placeholder || '')
 
@@ -169,6 +186,20 @@ const inputValue = computed({
   set: (value: string) => emit('update:modelValue', value),
 })
 
+// Java and C start from the function with its declared types, which code in
+// those languages must match (Python starts empty). The rendered signature
+// needs the language metadata, so it may arrive after mount.
+const starter = computed(() => starterCode(props.problem, t))
+
+function insertStarter() {
+  if (!props.modelValue && starter.value) {
+    emit('update:modelValue', starter.value)
+  }
+}
+
+onMounted(insertStarter)
+watch([() => props.problem?.slug, starter], insertStarter)
+
 const isValid = computed(() => {
   const minLength = props.problem?.input_config?.min_length ?? 10
   const maxLength = props.problem?.input_config?.max_length ?? 10000
@@ -176,9 +207,14 @@ const isValid = computed(() => {
   return value.length >= minLength && value.length <= maxLength
 })
 
+const { reminderVisible, requestSubmit, acceptReminder, declineReminder, resetReminder } =
+  useAskFirstReminder(() => reminderDue.value, outcome => emit('submit', outcome))
+
+watch(() => props.problem?.slug, resetReminder)
+
 function handleSubmit() {
   if (!props.disabled) {
-    emit('submit')
+    requestSubmit()
   }
 }
 </script>
@@ -216,7 +252,7 @@ function handleSubmit() {
 /* Standard per-type instruction line (muted helper text) */
 .probe-instructions {
   margin: 0 var(--spacing-lg) var(--spacing-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   line-height: 1.5;
   text-align: left;

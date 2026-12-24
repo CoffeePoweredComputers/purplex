@@ -25,6 +25,7 @@ Multi-select grading is covered here too; the removed task never supported it.
 """
 
 import json
+from itertools import combinations
 from unittest.mock import patch
 
 import pytest
@@ -260,11 +261,49 @@ class TestMultiSelectGrading:
         )
 
         saved = _reload(submission)
+        assert saved.score == 50  # two right minus one wrong, of two
         assert saved.is_correct is False
         assert saved.passed_all_tests is False
         assert saved.completion_status == "partial"
         saved.full_clean()
         assert outcome.result_data["is_correct"] is False
+
+    @patch(PROGRESS)
+    def test_score_is_right_minus_wrong_and_100_only_when_passed(
+        self, _progress, user, problem_set
+    ):
+        """Every possible selection of 5 options, 3 of them correct."""
+        correct = {"a", "b", "c"}
+        problem = McqProblemFactory(
+            allow_multiple=True,
+            options=[
+                {"id": i, "text": f"Option {i}", "is_correct": i in correct}
+                for i in "abcde"
+            ],
+        )
+        for size in range(1, 6):
+            for chosen in combinations("abcde", size):
+                submission, _ = _submit(
+                    problem, user, problem_set, json.dumps(list(chosen))
+                )
+                right = len(correct & set(chosen))
+                net = max(0, right - (size - right))
+                assert submission.score == [0, 33, 66, 100][net], chosen
+                assert submission.passed_all_tests is (set(chosen) == correct)
+                assert (submission.score == 100) is submission.passed_all_tests
+
+    @patch(PROGRESS)
+    def test_ticking_every_option_earns_nothing_here(
+        self, _progress, multi_select, user, problem_set
+    ):
+        submission, _ = _submit(
+            multi_select, user, problem_set, json.dumps(["a", "b", "c", "d"])
+        )
+
+        saved = _reload(submission)
+        assert saved.score == 0
+        assert saved.is_correct is False
+        assert saved.completion_status == "incomplete"
 
     @patch(PROGRESS)
     def test_duplicate_ids_are_counted_once(

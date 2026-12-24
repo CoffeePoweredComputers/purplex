@@ -35,6 +35,7 @@ PROBE_STATUS_FIELDS = {
     "used",
     "can_probe",
     "message",
+    "reminder_due",
     "function_signature",
     "function_name",
     "parameters",
@@ -81,18 +82,6 @@ def probeable_problem(db):
 
 
 @pytest.fixture
-def hidden_signature_problem(db):
-    """A probeable code problem whose signature types are hidden from students."""
-    return ProbeableCodeProblemFactory(
-        function_signature="def add(a: int, b: int) -> int:",
-        function_name="add",
-        reference_solution="def add(a, b):\n    return a + b",
-        show_function_signature=False,
-        is_active=True,
-    )
-
-
-@pytest.fixture
 def refute_problem_fixture(db):
     """A refute problem for counterexample testing."""
     return RefuteProblemFactory(
@@ -102,10 +91,10 @@ def refute_problem_fixture(db):
 
 
 # ===========================================================================
-# TestHiddenSignaturePayload
+# TestSignaturePayload
 # ===========================================================================
-class TestHiddenSignaturePayload:
-    """GET /api/problem-sets/{slug}/ must not leak a hidden signature."""
+class TestSignaturePayload:
+    """GET /api/problem-sets/{slug}/ sends the signature."""
 
     def _problem_payload(self, client, problem):
         membership = ProblemSetMembershipFactory(problem=problem)
@@ -114,18 +103,7 @@ class TestHiddenSignaturePayload:
         (payload,) = resp.data["problems"]
         return payload
 
-    def test_hidden_signature_is_withheld(
-        self, authenticated_client, hidden_signature_problem
-    ):
-        payload = self._problem_payload(authenticated_client, hidden_signature_problem)
-        assert payload["function_signature"] is None
-        assert payload["probe_config"]["function_signature"] is None
-        assert payload["probe_config"]["parameters"] == [
-            {"name": "a", "type": ""},
-            {"name": "b", "type": ""},
-        ]
-
-    def test_visible_signature_is_sent(self, authenticated_client, probeable_problem):
+    def test_signature_is_sent(self, authenticated_client, probeable_problem):
         payload = self._problem_payload(authenticated_client, probeable_problem)
         signature = "def add(a: int, b: int) -> int:"
         assert payload["function_signature"] == signature
@@ -148,12 +126,6 @@ class TestReferenceSolutionPayload:
         payload = self._problem_payload(authenticated_client, probeable_problem)
         assert payload["reference_solution"] is None
 
-    def test_hidden_signature_oracle_is_withheld(
-        self, authenticated_client, hidden_signature_problem
-    ):
-        payload = self._problem_payload(authenticated_client, hidden_signature_problem)
-        assert payload["reference_solution"] is None
-
     def test_probeable_spec_without_segmentation_oracle_is_withheld(
         self, authenticated_client
     ):
@@ -164,16 +136,16 @@ class TestReferenceSolutionPayload:
         assert payload["feedback_config"]["show_segmentation"] is False
         assert payload["reference_solution"] is None
 
-    def test_probeable_spec_with_segmentation_keeps_code_for_mapping(
+    def test_probeable_spec_with_segmentation_oracle_is_withheld(
         self, authenticated_client
     ):
-        # Segment analysis maps the student's words onto the reference code.
+        # Segment analysis gets the code with the result of a passed submission.
         problem = ProbeableSpecProblemFactory(
             segmentation_config={"enabled": True}, is_active=True
         )
         payload = self._problem_payload(authenticated_client, problem)
         assert payload["feedback_config"]["show_segmentation"] is True
-        assert payload["reference_solution"] == "def discover(x):\n    return x ** 2"
+        assert payload["reference_solution"] is None
 
     def test_eipl_code_to_explain_is_sent(self, authenticated_client):
         problem = EiplProblemFactory(is_active=True)
@@ -320,22 +292,10 @@ class TestProbeOracle:
             format="json",
         )
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert set(resp.data.keys()) == PROBE_RESULT_FIELDS
-        assert resp.data["code"] == ErrorCode.INVALID_INPUT
+        assert set(resp.data.keys()) == PROBE_RESULT_FIELDS | {"error_params"}
+        assert resp.data["code"] == ErrorCode.WRONG_TYPE
+        assert resp.data["error_params"] == {"name": "a", "type": "int"}
         assert "must be an int" in resp.data["error"]
-
-    def test_probe_type_mismatch_hidden_400(
-        self, authenticated_client, hidden_signature_problem
-    ):
-        resp = authenticated_client.post(
-            probe_url(hidden_signature_problem.slug),
-            {"input": {"a": "2", "b": 3}},
-            format="json",
-        )
-        assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert resp.data["code"] == ErrorCode.INVALID_INPUT
-        assert resp.data["error"] == "That value is not valid for parameter 'a'"
-        assert "int" not in resp.data["error"]
 
     def test_probe_type_mismatch_not_recorded(
         self, authenticated_client, probeable_problem
@@ -357,7 +317,7 @@ class TestProbeOracle:
             format="json",
         )
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert resp.data["code"] == ErrorCode.INVALID_INPUT
+        assert resp.data["code"] == ErrorCode.WRONG_TYPE
         assert "must be an int" in resp.data["error"]
 
 
@@ -423,6 +383,7 @@ class TestRefuteTest:
             format="json",
         )
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert set(resp.data.keys()) == REFUTE_RESULT_FIELDS
-        assert resp.data["code"] == ErrorCode.INVALID_INPUT
+        assert set(resp.data.keys()) == REFUTE_RESULT_FIELDS | {"error_params"}
+        assert resp.data["code"] == ErrorCode.WRONG_TYPE
+        assert resp.data["error_params"] == {"name": "n", "type": "int"}
         assert "must be an int" in resp.data["error"]

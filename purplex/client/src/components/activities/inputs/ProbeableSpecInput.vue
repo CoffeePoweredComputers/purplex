@@ -3,7 +3,7 @@
     <!-- Section Header -->
     <div class="section-header">
       <div class="section-label">
-        {{ sectionLabel }}
+        {{ $t('problems.probeableSpec.sectionLabel') }}
       </div>
     </div>
 
@@ -18,10 +18,12 @@
       :probe-status-class="probeStatusClass"
       :probe-count-display="probeCountDisplay"
       :probe-status-text="probeStatusHint"
+      :probe-rule="probeRule"
       :probe-params="parameters"
       :args-line="argsLine"
       :line-error="lineError"
       :can-probe="canProbe"
+      :can-ask="canAsk"
       :is-executing="probing"
       :has-valid-inputs="hasValidInputs"
       :input-errors="inputErrors"
@@ -31,14 +33,16 @@
       :cached-result="cachedResult"
       :format-function-call="formatFunctionCall"
       :format-output="formatOutput"
+      :language="problem?.programming_language"
       @execute-probe="executeProbe"
       @update-args="setArgsLine"
+      @touch-args="markArgsTouched"
     />
 
     <!-- NL Description Input -->
     <div class="section-header description-section-header">
       <div class="section-label">
-        {{ describeFunctionLabel }}
+        {{ $t('problems.probeableSpec.describeFunction') }}
       </div>
     </div>
     <span
@@ -93,6 +97,17 @@
         <span class="visually-hidden">{{ $t('problems.submission.submittingWait') }}</span>
       </div>
     </button>
+
+    <!-- Asks once, never refuses -->
+    <ConfirmDialog
+      :visible="reminderVisible"
+      :title="$t('problems.probe.reminder.title')"
+      :message="$t('problems.probe.reminder.message')"
+      :confirm-label="$t('problems.probe.reminder.confirm')"
+      confirm-variant="warning"
+      @confirm="acceptReminder"
+      @cancel="declineReminder"
+    />
   </div>
 </template>
 
@@ -101,14 +116,15 @@
  * ProbeableSpecInput - Input component for Probeable Spec activities.
  *
  * Combines:
- * - Probe panel: Query the oracle (reference solution) with inputs
- * - NL textarea: Write description that gets converted to code by LLM
+ * - Probe panel: Ask the client (the reference solution) questions
+ * - NL textarea: Write the specification, which an LLM converts to code
  */
-import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { computed, ref, watch } from 'vue'
 import Editor from '@/features/editor/Editor.vue'
 import ProbePanel from './shared/ProbePanel.vue'
+import { type ProbeReminderOutcome, useAskFirstReminder } from './shared/useAskFirstReminder'
 import { useProbeState } from './shared/useProbeState'
+import ConfirmDialog from '../../ui/ConfirmDialog.vue'
 import type { ActivityProblem } from '../types'
 
 interface Props {
@@ -129,7 +145,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void
-  (e: 'submit'): void
+  (e: 'submit', probeReminder: ProbeReminderOutcome): void
 }>()
 
 const editorRef = ref<InstanceType<typeof Editor> | null>(null)
@@ -143,8 +159,11 @@ const {
   functionName,
   parameters,
   canProbe,
+  canAsk,
   probeCountDisplay,
+  probeRule,
   probeStatusHint,
+  reminderDue,
   probeStatusClass,
   hasValidInputs,
   inputErrors,
@@ -155,17 +174,8 @@ const {
   formatFunctionCall,
   formatOutput,
   setArgsLine,
+  markArgsTouched,
 } = useProbeState(() => props.problem, { isSubmitting: () => props.disabled })
-
-const { t } = useI18n()
-
-const sectionLabel = computed(() => {
-  return props.problem?.display_config?.section_label || t('problems.probeableSpec.sectionLabel')
-})
-
-const describeFunctionLabel = computed(() => {
-  return props.problem?.input_config?.label || t('problems.probeableSpec.describeFunction')
-})
 
 const placeholder = computed(() => props.problem?.input_config?.placeholder || '')
 
@@ -182,9 +192,14 @@ const isValid = computed(() => {
   return value.length >= minLength && value.length <= maxLength
 })
 
+const { reminderVisible, requestSubmit, acceptReminder, declineReminder, resetReminder } =
+  useAskFirstReminder(() => reminderDue.value, outcome => emit('submit', outcome))
+
+watch(() => props.problem?.slug, resetReminder)
+
 function handleSubmit() {
   if (!props.disabled) {
-    emit('submit')
+    requestSubmit()
   }
 }
 </script>
@@ -220,7 +235,7 @@ function handleSubmit() {
 /* Standard per-type instruction line (muted helper text) */
 .probe-instructions {
   margin: 0 var(--spacing-lg) var(--spacing-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   line-height: 1.5;
   text-align: left;

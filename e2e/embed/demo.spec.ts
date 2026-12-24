@@ -23,6 +23,7 @@
 
 import { test, expect, Frame, Page } from '@playwright/test';
 import { setAceEditorValue } from '../helpers/ace-editor';
+import { holdProbeHistory } from '../helpers/probe';
 import { codeFeedback } from '../helpers/selectors';
 import {
   APP_ORIGIN,
@@ -74,6 +75,15 @@ async function submitCode(frame: Frame, code: string): Promise<void> {
 async function typeExplanation(page: Page, frame: Frame, text: string): Promise<void> {
   await frame.locator('#promptEditor .ace_text-input').first().focus();
   await page.keyboard.type(text, { delay: 5 });
+}
+
+/** Probe with `args` and wait for the shown result (a first probe compiles). */
+async function probeWith(frame: Frame, args: string, result: string): Promise<void> {
+  const line = frame.locator('#probe-args');
+  await line.fill(args);
+  await expect(line).toHaveJSProperty('textContent', args);
+  await frame.locator('button.probe-btn').click();
+  await expect(frame.locator('.probe-panel .fn-result')).toHaveText(result, { timeout: 20_000 });
 }
 
 /** The score event is in 0..1 and the embed's message stream reached the host. */
@@ -208,6 +218,123 @@ test.describe('Demo embed on a foreign host', () => {
     await expect(frame.locator(codeFeedback.ladder)).toBeVisible();
     await expect(frame.locator(codeFeedback.pipFail)).toHaveCount(0);
   });
+
+  test('Probeable Spec: probe the oracle, then explain it', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.probeableSpec);
+    await startEmbed(frame);
+
+    await probeWith(frame, '4', '16');
+    await typeExplanation(page, frame, 'It multiplies the number by itself and returns the square.');
+    const submit = frame.locator('#submitButton');
+    await expect(submit).toBeEnabled();
+    await submit.click();
+
+    // The seeded problem has no tests: nothing to pass, so only that a graded
+    // result comes back.
+    await expectScoreInRange(page);
+    await expect(frame.locator('.embed-message')).toHaveCount(0);
+  });
+
+  test('Probeable Code: a timed refill counts down and comes back by itself', async ({ page }) => {
+    await page.clock.install();
+    const frame = await openHost(page, 'demo', EMBEDS.probeableRefill);
+    await startEmbed(frame);
+    const rule = frame.locator('.probe-panel .probe-rule');
+    const line = frame.locator('#probe-args');
+    await expect(rule).toHaveText('1 question; it comes back after 10 s');
+
+    await probeWith(frame, '1, 4', '5');
+    await expect(rule).toHaveText(/\(next in 0:(10|0\d)\)$/);
+    await expect(line).toHaveAttribute('contenteditable', 'false');
+
+    await page.clock.fastForward(10_000);
+    await expect(rule).toHaveText('1 question; it comes back after 10 s');
+    await expect(line).not.toHaveAttribute('contenteditable', 'false');
+  });
+
+  test('Probeable Code: a late default question stays out of a box in use (#330)', async ({
+    page,
+  }) => {
+    const release = await holdProbeHistory(page);
+    const frame = await openHost(page, 'demo', EMBEDS.probeableRefill);
+    await startEmbed(frame);
+    const line = frame.locator('#probe-args');
+    await line.click();
+
+    await release();
+    await page.keyboard.type('1, 4');
+    await expect(line).toHaveJSProperty('textContent', '1, 4');
+  });
+
+  test('Probeable Code: the ask-first reminder asks once, then submits', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.probeableReminder);
+    await startEmbed(frame);
+
+    await submitCode(frame, 'def add(a, b):\n    return a + b');
+    const dialog = frame.getByRole('alertdialog');
+    await expect(dialog).toContainText('You have not asked the client anything');
+    await dialog.getByRole('button', { name: 'Submit anyway' }).click();
+
+    await expect(dialog).toHaveCount(0);
+    expect(await expectScoreInRange(page)).toBe(1);
+  });
+
+  test('Probeable Code (Java): probe the oracle, then submit code', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.javaProbeable);
+    await startEmbed(frame);
+
+    await probeWith(frame, '"ab", 3', '"ababab"');
+    await submitCode(
+      frame,
+      [
+        'public static String repeatWord(String word, int times) {',
+        '    return word.repeat(Math.max(0, times));',
+        '}',
+      ].join('\n'),
+    );
+
+    expect(await expectScoreInRange(page)).toBe(1);
+    await expect(frame.locator(codeFeedback.pipPass)).toHaveCount(2);
+    await expect(frame.locator(codeFeedback.hiddenLine)).toHaveText('1 of 1 hidden test passed');
+    await expect(frame.locator(codeFeedback.pipFail)).toHaveCount(0);
+  });
+
+  for (const { language, embed, param, input, call, result } of [
+    {
+      language: 'Python',
+      embed: EMBEDS.refute,
+      param: 'x',
+      input: '-5',
+      call: 'f(x=-5)',
+      result: '-10',
+    },
+    {
+      language: 'C',
+      embed: EMBEDS.cRefute,
+      param: 'nums',
+      input: '{5, 2}',
+      call: 'lastOf({5, 2})',
+      result: '2',
+    },
+  ]) {
+    test(`Refute (${language}): try a counterexample, submit it, score 1`, async ({ page }) => {
+      const frame = await openHost(page, 'demo', embed);
+      await startEmbed(frame);
+
+      await frame.locator(`#param-${param}`).fill(input);
+      await frame.locator('.refute-input .test-btn').click();
+      const attempt = frame.locator('.refute-input .attempt-row');
+      await expect(attempt.locator('.attempt-call')).toHaveText(call, { timeout: 20_000 });
+      await expect(attempt.locator('.attempt-result')).toHaveText(result);
+      await expect(attempt.locator('.badge-success')).toBeVisible();
+
+      await frame.locator('.refute-input .submit-button').click();
+      expect(await expectScoreInRange(page)).toBe(1);
+      const feedback = frame.locator('.refute-feedback');
+      await expect(feedback.locator('.result-banner--success')).toBeVisible();
+      await expect(feedback.locator('.output-display code')).toHaveText(result);
+    });
+  }
 
   test('the per-visitor cap shows "Demo limit reached for today."', async ({ page }) => {
     const frame = await openHost(page, 'demo', EMBEDS.debugfix);

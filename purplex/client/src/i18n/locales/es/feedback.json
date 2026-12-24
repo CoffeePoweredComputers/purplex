@@ -62,7 +62,9 @@
       "gotInline": "obtenido",
       "expectedInline": "esperado",
       "lockedRow": "{count} pruebas más · se desbloquean cuando la prueba {n} pase",
-      "lockedRowOne": "1 prueba más · se desbloquea cuando la prueba {n} pase"
+      "lockedRowOne": "1 prueba más · se desbloquea cuando la prueba {n} pase",
+      "hiddenPassed": "{passed} de {total} pruebas ocultas aprobadas",
+      "hiddenPassedOne": "{passed} de 1 prueba oculta aprobada"
     },
     "attempts": {
       "label": "Entregas Anteriores:",
@@ -78,6 +80,7 @@
       "correct": "¡Correcto!",
       "partiallyCorrect": "Parcialmente Correcto",
       "incorrect": "Incorrecto",
+      "notYetCorrect": "Aún no es correcto",
       "score": "Puntuación: {score}%",
       "yourAnswer": "Tu Respuesta",
       "correctAnswer": "Respuesta Correcta",
@@ -90,8 +93,7 @@
       "generatedCode": "Código Generado",
       "submitToSeeResults": "Envía tu solución para ver los resultados de las pruebas",
       "debugTestCase": "Depurar caso de prueba: {call}",
-      "testResults": "Resultados de Pruebas",
-      "probeLoading": "Cargando..."
+      "testResults": "Resultados de Pruebas"
     },
     "refute": {
       "title": "Resultado del Contraejemplo",

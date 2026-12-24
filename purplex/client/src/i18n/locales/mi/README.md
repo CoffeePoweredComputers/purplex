@@ -9,11 +9,13 @@ the set that `src/i18n/__tests__/embedLocales.test.ts` traces from
 `src/embed-main.ts` (282 keys on 2026-12-19, plus the 12 strings of the
 PrairieLearn embed's consent and launch screens, added when that merged).
 Every other key falls back to English (vue-i18n `fallbackLocale`).
-`admin.json` is empty on purpose and `auth.json` holds only the four consent
-strings the PrairieLearn screen reuses; the files mirror `../es/` so the
-locale loads like any other.
+`admin.json` has one string, the note about the Refute claim predicate in Java
+and C problems, and `auth.json` holds only the four consent strings the
+PrairieLearn screen reuses; the files mirror `../es/` so the locale loads like
+any other.
 
 Placeholders (`{count}`), the escaped braces in `problems.probe.invalidType.dict`
+and `.array`,
 and code words (`true`, `false`, `dict`, `list`, `Python`, `Python Tutor`,
 `ESC`, `Escape`, `URL`, `AI`) are kept as in English. No string may contain the
 at-sign (vue-i18n linked-message syntax, issue #120).
@@ -30,7 +32,7 @@ whakautu, ngā hua, tika / hē, whakamātau, kōwhiri, tirohia, rapanga) and
 technical or platform terms stay in English inside te reo sentences: code,
 function, input, output, test, test case, bug, debug, debugger, argument,
 positional argument, error, submit, submission, hint, prompt, probe, oracle,
-claim, counterexample, score, grading, feedback, segment, abstraction,
+client, claim, counterexample, score, grading, feedback, segment, abstraction,
 specification, implementation, algorithm, logic, dialog, tab, menu, editor,
 terminal, server, draft, admin panel, demo, component. Hint-type and
 problem-type names stay in English.
@@ -47,7 +49,7 @@ ripa, tahua, hukihuki). Please fix grammar, naturalness and macrons instead.
 - `feedback.segmentModal.relationalFeedback` / `multiStructuralFeedback`: number
   placement in "ō segment e {count}".
 - Borrowed English verbs with te reo particles: "Submit i te Otinga",
-  "E submit ana", "Kua probe kē", "Debug i te test case".
+  "E submit ana", "Debug i te test case".
 - `feedback.correctness.status.ambiguousDesc` and `correctnessModal.summary*`:
   "pānui" (read) used for "interpret".
 - Words kept in te reo that a reviewer may prefer in English or vice versa:

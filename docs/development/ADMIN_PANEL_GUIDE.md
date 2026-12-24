@@ -118,12 +118,12 @@ const PROBLEM_EDITORS: ProblemEditorRegistry = {
   probeable_code: {
     editor: () => import('./ProbeableCodeProblemEditor.vue'),
     label: 'Probeable Problem (Code)',
-    description: 'Student discovers behavior via oracle, writes code',
+    description: 'Student asks the client questions, then writes the code',
   },
   probeable_spec: {
     editor: () => import('./ProbeableSpecProblemEditor.vue'),
     label: 'Probeable Problem (Explanation)',
-    description: 'Student probes oracle, writes NL explanation',
+    description: 'Student asks the client questions, then writes the specification',
   },
   refute: {
     editor: () => import('./RefuteProblemEditor.vue'),
@@ -507,8 +507,9 @@ interface DebugFixConfig {
 
 **Required Fields:**
 - `title`: Problem title
-- `reference_solution`: Hidden code to probe (the oracle)
-- `function_signature`: Function signature
+- `reference_solution`: Hidden code that answers the students' questions (the client)
+- `function_signature`: Function signature, always shown to students (the option to
+  hide its types was retired on 2026-12-23; see `docs/architecture/PROBLEM_TYPES.md`)
 
 Test cases are added in the Test Cases section; they are not required to save
 the problem but are needed to grade submissions.
@@ -516,34 +517,47 @@ the problem but are needed to grade submissions.
 **Config Structure:**
 ```typescript
 interface ProbeableCodeConfig {
-  probe_mode: 'block' | 'cooldown' | 'explore'  // default 'explore'
-  max_probes: number              // default 10; initial budget (ignored in 'explore')
+  probe_mode: 'explore' | 'timed' | 'cooldown'  // default 'explore'
+  max_probes: number              // default 10; ignored in 'explore'
+  refill_seconds: number          // default 60, 10 to 1800; one probe back per interval ('timed' only)
   cooldown_attempts: number       // default 3; submissions needed to refill ('cooldown' only)
   cooldown_refill: number         // default 5; probes granted per refill ('cooldown' only)
-  show_function_signature: boolean  // default true; show params/types to student
+  probe_first_reminder: boolean   // default false; one confirmation before submitting without a new question
+  default_probe: Record<string, unknown> | null  // the question the box starts with; null uses the first sample test case
 }
 ```
 
-**Probe Modes:**
-- `block`: `max_probes` probes total, then probing is disabled permanently
-- `cooldown`: `max_probes` probes; after `cooldown_attempts` submissions the student gets `cooldown_refill` more
-- `explore`: Unlimited probing (the model default)
+**Probe modes** (editor labels; full rules in `docs/architecture/PROBLEM_TYPES.md`):
+- Unlimited (`explore`): no limit; the default
+- Timed refill (`timed`): `max_probes` questions; one comes back every `refill_seconds`
+- Submit to refill (`cooldown`): `max_probes` questions; `cooldown_attempts` submissions give `cooldown_refill` back
+
+No setting stops a student from submitting or changes a score. The old `block`
+mode is saved as `explore`. The server checks the settings the chosen mode uses
+(`AdminProblemService.validate_probe_settings`).
+
+**Writing the statement:** the description is a client's request, left
+incomplete on purpose. The editor shows the guidance above the function
+configuration; the longer version is "Writing a client's request" in
+`docs/architecture/PROBLEM_TYPES.md`.
 
 ### Probeable Spec
 
 **Required Fields:**
 - `title`: Problem title
-- `reference_solution`: Hidden code to probe (the oracle)
-- `function_signature`: Function signature
+- `reference_solution`: Hidden code that answers the students' questions (the client)
+- `function_signature`: Function signature, always shown to students
 
 **Config Structure:**
 ```typescript
 interface ProbeableSpecConfig {
-  probe_mode: 'block' | 'cooldown' | 'explore'  // default 'explore'
-  max_probes: number              // default 10; initial budget (ignored in 'explore')
+  probe_mode: 'explore' | 'timed' | 'cooldown'  // default 'explore'
+  max_probes: number              // default 10; ignored in 'explore'
+  refill_seconds: number          // default 60, 10 to 1800; one probe back per interval ('timed' only)
   cooldown_attempts: number       // default 3; submissions needed to refill ('cooldown' only)
   cooldown_refill: number         // default 5; probes granted per refill ('cooldown' only)
-  show_function_signature: boolean  // default true; show params/types to student
+  probe_first_reminder: boolean   // default false; one confirmation before submitting without a new question
+  default_probe: Record<string, unknown> | null  // the question the box starts with; null uses the first sample test case
   segmentation_config?: SegmentationConfig
 }
 ```

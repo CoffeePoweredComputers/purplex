@@ -71,8 +71,8 @@ class TestReleaseSwitch:
         )
 
     def test_enabled_but_unsupported_type_still_rejected(self, java_enabled):
-        error = AdminProblemService.validate_programming_language("refute", "java")
-        assert error == "Java is not supported for 'refute' problems"
+        error = AdminProblemService.validate_programming_language("mcq", "java")
+        assert error == "Java is not supported for 'mcq' problems"
 
     def test_existing_problem_keeps_a_disabled_language(self):
         problem = DebugFixProblemFactory(java=True)
@@ -93,15 +93,15 @@ class TestReleaseSwitch:
 
 class TestProblemTypeChecked:
     def test_create_uses_the_requested_problem_type(self, java_enabled, monkeypatch):
-        # The EiPL serializer, asked to create a refute problem: Java must be
-        # supported by both, and refute does not support it.
+        # The EiPL serializer, asked to create an mcq problem: Java must be
+        # supported by both, and mcq does not support it.
         monkeypatch.setattr(
             type(get_handler("eipl")), "SUPPORTED_LANGUAGES", ("python", "java")
         )
         serializer = AdminProblemSerializer(
-            data={"problem_type": "refute", "programming_language": "java"}
+            data={"problem_type": "mcq", "programming_language": "java"}
         )
-        with pytest.raises(Exception, match="not supported for 'refute'"):
+        with pytest.raises(Exception, match="not supported for 'mcq'"):
             serializer.validate_programming_language("java")
 
     def test_create_uses_the_model_type(self, java_enabled):

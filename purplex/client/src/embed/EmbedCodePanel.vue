@@ -8,6 +8,7 @@
         :problem-slug="problem.slug"
         :current-attempts="attempts"
         :programming-language="language"
+        :active-hint-types="Object.keys(hintsByType)"
         @hint-used="onHintUsed"
         @hint-toggled="onHintToggled"
         @remove-all-hints="removeAllHints"
@@ -55,12 +56,14 @@
  * visitor's attempts on the problem, all of them made in this embed).
  */
 import { computed, ref, toRef } from 'vue'
+import { useI18n } from 'vue-i18n'
 import Editor from '@/features/editor/Editor.vue'
 import HintButton from '@/components/HintButton.vue'
 import SuggestedTraceOverlay from '@/components/hints/SuggestedTraceOverlay.vue'
 import PyTutorModal from '@/modals/PyTutorModal.vue'
 import type { ActivityProblem } from '@/components/activities/types'
 import { useEditorHints } from '@/composables/useEditorHints'
+import { useNotification } from '@/composables/useNotification'
 import { commentPrefixFor, supportsSuggestedTrace } from '@/composables/useProgrammingLanguages'
 import { log } from '@/utils/logger'
 
@@ -86,6 +89,9 @@ interface Overlay {
   props: Record<string, unknown>
 }
 
+const { t } = useI18n()
+const { notify } = useNotification()
+
 const editor = ref(null)
 const code = computed(() => props.problem.reference_solution || '')
 const language = computed(() => props.problem.programming_language ?? null)
@@ -95,6 +101,7 @@ const {
   modifiedCode,
   subgoalMarkers,
   hasActiveHints,
+  hintsByType,
   activeOverlays,
   applyHint,
   removeHint,
@@ -125,6 +132,9 @@ async function onHintToggled(event: HintToggle): Promise<void> {
     : await removeHint(event.hintType)
   if (!ok) {
     log.warn('Embed hint could not be toggled', { hintType: event.hintType })
+    if (event.isActive) {
+      notify.error(t('problems.hintButton.applyFailed'), t('problems.hintButton.applyFailedDetail'))
+    }
   }
 }
 

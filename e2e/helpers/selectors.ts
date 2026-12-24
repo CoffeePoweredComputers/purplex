@@ -35,11 +35,11 @@ export const probe = {
   closeParen: '.probe-panel .call-shell .fn-paren:last-of-type',
   /** Result slot ('?' until a result; .has-result / .is-cached) */
   result: '.probe-panel .fn-result',
-  /** Probe button ('Probe' | 'Probing' | 'Already probed', .is-duplicate) */
+  /** Probe button ('Ask the client' | 'Asking' | 'Already asked', .is-duplicate) */
   button: 'button.probe-btn',
   /** Remaining-probe badge (.status-explore | .status-available | .status-exhausted) */
   badge: 'span.probe-count-badge',
-  /** Status hint, rendered only when probes are exhausted */
+  /** Status hint, rendered only when a cooldown budget is exhausted */
   hint: '.probe-panel .probe-status-hint',
   /** Oracle / request error line */
   error: '.probe-panel .probe-error',
@@ -78,6 +78,8 @@ export const codeFeedback = {
   passingItem: '.test-ladder .ledger-row.pass',
   /** 'N more tests · unlock when test K passes' (only when locked > 0) */
   lockedRow: '.test-ladder .ledger-row.lock .row-body',
+  /** '3 of 5 hidden tests passed' (only when the problem has hidden tests) */
+  hiddenLine: '.feedback-container .hidden-tests-line',
   /** Attempts dropdown trigger (.attempt-text 'n/total', .attempt-score-badge) */
   attemptTrigger: '.attempt-dropdown-trigger',
   /** Attempts dropdown panel */

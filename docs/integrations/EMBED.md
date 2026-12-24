@@ -59,9 +59,10 @@ sections "Demo queue (embedded demo)", "Client IP" and "Framing".
    comes back over SSE (a demo stream closes after 600 s with a `timeout`
    event).
 
-All problem types the embed page knows are served (EiPL, Prompt, Debug-fix in
-Python/Java/C, Probeable Code, Probeable Spec, MCQ, Refute). Probes of
-Probeable problems run the oracle in the app container in a separate slot per
+All problem types the embed page knows are served (EiPL, Prompt, Debug-fix,
+Probeable Code, Probeable Spec and Refute in Python/Java/C, and MCQ). Probes of
+Probeable problems and Refute's counterexample tests are started by the app
+container and run in the main sandbox (not `dind-demo`), in a separate slot per
 gunicorn worker, with their own caps.
 
 ## Creating an embed
@@ -72,7 +73,7 @@ Django admin, `https://purplex.org/django-admin/embed/embed/` → **Add**:
 |---|---|
 | Mode | `Anonymous demo`, or `SPLICE` for a SPLICE consumer ([SPLICE.md](SPLICE.md)), or `PrairieLearn` (with a PrairieLearn integration, [PRAIRIELEARN.md](PRAIRIELEARN.md)); `LTI 1.3` is not implemented (its visitors are refused) |
 | Problem | the problem to show (raw id field) |
-| Problem set | a set that **contains** that problem. Required for a demo: every submission row needs a problem set. Use a dedicated set linked to no course (for example "Demo embeds"), so demo rows never sit in a course's problem set |
+| Problem set | a set that **contains** that problem. Required for a demo: every submission row needs a problem set. Use a dedicated set linked to no course (for example "Demo embeds"), so demo rows never sit in a course's problem set. Its `reveal_mcq_answers` setting (default on) decides whether an MCQ embed shows the correct answer after a submission |
 | Active | on |
 | Label | where it is used (notes) |
 
@@ -221,8 +222,8 @@ fresh `message_id`.
 | `subject` | When | Other fields |
 |---|---|---|
 | `SPLICE.getState` | once at load (before Start); never waited on | — |
-| `lti.frameResize` | once, at load (before Start); never again | `height` (px): `?height=` or 560 |
-| `SPLICE.sendEvent` | `loaded`, `submitted`, `graded` | `name`, `data` (`{problem_type}` for loaded/submitted, `{score}` (0..100) for graded) |
+| `lti.frameResize` | once, at load (before Start); never again (a PrairieLearn embed may ask for more when its problem does not fit) | `height` (px): `?height=` or 560 |
+| `SPLICE.sendEvent` | `loaded`, `submitted`, `graded` | `name`, `data` (`{problem_type}` for loaded/submitted, plus `submission_id` in loaded when a PrairieLearn embed shows an earlier submission again, `{score}` (0..100) for graded) |
 | `SPLICE.reportScoreAndState` | after every graded submission | `score` (0..1), `state` = `{v: 1, problem, problem_type, is_correct, completion_status, answer}` ([SPLICE.md, State round-trip](SPLICE.md#state-round-trip)) |
 
 The page accepts exactly one incoming message: a `SPLICE.getState.response`
@@ -269,6 +270,8 @@ A cap that is hit answers 429 with `code: "demo_limit_reached"` and a `limit`
 field (`ip_sessions`, `sessions`, `visitor_submissions`, `ip_submissions`,
 `daily_submissions`, `visitor_probes`, `ip_probes`, `daily_probes`); the page
 shows "Demo limit reached for today." A refused request counts against no cap.
+For questions to the client this message replaces the problem's own rule line
+("Unlimited questions", ...), and the ask-first reminder is not shown.
 
 ## Switching on in production
 

@@ -347,7 +347,7 @@ export default defineComponent({
     align-items: center;
     justify-content: center;
     padding: var(--spacing-xl);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
 }
 
 .error-message {
@@ -378,7 +378,7 @@ export default defineComponent({
     justify-content: space-between;
     align-items: center;
     font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
 }
 
 .footer-left {
@@ -394,21 +394,21 @@ export default defineComponent({
 }
 
 .copyright {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
 }
 
 .footer-link {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     text-decoration: none;
     transition: color 0.2s;
 }
 
 .footer-link:hover {
-    color: var(--color-text-secondary);
+    color: var(--color-accent);
 }
 
 .sponsor {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     margin-right: 8px;
 }
 

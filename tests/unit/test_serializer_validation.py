@@ -865,7 +865,6 @@ class TestAdminProbeableSpecProblemSerializerValidation:
             "reference_solution": "def mystery(x):\n    return x * 2",
             "function_signature": "def mystery(x: int) -> int",
             "function_name": "mystery",
-            "show_function_signature": False,
             "probe_mode": "cooldown",
             "max_probes": 15,
             "cooldown_attempts": 5,
@@ -929,7 +928,7 @@ class TestAdminProbeableSpecProblemSerializerValidation:
         assert not serializer.is_valid()
         assert "function_signature" in serializer.errors
 
-    @pytest.mark.parametrize("probe_mode", ["block", "cooldown", "explore"])
+    @pytest.mark.parametrize("probe_mode", ["timed", "cooldown", "explore"])
     def test_probeable_spec_valid_probe_modes(self, probe_mode):
         """ProbeableSpec should accept all valid probe modes."""
         data = {
@@ -968,7 +967,6 @@ class TestAdminProbeableSpecProblemSerializerValidation:
             "max_probes": 15,
             "cooldown_attempts": 5,
             "cooldown_refill": 3,
-            "show_function_signature": False,
             "difficulty": "advanced",
         }
         serializer = AdminProbeableSpecProblemSerializer(data=data)

@@ -90,8 +90,8 @@ Problem (PolymorphicModel base)
     ├── EiplProblem (concrete) - Explain in Plain Language
     ├── PromptProblem (concrete) - Image-based EiPL variant
     ├── DebugFixProblem (concrete) - Fix buggy code to pass tests
-    ├── ProbeableCodeProblem (concrete) - Discover behavior via oracle, write code
-    └── ProbeableSpecProblem (concrete) - Discover behavior via oracle, write NL explanation
+    ├── ProbeableCodeProblem (concrete) - Ask the client questions, write code
+    └── ProbeableSpecProblem (concrete) - Ask the client questions, write a specification
 ```
 
 ### Package Structure
@@ -122,8 +122,8 @@ purplex/problems_app/models/
 | **EiplProblem** | (inherits all SpecProblem fields) |
 | **PromptProblem** | image_url, image_alt_text |
 | **DebugFixProblem** | buggy_code, bug_hints |
-| **ProbeableCodeProblem** | show_function_signature, probe_mode, max_probes, cooldown_attempts, cooldown_refill |
-| **ProbeableSpecProblem** | show_function_signature, probe_mode, max_probes, cooldown_attempts, cooldown_refill |
+| **ProbeableCodeProblem** | probe_mode, max_probes, refill_seconds, cooldown_attempts, cooldown_refill, probe_first_reminder, default_probe |
+| **ProbeableSpecProblem** | probe_mode, max_probes, refill_seconds, cooldown_attempts, cooldown_refill, probe_first_reminder, default_probe |
 
 ### Polymorphic Query Behavior
 

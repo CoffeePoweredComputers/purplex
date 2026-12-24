@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 # Gevent imports for greenlet-aware timeouts (prevents deadlocks with gevent workers)
@@ -37,6 +38,7 @@ from ..languages import (
     SandboxJob,
     get_language,
 )
+from ..languages.base import ORACLE_RESULT_TOO_LARGE
 from . import test_grading
 
 logger = logging.getLogger(__name__)
@@ -439,7 +441,9 @@ _purplex_run_tests(__ALL_INPUTS__)
 #   or crashed), the driver reports the records it received, and the tests
 #   without one get the reason; after a timeout, the first test without a
 #   record is the one that ran out of time and the rest are reported as not
-#   run. Such a line claims only an actual value too.
+#   run. Such a line claims only an actual value too. A reason that quotes
+#   the program's output carries "stopped": true, because that output may
+#   come from another test (test_grading.RUN_STOPPED_ERROR_TYPE).
 # - "per_test": one process per test, started with the test index as its
 #   last argument. It writes that test's record ({"value": ...} or
 #   {"error": str}) to file descriptor 3. A crash, a timeout or a missing
@@ -456,9 +460,37 @@ _purplex_run_tests(__ALL_INPUTS__)
 # hard): a memory bomb makes its own allocations fail instead of pushing the
 # container to its memory limit, where the kernel may kill the driver. Java
 # sets none; the JVM reserves far more address space than it uses.
+#
+# Oracle calls (languages.RunMode.CALL) use the same driver for one ungraded
+# call of an instructor's reference solution:
+# - The arguments are in the manifest ("input") and are fed to the program's
+#   standard input. They are data for the program, never source or a command.
+# - The program writes its record to file descriptor 3, as in "per_test", and
+#   a record may also carry "error_type".
+# - After a successful compile, and before the program starts, the driver
+#   prints ARCHIVE_MARKER + the compiled files (base64 of a gzipped tar) as
+#   the first line of the output. Larger ones than MAX_ARCHIVE_CHARS are not
+#   printed; such a program is compiled again on every call.
+# - The sources (the reference solution is the answer to the problem) are gone
+#   before the program starts: the driver deletes the files and replaces
+#   itself, because /proc shows a process's arguments to its children.
+# - With "use_archive" in the manifest, such an archive is the last argument
+#   and is unpacked instead of writing sources and compiling. One that cannot
+#   be used gives ARCHIVE_FAULT_MARKER as the first line, and nothing runs.
 COMPILE_ERROR_MARKER = "__PURPLEX_COMPILE_ERROR__:"
 RECORD_MARKER = "__PURPLEX_TEST_RECORD__:"
 SANDBOX_FAULT_MARKER = "__PURPLEX_SANDBOX_FAULT__:"
+ARCHIVE_MARKER = "__PURPLEX_ARCHIVE__:"
+ARCHIVE_FAULT_MARKER = "__PURPLEX_ARCHIVE_FAULT__:"
+
+# Limits on an archive of compiled files: its text (it travels as one argv
+# string), its unpacked size and its number of files.
+MAX_ARCHIVE_CHARS = 120 * 1024
+MAX_ARCHIVE_BYTES = 4 * 1024 * 1024
+MAX_ARCHIVE_FILES = 64
+
+# Linux caps one argv string at 128 KiB, its terminating NUL included.
+MAX_ARG_BYTES = 128 * 1024 - 1
 
 # Compiler output shown to the student is cut to this many lines / characters.
 MAX_COMPILE_ERROR_LINES = 40
@@ -473,6 +505,12 @@ SANDBOX_DRIVER_SCRIPT = (
     f"MAX_ERROR_CHARS = {MAX_ERROR_CHARS}\n"
     f"MAX_COMPILE_ERROR_LINES = {MAX_COMPILE_ERROR_LINES}\n"
     f"MAX_COMPILE_ERROR_CHARS = {MAX_COMPILE_ERROR_CHARS}\n"
+    f"ARCHIVE_MARKER = {ARCHIVE_MARKER!r}\n"
+    f"ARCHIVE_FAULT_MARKER = {ARCHIVE_FAULT_MARKER!r}\n"
+    f"MAX_ARCHIVE_CHARS = {MAX_ARCHIVE_CHARS}\n"
+    f"MAX_ARCHIVE_BYTES = {MAX_ARCHIVE_BYTES}\n"
+    f"MAX_ARCHIVE_FILES = {MAX_ARCHIVE_FILES}\n"
+    f"ORACLE_RESULT_TOO_LARGE = {ORACLE_RESULT_TOO_LARGE!r}\n"
     + r"""
 import fcntl
 import json
@@ -617,8 +655,19 @@ def limiter(address_space):
     return apply
 
 
+def input_file(text):
+    # A file in memory: the program can read it at any pace, or not at all.
+    # Moved to fd 10 and up: run() puts the record pipe on fd 3.
+    low = os.memfd_create('input')
+    f = open(fcntl.fcntl(low, fcntl.F_DUPFD_CLOEXEC, 10), 'w+b')
+    os.close(low)
+    f.write(text.encode('ascii'))
+    f.seek(0)
+    return f
+
+
 def run(argv, deadline, with_record_fd=False, address_space=None,
-        record_count=0):
+        record_count=0, stdin=subprocess.DEVNULL):
     # Run argv until it exits or the deadline passes, then kill its group.
     record_read = None
     pass_fds = ()
@@ -636,7 +685,7 @@ def run(argv, deadline, with_record_fd=False, address_space=None,
     try:
         process = subprocess.Popen(
             argv,
-            stdin=subprocess.DEVNULL,
+            stdin=stdin,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             start_new_session=True,
@@ -731,8 +780,9 @@ def last_line(text):
     return lines[-1] if lines else ''
 
 
-def describe(finished, run_timeout):
-    # Why a test has no record, in words a student can act on.
+def describe(finished, run_timeout, quote=True):
+    # Why a test has no record, in words a student can act on. 'quote' adds
+    # the last line the program printed.
     if finished.spawn_error is not None:
         message = 'Could not start the program: ' + finished.spawn_error
     elif finished.timed_out:
@@ -749,7 +799,7 @@ def describe(finished, run_timeout):
         else:
             message = 'Finished without reporting a result'
         detail = last_line(clean_text(bytes(finished.output.tail)))
-        if detail:
+        if quote and detail:
             message += ': ' + detail
     return message[:MAX_ERROR_CHARS]
 
@@ -796,10 +846,14 @@ def run_single(manifest, count, deadline, run_timeout):
     # No result line: keep the records of the tests that finished.
     records = []
     message = describe(finished, run_timeout)
+    # What the program printed last may come from any of the tests.
+    quotes_output = message != describe(finished, run_timeout, quote=False)
     for index in range(count):
         record = finished.output.records.get(index)
         if record is None:
             record = {'error': message}
+            if quotes_output:
+                record['stopped'] = True
             if finished.timed_out:
                 message = NOT_RUN_MESSAGE
         records.append(dict(record, index=index))
@@ -826,6 +880,104 @@ def run_per_test(manifest, count, deadline, run_timeout):
         record['index'] = index
         records.append(record)
     return records
+
+
+def failure_type(finished):
+    # The error_type of a call that ended without a record.
+    if finished.spawn_error is not None:
+        return 'SandboxError'
+    if finished.timed_out:
+        return 'Timeout'
+    if finished.status < 0:
+        try:
+            return signal.Signals(-finished.status).name
+        except ValueError:
+            return 'signal ' + str(-finished.status)
+    return 'SystemExit'
+
+
+def run_call(manifest, deadline, run_timeout):
+    with input_file(manifest['input']) as stdin:
+        finished = run(
+            manifest['run'], deadline, with_record_fd=True,
+            address_space=manifest.get('address_space_limit'), stdin=stdin,
+        )
+    decoded = decode_json(finished.record)
+    record = check_record(decoded)
+    if finished.record_overflow:
+        record = None
+    elif record is None:
+        record = {'error': describe(finished, run_timeout),
+                  'error_type': failure_type(finished)}
+    elif 'error' in record and isinstance(decoded.get('error_type'), str):
+        record['error_type'] = decoded['error_type'][:MAX_ERROR_CHARS]
+    line = json.dumps([dict(record or {}, index=0)], separators=(',', ':'))
+    if record is None or len(line) > MAX_RESULT_BYTES:
+        line = json.dumps([{'index': 0, 'error': ORACLE_RESULT_TOO_LARGE,
+                            'error_type': 'SerializationError'}])
+    emit(RESULT_MARKER + line)
+
+
+def valid_name(name):
+    # One path component, made of characters compilers put in file names.
+    return (0 < len(name) <= 255 and name not in ('.', '..')
+            and all(c.isascii() and (c.isalnum() or c in '._$-') for c in name))
+
+
+def pack_archive(sources):
+    # The files the compiler wrote, or None when they do not fit the limits.
+    import base64
+    import io
+    import stat
+    import tarfile
+    names = sorted(set(os.listdir('.')) - set(sources))
+    sizes = []
+    for name in names:
+        info = os.lstat(name)
+        if not valid_name(name) or not stat.S_ISREG(info.st_mode):
+            return None
+        sizes.append(info.st_size)
+    if not names or len(names) > MAX_ARCHIVE_FILES or sum(sizes) > MAX_ARCHIVE_BYTES // 2:
+        return None
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode='w:gz', format=tarfile.USTAR_FORMAT) as tar:
+        for name, size in zip(names, sizes):
+            member = tarfile.TarInfo(name)
+            member.size = size
+            member.mode = 0o700 if os.access(name, os.X_OK) else 0o600
+            with open(name, 'rb') as f:
+                tar.addfile(member, f)
+    text = base64.b64encode(data.getvalue()).decode('ascii')
+    return text if len(text) <= MAX_ARCHIVE_CHARS else None
+
+
+def unpack_archive(text):
+    # Writes the archive's files into the working directory. Raises on
+    # anything but a few plain files of bounded size with plain names.
+    import base64
+    import io
+    import tarfile
+    import zlib
+    inflater = zlib.decompressobj(31)  # 31: gzip
+    data = inflater.decompress(base64.b64decode(text, validate=True),
+                               MAX_ARCHIVE_BYTES)
+    if not inflater.eof:
+        raise ValueError('incomplete, or too large')
+    count = 0
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r:') as tar:
+        for member in tar:
+            count += 1
+            if (count > MAX_ARCHIVE_FILES or member.type != tarfile.REGTYPE
+                    or member.issparse() or not valid_name(member.name)
+                    or not 0 <= member.size <= len(data)):
+                raise ValueError('not allowed: ' + repr(member.name))
+            # O_EXCL: never through a link and never over another file.
+            fd = os.open(member.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                         0o700 if member.mode & 0o100 else 0o600)
+            with open(fd, 'wb') as f:
+                f.write(tar.extractfile(member).read())
+    if count == 0:
+        raise ValueError('empty')
 
 
 def emit(line):
@@ -866,9 +1018,8 @@ def write_source(name, source):
         f.write(source)
 
 
-def main():
-    manifest = json.loads(sys.argv[1])
-    count = int(manifest['test_count'])
+def prepare(manifest):
+    # Writes the sources and compiles them. False: reported, nothing to run.
     try:
         write_source(manifest['student_file'], sys.argv[2])
         write_source(manifest['harness_file'], sys.argv[3])
@@ -878,7 +1029,7 @@ def main():
         emit(SANDBOX_FAULT_MARKER + json.dumps(
             'could not write sources: ' + type(error).__name__
         ))
-        return
+        return False
 
     compile_argv = manifest.get('compile')
     if compile_argv:
@@ -888,13 +1039,13 @@ def main():
             emit_compile_error(
                 'Could not start the compiler: ' + finished.spawn_error
             )
-            return
+            return False
         if finished.timed_out:
             emit_compile_error(
                 'Compilation timed out after ' + seconds(compile_timeout)
                 + ' seconds'
             )
-            return
+            return False
         if finished.status != 0:
             text = clean_text(bytes(finished.output.head))
             emit_compile_error(
@@ -902,7 +1053,41 @@ def main():
                 else 'Compilation failed (exit status '
                 + str(finished.status) + ')'
             )
+            return False
+    return True
+
+
+def forget_sources(manifest):
+    # Start this script again, without the sources it was given.
+    for name in (manifest['student_file'], manifest['harness_file']):
+        os.unlink(name)
+    sys.stdout.flush()
+    before = len(sys.orig_argv) - len(sys.argv) + 1
+    os.execv(sys.executable, [
+        *sys.orig_argv[:before],
+        json.dumps(dict(manifest, is_compiled=True)), '', '',
+    ])
+
+
+def main():
+    manifest = json.loads(sys.argv[1])
+    count = int(manifest['test_count'])
+    if manifest.get('is_compiled'):
+        pass
+    elif manifest.get('use_archive'):
+        try:
+            unpack_archive(sys.argv[4])
+        except Exception as error:
+            emit(ARCHIVE_FAULT_MARKER + json.dumps(type(error).__name__))
             return
+    elif not prepare(manifest):
+        return
+    elif manifest['mode'] == 'call':
+        # Before the program starts, so nothing it does can change them.
+        archive = pack_archive((manifest['student_file'], manifest['harness_file']))
+        if archive is not None:
+            emit(ARCHIVE_MARKER + archive)
+        forget_sources(manifest)
 
     run_timeout = manifest['run_timeout']
     deadline = time.monotonic() + run_timeout
@@ -910,6 +1095,9 @@ def main():
         records = run_single(manifest, count, deadline, run_timeout)
     elif manifest['mode'] == 'per_test':
         records = run_per_test(manifest, count, deadline, run_timeout)
+    elif manifest['mode'] == 'call':
+        run_call(manifest, deadline, run_timeout)
+        return
     else:
         raise SystemExit('unknown run mode: ' + repr(manifest['mode']))
     emit_results(records)
@@ -923,6 +1111,79 @@ main()
 # the driver's own start-up, writing the sources and killing what ran.
 COMPILED_JOB_MARGIN_SECONDS = 2
 
+# Runs a Python script (the oracle's child script) as a child process with its
+# request on standard input, as oracle_sandbox._execute_child does on the host:
+# a fresh interpreter, an empty environment, its own process group, a
+# wall-clock limit that kills the group. Its first line of output is
+#     CHILD_EXIT_MARKER + "<exit code> <timed out: 0 or 1> <stderr, in hex>"
+# and the child's standard output follows, so the host reads the outcome with
+# the same code for both transports. The child is not PID 1 even in a one-off
+# container: PID 1 would ignore the signal of the CPU limit.
+#     python -I -S -c CHILD_LAUNCHER_SCRIPT <timeout> <request> <script> <args...>
+# It starts for every probe under the container's CPU quota, where importing
+# subprocess, signal and json costs about 0.1 s; hence only built-in modules.
+CHILD_EXIT_MARKER = "__PURPLEX_CHILD_EXIT__:"
+CHILD_LAUNCHER_SCRIPT = (
+    f"CHILD_EXIT_MARKER = {CHILD_EXIT_MARKER!r}"
+    + """
+import os
+import sys
+import time
+
+SIGKILL = 9
+POLL_SECONDS = 0.002
+
+timeout = float(sys.argv[1])
+# In memory, so neither side can block on a full pipe.
+streams = [open(os.memfd_create(name), 'w+b') for name in ('in', 'out', 'err')]
+streams[0].write(sys.argv[2].encode('ascii'))
+streams[0].seek(0)
+
+deadline = time.monotonic() + timeout
+pid = os.fork()
+if pid == 0:
+    os.setsid()
+    for target, stream in enumerate(streams):
+        os.dup2(stream.fileno(), target)
+    os.execve(sys.executable,
+              [sys.executable, '-I', '-S', '-c', *sys.argv[3:]], {})
+
+timed_out = False
+while True:
+    ended, status = os.waitpid(pid, os.WNOHANG)
+    if ended:
+        break
+    if time.monotonic() >= deadline:
+        timed_out = True
+        try:
+            os.killpg(pid, SIGKILL)
+        except OSError:
+            os.kill(pid, SIGKILL)
+        ended, status = os.waitpid(pid, 0)
+        break
+    time.sleep(POLL_SECONDS)
+
+out, err = streams[1:]
+out.seek(0)
+err.seek(0, os.SEEK_END)
+err.seek(max(0, err.tell() - 500))
+head = '%s%d %d %s\\n' % (CHILD_EXIT_MARKER, os.waitstatus_to_exitcode(status),
+                          timed_out, err.read().hex())
+sys.stdout.buffer.write(head.encode('ascii') + out.read())
+"""
+)
+
+# Time the host allows a Python child on top of its own wall-clock limit.
+CHILD_MARGIN_SECONDS = 2
+
+# Largest output kept from a graded run, and from an oracle call, whose first
+# line (an archive, or the child's exit) comes on top of a full-size result.
+MAX_OUTPUT_SIZE = 1024 * 1024
+MAX_CALL_OUTPUT_SIZE = MAX_RESULT_BYTES + MAX_ARCHIVE_CHARS + 16 * 1024
+
+# How an execution result words running into the host's time limit.
+HOST_TIMEOUT_ERROR = "Code execution timed out after"
+
 # Largest Java/C source accepted for a run.
 MAX_COMPILED_SOURCE_BYTES = 64 * 1024
 
@@ -930,7 +1191,9 @@ MAX_COMPILED_SOURCE_BYTES = 64 * 1024
 PYTHON_RUNNER_KEY = "python"
 
 
-def parse_result_records(output: str, test_count: int) -> dict[int, dict] | None:
+def parse_result_records(
+    output: str, test_count: int, *, with_error_type: bool = False
+) -> dict[int, dict] | None:
     """Read the runner's result line from sandbox output.
 
     Everything in ``output`` is untrusted. Only the last line that starts with
@@ -941,10 +1204,12 @@ def parse_result_records(output: str, test_count: int) -> dict[int, dict] | None
     expected outputs the container never sees. Each usable record names a test index in
     range and carries either a ``value`` or a string ``error``; other keys are
     ignored, malformed records are skipped, and the last record for an index
-    wins.
+    wins. ``with_error_type`` (oracle calls) also keeps the string
+    ``error_type`` of an error record.
 
     Returns:
-        ``{index: {"value": ...} | {"error": str}}``, or None when the output
+        ``{index: {"value": ...} | {"error": str}}`` (an error the driver
+        marked also has ``"stopped": True``), or None when the output
         does not end with a well-formed result line.
     """
     result_lines = [
@@ -970,6 +1235,11 @@ def parse_result_records(output: str, test_count: int) -> dict[int, dict] | None
         error = record.get("error")
         if isinstance(error, str):
             records[index] = {"error": error[:MAX_ERROR_CHARS]}
+            if record.get("stopped") is True:
+                records[index]["stopped"] = True
+            error_type = record.get("error_type")
+            if with_error_type and isinstance(error_type, str):
+                records[index]["error_type"] = error_type
         elif error is None and "value" in record:
             records[index] = {"value": record["value"]}
     return records
@@ -1004,23 +1274,95 @@ def parse_compile_error(output: str) -> str | None:
     return "\n".join(kept)[: MAX_COMPILE_ERROR_CHARS + 32].strip() or None
 
 
-def has_sandbox_fault(output: str) -> bool:
-    """True if the driver reported that it could not write the sources.
+def _first_line(output: str) -> str:
+    """The first non-blank line of sandbox output.
 
-    Only the first non-blank line counts: the driver prints it before any
-    code of the run was compiled or started, so nothing the run prints can
-    stand in for it.
+    What the driver prints there, it prints before any code of the run was
+    started, so nothing the run prints can stand in for it.
     """
     for line in output.splitlines():
         if line.strip():
-            return line.startswith(SANDBOX_FAULT_MARKER)
-    return False
+            return line
+    return ""
+
+
+def has_sandbox_fault(output: str) -> bool:
+    """True if the driver reported that it could not write the sources.
+
+    Only the first non-blank line counts (see ``_first_line``).
+    """
+    return _first_line(output).startswith(SANDBOX_FAULT_MARKER)
+
+
+_ARCHIVE_RE = re.compile(r"[A-Za-z0-9+/]+={0,2}")
+
+
+def is_archive(text: str) -> bool:
+    """True if ``text`` has the form and size of an archive of compiled files."""
+    return len(text) <= MAX_ARCHIVE_CHARS and _ARCHIVE_RE.fullmatch(text) is not None
+
+
+def parse_archive(output: str) -> str | None:
+    """The compiled files the driver printed, or None.
+
+    Only the first non-blank line counts (see ``_first_line``).
+    """
+    line = _first_line(output)
+    if not line.startswith(ARCHIVE_MARKER):
+        return None
+    archive = line[len(ARCHIVE_MARKER) :]
+    return archive if is_archive(archive) else None
+
+
+class ArgumentTooLargeError(ValueError):
+    """A run's code or input does not fit in one argument of its command."""
+
+
+@dataclass(frozen=True)
+class CallResult:
+    """What came of one oracle call in the sandbox (``run_call``).
+
+    Exactly one of the first four fields says how it ended.
+
+    Attributes:
+        record: ``{"value": ...}`` or ``{"error": str, "error_type": str}``
+            (``error_type`` may be missing), as the harness reported it.
+        compile_error: The compiler's message. It may quote the source.
+        archive_rejected: The given archive could not be used; nothing ran.
+        sandbox_error: The sandbox broke; what happened, for the log.
+        archive: The compiled files, when this call compiled them.
+    """
+
+    record: dict[str, Any] | None = None
+    compile_error: str | None = None
+    archive_rejected: bool = False
+    sandbox_error: str | None = None
+    archive: str | None = None
+
+
+_CHILD_EXIT_RE = re.compile(
+    re.escape(CHILD_EXIT_MARKER)
+    + r"(?P<code>-?\d+) (?P<timed_out>[01]) (?P<stderr>[0-9a-f]*)"
+)
+
+
+@dataclass(frozen=True)
+class ChildExit:
+    """How a Python child process ended (``run_python_child``)."""
+
+    returncode: int
+    stdout: str
+    stderr: str
+    timed_out: bool = False
 
 
 def _strip_result_lines(text: str) -> str:
     """Drop result lines from output shown as an error message."""
     kept = [line for line in text.splitlines() if not line.startswith(RESULT_MARKER)]
     return "\n".join(kept).strip() or "Code execution failed"
+
+
+_HOST_TIMEOUT_RE = re.compile(rf"{re.escape(HOST_TIMEOUT_ERROR)} [\d.]+ seconds")
 
 
 class ExecutionRateLimitedError(Exception):
@@ -1156,7 +1498,8 @@ class DockerExecutionService:
     def _ensure_image_exists(self):
         """Ensure the sandbox Docker image exists."""
         try:
-            self.docker_client.images.get(self.docker_image)
+            # The id changes when an image is rebuilt under the same tag.
+            self.image_id = self.docker_client.images.get(self.docker_image).id
             logger.info(f"Docker image {self.docker_image} found")
         except ImageNotFound:
             logger.warning(
@@ -1172,6 +1515,7 @@ class DockerExecutionService:
             image, logs = self.docker_client.images.build(
                 path=dockerfile_path, tag=self.docker_image, rm=True, forcerm=True
             )
+            self.image_id = image.id
             logger.info(f"Successfully built Docker image {self.docker_image}")
             for log in logs:
                 if "stream" in log:
@@ -2013,8 +2357,13 @@ class DockerExecutionService:
                 # The problem's signature or test inputs do not fit the
                 # language (an authoring error); nothing can run.
                 message = f"These tests cannot be run in {lang.label}: {e}"
+                # The message can quote the input that does not fit.
                 return test_grading.failed_run(
-                    test_cases, function_name, error=message, row_error=message
+                    test_cases,
+                    function_name,
+                    error=message,
+                    row_error=message,
+                    row_error_type=test_grading.RUN_STOPPED_ERROR_TYPE,
                 )
             result = self._execute_argv(
                 self._driver_argv(job, len(test_cases)),
@@ -2089,12 +2438,135 @@ class DockerExecutionService:
         if not re.search(rf"\b{re.escape(function_name)}\b", source):
             raise ValueError(f"Code does not define the function {function_name}")
 
-    def _driver_argv(self, job: SandboxJob, test_count: int) -> list[str]:
+    def run_call(
+        self,
+        job: SandboxJob,
+        input_text: str,
+        *,
+        run_timeout: float,
+        archive: str | None = None,
+    ) -> CallResult:
+        """Make one ungraded call in a sandbox container.
+
+        For oracles: the job calls an instructor's reference solution and no
+        expected output is involved. Nothing is charged against the
+        submission rate limit; the callers' features have their own limits.
+
+        Args:
+            job: A ``RunMode.CALL`` job (``Language.build_oracle_job``).
+            input_text: The call's arguments, as the job's harness reads them
+                (``Language.encode_oracle_args``).
+            run_timeout: Seconds the call may take, compiling not included.
+            archive: The job's compiled files from an earlier call's
+                ``CallResult.archive``, used instead of compiling. The
+                sources then stay out of the container.
+
+        Raises:
+            ArgumentTooLargeError: The sources or the arguments are too large
+                to pass to the container. Nothing ran.
+        """
+        argv = self._driver_argv(
+            job,
+            1,
+            call_options={
+                "run_timeout": run_timeout,
+                "input": input_text,
+                "use_archive": archive is not None,
+            },
+        )
+        timeout = run_timeout + COMPILED_JOB_MARGIN_SECONDS
+        if archive is None:
+            timeout += self.compile_timeout
+        else:
+            argv[-2:] = ["", "", archive]
+        self._check_argv_size(argv)
+        result = self._execute_argv(argv, timeout, max_output=MAX_CALL_OUTPUT_SIZE)
+        if not result["success"]:
+            error = result.get("error") or "no output"
+            if error.startswith(HOST_TIMEOUT_ERROR):
+                return CallResult(record={"error": error, "error_type": "Timeout"})
+            # The end of it: the start may be a long archive line.
+            return CallResult(sandbox_error=error[-300:])
+
+        output = result["output"]
+        if has_sandbox_fault(output):
+            return CallResult(sandbox_error=_first_line(output))
+        if archive is not None and _first_line(output).startswith(ARCHIVE_FAULT_MARKER):
+            return CallResult(archive_rejected=True)
+        records = parse_result_records(output, 1, with_error_type=True)
+        if records:
+            return CallResult(
+                record=records[0],
+                archive=parse_archive(output) if archive is None else None,
+            )
+        compile_error = parse_compile_error(output)
+        if compile_error is not None:
+            return CallResult(compile_error=compile_error)
+        return CallResult(sandbox_error="no result line in the output")
+
+    def run_python_child(
+        self, script: str, args: list[str], request: str, *, timeout: float
+    ) -> ChildExit | None:
+        """Run a Python script in a sandbox container, ``request`` on its stdin.
+
+        Args:
+            script: Source of the script. It gets an empty environment.
+            args: Its command-line arguments.
+            request: Text for its standard input.
+            timeout: Wall-clock limit for the script's process.
+
+        Returns:
+            How it ended, or None when the sandbox itself failed (logged).
+
+        Raises:
+            ArgumentTooLargeError: ``request`` or ``script`` is too large to
+                pass to the container. Nothing ran.
+        """
+        argv = ["python", "-I", "-S", "-c", CHILD_LAUNCHER_SCRIPT]
+        argv += [str(timeout), request, script, *args]
+        self._check_argv_size(argv)
+        result = self._execute_argv(
+            argv, timeout + CHILD_MARGIN_SECONDS, max_output=MAX_CALL_OUTPUT_SIZE
+        )
+        if not result["success"]:
+            error = result.get("error") or "no output"
+            if error.startswith(HOST_TIMEOUT_ERROR):
+                return ChildExit(returncode=-1, stdout="", stderr="", timed_out=True)
+            logger.error("Sandbox could not run a Python child: %s", error[:300])
+            return None
+        head, _, stdout = result["output"].partition("\n")
+        match = _CHILD_EXIT_RE.fullmatch(head)
+        if match is None:
+            logger.error("Sandbox output of a Python child is unusable: %s", head[:300])
+            return None
+        return ChildExit(
+            returncode=int(match["code"]),
+            stdout=stdout,
+            stderr=bytes.fromhex(match["stderr"]).decode("utf-8", "replace"),
+            timed_out=match["timed_out"] == "1",
+        )
+
+    @staticmethod
+    def _check_argv_size(argv: list[str]) -> None:
+        for argument in argv:
+            size = len(argument.encode("utf-8", errors="surrogatepass"))
+            if size > MAX_ARG_BYTES:
+                raise ArgumentTooLargeError(
+                    f"{size} bytes; the limit is {MAX_ARG_BYTES} bytes"
+                )
+
+    def _driver_argv(
+        self,
+        job: SandboxJob,
+        test_count: int,
+        call_options: dict[str, Any] | None = None,
+    ) -> list[str]:
         """Container command that runs ``job`` through the driver.
 
         The manifest holds commands, file names, timeouts and the run mode;
         the job was built from test inputs only, so no expected output is
-        anywhere in this command.
+        anywhere in this command. ``call_options`` (oracle calls) are added
+        to the manifest.
         """
         manifest = {
             "student_file": job.student_file,
@@ -2106,6 +2578,7 @@ class DockerExecutionService:
             "mode": job.mode.value,
             "test_count": test_count,
             "address_space_limit": job.address_space_limit,
+            **(call_options or {}),
         }
         return [
             "python",
@@ -2181,7 +2654,16 @@ class DockerExecutionService:
         )
         logger.warning(f"Docker execution failed: {error_message}")
         failed = test_grading.failed_run(
-            test_cases, function_name, error=error_message, row_error=error_message
+            test_cases,
+            function_name,
+            error=error_message,
+            row_error=error_message,
+            # The host's own timeout message holds nothing the code printed.
+            row_error_type=(
+                None
+                if _HOST_TIMEOUT_RE.fullmatch(error_message)
+                else test_grading.RUN_STOPPED_ERROR_TYPE
+            ),
         )
         if result.get("error_type") == SANDBOX_ERROR_TYPE:
             failed["error_type"] = SANDBOX_ERROR_TYPE
@@ -2349,17 +2831,19 @@ class DockerExecutionService:
         else:
             return self._execute_in_new_container(code)
 
-    def _execute_argv(self, argv: list[str], timeout: float) -> dict:
+    def _execute_argv(self, argv: list[str], timeout: float, **options: Any) -> dict:
         """Run ``argv`` in a sandbox container, pooled or one-off.
 
         The seam for jobs that are not ``python -c <runner>`` (the compiled-
-        language driver). Same containers, same limits and the same result
-        shape as ``_execute_in_container``; only the command and the host
-        timeout differ.
+        language driver, oracle calls). Same containers, same limits and the
+        same result shape as ``_execute_in_container``; only the command, the
+        host timeout and, in ``options``, ``max_output`` differ.
         """
         if self.pool_enabled:
-            return self._execute_in_pooled_container(argv=argv, timeout=timeout)
-        return self._execute_in_new_container(argv=argv, timeout=timeout)
+            return self._execute_in_pooled_container(
+                argv=argv, timeout=timeout, **options
+            )
+        return self._execute_in_new_container(argv=argv, timeout=timeout, **options)
 
     @staticmethod
     def _command(code: str | None, argv: list[str] | None) -> list[str]:
@@ -2374,6 +2858,7 @@ class DockerExecutionService:
         *,
         argv: list[str] | None = None,
         timeout: float | None = None,
+        max_output: int = MAX_OUTPUT_SIZE,
     ) -> dict:
         """Execute code (or ``argv``) in a pooled container."""
         command = self._command(code, argv)
@@ -2383,7 +2868,9 @@ class DockerExecutionService:
         # Check if Docker is available
         if not self._docker_available:
             logger.warning("Docker unavailable, attempting fallback to new container")
-            return self._execute_in_new_container(code, argv=argv, timeout=timeout)
+            return self._execute_in_new_container(
+                code, argv=argv, timeout=timeout, max_output=max_output
+            )
 
         container = None
 
@@ -2395,7 +2882,9 @@ class DockerExecutionService:
                 logger.warning(
                     "Failed to get pooled container, falling back to new container"
                 )
-                return self._execute_in_new_container(code, argv=argv, timeout=timeout)
+                return self._execute_in_new_container(
+                    code, argv=argv, timeout=timeout, max_output=max_output
+                )
 
             # Execute code in the container with enforced timeout
             try:
@@ -2428,25 +2917,22 @@ class DockerExecutionService:
                     return {
                         "success": False,
                         "output": "",
-                        "error": f"Code execution timed out after {timeout} seconds",
+                        "error": f"{HOST_TIMEOUT_ERROR} {timeout} seconds",
                     }
 
                 # Parse result with output size limit
-                MAX_OUTPUT_SIZE = 1024 * 1024  # 1MB
                 exit_code = exec_result.exit_code
 
                 if exec_result.output:
                     output_bytes = exec_result.output
-                    if len(output_bytes) > MAX_OUTPUT_SIZE:
+                    if len(output_bytes) > max_output:
                         # Truncate output
-                        output = output_bytes[:MAX_OUTPUT_SIZE].decode(
+                        output = output_bytes[:max_output].decode(
                             "utf-8", errors="ignore"
                         )
-                        output += (
-                            f"\n\n... (output truncated at {MAX_OUTPUT_SIZE} bytes)"
-                        )
+                        output += f"\n\n... (output truncated at {max_output} bytes)"
                         logger.warning(
-                            f"Output truncated: {len(output_bytes)} bytes > {MAX_OUTPUT_SIZE} bytes"
+                            f"Output truncated: {len(output_bytes)} bytes > {max_output} bytes"
                         )
                     else:
                         output = output_bytes.decode("utf-8", errors="ignore")
@@ -2498,6 +2984,7 @@ class DockerExecutionService:
         *,
         argv: list[str] | None = None,
         timeout: float | None = None,
+        max_output: int = MAX_OUTPUT_SIZE,
     ) -> dict:
         """Execute code (or ``argv``) in a new, one-off Docker container."""
         command = self._command(code, argv)
@@ -2531,19 +3018,18 @@ class DockerExecutionService:
                 return {
                     "success": False,
                     "output": "",
-                    "error": f"Code execution timed out after {timeout} seconds",
+                    "error": f"{HOST_TIMEOUT_ERROR} {timeout} seconds",
                 }
 
             # Get output with size limit
-            MAX_OUTPUT_SIZE = 1024 * 1024  # 1MB
             logs_bytes = container.logs(stdout=True, stderr=True)
 
-            if len(logs_bytes) > MAX_OUTPUT_SIZE:
+            if len(logs_bytes) > max_output:
                 # Truncate output
-                logs = logs_bytes[:MAX_OUTPUT_SIZE].decode("utf-8", errors="ignore")
-                logs += f"\n\n... (output truncated at {MAX_OUTPUT_SIZE} bytes)"
+                logs = logs_bytes[:max_output].decode("utf-8", errors="ignore")
+                logs += f"\n\n... (output truncated at {max_output} bytes)"
                 logger.warning(
-                    f"Output truncated: {len(logs_bytes)} bytes > {MAX_OUTPUT_SIZE} bytes"
+                    f"Output truncated: {len(logs_bytes)} bytes > {max_output} bytes"
                 )
             else:
                 logs = logs_bytes.decode("utf-8", errors="ignore")

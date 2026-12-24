@@ -3,7 +3,8 @@ Centralized Redis client management for Purplex.
 
 This module provides Redis clients for different use cases:
 - Pub/Sub for task events and real-time updates (db=0)
-- Rate limiting with isolated database (db=2)
+- Rate limiting and probe history, in their own database
+  (settings.REDIS_RATE_LIMIT_DB, default 2)
 
 Connection pooling and health checks are handled automatically.
 No manual ping() needed - prevents connection pool leaks.
@@ -74,28 +75,31 @@ class RedisClientManager:
     @classmethod
     def get_rate_limit_client(cls) -> redis.Redis:
         """
-        Get Redis client for rate limiting operations (db=2).
+        Get Redis client for rate limiting operations.
 
         Used by:
         - Authentication rate limiting (rate_limit_service.py)
         - SSE token request rate limiting
         - Service account rate limiting
+        - Probe history and counters (probe_service.py)
+        - Demo caps (demo_limits.py) and compiled oracles (oracle_service.py)
 
         Returns:
-            Redis client configured for rate limiting on db=2
+            Redis client on settings.REDIS_RATE_LIMIT_DB (default 2)
 
         Note:
-            Uses db=2 for isolation from other Redis operations.
+            Has its own database for isolation from other Redis operations.
             Higher max_connections (20) to handle concurrent auth requests.
         """
         global _rate_limit_client
 
         if _rate_limit_client is None:
+            db = settings.REDIS_RATE_LIMIT_DB
             _rate_limit_client = cls._create_client(
-                db=2, max_connections=20, purpose="rate limiting"
+                db=db, max_connections=20, purpose="rate limiting"
             )
             logger.info(
-                "✅ Created Redis rate limiting client (db=2, max_connections=20)"
+                f"✅ Created Redis rate limiting client (db={db}, max_connections=20)"
             )
 
         return _rate_limit_client
@@ -166,6 +170,6 @@ def get_rate_limit_client() -> redis.Redis:
     Use this in your code for cleaner imports.
 
     Returns:
-        Redis client for rate limiting (db=2)
+        Redis client for rate limiting (settings.REDIS_RATE_LIMIT_DB)
     """
     return RedisClientManager.get_rate_limit_client()

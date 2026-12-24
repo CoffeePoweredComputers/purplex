@@ -2,8 +2,8 @@
 Regression tests for probe configuration fields (Change 2, P1).
 
 Verifies that ProbeableCodeProblem and ProbeableSpecProblem share the same
-5 probe-config fields with identical names and defaults. These tests must
-pass both before and after extracting ProbeConfigMixin.
+7 probe-config fields with identical names and defaults. The
+``ProbeSettings`` base model defines them.
 """
 
 import pytest
@@ -14,19 +14,23 @@ from tests.factories import ProbeableCodeProblemFactory, ProbeableSpecProblemFac
 pytestmark = [pytest.mark.integration, pytest.mark.django_db]
 
 PROBE_FIELDS = [
-    "show_function_signature",
     "probe_mode",
     "max_probes",
+    "refill_seconds",
     "cooldown_attempts",
     "cooldown_refill",
+    "probe_first_reminder",
+    "default_probe",
 ]
 
 PROBE_DEFAULTS = {
-    "show_function_signature": True,
     "probe_mode": "explore",
     "max_probes": 10,
+    "refill_seconds": 60,
     "cooldown_attempts": 3,
     "cooldown_refill": 5,
+    "probe_first_reminder": False,
+    "default_probe": None,
 }
 
 
@@ -47,21 +51,19 @@ class TestProbeableCodeProblemFields:
 
     def test_probe_config_custom_values(self):
         problem = ProbeableCodeProblemFactory(
-            probe_mode="block",
+            probe_mode="timed",
             max_probes=20,
             cooldown_attempts=5,
             cooldown_refill=10,
-            show_function_signature=False,
         )
         problem.refresh_from_db()
-        assert problem.probe_mode == "block"
+        assert problem.probe_mode == "timed"
         assert problem.max_probes == 20
         assert problem.cooldown_attempts == 5
         assert problem.cooldown_refill == 10
-        assert problem.show_function_signature is False
 
     def test_probe_mode_choices_valid(self):
-        for mode in ("block", "cooldown", "explore"):
+        for mode in ("timed", "cooldown", "explore"):
             problem = ProbeableCodeProblemFactory(probe_mode=mode)
             problem.refresh_from_db()
             assert problem.probe_mode == mode
@@ -93,21 +95,19 @@ class TestProbeableSpecProblemFields:
 
     def test_probe_config_custom_values(self):
         problem = ProbeableSpecProblemFactory(
-            probe_mode="block",
+            probe_mode="timed",
             max_probes=20,
             cooldown_attempts=5,
             cooldown_refill=10,
-            show_function_signature=False,
         )
         problem.refresh_from_db()
-        assert problem.probe_mode == "block"
+        assert problem.probe_mode == "timed"
         assert problem.max_probes == 20
         assert problem.cooldown_attempts == 5
         assert problem.cooldown_refill == 10
-        assert problem.show_function_signature is False
 
     def test_probe_mode_choices_valid(self):
-        for mode in ("block", "cooldown", "explore"):
+        for mode in ("timed", "cooldown", "explore"):
             problem = ProbeableSpecProblemFactory(probe_mode=mode)
             problem.refresh_from_db()
             assert problem.probe_mode == mode

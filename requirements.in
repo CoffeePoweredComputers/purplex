@@ -85,7 +85,7 @@ docker>=7.1.0
 # Production Server
 # ---------------------------------------------------------------------------
 # SECURITY: 23.0.0 patches CVE-2024-6827 (HTTP request smuggling)
-gunicorn>=23.0.0
+gunicorn>=27.0.1
 gevent>=24.10.1                      # SECURITY: patches CVE-2023-41419 (privilege escalation)
 
 # ---------------------------------------------------------------------------
@@ -122,6 +122,8 @@ certifi>=2026.10.18
 tornado>=6.6.1
 # SECURITY: 1.45.2 patches CVE-2026-126360 (via google-api-core)
 opentelemetry-api>=1.45.2
+# SECURITY: 0.6.1 fixes the open Dependabot alert on sqlparse <=0.6.0 (via Django)
+sqlparse>=0.6.1
 
 
 # ---------------------------------------------------------------------------

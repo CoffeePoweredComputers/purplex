@@ -96,4 +96,16 @@ describe('useTestCases.convertForBackend (type-aware)', () => {
     expect(stored.inputs).toEqual([tricky, tricky]);
     expect(stored.expected_output).toBe(tricky);
   });
+
+  it('sends the id of each stored test, also after a removal, and none for a new one', () => {
+    const tc = withSetup(() => useTestCases());
+    tc.loadFromBackend([11, 12, 13].map(id => ({ ...makeCase([id], id), id })));
+
+    tc.removeTestCase(0);
+    tc.addTestCase(1);
+
+    const sent = tc.convertForBackend();
+    expect(sent.map(({ id, order }) => [id, order])).toEqual([[12, 0], [13, 1], [undefined, 2]]);
+    expect('id' in sent[2]).toBe(false);
+  });
 });

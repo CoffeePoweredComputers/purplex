@@ -1,15 +1,15 @@
 """
 Probeable Spec activity handler.
 
-Like EiPL but student first discovers behavior via oracle probes,
-THEN writes natural language explanation that gets converted to code by LLM.
+"Ask the Client": like Probeable Code, but the student writes the
+specification in natural language and an LLM turns it into code.
 
 Flow:
-1. Student sees function signature (optionally)
-2. Student probes oracle: enters input, gets output (sync API - reuses ProbeService)
-3. Probe limit enforced based on probe_mode
-4. Student writes NL explanation of the function
-5. LLM generates code from explanation (reuses EiPL pipeline)
+1. Student sees the statement and the function signature
+2. Student probes: enters input, gets output (sync API - reuses ProbeService)
+3. Probe limit enforced based on probe_mode; it never stops a submission
+4. Student writes a specification of what the client wants
+5. LLM generates code from it (reuses EiPL pipeline)
 6. Code tested against test cases
 
 The LLM writes ONE version (``variation_count = 1``), shown as the same ordered
@@ -22,6 +22,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from ...languages.signature import parse_function_signature
+from ...probe_modes import REFILL_SECONDS_DEFAULT, probe_mode_of
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -51,6 +52,8 @@ class ProbeableSpecHandler(ActivityHandler):
 
     # One version, graded and shown like probeable_code's student code.
     variation_count = 1
+
+    SUPPORTED_LANGUAGES = ("python", "java", "c")
 
     @property
     def type_name(self) -> str:
@@ -167,14 +170,18 @@ class ProbeableSpecHandler(ActivityHandler):
         return [v.generated_code for v in variations]
 
     def extract_test_results(
-        self, submission: "Submission", problem: "Problem"
+        self,
+        submission: "Submission",
+        problem: "Problem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
         """Return the generated version's tests as the probeable ladder.
 
         Same shape and locking as ``probeable_code``: pass counts cover every
         test, rows after the first failure are reported as ``lockedCount``.
         """
-        return build_test_ladder(submission, problem)
+        return build_test_ladder(submission, problem, show_hidden=show_hidden)
 
     def count_variations(self, submission: "Submission") -> int:
         """Count total variations for submission."""
@@ -192,34 +199,34 @@ class ProbeableSpecHandler(ActivityHandler):
 
     def get_problem_config(self, problem: "Problem") -> dict[str, Any]:
         """Return configuration for frontend rendering of Probeable Spec problems."""
+        from purplex.problems_app.services.probe_service import ProbeService
+
         # Get probe config from the problem model
-        show_signature = getattr(problem, "show_function_signature", True)
-        probe_mode = getattr(problem, "probe_mode", "explore")
+        probe_mode = probe_mode_of(problem)
         max_probes = getattr(problem, "max_probes", 10)
+        refill_seconds = getattr(problem, "refill_seconds", REFILL_SECONDS_DEFAULT)
         cooldown_attempts = getattr(problem, "cooldown_attempts", 3)
         cooldown_refill = getattr(problem, "cooldown_refill", 5)
 
-        # Parameter names are always needed to render probe inputs, but when
-        # show_function_signature is off the types are hidden from the student.
         parameters = (
             parse_function_signature(problem.function_signature)
             if problem.function_signature
             else []
         )
-        if not show_signature:
-            parameters = [{"name": p["name"], "type": ""} for p in parameters]
 
         return {
             "display": {
                 "show_reference_code": False,  # Don't show oracle code
-                "show_function_signature": show_signature,
+                # Always: without the types a student cannot write a valid probe
+                # or, in Java and C, code that compiles.
+                "show_function_signature": True,
                 "code_read_only": True,  # Read-only code display (if any)
-                "section_label": "Discover and improve the specification",
+                "section_label": "Ask the client, then write the specification",
             },
             "input": {
                 "type": "probeable_spec",  # Combined probe + NL input
-                "label": "Describe what the function does",
-                "placeholder": "This function...",
+                "label": "Write the specification",
+                "placeholder": "The function should...",
                 "min_length": self.MIN_INPUT_LENGTH,
                 "max_length": self.MAX_INPUT_LENGTH,
             },
@@ -227,13 +234,14 @@ class ProbeableSpecHandler(ActivityHandler):
                 "enabled": True,
                 "mode": probe_mode,
                 "max_probes": max_probes,
+                "refill_seconds": refill_seconds,
                 "cooldown_attempts": cooldown_attempts,
                 "cooldown_refill": cooldown_refill,
-                "function_signature": (
-                    problem.function_signature if show_signature else None
-                ),
+                "function_signature": problem.function_signature,
                 "function_name": problem.function_name,
                 "parameters": parameters,
+                # Inputs only: the student has to ask to see the answer
+                "default_input": ProbeService.default_question(problem),
             },
             "hints": {
                 "available": [],  # No traditional hints - probing is the discovery mechanism
@@ -247,7 +255,9 @@ class ProbeableSpecHandler(ActivityHandler):
             },
         }
 
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """Serialize like ``probeable_code``, plus the explanation and segmentation.
 
         ``student_code`` is the one version the LLM wrote from the student's
@@ -262,7 +272,7 @@ class ProbeableSpecHandler(ActivityHandler):
 
         if hasattr(submission, "problem") and submission.problem:
             result["test_results"] = self.extract_test_results(
-                submission, submission.problem
+                submission, submission.problem, show_hidden=show_hidden
             )
 
         # Serialize segmentation (full data for modal display)
@@ -278,6 +288,7 @@ class ProbeableSpecHandler(ActivityHandler):
                 # Full data for SegmentAnalysisModal
                 "segments": seg.segments,
                 "code_mappings": seg.code_mappings,
+                "reference_code": seg.reference_code,
                 "feedback_message": seg.feedback_message,
                 "confidence_score": seg.confidence_score,
                 "suggested_improvements": seg.suggested_improvements,
@@ -297,9 +308,11 @@ class ProbeableSpecHandler(ActivityHandler):
                 "segmentation_config",
                 "probe_mode",
                 "max_probes",
+                "refill_seconds",
                 "cooldown_attempts",
                 "cooldown_refill",
-                "show_function_signature",
+                "probe_first_reminder",
+                "default_probe",
             ],
             "type_specific_section": "probeable_spec_config",
             "supports": {

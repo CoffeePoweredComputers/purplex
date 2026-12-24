@@ -1,21 +1,18 @@
 """Unit tests for probe input type validation (issue #135).
 
-Covers the primitive alias table, the per-kind value rules, hidden-signature
-messages, and sanitised oracle errors in ``probe_service``. No database access.
+Covers the primitive alias table, the per-kind value rules, and
+oracle errors in ``probe_service``. No database access.
 """
 
 import pytest
 
 from purplex.problems_app.services.probe_service import (
-    HIDDEN_ORACLE_ERROR,
     ProbeService,
     normalize_primitive_type,
     validate_probe_input,
 )
 
 pytestmark = [pytest.mark.unit]
-
-TYPE_NAMES = ("int", "float", "bool", "str")
 
 
 def _valid(signature, probe_input, **kwargs):
@@ -144,40 +141,12 @@ class TestUncheckedHints:
         assert normalize_primitive_type(hint) is None
 
 
-class TestHiddenMode:
-    @pytest.mark.parametrize(
-        ("hint", "bad_value"),
-        [("int", "abc"), ("float", "abc"), ("bool", 1), ("str", 5)],
-    )
-    def test_hidden_message_names_param_not_type(self, hint, bad_value):
-        ok, err = _valid(
-            f"def f(count: {hint})", {"count": bad_value}, reveal_types=False
+class TestValidateInput:
+    def test_names_the_type(self):
+        assert validate_probe_input("def f(x: int)", {"x": "abc"}) == (
+            False,
+            "Parameter 'x' must be an int",
         )
-        assert ok is False
-        assert err == "That value is not valid for parameter 'count'"
-        for type_name in TYPE_NAMES:
-            assert type_name not in err
-
-    def test_validate_input_reads_problem_flag(self):
-        class _Problem:
-            function_signature = "def f(x: int)"
-            show_function_signature = False
-
-        ok, err = ProbeService.validate_input(_Problem(), {"x": "abc"})
-        assert ok is False
-        assert err == "That value is not valid for parameter 'x'"
-
-        _Problem.show_function_signature = True
-        ok, err = ProbeService.validate_input(_Problem(), {"x": "abc"})
-        assert ok is False
-        assert err == "Parameter 'x' must be an int"
-
-    def test_validate_input_defaults_to_revealing(self):
-        class _Problem:
-            function_signature = "def f(x: int)"
-
-        _, err = ProbeService.validate_input(_Problem(), {"x": "abc"})
-        assert err == "Parameter 'x' must be an int"
 
 
 class TestNameChecksFirst:
@@ -201,37 +170,12 @@ class TestOracleErrors:
     TYPE_ERROR_CODE = "def g(x):\n    return x + 1"
     VALUE_ERROR_CODE = "def g(x):\n    return int(x)"
 
-    def test_hidden_type_error_sanitised(self):
-        result = ProbeService._execute_oracle(
-            self.TYPE_ERROR_CODE, "g", {"x": "abc"}, reveal_types=False
-        )
-        assert result == {
-            "success": False,
-            "result": None,
-            "error": HIDDEN_ORACLE_ERROR,
-        }
-
-    def test_hidden_value_error_sanitised(self):
-        result = ProbeService._execute_oracle(
-            self.VALUE_ERROR_CODE, "g", {"x": "abc"}, reveal_types=False
-        )
-        assert result["success"] is False
-        assert result["error"] == HIDDEN_ORACLE_ERROR
-
-    def test_visible_type_error_keeps_detail(self):
-        result = ProbeService._execute_oracle(
-            self.TYPE_ERROR_CODE, "g", {"x": "abc"}, reveal_types=True
-        )
+    def test_type_error_keeps_detail(self):
+        result = ProbeService._execute_oracle(self.TYPE_ERROR_CODE, "g", {"x": "abc"})
         assert result["success"] is False
         assert result["error"].startswith("Invalid arguments:")
 
-    def test_visible_value_error_keeps_detail(self):
+    def test_value_error_keeps_detail(self):
         result = ProbeService._execute_oracle(self.VALUE_ERROR_CODE, "g", {"x": "abc"})
         assert result["success"] is False
         assert "invalid literal" in result["error"]
-
-    def test_hidden_success_unaffected(self):
-        result = ProbeService._execute_oracle(
-            self.TYPE_ERROR_CODE, "g", {"x": 1}, reveal_types=False
-        )
-        assert result == {"success": True, "result": 2, "error": None}

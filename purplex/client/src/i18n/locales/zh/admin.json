@@ -1,1 +1,26 @@
-{}
+{
+  "admin": {
+    "editors": {
+      "probeSettings": {
+        "defaultProbe": "默认问题",
+        "defaultProbeHint": "学生的提问框以此调用开始。提出它不消耗提问次数。留空则使用第一个未隐藏的示例测试用例；若没有，则提问框为空。请选择一个其答案符合题目各种理解的调用。",
+        "defaultProbeKept": "此题已保存的默认问题无法在此显示。在您输入新的问题之前，它会一直保留。",
+        "validation": {
+          "defaultProbeMissing": "默认问题缺少 {names} 的值"
+        }
+      },
+      "refute": {
+        "predicateLanguageNote": "在 Java 和 C 题目中，claim predicate 也是 Python 表达式。函数的结果和参数以 Python 值的形式传给它：true 是 True，array 是 list。"
+      }
+    },
+    "problemSets": {
+      "revealMcqAnswers": "每次提交 multiple-choice 题目后显示正确答案",
+      "answersShownElsewhere": "学生仍可在以下 problem set 中看到部分 multiple-choice 答案：{sets}",
+      "anotherPublicSet": "另一个 public problem set"
+    },
+    "courseProblemSets": {
+      "orderSaved": "顺序已保存",
+      "orderNotSaved": "无法保存顺序"
+    }
+  }
+}

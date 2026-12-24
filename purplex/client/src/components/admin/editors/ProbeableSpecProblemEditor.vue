@@ -2,6 +2,7 @@
   <div class="probeable-spec-problem-editor">
     <!-- Basic Information -->
     <BasicInfoSection :editor="editor" />
+    <ClientStatementGuide />
 
     <!-- Function Configuration -->
     <div class="form-section rounded-lg border-default">
@@ -12,20 +13,26 @@
 
       <div class="form-group">
         <label for="function_signature">{{ $t('admin.editors.probeable.functionSignatureLabel') }}</label>
-        <input
-          id="function_signature"
-          :value="editor.form.form.function_signature"
-          type="text"
-          required
-          :placeholder="$t('admin.editors.probeable.functionSignaturePlaceholder')"
-          @input="updateField('function_signature', ($event.target as HTMLInputElement).value)"
-        >
-        <!-- eslint-disable vue/no-v-html -- trusted i18n translation with inline code examples -->
-        <p
-          class="field-hint"
-          v-html="$t('admin.editors.probeable.functionSignatureHint', { example: '<code>def f(x: int, y: str) -&gt; bool:</code>' })"
+        <template v-if="editor.isDefaultLanguage.value">
+          <input
+            id="function_signature"
+            :value="editor.form.form.function_signature"
+            type="text"
+            required
+            :placeholder="$t('admin.editors.probeable.functionSignaturePlaceholder')"
+            @input="updateField('function_signature', ($event.target as HTMLInputElement).value)"
+          >
+          <!-- eslint-disable vue/no-v-html -- trusted i18n translation with inline code examples -->
+          <p
+            class="field-hint"
+            v-html="$t('admin.editors.probeable.functionSignatureHint', { example: '<code>def f(x: int, y: str) -&gt; bool:</code>' })"
+          />
+          <!-- eslint-enable vue/no-v-html -->
+        </template>
+        <SignatureForm
+          v-else
+          :editor="editor"
         />
-        <!-- eslint-enable vue/no-v-html -->
       </div>
 
       <div class="form-group">
@@ -38,8 +45,8 @@
             :height="'250px'"
             :width="'100%'"
             :show-gutter="true"
-            :mode="'python'"
-            :lang="'python'"
+            :language="editor.programmingLanguage.value ?? 'python'"
+            :placeholder="editor.codePlaceholder.value"
             @update:value="editor.form.updateReferenceSolution($event)"
           />
         </div>
@@ -50,10 +57,7 @@
     </div>
 
     <!-- Probe Settings -->
-    <ProbeSettingsSection
-      :config="editor.probeableSpecConfig"
-      :probe-modes="probeModes"
-    />
+    <ProbeSettingsSection :config="editor.probeableSpecConfig" />
 
     <!-- Segmentation Configuration -->
     <SegmentationConfigSection
@@ -75,9 +79,10 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import type { ProblemEditorEmits, ProblemEditorProps } from './types'
 import { log } from '@/utils/logger'
-import { PROBE_MODES } from '@/composables/admin/useProbeableSpecConfig'
 import Editor from '@/features/editor/Editor.vue'
 import BasicInfoSection from './shared/BasicInfoSection.vue'
+import ClientStatementGuide from './shared/ClientStatementGuide.vue'
+import SignatureForm from './shared/SignatureForm.vue'
 import TestCasesSection from './shared/TestCasesSection.vue'
 import EditorToolbar from './shared/EditorToolbar.vue'
 import ProbeSettingsSection from './shared/ProbeSettingsSection.vue'
@@ -92,9 +97,6 @@ const referenceEditor = ref<InstanceType<typeof Editor> | null>(null)
 
 // Access the editor from props
 const editor = computed(() => props.editor)
-
-// Probe modes for radio buttons
-const probeModes = PROBE_MODES
 
 // ===== Helper Functions =====
 

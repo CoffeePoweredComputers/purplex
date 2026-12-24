@@ -90,7 +90,7 @@ class TestCreateJavaDebugFix:
         assert response.status_code == 201, response.data
         assert response.data["programming_language"] == "java"
         assert response.data["function_name"] == "add"
-        assert response.data["buggy_code"] == BUGGY.strip()
+        assert response.data["buggy_code"] == BUGGY
 
     def test_instructor_create_rejects_bad_test_values(
         self, instructor_client, java_enabled
@@ -105,7 +105,7 @@ class TestCreateJavaDebugFix:
             "Test 1, expected output: expected an int, got float 3.5"
         ]
 
-    @pytest.mark.parametrize("problem_type", ["probeable_code", "refute"])
+    @pytest.mark.parametrize("problem_type", ["mcq"])
     def test_python_only_types_reject_java(
         self, admin_client, java_enabled, problem_type
     ):

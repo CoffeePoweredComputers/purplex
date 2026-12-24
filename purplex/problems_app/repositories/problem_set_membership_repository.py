@@ -58,6 +58,29 @@ class ProblemSetMembershipRepository(BaseRepository):
         )
 
     @classmethod
+    def get_answer_revealing_memberships(
+        cls, problem_ids: list[int]
+    ) -> list[ProblemSetMembership]:
+        """
+        Get these problems' memberships in public sets that reveal MCQ answers.
+
+        Args:
+            problem_ids: Problem primary keys
+
+        Returns:
+            List of ProblemSetMembership instances ordered by set title
+        """
+        return list(
+            ProblemSetMembership.objects.filter(
+                problem_id__in=problem_ids,
+                problem_set__is_public=True,
+                problem_set__reveal_mcq_answers=True,
+            )
+            .select_related("problem_set")
+            .order_by("problem_set__title", "problem_set_id")
+        )
+
+    @classmethod
     def get_problem_set_memberships(
         cls, problem_set: ProblemSet
     ) -> list[ProblemSetMembership]:
@@ -101,7 +124,7 @@ class ProblemSetMembershipRepository(BaseRepository):
                 "problem__categories",
                 "problem__test_cases",
             )
-            .order_by("order")
+            .order_by("order", "id")
         )
 
         result = []

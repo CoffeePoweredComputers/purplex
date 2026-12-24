@@ -15,6 +15,10 @@ from typing import Any
 
 DEFAULT_LANGUAGE = "python"
 
+# An oracle result over the size limit, in the words of the Python oracle
+# (services/oracle_sandbox.py).
+ORACLE_RESULT_TOO_LARGE = "Result is too large."
+
 
 class ValueType(enum.Enum):
     """Language-neutral parameter and return types.
@@ -59,11 +63,15 @@ class RunMode(enum.Enum):
     ``SINGLE``: one process runs every test and prints the framed result line
     itself (Java). ``PER_TEST``: one process per test, started with the test
     index as its last argument, writes that test's record to file descriptor
-    3, so a crash costs only that test (C).
+    3, so a crash costs only that test (C). ``CALL``: one process makes one
+    ungraded call; it reads the arguments from standard input (see
+    ``oracle_wire``) and writes its record to file descriptor 3 (the oracle
+    harnesses of Java and C).
     """
 
     SINGLE = "single"
     PER_TEST = "per_test"
+    CALL = "call"
 
 
 @dataclass(frozen=True)
@@ -71,7 +79,8 @@ class SandboxJob:
     """What a compiled language's runner hands the sandbox for one run.
 
     Built from the submitted code and the test INPUTS only: expected outputs
-    never reach a runner, so they cannot end up in the container. Commands run
+    never reach a runner, so they cannot end up in the container. A job for
+    ``RunMode.CALL`` holds no inputs either. Commands run
     inside the sandbox working directory, where the driver first writes
     ``student_source`` to ``student_file`` and ``harness_source`` to
     ``harness_file``. Timeouts are not part of the job; the service sets them.
@@ -148,6 +157,18 @@ class Language:
             can run. ``test_cases`` are dicts with ``inputs`` and
             ``expected_output``. Applies the same rules the sandbox runner
             applies at run time. ``None`` adds no checks (Python).
+        build_oracle_job: Call-mode runner for an oracle (the instructor's
+            reference solution called with student-chosen arguments):
+            ``(code, function_name, signature)`` to a ``RunMode.CALL``
+            ``SandboxJob``. The job depends on nothing else, so its compiled
+            program can be cached and reused for any arguments. Raises
+            ``ValueError`` when the signature is unusable. ``None`` for
+            Python, whose oracle is ``services/oracle_sandbox.py``.
+        encode_oracle_args: The arguments of one such call as the text its
+            harness reads: ``(signature, args)``, ``args`` by parameter name.
+            Raises ``LiteralError`` with a message a student may see when
+            they do not fit the signature. ``None`` exactly when
+            ``build_oracle_job`` is.
     """
 
     key: str
@@ -175,12 +196,18 @@ class Language:
     build_sandbox_job: Callable[[str, str, str, list[list]], SandboxJob] | None = field(
         default=None, repr=False, compare=False
     )
-    explain_compile_error: Callable[[str, str], str] | None = field(
+    explain_compile_error: Callable[..., str] | None = field(
         default=None, repr=False, compare=False
     )
     check_problem: (
         Callable[[str, str, str, list[dict]], list[tuple[str, str]]] | None
     ) = field(default=None, repr=False, compare=False)
+    build_oracle_job: Callable[[str, str, str], SandboxJob] | None = field(
+        default=None, repr=False, compare=False
+    )
+    encode_oracle_args: Callable[[str, dict[str, Any]], str] | None = field(
+        default=None, repr=False, compare=False
+    )
 
 
 _REGISTRY: dict[str, Language] = {}

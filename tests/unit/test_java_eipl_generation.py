@@ -111,6 +111,53 @@ class TestPythonPromptUnchanged:
         )
 
 
+class TestPythonPromptProblemSignature:
+    """Prompt problems state the signature, as the Java and C prompts do."""
+
+    @staticmethod
+    def system_prompt(problem):
+        service = AITestGenerationService.__new__(AITestGenerationService)
+        service.client = MagicMock()
+        service.model_name = "test-model"
+        with (
+            override_settings(USE_MOCK_OPENAI=False),
+            patch.object(service, "_call_ai", return_value="") as call,
+        ):
+            service.generate_eipl_variations(problem, "doubles its input")
+        return call.call_args.kwargs["messages"][0]["content"]
+
+    @pytest.mark.parametrize("colon", ["", ":"])
+    def test_prompt_problem_states_the_signature(self, colon):
+        problem = PromptProblemFactory.build(
+            function_name="double",
+            function_signature=f"def double(x: int) -> int{colon}",
+        )
+        prompt = self.system_prompt(problem)
+        assert (
+            "Signature (use it exactly; the parameter and return types matter):\n"
+            "def double(x: int) -> int\n\nGuidelines:\n"
+        ) in prompt
+        for i in range(1, 6):
+            assert (
+                "```python\ndef double(x: int) -> int:\n"
+                f"    # implementation {i}\n```\n"
+            ) in prompt
+        assert "(...)" not in prompt
+
+    def test_eipl_problem_keeps_the_original_prompt(self):
+        problem = EiplProblemFactory.build(
+            function_name="double", function_signature="def double(x: int) -> int"
+        )
+        assert self.system_prompt(problem) == PYTHON_PROMPT_5
+
+    def test_mock_llm_still_answers_every_stub(self):
+        problem = PromptProblemFactory.build()
+        with override_settings(USE_MOCK_OPENAI=True):
+            result = AITestGenerationService().generate_eipl_variations(problem, "x")
+        assert result["success"] is True, result["error"]
+        assert len(result["variations"]) == 5
+
+
 class TestJavaPrompt:
     def test_names_language_and_exact_signature(self):
         prompt = _variation_system_prompt("countEvens", 5, JAVA, signature=SIGNATURE)
@@ -464,7 +511,17 @@ class TestDisplayedCalls:
 
 
 class TestHandlersSupportJava:
-    @pytest.mark.parametrize("problem_type", ["eipl", "prompt", "debug_fix"])
+    @pytest.mark.parametrize(
+        "problem_type",
+        [
+            "eipl",
+            "prompt",
+            "debug_fix",
+            "probeable_code",
+            "probeable_spec",
+            "refute",
+        ],
+    )
     def test_supported(self, problem_type):
         assert get_handler(problem_type).SUPPORTED_LANGUAGES == (
             "python",
@@ -472,9 +529,7 @@ class TestHandlersSupportJava:
             "c",
         )
 
-    @pytest.mark.parametrize(
-        "problem_type", ["probeable_code", "probeable_spec", "refute", "mcq"]
-    )
+    @pytest.mark.parametrize("problem_type", ["mcq"])
     def test_python_only(self, problem_type):
         assert get_handler(problem_type).SUPPORTED_LANGUAGES == ("python",)
 

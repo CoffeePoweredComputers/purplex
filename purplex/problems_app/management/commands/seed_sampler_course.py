@@ -6,7 +6,7 @@ set, a course, and links them together:
 
   - EiPL          (EiplProblem)         : read code, explain it in plain language
   - Prompt        (PromptProblem)       : infer behavior from a function-call table
-  - Probeable Code(ProbeableCodeProblem): probe a hidden oracle, then write code
+  - Probeable Code(ProbeableCodeProblem): ask the client, then write code
   - Refute        (RefuteProblem)       : find an input that disproves a claim
 
 All four target beginner Python (integers and lists) so the course works as
@@ -222,12 +222,12 @@ class Command(BaseCommand):
         prompt.categories.add(cat_sampler)
 
         # ==================================================================
-        # 4. Probeable Code problem (probe hidden oracle -> write code)
+        # 4. Probeable Code problem (ask the client -> write code)
         # ==================================================================
         probeable, created = ProbeableCodeProblem.objects.get_or_create(
             slug="sampler-probeable-code-divide",
             defaults={
-                "title": "Probe & Code: Integer Divide",
+                "title": "Ask the Client: Divide Two Numbers",
                 "description": "Implement a function that divides two numbers.",
                 "function_signature": "def divide(a: int, b: int)",
                 "function_name": "divide",
@@ -237,7 +237,6 @@ class Command(BaseCommand):
                     "        return 0\n"
                     "    return a // b"
                 ),
-                "show_function_signature": True,
                 "probe_mode": "explore",
                 "max_probes": 10,
                 "cooldown_attempts": 3,
