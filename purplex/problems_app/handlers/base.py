@@ -223,6 +223,19 @@ class ActivityHandler(ABC):
         """
         pass
 
+    def rebuild_result_fields(
+        self, submission: "Submission", *, may_run: bool = True
+    ) -> dict[str, Any] | None:
+        """
+        Rebuild what the submit response said beside ``result``.
+
+        For showing the student a graded submission again. Types whose result
+        is all in ``serialize_result`` have nothing to add (``{}``). None
+        means the outcome cannot be rebuilt right now. With ``may_run``
+        false the problem's code must not be run for it.
+        """
+        return {}
+
     @abstractmethod
     def get_admin_config(self) -> dict[str, Any]:
         """

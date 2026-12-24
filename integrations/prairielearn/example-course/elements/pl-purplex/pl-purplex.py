@@ -13,7 +13,8 @@ Attributes:
         again in ``grade()`` (default "").
     answers-name: Name of the submitted answer (default "purplex").
     weight: Weight of this element's score (default 1).
-    height: Frame height in px (default 600).
+    height: Frame height in px to start with (default 600). The frame grows
+        when the problem needs more.
     auto-grade: Save and grade the question as soon as Purplex reports the
         student's score, with PrairieLearn's Save and Save & Grade buttons
         hidden (default true; "false" for the manual Save & Grade flow).
@@ -62,6 +63,7 @@ from __future__ import annotations
 
 import html
 import json
+import math
 import os
 import re
 from html.parser import HTMLParser
@@ -94,6 +96,10 @@ _FALSE = {"false", "f", "0", "no", "n", "off"}
 _ORIGIN_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$")
 _NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _SCORE_TOKEN_RE = re.compile(r"^pxs1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$")
+
+# The feedback of a genuine result; _recorded_percent reads it back.
+SCORE_FEEDBACK = "Purplex score: {percent}%."
+_SCORE_FEEDBACK_RE = re.compile(r"Purplex score: ([0-9]{1,3})%\.")
 
 MISSING_TOKEN = (
     "No Purplex result yet. Finish the problem in the Purplex frame, wait "
@@ -311,6 +317,9 @@ def _question_panel(attrs: Attributes, data: dict[str, Any]) -> str:
         if attrs.auto_grade
         else ""
     )
+    recorded = _recorded_percent(attrs, data) if previous else None
+    if recorded is not None:
+        auto += f" data-recorded-percent='{recorded}'"
     return (
         f"<div class='pl-purplex' data-origin='{html.escape(config['origin'])}'"
         f" data-launch='{html.escape(launch)}'{auto}>"
@@ -318,12 +327,20 @@ def _question_panel(attrs: Attributes, data: dict[str, Any]) -> str:
         f" title='Purplex problem' referrerpolicy='origin'"
         f" style='height: {attrs.height}px'></iframe>"
         f"<input type='hidden' name='{html.escape(attrs.answers_name)}'"
-        f" value='{html.escape(previous)}'>"
+        # A reload must not put an unsaved token back (Firefox restores fields).
+        f" value='{html.escape(previous)}' autocomplete='off'>"
         "<p class='pl-purplex-status mt-2 mb-0' role='status' aria-live='polite'>"
         "Work on the problem in the frame. When Purplex shows your result, "
         "press <strong>Save &amp; Grade</strong> to record it here.</p>"
         "</div>"
     )
+
+
+def _recorded_percent(attrs: Attributes, data: dict[str, Any]) -> int | None:
+    """The score grade() accepted for the submission shown, if it did."""
+    partial = (data.get("partial_scores") or {}).get(attrs.answers_name) or {}
+    match = _SCORE_FEEDBACK_RE.fullmatch(str(partial.get("feedback") or ""))
+    return int(match.group(1)) if match else None
 
 
 def _submission_panel(attrs: Attributes, data: dict[str, Any]) -> str:
@@ -347,6 +364,18 @@ def parse(element_html: str, data: dict[str, Any]) -> None:
         data["submitted_answers"][attrs.answers_name] = None
         return
     data["submitted_answers"][attrs.answers_name] = token.strip()
+
+
+def _score_of(percent: int) -> float:
+    """``percent`` as a 0..1 score that PrairieLearn shows as ``percent``.
+
+    PrairieLearn's badge rounds ``score * 100`` down, and 0.57 * 100 is
+    56.99999999999999: such a score is given as the next float up.
+    """
+    score = percent / 100
+    if math.floor(score * 100) < percent:
+        score = math.nextafter(score, 1)
+    return score
 
 
 def grade(element_html: str, data: dict[str, Any]) -> None:
@@ -388,7 +417,7 @@ def grade(element_html: str, data: dict[str, Any]) -> None:
         return
     percent = claims["score"]
     data["partial_scores"][name] = {
-        "score": percent / 100,
+        "score": _score_of(percent),
         "weight": attrs.weight,
-        "feedback": f"Purplex score: {percent}%.",
+        "feedback": SCORE_FEEDBACK.format(percent=percent),
     }

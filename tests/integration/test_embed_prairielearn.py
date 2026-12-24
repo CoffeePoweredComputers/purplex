@@ -1,6 +1,7 @@
 """PrairieLearn embeds: signed launches, identified accounts, in-embed
 consent, score tokens, caps and queue, scope, framing and research export."""
 
+import json
 import time
 from datetime import timedelta
 from unittest.mock import patch
@@ -9,6 +10,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.contrib.sessions.models import Session
 from django.utils import timezone
+from redis.exceptions import ConnectionError as RedisConnectionError
 from rest_framework.test import APIClient
 
 from purplex.embed import pl_protocol
@@ -27,16 +29,22 @@ from tests.embed_helpers import (
     visitor,
 )
 from tests.factories import (
+    CodeVariationFactory,
     DebugFixProblemFactory,
     EiplProblemFactory,
     EmbedFactory,
+    McqProblemFactory,
     PrairieLearnEmbedFactory,
     PrairieLearnIntegrationFactory,
     PrairieLearnKeyFactory,
     PrairieLearnSubmissionFactory,
     ProbeableCodeProblemFactory,
+    ProbeableSpecProblemFactory,
     ProblemSetFactory,
+    RefuteProblemFactory,
+    SegmentationAnalysisFactory,
     SubmissionFactory,
+    TestExecutionFactory,
     UserConsentFactory,
     UserProfileFactory,
 )
@@ -46,6 +54,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.django_db]
 SESSION_URL = "/api/embed/session/"
 CONSENT_URL = "/api/embed/consent/"
 PROBLEM_URL = "/api/embed/problem/"
+LAST_URL = "/api/embed/last-submission/"
 SCORE_URL = "/api/embed/score/"
 SUBMIT_URL = "/api/submit/"
 FIXED_CODE = "def add(a, b):\n    return a + b"
@@ -719,7 +728,7 @@ def _graded(user, embed, token=None, **fields):
         user=user,
         problem=embed.problem,
         problem_set=embed.problem_set,
-        submission_type="debug_fix",
+        submission_type=fields.pop("submission_type", "debug_fix"),
         execution_status=fields.pop("execution_status", "completed"),
         score=fields.pop("score", 80),
         **fields,
@@ -930,6 +939,323 @@ class TestScoreToken:
             SCORE_URL, {"submission_id": str(submission.submission_id)}, format="json"
         )
         assert response.status_code == 401
+
+
+# ─── The last submission, shown again after a reload ───────────────
+
+
+def _last(token):
+    response = embed_client(token).get(LAST_URL)
+    assert response.status_code == 200, response.data
+    return response.data["submission"]
+
+
+class TestLastSubmission:
+    """PrairieLearn reloads its page to record a score: a new launch, which
+    shows what the student submitted in the one before."""
+
+    def test_null_before_any_submission(self, embed):
+        _, token = pl_visitor(embed)
+        assert _last(token) is None
+
+    def test_answer_and_result_survive_the_reload(self, embed):
+        user, before = pl_visitor(embed)
+        submission = _graded(
+            user,
+            embed,
+            before,
+            raw_input=FIXED_CODE,
+            processed_code=FIXED_CODE,
+            score=50,
+        )
+        variation = CodeVariationFactory(
+            submission=submission, generated_code=FIXED_CODE
+        )
+        for order, passed in enumerate((True, False)):
+            TestExecutionFactory(
+                submission=submission,
+                code_variation=variation,
+                execution_order=order,
+                passed=passed,
+            )
+        _, after = pl_visitor(embed)
+
+        shown = _last(after)
+        assert shown["submission_id"] == str(submission.submission_id)
+        assert shown["problem_type"] == "debug_fix"
+        assert shown["user_input"] == FIXED_CODE
+        assert shown["score"] == 50
+        assert [v["code"] for v in shown["result"]["variations"]] == [FIXED_CODE]
+        rows = shown["result"]["test_results"][0]["test_results"]
+        assert [row["isSuccessful"] for row in rows] == [True, False]
+        assert "score_token" not in json.dumps(shown)
+
+    def test_newest_graded_submission_wins(self, embed):
+        user, token = pl_visitor(embed)
+        _graded(user, embed, token, raw_input="first")
+        _graded(user, embed, token, raw_input="second")
+        _graded(user, embed, token, raw_input="third", execution_status="processing")
+        assert _last(token)["user_input"] == "second"
+
+    def test_ungraded_submission_is_not_shown(self, embed):
+        user, token = pl_visitor(embed)
+        _graded(user, embed, token, execution_status="failed")
+        assert _last(token) is None
+
+    def test_another_students_submission_is_not_shown(self, embed):
+        bob, bob_token = pl_visitor(embed, uid="bob@example.edu")
+        _graded(bob, embed, bob_token)
+        _, ada_token = pl_visitor(embed, uid="ada@example.edu")
+        assert _last(ada_token) is None
+
+    @pytest.mark.parametrize(
+        "field", ["variant", "question", "course_instance", "assessment"]
+    )
+    def test_work_for_another_question_or_variant_is_not_shown(self, embed, field):
+        user, token = pl_visitor(embed)
+        _graded(user, embed, token)
+        _, elsewhere = pl_visitor(embed, **{field: "other"})
+        assert _last(elsewhere) is None
+
+    def test_work_in_another_embed_is_not_shown(self, embed):
+        exam = PrairieLearnEmbedFactory(
+            problem=embed.problem,
+            problem_set=ProblemSetFactory(),
+            pl_integration=embed.pl_integration,
+            key=False,
+        )
+        user, token = pl_visitor(embed)
+        _graded(user, embed, token)
+        _, exam_token = pl_visitor(exam)
+        assert _last(exam_token) is None
+
+    def test_work_not_submitted_through_the_embed_is_not_shown(self, embed):
+        user, token = pl_visitor(embed)
+        _graded(user, embed)
+        assert _last(token) is None
+
+    def test_locked_probeable_tests_stay_locked(self, enabled):
+        embed = PrairieLearnEmbedFactory(problem=ProbeableCodeProblemFactory())
+        user, token = pl_visitor(embed)
+        submission = _graded(user, embed, token, submission_type="probeable_code")
+        variation = CodeVariationFactory(
+            submission=submission, tests_passed=1, tests_total=3
+        )
+        for order, passed in enumerate((True, False, False)):
+            TestExecutionFactory(
+                submission=submission,
+                code_variation=variation,
+                execution_order=order,
+                passed=passed,
+                expected_output=f"expected-{order}",
+            )
+
+        shown = json.dumps(_last(token))
+        assert "expected-1" in shown
+        assert "expected-2" not in shown
+
+    @pytest.mark.parametrize("passed", [True, False])
+    def test_reference_solution_only_as_shown_when_graded(self, enabled, passed):
+        problem = ProbeableSpecProblemFactory(
+            reference_solution="def mystery(x):\n    return x * 2  # hidden"
+        )
+        embed = PrairieLearnEmbedFactory(problem=problem)
+        user, token = pl_visitor(embed)
+        submission = _graded(
+            user,
+            embed,
+            token,
+            submission_type="probeable_spec",
+            passed_all_tests=passed,
+            is_correct=passed,
+            score=100 if passed else 0,
+        )
+        CodeVariationFactory(
+            submission=submission, tests_passed=int(passed), tests_total=1
+        )
+        SegmentationAnalysisFactory(submission=submission)
+        assert ("# hidden" in json.dumps(_last(token))) is passed
+
+    def test_mcq(self, enabled):
+        embed = PrairieLearnEmbedFactory(problem=McqProblemFactory())
+        user, token = pl_visitor(embed)
+        _graded(user, embed, token, submission_type="mcq", raw_input="a", score=0)
+        shown = _last(token)
+        assert shown["user_input"] == "a"
+        assert shown["result"]["selected_option"]["id"] == "a"
+        assert shown["result"]["correct_option"]["id"] == "b"
+
+    def test_mcq_answer_a_set_withholds_stays_withheld(self, enabled):
+        embed = PrairieLearnEmbedFactory(
+            problem=McqProblemFactory(),
+            problem_set=ProblemSetFactory(reveal_mcq_answers=False),
+        )
+        user, token = pl_visitor(embed)
+        _graded(user, embed, token, submission_type="mcq", raw_input="a", score=0)
+        shown = _last(token)
+        assert shown["user_input"] == "a"
+        assert "Option B" not in json.dumps(shown)
+
+    # Each filter of get_latest_completed_submission on its own: rows only one
+    # of them can keep out.
+
+    def test_a_launch_of_another_account_is_not_searched(self, embed):
+        """Same user on the submission, another account on its launch."""
+        ada, ada_token = pl_visitor(embed, uid="ada@example.edu")
+        _, bob_token = pl_visitor(embed, uid="bob@example.edu")
+        _graded(ada, embed, bob_token)
+        assert _last(ada_token) is None
+
+    def test_a_submission_of_another_user_is_not_shown(self, embed):
+        """Own launch, another user on the submission."""
+        bob, _ = pl_visitor(embed, uid="bob@example.edu")
+        _, ada_token = pl_visitor(embed, uid="ada@example.edu")
+        _graded(bob, embed, ada_token)
+        assert _last(ada_token) is None
+
+    def test_work_on_the_embeds_former_problem_is_not_shown(self, embed):
+        user, before = pl_visitor(embed)
+        _graded(user, embed, before)
+        embed.problem = DebugFixProblemFactory()
+        embed.save()
+        _, after = pl_visitor(embed)
+        assert _last(after) is None
+
+    def test_same_uid_in_another_integration_is_another_student(self, embed):
+        user, token = pl_visitor(embed, uid="ada@example.edu")
+        _graded(user, embed, token)
+        elsewhere = PrairieLearnEmbedFactory(
+            problem=embed.problem, problem_set=ProblemSetFactory()
+        )
+        assert elsewhere.pl_integration_id != embed.pl_integration_id
+        _, other_token = pl_visitor(elsewhere, uid="ada@example.edu")
+        assert _last(other_token) is None
+
+    def test_expired_token_is_401(self, embed, settings):
+        settings.EMBED_TOKEN_TTL_SECONDS = -1
+        token = _start(embed, pl_launch(embed)).data["token"]
+        assert embed_client(token).get(LAST_URL).status_code == 401
+
+    def test_demo_visitors_are_refused(self, enabled):
+        _, token = visitor(EmbedFactory())
+        assert embed_client(token).get(LAST_URL).status_code == 403
+
+    def test_normal_users_are_refused(self, enabled):
+        client = APIClient()
+        client.force_authenticate(UserProfileFactory().user)
+        assert client.get(LAST_URL).status_code == 403
+
+    def test_flag_off_refuses_it(self, embed, settings):
+        _, token = pl_visitor(embed)
+        settings.PRAIRIELEARN_EMBED_ENABLED = False
+        assert embed_client(token).get(LAST_URL).status_code in (401, 403)
+
+
+class _FakeRedis(dict):
+    """The two commands the Refute outcome cache uses."""
+
+    def set(self, key, value, ex):
+        self[key] = value
+
+
+class TestLastRefuteSubmission:
+    """The value the function returned is not stored: it comes from a cache,
+    and only without it from running the function again."""
+
+    RUN = "purplex.problems_app.handlers.refute.handler._safe_execute"
+    CACHE = "purplex.problems_app.handlers.refute.outcome_cache.get_rate_limit_client"
+
+    @pytest.fixture(autouse=True)
+    def redis(self):
+        with patch(self.CACHE, return_value=_FakeRedis()) as client:
+            yield client
+
+    @pytest.fixture
+    def run(self):
+        with patch(
+            self.RUN, return_value={"success": True, "result": -6, "error": None}
+        ) as run:
+            yield run
+
+    @pytest.fixture
+    def student(self, enabled):
+        embed = PrairieLearnEmbedFactory(problem=RefuteProblemFactory())
+        user, token = pl_visitor(embed)
+        return user, embed, token
+
+    def _stored(self, student, is_correct=True):
+        user, embed, token = student
+        _graded(
+            user,
+            embed,
+            token,
+            submission_type="refute",
+            raw_input='{"x": -3}',
+            is_correct=is_correct,
+            score=100 if is_correct else 0,
+        )
+        return token
+
+    def test_a_reload_after_submitting_never_runs_the_function(self, student, run):
+        _, embed, token = student
+        response = embed_client(token).post(
+            SUBMIT_URL,
+            {"problem_slug": embed.problem.slug, "raw_input": '{"x": -3}'},
+            format="json",
+        )
+        assert response.data["claim_disproven"] is True, response.data
+        assert run.call_count == 1
+
+        shown = _last(token)
+        assert run.call_count == 1
+        for field in ("claim_disproven", "input_args", "result_value", "claim_text"):
+            assert shown[field] == response.data[field]
+
+    def test_without_the_cache_the_function_runs_once(self, student, run):
+        token = self._stored(student)
+        first, second = _last(token), _last(token)
+        assert run.call_count == 1
+        assert first == second
+        assert first["claim_disproven"] is True
+        assert (first["input_args"], first["result_value"]) == ({"x": -3}, -6)
+        # The author's stored counterexample is never shown.
+        assert "-5" not in json.dumps(first)
+
+    def test_redis_down_runs_the_function(self, student, run, redis):
+        redis.side_effect = RedisConnectionError("down")
+        assert _last(self._stored(student))["claim_disproven"] is True
+
+    def test_over_the_rate_limit_only_the_answer_comes_back(self, student, run):
+        token = self._stored(student)
+        with patch(
+            "django_ratelimit.decorators.is_ratelimited", return_value=True
+        ) as limited:
+            shown = _last(token)
+        assert limited.call_args.kwargs["rate"] == "60/m"
+        assert limited.call_args.kwargs["key"] == "user"
+        assert shown["user_input"] == '{"x": -3}'
+        assert "claim_disproven" not in shown
+        run.assert_not_called()
+
+    @pytest.mark.parametrize("error_type", ["Busy", "Timeout", "MemoryError"])
+    def test_a_failed_run_gives_the_answer_only(self, student, run, error_type):
+        run.return_value = {
+            "success": False,
+            "result": None,
+            "error": "failed",
+            "error_type": error_type,
+        }
+        shown = _last(self._stored(student))
+        assert shown["user_input"] == '{"x": -3}'
+        assert "claim_disproven" not in shown
+        assert "execution_error" not in shown
+
+    def test_a_run_that_disagrees_with_the_verdict_gives_the_answer_only(
+        self, student, run
+    ):
+        shown = _last(self._stored(student, is_correct=False))
+        assert shown["user_input"] == '{"x": -3}'
+        assert "claim_disproven" not in shown
 
 
 # ─── Account deletion ──────────────────────────────────────────────

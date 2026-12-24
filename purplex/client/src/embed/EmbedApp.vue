@@ -118,10 +118,12 @@
     </div>
 
     <EmbedProblem
+      ref="problemView"
       v-else-if="problem"
       :problem="problem"
       :bridge="bridge"
       :score-token="identified ? session.scoreToken : undefined"
+      :grow-frame="identified"
     />
 
     <!-- Hint messages (HintButton reports through useNotification) -->
@@ -143,10 +145,12 @@
  * launch from the host page (`purplex.launch`), opens an identified session
  * with it, asks for the consent the student has not given yet (AI processing
  * when the problem needs it; research use, optional), then shows the
- * problem. Its scores carry a signed `score_token`.
+ * problem, with the student's last submission and its result: PrairieLearn
+ * reloads its page to record a score, which starts this page over. Its scores
+ * carry a signed `score_token`, and its frame grows to fit the problem.
  */
 import axios from 'axios'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ActivityProblem } from '@/components/activities/types'
 import NotificationToast from '@/components/NotificationToast.vue'
 import { useEmbedBridge } from '@/composables/useEmbedBridge'
@@ -159,7 +163,7 @@ import { type EmbedConsentStatus, type EmbedSession, PROBLEM_URL } from './embed
 
 type IdentifiedSession = Pick<
   EmbedSession,
-  'setLaunch' | 'consentStatus' | 'recordConsent' | 'scoreToken'
+  'setLaunch' | 'consentStatus' | 'recordConsent' | 'lastSubmission' | 'scoreToken'
 >
 
 const props = withDefaults(
@@ -189,6 +193,7 @@ const identified = props.mode === 'pl'
 const screen = ref<Screen>(identified ? 'waiting' : 'notice')
 const errorKind = ref<EmbedProblemKind>('generic')
 const problem = ref<ActivityProblem | null>(null)
+const problemView = ref<InstanceType<typeof EmbedProblem> | null>(null)
 const bridge = useEmbedBridge({ acceptLaunch: identified })
 const consent = ref<{
   askAi: boolean
@@ -204,11 +209,32 @@ function fail(error: unknown): void {
   screen.value = 'error'
 }
 
+/**
+ * Show the student's last submission in the problem, which is already on the
+ * page: they work on without it while it loads, and when it cannot be had.
+ * Returns its id once it shows, for the host to compare with its own record.
+ */
+async function restoreLastSubmission(): Promise<string | undefined> {
+  try {
+    const last = await props.session.lastSubmission?.()
+    await nextTick()
+    return last && problemView.value?.restore(last) ? last.submission_id : undefined
+  } catch (error) {
+    log.warn('Embed: last submission unavailable', error)
+    return undefined
+  }
+}
+
 async function loadProblem(): Promise<void> {
   const { data } = await axios.get<ActivityProblem>(PROBLEM_URL)
   problem.value = data
   screen.value = isEmbeddableType(data.problem_type) ? 'problem' : 'unsupported'
-  bridge.sendEvent('loaded', { problem_type: data.problem_type })
+  const restored =
+    identified && screen.value === 'problem' ? await restoreLastSubmission() : undefined
+  bridge.sendEvent('loaded', {
+    problem_type: data.problem_type,
+    ...(restored ? { submission_id: restored } : {}),
+  })
 }
 
 async function start(): Promise<void> {

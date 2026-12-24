@@ -230,6 +230,25 @@ watch(parameters, (params) => {
   })
 }, { immediate: true })
 
+// A stored counterexample (the student's last submission) goes back in an
+// empty call, written as they would type it. It is tested again before it can
+// be submitted again.
+function fillFrom(modelValue: string) {
+  let stored: unknown
+  try {
+    stored = JSON.parse(modelValue)
+  } catch {
+    return
+  }
+  if (typeof stored !== 'object' || stored === null) {return}
+  const values = stored as Record<string, unknown>
+  if (!parameters.value.every(p => p.name in values && !inputs[p.name])) {return}
+  parameters.value.forEach(p => {
+    inputs[p.name] = formatValue(values[p.name], language.value, 'call')
+  })
+}
+watch(() => props.modelValue, fillFrom, { immediate: true })
+
 // Computed
 const parsedInputs = computed(() => parseInputs(parameters.value, inputs, language.value))
 

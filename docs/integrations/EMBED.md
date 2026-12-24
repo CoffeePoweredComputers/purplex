@@ -222,8 +222,8 @@ fresh `message_id`.
 | `subject` | When | Other fields |
 |---|---|---|
 | `SPLICE.getState` | once at load (before Start); never waited on | — |
-| `lti.frameResize` | once, at load (before Start); never again | `height` (px): `?height=` or 560 |
-| `SPLICE.sendEvent` | `loaded`, `submitted`, `graded` | `name`, `data` (`{problem_type}` for loaded/submitted, `{score}` (0..100) for graded) |
+| `lti.frameResize` | once, at load (before Start); never again (a PrairieLearn embed may ask for more when its problem does not fit) | `height` (px): `?height=` or 560 |
+| `SPLICE.sendEvent` | `loaded`, `submitted`, `graded` | `name`, `data` (`{problem_type}` for loaded/submitted, plus `submission_id` in loaded when a PrairieLearn embed shows an earlier submission again, `{score}` (0..100) for graded) |
 | `SPLICE.reportScoreAndState` | after every graded submission | `score` (0..1), `state` = `{v: 1, problem, problem_type, is_correct, completion_status, answer}` ([SPLICE.md, State round-trip](SPLICE.md#state-round-trip)) |
 
 The page accepts exactly one incoming message: a `SPLICE.getState.response`

@@ -148,6 +148,32 @@ class PrairieLearnRepository:
         return link.submission if link is not None else None
 
     @staticmethod
+    def get_latest_completed_submission(launch: PrairieLearnLaunch):
+        """The student's newest graded submission to the question of ``launch``.
+
+        Made in this launch or an earlier one of the same student, embed,
+        variant, question, course instance and assessment (every page load is
+        a new launch). None when there is none.
+        """
+        link = (
+            PrairieLearnSubmission.objects.select_related("submission")
+            .filter(
+                launch__account_id=launch.account_id,
+                launch__embed_id=launch.embed_id,
+                launch__variant=launch.variant,
+                launch__question=launch.question,
+                launch__course_instance=launch.course_instance,
+                launch__assessment=launch.assessment,
+                submission__user_id=launch.account.user_id,
+                submission__problem_id=launch.embed.problem_id,
+                submission__execution_status="completed",
+            )
+            .order_by("-submission__submitted_at", "-submission__id")
+            .first()
+        )
+        return link.submission if link is not None else None
+
+    @staticmethod
     def get_account_of_user(user_id: int) -> PrairieLearnAccount | None:
         return (
             PrairieLearnAccount.objects.select_related("integration")

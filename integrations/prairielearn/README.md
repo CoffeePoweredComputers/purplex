@@ -14,8 +14,10 @@ them, using the course element `pl-purplex`:
   per problem type; replace the `embed` ids with your own.
   `questions/purplex-debug-fix-manual/` (`auto-grade="false"`) and
   `questions/purplex-debug-fix-full/` (`auto-grade-on="full"`) show the
-  other auto-grade settings on the same embed.
-- `courseInstances/Example/`: one homework with the four questions.
+  other auto-grade settings on the same embed;
+  `questions/purplex-debug-fix-one-variant/` (`"singleVariant": true`) lets
+  students keep submitting to the same variant.
+- `courseInstances/Example/`: one homework with the five questions.
 
 **Auto-grade is on by default**: as soon as Purplex reports a score the
 question saves and grades itself, and PrairieLearn's Save and Save & Grade

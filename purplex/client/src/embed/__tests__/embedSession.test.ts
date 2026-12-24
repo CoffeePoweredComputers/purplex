@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   CONSENT_URL,
   createEmbedSession,
+  LAST_SUBMISSION_URL,
   MissingLaunchError,
   SCORE_URL,
   SESSION_URL,
@@ -376,5 +377,18 @@ describe('identified (PrairieLearn) sessions', () => {
     expect(consentPost?.body).toEqual({ ai_processing: true, research_use: false })
     const scorePost = calls.find(call => call.url === SCORE_URL)
     expect(scorePost?.body).toEqual({ submission_id: 'sub-1' })
+  })
+
+  it.each([[{ submission_id: 's1' }], [null]])('reads the last submission: %o', async submission => {
+    const { http, calls } = fakeHttp(call =>
+      call.url === SESSION_URL
+        ? { status: 201, data: { token: 'tok-pl', expires_in: 7200, problem_slug: 'p' } }
+        : { status: 200, data: { submission } }
+    )
+    const session = createEmbedSession({ publicId: 'pl1', http, storage: null, identified: true })
+    session.install()
+    session.setLaunch('pxl1.body.mac')
+    expect(await session.lastSubmission()).toEqual(submission)
+    expect(calls.at(-1)).toMatchObject({ method: 'GET', url: LAST_SUBMISSION_URL })
   })
 })
