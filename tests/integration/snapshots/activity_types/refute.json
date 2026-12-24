@@ -1,0 +1,105 @@
+{
+  "type": "refute",
+  "label": "Refute: Find Counterexample",
+  "has_pipeline": true,
+  "admin_config": {
+    "hidden_sections": [
+      "mcq_options",
+      "segmentation"
+    ],
+    "required_fields": [
+      "title",
+      "question_text",
+      "claim_text",
+      "claim_predicate",
+      "reference_solution",
+      "function_signature"
+    ],
+    "optional_fields": [
+      "tags",
+      "categories",
+      "expected_counterexample"
+    ],
+    "type_specific_section": "refute_config",
+    "supports": {
+      "hints": true,
+      "segmentation": false,
+      "test_cases": false
+    }
+  },
+  "authoring": {
+    "pane": {
+      "slot": "function",
+      "foot": "claim_check",
+      "width": 520,
+      "parts": [
+        {
+          "part": "signature",
+          "needs": [],
+          "fields": [
+            "function_signature"
+          ],
+          "required": [
+            "function_signature"
+          ]
+        },
+        {
+          "part": "reference",
+          "needs": [
+            "signature"
+          ],
+          "fields": [
+            "reference_solution"
+          ],
+          "required": [
+            "reference_solution"
+          ]
+        }
+      ]
+    },
+    "tabs": [
+      {
+        "section": "basics",
+        "needs": [],
+        "fields": [
+          "title",
+          "description",
+          "tags",
+          "programming_language",
+          "difficulty",
+          "category_ids"
+        ],
+        "required": [
+          "title"
+        ]
+      },
+      {
+        "section": "claim",
+        "needs": [
+          "signature",
+          "reference"
+        ],
+        "fields": [
+          "claim_text",
+          "claim_predicate",
+          "expected_counterexample"
+        ],
+        "required": [
+          "claim_text"
+        ]
+      }
+    ],
+    "checks": [
+      "claim_can_fail"
+    ],
+    "not_authored": {
+      "created_by": "set by the server when the problem is created",
+      "version": "counted by the server on every save",
+      "is_active": "hides a problem from students; not part of writing it",
+      "completion_threshold": "keeps its default; practice is formative",
+      "max_attempts": "attempts are not limited; practice is formative",
+      "question_text": "filled in from the claim by the server",
+      "grading_mode": "nothing reads it; the claim check grades"
+    }
+  }
+}

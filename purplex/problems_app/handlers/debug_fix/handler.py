@@ -10,6 +10,15 @@ from typing import TYPE_CHECKING, Any
 
 from ...languages import language_for
 from .. import register_handler
+from ..authoring import (
+    BASICS,
+    COMPLETION_FIELDS,
+    SYSTEM_FIELDS,
+    TESTS,
+    Authoring,
+    Tab,
+    function_pane,
+)
 from ..base import (
     ActivityHandler,
     SubmissionOutcome,
@@ -32,6 +41,22 @@ class DebugFixHandler(ActivityHandler):
     # buggy_code and reference_solution are in the problem's language; the
     # host-side syntax pre-check is the language's own (none for Java).
     SUPPORTED_LANGUAGES = ("python", "java", "c")
+
+    AUTHORING = Authoring(
+        pane=function_pane(width=560),
+        tabs=(
+            BASICS,
+            TESTS,
+            Tab(
+                "bug",
+                needs=("reference", "tests"),
+                fields=("buggy_code", "bug_hints"),
+                required=("buggy_code",),
+            ),
+        ),
+        checks=("tests_catch_bug",),
+        not_authored={**SYSTEM_FIELDS, **COMPLETION_FIELDS},
+    )
 
     MIN_CODE_LENGTH = 10
     MAX_CODE_LENGTH = 10000

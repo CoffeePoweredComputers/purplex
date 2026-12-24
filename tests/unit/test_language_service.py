@@ -1,6 +1,7 @@
 """Unit tests for LanguageService (programming language metadata)."""
 
 import dataclasses
+from unittest.mock import ANY
 
 import pytest
 
@@ -45,6 +46,7 @@ class TestPythonEntry:
                 "comment_prefix": "#",
                 "signature_types": [t.value for t in ValueType],
                 "features": {"suggested_trace": True},
+                "authoring": ANY,  # pinned in test_language_authoring.py
             }
         ]
 
@@ -136,6 +138,7 @@ class TestSecondLanguage:
             "comment_prefix": "//",
             "signature_types": [t.value for t in PORTABLE_VALUE_TYPES],
             "features": {"suggested_trace": False},
+            "authoring": ANY,
         }
         assert data["problem_types"]["debug_fix"] == ["python", "java"]
         assert data["problem_types"]["eipl"] == ["python", "java"]

@@ -209,6 +209,14 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from .. import register_handler
+from ..authoring import (
+    BASICS,
+    COMPLETION_FIELDS,
+    SYSTEM_FIELDS,
+    TESTS,
+    Authoring,
+    function_pane,
+)
 from ..base import (
     ActivityHandler,
     ProcessingResult,
@@ -226,6 +234,16 @@ logger = logging.getLogger(__name__)
 @register_handler("{type_name}")
 class {TypeName}Handler(ActivityHandler):
     """Handler for {TypeName} problems."""
+
+    # Registry keys of the programming languages this type supports.
+    SUPPORTED_LANGUAGES = ("python",)
+
+    # The authoring panel; see AUTHORING_DECLARATIONS.md.
+    AUTHORING = Authoring(
+        pane=function_pane(width=480),
+        tabs=(BASICS, TESTS),
+        not_authored={**SYSTEM_FIELDS, **COMPLETION_FIELDS},
+    )
 
     # Validation constants - adjust per type
     MIN_INPUT_LENGTH = 10
@@ -1257,6 +1275,7 @@ Use this when implementing a new problem type:
   - `serialize_result()`
   - `get_admin_config()`
   - `submit()` - choose sync or async pattern
+- [ ] Declare the authoring panel in `AUTHORING` ([AUTHORING_DECLARATIONS.md](./AUTHORING_DECLARATIONS.md))
 - [ ] Add handler import to `handlers/__init__.py`
 - [ ] (Async only) Create pipeline task in `tasks/pipeline.py`
 - [ ] Generate and run migrations

@@ -1,0 +1,114 @@
+{
+  "type": "prompt",
+  "label": "Prompt Problem",
+  "has_pipeline": true,
+  "admin_config": {
+    "hidden_sections": [],
+    "required_fields": [
+      "title",
+      "function_signature",
+      "reference_solution"
+    ],
+    "optional_fields": [
+      "display_mode",
+      "display_data",
+      "image_url",
+      "image_alt_text",
+      "tags",
+      "categories",
+      "segmentation_config"
+    ],
+    "type_specific_section": "prompt_image",
+    "supports": {
+      "hints": true,
+      "segmentation": true,
+      "test_cases": true
+    }
+  },
+  "authoring": {
+    "pane": {
+      "slot": "function",
+      "foot": null,
+      "width": 440,
+      "parts": [
+        {
+          "part": "signature",
+          "needs": [],
+          "fields": [
+            "function_name",
+            "function_signature"
+          ],
+          "required": [
+            "function_signature"
+          ]
+        },
+        {
+          "part": "reference",
+          "needs": [
+            "signature"
+          ],
+          "fields": [
+            "reference_solution"
+          ],
+          "required": [
+            "reference_solution"
+          ]
+        }
+      ]
+    },
+    "tabs": [
+      {
+        "section": "basics",
+        "needs": [],
+        "fields": [
+          "title",
+          "description",
+          "tags",
+          "programming_language",
+          "difficulty",
+          "category_ids"
+        ],
+        "required": [
+          "title"
+        ]
+      },
+      {
+        "section": "stimulus",
+        "needs": [
+          "signature",
+          "reference"
+        ],
+        "fields": [
+          "display_mode",
+          "display_data",
+          "image_url",
+          "image_alt_text"
+        ],
+        "required": [
+          "display_mode"
+        ]
+      },
+      {
+        "section": "tests",
+        "needs": [
+          "signature",
+          "reference"
+        ],
+        "fields": [
+          "test_cases"
+        ],
+        "required": [
+          "test_cases"
+        ]
+      }
+    ],
+    "checks": [],
+    "not_authored": {
+      "created_by": "set by the server when the problem is created",
+      "version": "counted by the server on every save",
+      "is_active": "hides a problem from students; not part of writing it",
+      "completion_threshold": "keeps its default; practice is formative",
+      "max_attempts": "attempts are not limited; practice is formative"
+    }
+  }
+}

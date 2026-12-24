@@ -40,6 +40,7 @@ from .base import (
     Language,
     RunMode,
     SandboxJob,
+    SignatureForm,
     ValueType,
     register_language,
 )
@@ -229,10 +230,18 @@ def _parse(signature: str) -> tuple[str, list[tuple[str, ValueType]], ValueType]
     return name, params, _java_type(return_hint, "The return value")
 
 
+def _param_text(pname: str, kind: ValueType) -> str:
+    return f"{JAVA_TYPE_NAMES[kind]} {pname}"
+
+
+def _header_text(returns: str, name: str, params: str) -> str:
+    return f"public static {returns} {name}({params})"
+
+
 def _render_signature(canonical_sig: str) -> str:
     name, params, returns = _parse(canonical_sig)
-    rendered = ", ".join(f"{JAVA_TYPE_NAMES[kind]} {pname}" for pname, kind in params)
-    return f"public static {JAVA_TYPE_NAMES[returns]} {name}({rendered})"
+    rendered = ", ".join(_param_text(pname, kind) for pname, kind in params)
+    return _header_text(JAVA_TYPE_NAMES[returns], name, rendered)
 
 
 def _defines_function(code: str, name: str) -> bool:
@@ -278,8 +287,12 @@ def _split_functions(text: str) -> list[str]:
     return pieces
 
 
+def _stub_text(header: str, comment: str) -> str:
+    return f"{header} {{\n    {_COMMENT_PREFIX} {comment}\n}}"
+
+
 def _signature_stub(signature: str, comment: str) -> str:
-    return f"{_render_signature(signature)} {{\n    {_COMMENT_PREFIX} {comment}\n}}"
+    return _stub_text(_render_signature(signature), comment)
 
 
 def _format_value(value: Any) -> str:
@@ -1174,6 +1187,16 @@ def _harness_diagnostic(line: str) -> bool:
     return match is not None and match.group("file") == HARNESS_FILE
 
 
+_SIGNATURE_FORM = SignatureForm(
+    header=_header_text("{returns}", "{name}", "{params}"),
+    params={kind: _param_text("{name}", kind) for kind in JAVA_TYPE_NAMES},
+    returns=JAVA_TYPE_NAMES,
+    type_labels=JAVA_TYPE_NAMES,
+    stub=_stub_text("{signature}", "{comment}"),
+    reserved_words=JAVA_RESERVED,
+)
+
+
 JAVA = register_language(
     Language(
         key="java",
@@ -1197,5 +1220,6 @@ JAVA = register_language(
         check_problem=_check_problem,
         build_oracle_job=_build_oracle_job,
         encode_oracle_args=_encode_oracle_args,
+        signature_form=_SIGNATURE_FORM,
     )
 )

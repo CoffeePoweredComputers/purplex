@@ -23,6 +23,14 @@ from ...languages.literals import check_value
 from ...languages.signature import parse_function_signature, value_type
 from ...oracle_errors import FUNCTION, oracle_error_fields
 from .. import register_handler
+from ..authoring import (
+    BASICS,
+    COMPLETION_FIELDS,
+    SYSTEM_FIELDS,
+    Authoring,
+    Tab,
+    function_pane,
+)
 from ..base import (
     ActivityHandler,
     ProcessingResult,
@@ -234,6 +242,30 @@ class RefuteHandler(ActivityHandler):
     """Handler for Refute (Counterexample) problems."""
 
     SUPPORTED_LANGUAGES = ("python", "java", "c")
+
+    AUTHORING = Authoring(
+        pane=function_pane(
+            width=520,
+            foot="claim_check",
+            signature_fields=("function_signature",),
+        ),
+        tabs=(
+            BASICS,
+            Tab(
+                "claim",
+                needs=("signature", "reference"),
+                fields=("claim_text", "claim_predicate", "expected_counterexample"),
+                required=("claim_text",),
+            ),
+        ),
+        checks=("claim_can_fail",),
+        not_authored={
+            **SYSTEM_FIELDS,
+            **COMPLETION_FIELDS,
+            "question_text": "filled in from the claim by the server",
+            "grading_mode": "nothing reads it; the claim check grades",
+        },
+    )
 
     @property
     def type_name(self) -> str:

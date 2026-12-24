@@ -34,6 +34,8 @@ def register_handler(type_name: str):
     def decorator(cls: type[ActivityHandler]):
         if type_name in _REGISTRY:
             raise ValueError(f"Handler already registered for type: {type_name}")
+        if not hasattr(cls, "AUTHORING"):
+            raise ValueError(f"Handler for type {type_name} declares no AUTHORING")
         _REGISTRY[type_name] = cls
         return cls
 
