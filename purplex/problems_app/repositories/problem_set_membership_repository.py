@@ -124,7 +124,7 @@ class ProblemSetMembershipRepository(BaseRepository):
                 "problem__categories",
                 "problem__test_cases",
             )
-            .order_by("order")
+            .order_by("order", "id")
         )
 
         result = []

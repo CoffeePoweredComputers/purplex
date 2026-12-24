@@ -24,7 +24,10 @@ vi.mock('@/composables/useContentContext', () => ({
     role: ref('instructor'),
     isInstructor: ref(true),
     api: ref(api),
-    paths: { problemSets: ref('/instructor/problem-sets') },
+    paths: {
+      problemSets: ref('/instructor/problem-sets'),
+      editProblem: (slug: string) => `/instructor/problems/${slug}/edit`,
+    },
     navigateToList: vi.fn(),
   }),
 }))

@@ -26,7 +26,7 @@ class InstructorCourseProblemSetsView(APIView):
 
     GET /api/instructor/courses/{course_id}/problem-sets/
 
-    Returns problem sets with their order and required status.
+    Returns problem sets with their problems, order and required status.
     FERPA Compliant: Only returns data for courses the instructor teaches.
     """
 
@@ -43,28 +43,9 @@ class InstructorCourseProblemSetsView(APIView):
         # Verify instructor permission (IsCourseInstructor checks this)
         self.check_object_permissions(request, course)
 
-        # Get problem sets with their order and required status
-        course_problem_sets = CourseService.get_course_problem_sets(course)
-
-        response_data = []
-        for cps in course_problem_sets:
-            response_data.append(
-                {
-                    "id": cps["course_problem_set_id"],
-                    "problem_set": {
-                        "slug": cps["problem_set"]["slug"],
-                        "title": cps["problem_set"]["title"],
-                        "description": cps["problem_set"].get("description", ""),
-                        "problems_count": cps["problem_set"]["problems_count"],
-                    },
-                    "order": cps["order"],
-                    "is_required": cps["is_required"],
-                    "due_date": cps["due_date"],
-                    "deadline_type": cps["deadline_type"],
-                }
-            )
-
-        return Response(response_data)
+        return Response(
+            CourseService.get_course_problem_sets_for_editor(course, request.user)
+        )
 
 
 class InstructorCourseSubmissionsView(APIView):

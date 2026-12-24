@@ -403,6 +403,8 @@
       "columnActions": "Acciones",
       "moveUp": "Mover arriba",
       "moveDown": "Mover abajo",
+      "orderSaved": "Orden guardado",
+      "orderNotSaved": "No se pudo guardar el orden",
       "clearDueDate": "Limpiar fecha de entrega",
       "setDueDateFirst": "Establece una fecha de entrega primero",
       "none": "Ninguna",

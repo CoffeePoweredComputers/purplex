@@ -140,26 +140,26 @@ class TestInstructorReorder:
 
     def test_reorder_success(self, instructor_client, course_with_student):
         course = course_with_student["course"]
-        # Get the existing CPS to build ordering data
-        from purplex.problems_app.models import CourseProblemSet
-
-        cps_list = CourseProblemSet.objects.filter(course=course)
-        ordering = [
-            {"problem_set_id": cps.id, "order": i} for i, cps in enumerate(cps_list)
-        ]
+        first = course.courseproblemset_set.get()
+        second = CourseProblemSetFactory(course=course, order=1)
         resp = instructor_client.put(
             reorder_url(course.course_id),
-            {"ordering": ordering},
+            {"order": [second.id, first.id]},
             format="json",
         )
         assert resp.status_code == status.HTTP_200_OK
+        ordered = course.courseproblemset_set.order_by("order")
+        assert [(cps.id, cps.order) for cps in ordered] == [
+            (second.id, 0),
+            (first.id, 1),
+        ]
 
     def test_reorder_non_instructor_forbidden(
         self, authenticated_client, course_with_student
     ):
         course = course_with_student["course"]
         resp = authenticated_client.put(
-            reorder_url(course.course_id), {"ordering": []}, format="json"
+            reorder_url(course.course_id), {"order": []}, format="json"
         )
         assert resp.status_code == status.HTTP_403_FORBIDDEN
 
