@@ -41,7 +41,8 @@ VALUE_READERS = {
     ),
     "problems_app/repositories/test_case_repository.py": (
         "get_first_visible_sample_inputs: inputs of a sample that is not hidden, "
-        "never an expected value (#170)"
+        "never an expected value (#170); with_kept_values: authoring, puts stored "
+        "values back into the test cases being saved (#328)"
     ),
     "problems_app/models/test_case.py": "the model",
     "problems_app/views/admin_views.py": "authoring",

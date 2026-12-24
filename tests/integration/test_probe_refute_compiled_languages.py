@@ -192,7 +192,7 @@ class TestAuthoring:
         assert "does not compile" in message
         assert COMPILER_TEXT in message
         compile_check.assert_called_once_with(
-            SOURCES[language].strip(),
+            SOURCES[language],
             "add",
             language=language,
             signature="def add(a: int, b: int) -> int",

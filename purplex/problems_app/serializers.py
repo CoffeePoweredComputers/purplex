@@ -24,6 +24,19 @@ from .repositories import ProblemCategoryRepository, ProblemRepository
 from .services.admin_service import AdminProblemService
 
 
+class CodeField(serializers.CharField):
+    """Source code: required, and stored exactly as sent, final newline included."""
+
+    def __init__(self, **kwargs):
+        super().__init__(trim_whitespace=False, **kwargs)
+
+    def run_validation(self, data=serializers.empty):
+        """Refuse code that is only whitespace, as a trimming field does."""
+        if isinstance(data, str) and not data.strip():
+            self.fail("blank")
+        return super().run_validation(data)
+
+
 class ProgrammingLanguageMixin:
     """Validates ``programming_language`` writes on problem serializers.
 
@@ -126,27 +139,54 @@ class TestCaseSerializer(serializers.ModelSerializer):
             "is_sample",
             "order",
         ]
+        extra_kwargs = {"description": {"trim_whitespace": False}}
+
+    def validate_inputs(self, value):
+        """One value per parameter, so always a list."""
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Must be a list of input values.")
+        return value
 
 
 class SavedTestCaseSerializer(TestCaseSerializer):
     """A test case saved with its problem: ``id`` names the stored one.
 
     A test case without an id, or with a null one, is new.
+
+    ``kept_inputs`` (positions) and ``kept_expected_output`` name the values the
+    author did not edit. The stored ones stay, unless they changed since the
+    author loaded them: a browser cannot send every number back as it is (2.0,
+    integers above 2**53).
     """
 
     id = serializers.IntegerField(required=False, allow_null=True)
+    kept_inputs = serializers.ListField(
+        child=serializers.IntegerField(min_value=0), required=False, write_only=True
+    )
+    kept_expected_output = serializers.BooleanField(required=False, write_only=True)
+
+    class Meta(TestCaseSerializer.Meta):
+        fields = [
+            *TestCaseSerializer.Meta.fields,
+            "kept_inputs",
+            "kept_expected_output",
+        ]
 
 
 class TestCasesMixin:
     """Checks which stored test cases a problem's payload refers to."""
 
     def validate_test_cases(self, value):
-        """On update, each ``id`` must be one of this problem's test cases."""
+        """On update, each ``id`` must be one of this problem's test cases.
+
+        The stored values that stay are filled in here, so that ``validate``
+        checks what will be saved.
+        """
         if self.instance is not None:
             errors = AdminProblemService.validate_test_case_ids(self.instance, value)
             if errors:
                 raise serializers.ValidationError(errors)
-        return value
+        return AdminProblemService.with_kept_values(self.instance, value)
 
 
 class SegmentationConfigMixin:
@@ -180,6 +220,7 @@ class ProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
     created_by_name = serializers.CharField(
         source="created_by.username", read_only=True
     )
+    reference_solution = CodeField()
 
     class Meta:
         model = EiplProblem  # Use EiplProblem as the concrete model
@@ -413,6 +454,7 @@ class ProbeableCodeProblemSerializer(
     created_by_name = serializers.CharField(
         source="created_by.username", read_only=True
     )
+    reference_solution = CodeField()
 
     class Meta:
         model = ProbeableCodeProblem
@@ -646,6 +688,7 @@ class RefuteProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSeriali
     problem_sets = SimpleProblemSetSerializer(many=True, read_only=True)
     # question_text is inherited from StaticProblem but we auto-populate from claim_text
     question_text = serializers.CharField(required=False, allow_blank=True, default="")
+    reference_solution = CodeField()
 
     class Meta:
         model = RefuteProblem
@@ -749,9 +792,13 @@ class AdminRefuteProblemSerializer(RefuteProblemSerializer):
 
         category_ids = validated_data.pop("category_ids", None)
 
-        # Auto-populate question_text from claim_text if not provided
-        if not validated_data.get("question_text") and validated_data.get("claim_text"):
-            validated_data["question_text"] = validated_data.get("claim_text")
+        # A blank question_text, or one that repeated the claim, follows the claim.
+        # One the author wrote is left as it is.
+        claim = validated_data.get("claim_text")
+        question = validated_data.get("question_text", instance.question_text)
+        repeats_claim = question == instance.claim_text
+        if claim and (repeats_claim or not question):
+            validated_data["question_text"] = claim
 
         with transaction.atomic():
             for attr, value in validated_data.items():
@@ -787,6 +834,7 @@ class AdminPromptProblemSerializer(
     )
     display_data = serializers.JSONField(default=dict, required=False)
     image_url = serializers.URLField(required=False, allow_blank=True, default="")
+    reference_solution = CodeField()
 
     class Meta:
         model = PromptProblem
@@ -965,6 +1013,8 @@ class AdminDebugFixProblemSerializer(
         allow_empty=True,
     )
     test_cases = SavedTestCaseSerializer(many=True, required=False)
+    reference_solution = CodeField()
+    buggy_code = CodeField()
 
     class Meta:
         model = DebugFixProblem
@@ -1060,6 +1110,7 @@ class AdminProbeableSpecProblemSerializer(
         allow_empty=True,
     )
     test_cases = SavedTestCaseSerializer(many=True, required=False)
+    reference_solution = CodeField()
 
     class Meta:
         model = ProbeableSpecProblem

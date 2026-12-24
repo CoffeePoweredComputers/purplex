@@ -17,6 +17,11 @@ export interface RefuteConfig {
   expected_counterexample: string; // JSON string
 }
 
+/** What is saved; without expected_counterexample, the stored one stays */
+export type RefuteConfigApi = Pick<RefuteConfig, 'claim_text' | 'claim_predicate'> & {
+  expected_counterexample?: Record<string, unknown>;
+};
+
 export interface UseRefuteConfigReturn {
   /** Readonly refute config */
   config: DeepReadonly<RefuteConfig>;
@@ -51,8 +56,8 @@ export interface UseRefuteConfigReturn {
   setExpectedCounterexample: (json: string) => void;
   /** Load config from problem data */
   loadConfig: (config: Partial<RefuteConfig> | null | undefined) => void;
-  /** Get config for API */
-  getConfigForApi: () => RefuteConfig;
+  /** Get config for API; the counterexample only once it was edited */
+  getConfigForApi: () => RefuteConfigApi;
   /** Reset to initial state */
   reset: () => void;
 }
@@ -84,6 +89,8 @@ export const useRefuteConfig = (): UseRefuteConfigReturn => {
     claim_predicate: '',
     expected_counterexample: '',
   });
+
+  let counterexampleEdited = false;
 
   // ===== Computed =====
 
@@ -171,6 +178,7 @@ export const useRefuteConfig = (): UseRefuteConfigReturn => {
 
   const setExpectedCounterexample = (json: string): void => {
     state.expected_counterexample = json;
+    counterexampleEdited = true;
   };
 
   const loadConfig = (config: Partial<RefuteConfig> | null | undefined): void => {
@@ -179,6 +187,7 @@ export const useRefuteConfig = (): UseRefuteConfigReturn => {
       return;
     }
 
+    counterexampleEdited = false;
     state.claim_text = config.claim_text || '';
     state.claim_predicate = config.claim_predicate || '';
     // Handle both string and object for expected_counterexample
@@ -191,15 +200,19 @@ export const useRefuteConfig = (): UseRefuteConfigReturn => {
     }
   };
 
-  const getConfigForApi = (): RefuteConfig => {
+  const getConfigForApi = (): RefuteConfigApi => {
     return {
       claim_text: state.claim_text.trim(),
       claim_predicate: state.claim_predicate.trim(),
-      expected_counterexample: state.expected_counterexample.trim(),
+      // An object, as it is stored: never the text
+      ...(counterexampleEdited && isValidJson.value
+        ? { expected_counterexample: parsedCounterexample.value ?? {} }
+        : {}),
     };
   };
 
   const reset = (): void => {
+    counterexampleEdited = false;
     state.claim_text = '';
     state.claim_predicate = '';
     state.expected_counterexample = '';

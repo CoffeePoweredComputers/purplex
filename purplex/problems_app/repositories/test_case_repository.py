@@ -10,6 +10,35 @@ from purplex.problems_app.models import Problem, TestCase
 from .base_repository import BaseRepository
 
 
+def _is_what_a_browser_sends(sent: Any, stored: Any) -> bool:
+    """Whether ``sent`` is ``stored`` after JavaScript read and wrote its JSON.
+
+    JavaScript has only doubles: 2.0 comes back as 2, an integer above 2**53
+    rounded, and one too large for a double as null.
+    """
+    if isinstance(stored, bool) or isinstance(sent, bool):
+        return stored is sent
+    if isinstance(stored, int | float):
+        try:
+            as_double = float(stored)
+        except OverflowError:
+            return sent is None
+        return isinstance(sent, int | float) and sent == as_double
+    if isinstance(stored, list):
+        return (
+            isinstance(sent, list)
+            and len(sent) == len(stored)
+            and all(map(_is_what_a_browser_sends, sent, stored))
+        )
+    if isinstance(stored, dict):
+        return (
+            isinstance(sent, dict)
+            and sent.keys() == stored.keys()
+            and all(_is_what_a_browser_sends(sent[key], stored[key]) for key in stored)
+        )
+    return type(sent) is type(stored) and sent == stored
+
+
 class TestCaseRepository(BaseRepository):
     """
     Repository for all TestCase-related database queries.
@@ -148,6 +177,53 @@ class TestCaseRepository(BaseRepository):
         ]
         return list(TestCase.objects.bulk_create(test_case_objects))
 
+    @staticmethod
+    def with_kept_values(
+        problem: Problem | None, test_cases: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Put the stored values where the author did not edit them.
+
+        A stored value that is no longer the one the author loaded (someone else
+        saved meanwhile) is not kept: the values sent belong with the solution
+        sent.
+
+        Args:
+            problem: The problem being updated, or None for a new one.
+            test_cases: Its test cases as sent, with valid ids. ``kept_inputs``
+                (positions) and ``kept_expected_output`` name the unedited values.
+
+        Returns:
+            The test cases without those two keys.
+        """
+        rows = TestCase.objects.filter(problem=problem) if problem else []
+        stored = {tc.id: tc for tc in rows}
+        result = []
+        for sent in test_cases:
+            fields = dict(sent)
+            positions = fields.pop("kept_inputs", [])
+            keeps_output = fields.pop("kept_expected_output", False)
+            test_case = stored.get(fields.get("id"))
+            if test_case is not None and "inputs" in fields:
+                fields["inputs"] = [
+                    test_case.inputs[i]
+                    if i in positions
+                    and i < len(test_case.inputs)
+                    and _is_what_a_browser_sends(value, test_case.inputs[i])
+                    else value
+                    for i, value in enumerate(fields["inputs"])
+                ]
+            if (
+                test_case is not None
+                and keeps_output
+                and "expected_output" in fields
+                and _is_what_a_browser_sends(
+                    fields["expected_output"], test_case.expected_output
+                )
+            ):
+                fields["expected_output"] = test_case.expected_output
+            result.append(fields)
+        return result
+
     @classmethod
     def save_problem_test_cases(
         cls, problem: Problem, test_cases: list[dict[str, Any]]
@@ -157,7 +233,8 @@ class TestCaseRepository(BaseRepository):
 
         A stored test case named by ``id`` is updated in place and keeps the
         fields left out; an entry without a known ``id`` is created; stored test
-        cases that are not named are deleted. Call it in a transaction.
+        cases that are not named are deleted. The ``order`` numbers change only
+        when the sequence does. Call it in a transaction.
 
         Args:
             problem: The problem whose test cases to save
@@ -167,6 +244,8 @@ class TestCaseRepository(BaseRepository):
         # keep_test_cases_by_ids), so that its results are seen by the delete.
         locked = TestCase.objects.filter(problem=problem).order_by("id")
         stored = {tc.id: tc for tc in locked.select_for_update()}
+        sequence = sorted(stored.values(), key=lambda tc: (tc.order, tc.id))
+        same_sequence = [tc.id for tc in sequence] == [d.get("id") for d in test_cases]
         kept, new, sent_fields = [], [], {"order"}
         for order, data in enumerate(test_cases):
             fields = {**data, "order": order}
@@ -174,6 +253,8 @@ class TestCaseRepository(BaseRepository):
             if test_case is None:
                 new.append(TestCase(problem=problem, **fields))
                 continue
+            if same_sequence:
+                fields["order"] = test_case.order
             for field, value in fields.items():
                 setattr(test_case, field, value)
             sent_fields.update(fields)

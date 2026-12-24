@@ -665,6 +665,16 @@ class AdminProblemService:
         return errors
 
     @staticmethod
+    def with_kept_values(
+        problem: Optional["Problem"], test_cases: list[dict]
+    ) -> list[dict]:
+        """Put the stored values where the author did not edit them.
+
+        See ``TestCaseRepository.with_kept_values``.
+        """
+        return TestCaseRepository.with_kept_values(problem, test_cases)
+
+    @staticmethod
     def save_test_cases(problem: "Problem", test_cases: list[dict]) -> None:
         """Make ``test_cases``, in this order, the test cases of ``problem``.
 
