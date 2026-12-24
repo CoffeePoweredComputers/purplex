@@ -266,6 +266,14 @@ class TestCategoryList:
         item = resp.data[0]
         assert set(item.keys()) == CATEGORY_FIELDS
 
+    @pytest.mark.parametrize("role", ["admin_user", "instructor"])
+    def test_editor_roles_read_categories(self, role, request, api_client, category):
+        """The problem editor reads the list here in both roles (#324)."""
+        api_client.force_authenticate(user=request.getfixturevalue(role))
+        resp = api_client.get(category_list_url())
+        assert resp.status_code == status.HTTP_200_OK
+        assert category.id in [item["id"] for item in resp.data]
+
     def test_unauthenticated_forbidden(self, api_client):
         resp = api_client.get(category_list_url())
         assert resp.status_code in (
