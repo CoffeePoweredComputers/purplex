@@ -1,0 +1,136 @@
+{
+  "type": "probeable_spec",
+  "label": "Probeable Problem (Explanation)",
+  "has_pipeline": true,
+  "admin_config": {
+    "hidden_sections": [
+      "mcq_options",
+      "image_config",
+      "buggy_code"
+    ],
+    "required_fields": [
+      "title",
+      "function_signature",
+      "reference_solution"
+    ],
+    "optional_fields": [
+      "description",
+      "tags",
+      "categories",
+      "segmentation_config",
+      "probe_mode",
+      "max_probes",
+      "refill_seconds",
+      "cooldown_attempts",
+      "cooldown_refill",
+      "probe_first_reminder",
+      "default_probe"
+    ],
+    "type_specific_section": "probeable_spec_config",
+    "supports": {
+      "hints": false,
+      "segmentation": true,
+      "test_cases": true
+    }
+  },
+  "authoring": {
+    "pane": {
+      "slot": "function",
+      "foot": "try_question",
+      "width": 480,
+      "parts": [
+        {
+          "part": "signature",
+          "needs": [],
+          "fields": [
+            "function_name",
+            "function_signature"
+          ],
+          "required": [
+            "function_signature"
+          ]
+        },
+        {
+          "part": "reference",
+          "needs": [
+            "signature"
+          ],
+          "fields": [
+            "reference_solution"
+          ],
+          "required": [
+            "reference_solution"
+          ]
+        }
+      ]
+    },
+    "tabs": [
+      {
+        "section": "basics",
+        "needs": [],
+        "fields": [
+          "title",
+          "description",
+          "tags",
+          "programming_language",
+          "difficulty",
+          "category_ids"
+        ],
+        "required": [
+          "title",
+          "description"
+        ]
+      },
+      {
+        "section": "tests",
+        "needs": [
+          "signature",
+          "reference"
+        ],
+        "fields": [
+          "test_cases"
+        ],
+        "required": [
+          "test_cases"
+        ]
+      },
+      {
+        "section": "probes",
+        "needs": [
+          "signature",
+          "tests"
+        ],
+        "fields": [
+          "probe_mode",
+          "max_probes",
+          "refill_seconds",
+          "cooldown_attempts",
+          "cooldown_refill",
+          "probe_first_reminder",
+          "default_probe"
+        ],
+        "required": []
+      },
+      {
+        "section": "levels",
+        "needs": [
+          "reference"
+        ],
+        "fields": [
+          "segmentation_config",
+          "segmentation_threshold",
+          "requires_highlevel_comprehension"
+        ],
+        "required": []
+      }
+    ],
+    "checks": [],
+    "not_authored": {
+      "created_by": "set by the server when the problem is created",
+      "version": "counted by the server on every save",
+      "is_active": "hides a problem from students; not part of writing it",
+      "completion_threshold": "keeps its default; practice is formative",
+      "max_attempts": "attempts are not limited; practice is formative"
+    }
+  }
+}

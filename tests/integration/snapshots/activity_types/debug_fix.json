@@ -1,0 +1,115 @@
+{
+  "type": "debug_fix",
+  "label": "Debug and Fix Code",
+  "has_pipeline": true,
+  "admin_config": {
+    "hidden_sections": [
+      "mcq_options",
+      "image_config"
+    ],
+    "required_fields": [
+      "title",
+      "function_signature",
+      "reference_solution",
+      "buggy_code"
+    ],
+    "optional_fields": [
+      "description",
+      "tags",
+      "categories",
+      "bug_hints"
+    ],
+    "type_specific_section": "debug_fix_config",
+    "supports": {
+      "hints": true,
+      "segmentation": false,
+      "test_cases": true
+    }
+  },
+  "authoring": {
+    "pane": {
+      "slot": "function",
+      "foot": null,
+      "width": 560,
+      "parts": [
+        {
+          "part": "signature",
+          "needs": [],
+          "fields": [
+            "function_name",
+            "function_signature"
+          ],
+          "required": [
+            "function_signature"
+          ]
+        },
+        {
+          "part": "reference",
+          "needs": [
+            "signature"
+          ],
+          "fields": [
+            "reference_solution"
+          ],
+          "required": [
+            "reference_solution"
+          ]
+        }
+      ]
+    },
+    "tabs": [
+      {
+        "section": "basics",
+        "needs": [],
+        "fields": [
+          "title",
+          "description",
+          "tags",
+          "programming_language",
+          "difficulty",
+          "category_ids"
+        ],
+        "required": [
+          "title"
+        ]
+      },
+      {
+        "section": "tests",
+        "needs": [
+          "signature",
+          "reference"
+        ],
+        "fields": [
+          "test_cases"
+        ],
+        "required": [
+          "test_cases"
+        ]
+      },
+      {
+        "section": "bug",
+        "needs": [
+          "reference",
+          "tests"
+        ],
+        "fields": [
+          "buggy_code",
+          "bug_hints"
+        ],
+        "required": [
+          "buggy_code"
+        ]
+      }
+    ],
+    "checks": [
+      "tests_catch_bug"
+    ],
+    "not_authored": {
+      "created_by": "set by the server when the problem is created",
+      "version": "counted by the server on every save",
+      "is_active": "hides a problem from students; not part of writing it",
+      "completion_threshold": "keeps its default; practice is formative",
+      "max_attempts": "attempts are not limited; practice is formative"
+    }
+  }
+}

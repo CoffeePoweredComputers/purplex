@@ -17,6 +17,15 @@ if TYPE_CHECKING:
     from purplex.problems_app.models import Problem
     from purplex.submissions.models import Submission
 
+from ..authoring import (
+    BASICS,
+    COMPLETION_FIELDS,
+    SYSTEM_FIELDS,
+    TESTS,
+    Authoring,
+    Tab,
+    function_pane,
+)
 from ..base import (
     ActivityHandler,
     SubmissionOutcome,
@@ -33,6 +42,23 @@ class PromptHandler(ActivityHandler):
     """Handler for Prompt (image-based EiPL) problems."""
 
     SUPPORTED_LANGUAGES = ("python", "java", "c")
+
+    AUTHORING = Authoring(
+        pane=function_pane(width=440),
+        tabs=(
+            BASICS,
+            Tab(
+                "stimulus",
+                needs=("signature", "reference"),
+                fields=("display_mode", "display_data", "image_url", "image_alt_text"),
+                # The mode decides which other field is needed (image_url, or
+                # runs or calls in display_data); the section reports that.
+                required=("display_mode",),
+            ),
+            TESTS,
+        ),
+        not_authored={**SYSTEM_FIELDS, **COMPLETION_FIELDS},
+    )
 
     MIN_INPUT_LENGTH = 10
     MAX_INPUT_LENGTH = 1000

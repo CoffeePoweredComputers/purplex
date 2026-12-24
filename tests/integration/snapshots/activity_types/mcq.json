@@ -1,0 +1,77 @@
+{
+  "type": "mcq",
+  "label": "Multiple Choice Question",
+  "has_pipeline": true,
+  "admin_config": {
+    "hidden_sections": [
+      "code_solution",
+      "test_cases",
+      "segmentation"
+    ],
+    "required_fields": [
+      "title",
+      "question_text",
+      "options"
+    ],
+    "optional_fields": [
+      "tags",
+      "categories",
+      "allow_multiple",
+      "shuffle_options"
+    ],
+    "type_specific_section": "options",
+    "supports": {
+      "hints": false,
+      "segmentation": false,
+      "test_cases": false
+    }
+  },
+  "authoring": {
+    "pane": {
+      "slot": "student_preview",
+      "foot": null,
+      "width": 460,
+      "parts": []
+    },
+    "tabs": [
+      {
+        "section": "basics",
+        "needs": [],
+        "fields": [
+          "title",
+          "description",
+          "tags",
+          "difficulty",
+          "category_ids"
+        ],
+        "required": [
+          "title"
+        ]
+      },
+      {
+        "section": "question",
+        "needs": [],
+        "fields": [
+          "question_text",
+          "options",
+          "allow_multiple",
+          "shuffle_options"
+        ],
+        "required": [
+          "question_text",
+          "options"
+        ]
+      }
+    ],
+    "checks": [],
+    "not_authored": {
+      "created_by": "set by the server when the problem is created",
+      "version": "counted by the server on every save",
+      "is_active": "hides a problem from students; not part of writing it",
+      "completion_threshold": "keeps its default; practice is formative",
+      "max_attempts": "attempts are not limited; practice is formative",
+      "programming_language": "the type has no code",
+      "grading_mode": "nothing reads it; the chosen options are graded"
+    }
+  }
+}

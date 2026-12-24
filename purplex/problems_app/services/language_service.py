@@ -36,7 +36,44 @@ class LanguageService:
         return key in cls.enabled_language_keys()
 
     @staticmethod
-    def _serialize_language(language: Language) -> dict[str, Any]:
+    def _serialize_authoring(language: Language) -> dict[str, Any] | None:
+        """What an authoring panel needs to write code in ``language``.
+
+        Returns:
+            Dict with ``signature`` and ``stub`` (see ``SignatureForm``; types
+            by their canonical name) and ``literals`` (how a test value is
+            spelled, read off ``format_value``), or None for a language
+            without a signature form.
+        """
+        form = language.signature_form
+        if form is None:
+            return None
+        empty_list = language.format_value([])
+        return {
+            "signature": {
+                "header": form.header,
+                "no_params": form.no_params,
+                "params": {t.value: text for t, text in form.params.items()},
+                "returns": {t.value: text for t, text in form.returns.items()},
+                "returned_list_param": form.returned_list_param,
+                "type_labels": {t.value: text for t, text in form.type_labels.items()},
+                "reserved_words": sorted(form.reserved_words),
+            },
+            "literals": {
+                "true": language.format_value(True),
+                "false": language.format_value(False),
+                "null": language.format_value(None),
+                "list_open": empty_list[0],
+                "list_close": empty_list[-1],
+                "nan": language.format_value(float("nan")),
+                "infinity": language.format_value(float("inf")),
+                "negative_infinity": language.format_value(float("-inf")),
+            },
+            "stub": form.stub,
+        }
+
+    @classmethod
+    def _serialize_language(cls, language: Language) -> dict[str, Any]:
         return {
             "key": language.key,
             "label": language.label,
@@ -46,6 +83,7 @@ class LanguageService:
             "features": {
                 "suggested_trace": language.supports_suggested_trace,
             },
+            "authoring": cls._serialize_authoring(language),
         }
 
     @classmethod

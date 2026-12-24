@@ -108,6 +108,37 @@ class SandboxJob:
 
 
 @dataclass(frozen=True)
+class SignatureForm:
+    """How a language writes a signature, as data the authoring form can use.
+
+    Each language builds it from the tables and functions its
+    ``render_signature`` uses. A template is plain text: a client replaces the
+    named tokens in braces; any other brace is part of the code.
+
+    Attributes:
+        header: Template of a signature: ``{returns}``, ``{name}``, ``{params}``.
+        params: Template of one parameter (``{name}``) by type; the rendered
+            parameters are joined with ``", "``.
+        returns: Return type by type. A type missing here cannot be returned.
+        type_labels: Short name of each type, for a type picker.
+        stub: Template of a starter function: ``{signature}``, ``{comment}``.
+        reserved_words: Words that cannot name a function or parameter.
+        no_params: What replaces ``{params}`` when there are none.
+        returned_list_param: Parameter added last when a list is returned, or
+            None.
+    """
+
+    header: str
+    params: Mapping[ValueType, str]
+    returns: Mapping[ValueType, str]
+    type_labels: Mapping[ValueType, str]
+    stub: str
+    reserved_words: frozenset[str]
+    no_params: str = ""
+    returned_list_param: str | None = None
+
+
+@dataclass(frozen=True)
 class Language:
     """A programming language problems can be authored in.
 
@@ -169,6 +200,8 @@ class Language:
             Raises ``LiteralError`` with a message a student may see when
             they do not fit the signature. ``None`` exactly when
             ``build_oracle_job`` is.
+        signature_form: ``render_signature`` and the starter function as data,
+            for the authoring form. Every registered language sets it.
     """
 
     key: str
@@ -206,6 +239,9 @@ class Language:
         default=None, repr=False, compare=False
     )
     encode_oracle_args: Callable[[str, dict[str, Any]], str] | None = field(
+        default=None, repr=False, compare=False
+    )
+    signature_form: SignatureForm | None = field(
         default=None, repr=False, compare=False
     )
 

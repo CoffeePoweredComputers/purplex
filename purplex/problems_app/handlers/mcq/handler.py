@@ -21,6 +21,13 @@ import random
 from typing import TYPE_CHECKING, Any, Union
 
 from .. import register_handler
+from ..authoring import (
+    COMPLETION_FIELDS,
+    SYSTEM_FIELDS,
+    Authoring,
+    Pane,
+    Tab,
+)
 from ..base import (
     ActivityHandler,
     ProcessingResult,
@@ -98,6 +105,33 @@ def _parse_selected_ids(raw_input: str, allow_multiple: bool) -> list[str]:
 @register_handler("mcq")
 class MCQHandler(ActivityHandler):
     """Handler for Multiple Choice Question (MCQ) problems."""
+
+    AUTHORING = Authoring(
+        pane=Pane("student_preview", width=460),
+        tabs=(
+            Tab(
+                "basics",
+                fields=("title", "description", "tags", "difficulty", "category_ids"),
+                required=("title",),
+            ),
+            Tab(
+                "question",
+                fields=(
+                    "question_text",
+                    "options",
+                    "allow_multiple",
+                    "shuffle_options",
+                ),
+                required=("question_text", "options"),
+            ),
+        ),
+        not_authored={
+            **SYSTEM_FIELDS,
+            **COMPLETION_FIELDS,
+            "programming_language": "the type has no code",
+            "grading_mode": "nothing reads it; the chosen options are graded",
+        },
+    )
 
     @property
     def type_name(self) -> str:

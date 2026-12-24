@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from ..languages import DEFAULT_LANGUAGE, language_for
+from .authoring import Authoring
 
 if TYPE_CHECKING:
     from purplex.problems_app.languages import Language
@@ -92,6 +93,9 @@ class ActivityHandler(ABC):
 
     # Programming language keys (see ``languages.LANGUAGES``) this type supports.
     SUPPORTED_LANGUAGES: tuple[str, ...] = ("python",)
+
+    # The type's authoring panel; every registered handler sets it.
+    AUTHORING: Authoring
 
     @property
     @abstractmethod
