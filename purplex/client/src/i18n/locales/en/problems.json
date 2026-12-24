@@ -225,7 +225,8 @@
         "listItems": "Every item must be {kind}",
         "dict": "Must be a dict, e.g. {'{'}\"a\": 1{'}'}",
         "dictItems": "Keys must be {key} and values {value}",
-        "literal": "Not a valid {language} value"
+        "literal": "Not a valid {language} value",
+        "singleQuotes": "Use double quotes for a {language} string, e.g. \"abc\""
       }
     },
     "refute": {
@@ -236,6 +237,7 @@
       "claimHolds": "claim holds",
       "submitCounterexample": "Submit {call} as counterexample",
       "keepTrying": "Keep trying! Find an input that makes the claim false.",
+      "testFailed": "The input could not be tested. Try again.",
       "argAriaLabel": "Enter value for {name} (type: {type})"
     },
     "activity": {

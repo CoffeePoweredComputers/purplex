@@ -12,13 +12,14 @@
  *   }
  */
 
-type TranslateFn = (key: string) => string;
+type TranslateFn = (key: string, params: Record<string, unknown>) => string;
 
 /**
  * Resolve an API error to a user-facing translated string.
  *
  * Checks (in order):
- * 1. Backend error `code` → i18n key `errors.api.{code}`
+ * 1. Backend error `code` → i18n key `errors.api.{code}`, with the values of
+ *    its placeholders from `error_params`
  * 2. Backend `error` string (English fallback from server)
  * 3. Generic i18n fallback key
  *
@@ -30,17 +31,21 @@ export function resolveApiError(
   fallbackKey: string,
   t: TranslateFn,
 ): string {
-  const apiErr = err as { error?: string; code?: string };
+  const apiErr = err as {
+    error?: string | null;
+    code?: string;
+    error_params?: Record<string, unknown>;
+  } | null | undefined;
 
   // Try i18n key from error code
   if (apiErr?.code) {
     const i18nKey = `errors.api.${apiErr.code}`;
-    const translated = t(i18nKey);
+    const translated = t(i18nKey, apiErr.error_params ?? {});
     if (translated !== i18nKey) {
       return translated;
     }
   }
 
   // Fall back to error string from backend, then generic i18n key
-  return apiErr?.error || t(fallbackKey);
+  return apiErr?.error || t(fallbackKey, {});
 }

@@ -118,7 +118,8 @@
         "listItems": "हर item {kind} होना चाहिए",
         "dict": "dict होना चाहिए, जैसे {'{'}\"a\": 1{'}'}",
         "dictItems": "Keys {key} और values {value} होनी चाहिए",
-        "literal": "यह valid {language} value नहीं है"
+        "literal": "यह valid {language} value नहीं है",
+        "singleQuotes": "{language} string के लिए double quotes लगाएँ, जैसे \"abc\""
       }
     },
     "refute": {
@@ -129,6 +130,7 @@
       "claimHolds": "claim सही है",
       "submitCounterexample": "{call} को counterexample के रूप में submit करें",
       "keepTrying": "कोशिश जारी रखें! ऐसा input ढूँढें जो claim को गलत साबित कर दे।",
+      "testFailed": "Input test नहीं हो सका। फिर से try करें।",
       "argAriaLabel": "{name} के लिए value डालें (type: {type})"
     },
     "activity": {

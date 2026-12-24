@@ -23,8 +23,8 @@ from purplex.problems_app.repositories.problem_repository import ProblemReposito
 from purplex.problems_app.services.course_service import CourseService
 from purplex.problems_app.services.probe_service import (
     ProbeService,
+    check_probe_input,
     parse_function_signature,
-    validate_probe_input,
 )
 from purplex.users_app.utils.request_helpers import get_client_ip
 from purplex.utils.error_codes import ErrorCode, error_response
@@ -32,7 +32,9 @@ from purplex.utils.error_codes import ErrorCode, error_response
 logger = logging.getLogger(__name__)
 
 
-@method_decorator(ratelimit(key="user", rate="30/m", method="POST"), name="post")
+@method_decorator(
+    ratelimit(key="user", rate="30/m", method="POST", block=False), name="post"
+)
 class ProbeOracleView(APIView):
     """
     Synchronous endpoint for probing the oracle (reference solution).
@@ -54,6 +56,7 @@ class ProbeOracleView(APIView):
         "success": true/false,
         "result": <oracle output>,
         "error": null or "error message",
+        "code", "error_params": without an answer only (ErrorCode),
         "is_default": bool (the default question, which is not charged),
         "probe_status": {
             "mode": "explore"|"timed"|"cooldown",
@@ -144,12 +147,17 @@ class ProbeOracleView(APIView):
             )
 
         # Validate names and primitive types against the function signature
-        is_valid, error_msg = ProbeService.validate_input(problem, probe_input)
-        if not is_valid:
+        refused = check_probe_input(
+            problem.function_signature,
+            probe_input,
+            language=language_for(problem).key,
+        )
+        if refused is not None:
             return Response(
                 {
-                    "error": error_msg,
-                    "code": ErrorCode.INVALID_INPUT,
+                    "error": refused.message,
+                    "code": refused.code,
+                    "error_params": refused.params,
                     "success": False,
                     "result": None,
                     "probe_status": None,
@@ -343,7 +351,9 @@ class ProbeHistoryView(APIView):
         )
 
 
-@method_decorator(ratelimit(key="user", rate="60/m", method="POST"), name="post")
+@method_decorator(
+    ratelimit(key="user", rate="60/m", method="POST", block=False), name="post"
+)
 class RefuteTestView(APIView):
     """
     Test counterexample input for Refute problems.
@@ -364,7 +374,8 @@ class RefuteTestView(APIView):
         "success": true/false,
         "result": <function output>,
         "claim_disproven": true/false,
-        "error": null or "error message"
+        "error": null or "error message",
+        "code", "error_params": without a result only (ErrorCode)
     }
     """
 
@@ -427,16 +438,17 @@ class RefuteTestView(APIView):
             )
 
         # Validate against function signature
-        is_valid, error_msg = validate_probe_input(
+        refused = check_probe_input(
             problem.function_signature,
             test_input,
             language=language_for(problem).key,
         )
-        if not is_valid:
+        if refused is not None:
             return Response(
                 {
-                    "error": error_msg,
-                    "code": ErrorCode.INVALID_INPUT,
+                    "error": refused.message,
+                    "code": refused.code,
+                    "error_params": refused.params,
                     "success": False,
                     "result": None,
                     "claim_disproven": False,

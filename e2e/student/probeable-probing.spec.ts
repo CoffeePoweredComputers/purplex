@@ -64,6 +64,10 @@ async function probeWith(page: Page, args: string, via: 'click' | 'enter' = 'cli
   return response.json();
 }
 
+/** The whole message when the reference solution divides by zero. */
+const ORACLE_ZERO_DIVISION =
+  /^The client stopped with an error on these inputs: (integer division or modulo|division) by zero$/;
+
 test.describe('A Probing the oracle', () => {
   test('A1 first probe shows the result, the explore badge and History (1)', async ({ page }) => {
     await openAsFreshStudent(page, 'a1-first-probe', 2, 'clamp');
@@ -329,7 +333,7 @@ test.describe('A Probing the oracle', () => {
     const error = page.locator(probe.error);
     const failed = await probeWith(page, '0');
     expect(failed.success).toBe(false);
-    await expect(error).toHaveText(/^(integer division or modulo|division) by zero$/);
+    await expect(error).toHaveText(ORACLE_ZERO_DIVISION);
     await expect(page.locator(probe.result)).toHaveText('?');
     await expect(page.locator(probe.historyButton)).toHaveCount(0);
 
@@ -351,13 +355,11 @@ test.describe('A Probing the oracle', () => {
     const failed = await probeWith(page, '0');
     expect(failed.success).toBe(false);
     expect(failed.probe_status.remaining).toBe(3);
-    // Exactly the exception text, nothing else (no traceback, no type name).
+    // One sentence around the exception text: no traceback, no type name.
     // The oracle runs under the server's interpreter (oracle_sandbox.py uses
     // sys.executable): Python <= 3.13 says "integer division or modulo by
     // zero" for `10 // 0`, 3.14 says "division by zero".
-    await expect(page.locator(probe.error)).toHaveText(
-      /^(integer division or modulo|division) by zero$/,
-    );
+    await expect(page.locator(probe.error)).toHaveText(ORACLE_ZERO_DIVISION);
     await expect(badge).toHaveText('· 3 left');
     await expect(page.locator(probe.result)).toHaveText('?');
     await expect(page.locator(probe.historyButton)).toHaveCount(0);

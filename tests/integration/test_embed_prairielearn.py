@@ -1263,6 +1263,27 @@ class TestLastRefuteSubmission:
         assert "claim_disproven" not in shown
         assert "execution_error" not in shown
 
+    @pytest.mark.parametrize(
+        "outcome",
+        [
+            {
+                "success": False,
+                "result": None,
+                "error": "slow",
+                "error_type": "Timeout",
+            },
+            # Disagrees with the stored verdict: the claim holds
+            {"success": True, "result": 6, "error": None},
+        ],
+        ids=["timeout", "disagrees"],
+    )
+    def test_a_run_that_shows_nothing_is_not_repeated(self, student, run, outcome):
+        run.return_value = outcome
+        token = self._stored(student)
+        assert "claim_disproven" not in _last(token)
+        assert "claim_disproven" not in _last(token)
+        assert run.call_count == 1
+
     def test_a_run_that_disagrees_with_the_verdict_gives_the_answer_only(
         self, student, run
     ):

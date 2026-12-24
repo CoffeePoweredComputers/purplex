@@ -142,12 +142,8 @@ class TestUncheckedHints:
 
 
 class TestValidateInput:
-    def test_names_the_type_whatever_the_problem_stored(self):
-        class _Problem:
-            function_signature = "def f(x: int)"
-            show_function_signature = False
-
-        assert ProbeService.validate_input(_Problem(), {"x": "abc"}) == (
+    def test_names_the_type(self):
+        assert validate_probe_input("def f(x: int)", {"x": "abc"}) == (
             False,
             "Parameter 'x' must be an int",
         )

@@ -156,6 +156,8 @@ import type { ActivityProblem, ProbeParameter } from '../types'
 import { signatureTypeLabel } from '../../../utils/signatureForm'
 import { formatCall as formatLanguageCall, formatValue, isPythonLanguage } from '../../../utils/valueFormat'
 import { describeInputErrors, parseInputs, parseSignatureParams, stableStringify } from './shared/probeArgs'
+import { requestErrorText } from './shared/requestError'
+import { resolveApiError } from '@/utils/errorResolver'
 import { log } from '@/utils/logger'
 
 interface TestAttempt {
@@ -198,7 +200,7 @@ const inputConfig = computed(() => props.problem.input_config || {})
 const claimText = computed(() =>
   displayConfig.value.claim_text ||
   props.problem.description ||
-  'No claim specified'
+  t('feedback.refute.noClaimSpecified')
 )
 
 const functionSignature = computed(() =>
@@ -296,10 +298,10 @@ async function testInput() {
       { input: inputArgs }
     )
 
-    const { success, result, claim_disproven, error } = response.data
+    const { success, result, claim_disproven } = response.data
 
     if (!success) {
-      testError.value = error || 'Execution failed'
+      testError.value = resolveApiError(response.data, 'problems.refute.testFailed', t)
       return
     }
 
@@ -317,9 +319,7 @@ async function testInput() {
     log.info('Refute test', { input: inputArgs, result, disproven: claim_disproven })
 
   } catch (err) {
-    // Handle both AxiosError (direct axios) and APIError (service) shapes
-    const apiErr = err as { error?: string; response?: { data?: { error?: string } } }
-    testError.value = apiErr.error || apiErr.response?.data?.error || 'Test failed'
+    testError.value = requestErrorText(err, 'problems.refute.testFailed', t)
     log.error('Refute test failed', err)
   } finally {
     testing.value = false

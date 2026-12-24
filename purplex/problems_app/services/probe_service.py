@@ -13,16 +13,21 @@ import json
 import logging
 import math
 import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import redis
 
+from purplex.utils.error_codes import ErrorCode
 from purplex.utils.redis_client import get_rate_limit_client
 
 from ..languages import DEFAULT_LANGUAGE, ValueType, language_for
 from ..languages.literals import (
+    C_ELEMENT_TYPE_NAMES,
     C_LITERALS,
+    ELEMENT_TYPE,
     JAVA_LITERALS,
+    JAVA_TYPE_NAMES,
     LiteralError,
     LiteralSyntax,
     render_literal,
@@ -33,6 +38,7 @@ from ..languages.signature import (
     parse_function_signature,
     value_type,
 )
+from ..oracle_errors import CLIENT, oracle_error_fields
 from ..probe_modes import (
     COOLDOWN,
     EXPLORE,
@@ -155,7 +161,9 @@ class ProbeService:
 
         Returns:
             Dict with success, result, error, is_default and probe_status
-            fields. The default question (``is_default``) is never charged.
+            fields; without an answer also code and error_params (see
+            ``error_codes``). The default question (``is_default``) is never
+            charged.
         """
         is_default = probe_input == cls.default_question(problem)
         # Take the probe before the oracle runs, so concurrent requests cannot
@@ -166,6 +174,8 @@ class ProbeService:
                 "success": False,
                 "result": None,
                 "error": probe_status["message"],
+                "code": ErrorCode.NO_PROBES_LEFT,
+                "error_params": {},
                 "is_default": False,
                 "probe_status": probe_status,
             }
@@ -188,9 +198,7 @@ class ProbeService:
             cls._record_probe(problem, user_id, probe_input, result["result"])
 
         return {
-            "success": result["success"],
-            "result": result["result"],
-            "error": result.get("error"),
+            **result,
             "is_default": is_default,
             "probe_status": cls.get_probe_status(problem, user_id),
         }
@@ -217,7 +225,12 @@ class ProbeService:
             question = cls._sample_question(problem, names)
         if (
             not isinstance(question, dict)
-            or not cls.validate_input(problem, question)[0]
+            or check_probe_input(
+                problem.function_signature,
+                question,
+                language=language_for(problem).key,
+            )
+            is not None
         ):
             return None
         return {name: question[name] for name in names}
@@ -231,25 +244,6 @@ class ProbeService:
         if inputs is None or len(inputs) != len(names):
             return None
         return dict(zip(names, inputs, strict=True))
-
-    @classmethod
-    def validate_input(
-        cls, problem: "ProbeableCodeProblem", probe_input: dict[str, Any]
-    ) -> tuple[bool, str | None]:
-        """Validate probe input against the problem's function signature.
-
-        Args:
-            problem: The probeable problem being probed.
-            probe_input: Dictionary of parameter name -> value.
-
-        Returns:
-            Tuple of (is_valid, error_message).
-        """
-        return validate_probe_input(
-            problem.function_signature,
-            probe_input,
-            language=language_for(problem).key,
-        )
 
     @classmethod
     def get_probe_status(
@@ -564,7 +558,8 @@ class ProbeService:
                 needs it.
 
         Returns:
-            Dict with 'success', 'result', 'error' keys.
+            Dict with 'success', 'result', 'error' keys, and for a failure
+            'code' and 'error_params'.
         """
         from .oracle_service import OracleService
 
@@ -602,7 +597,12 @@ class ProbeService:
         else:
             message = error
 
-        return {"success": False, "result": None, "error": message}
+        return {
+            "success": False,
+            "result": None,
+            "error": message,
+            **oracle_error_fields(CLIENT, error_type, error),
+        }
 
     @classmethod
     def _get_count(cls, prefix: str, problem_id: int, user_id: int) -> int:
@@ -758,18 +758,38 @@ _COMPILED_DESCRIPTIONS: dict[ValueType, str] = {
 }
 
 
-def _compiled_type_error(type_hint: str, value: Any, language: str) -> str | None:
+@dataclass(frozen=True)
+class ProbeInputProblem:
+    """Why a probe input is refused: the English text, and what translates it."""
+
+    message: str
+    code: str
+    params: dict[str, str]
+
+
+def _compiled_type_name(kind: ValueType, language: str) -> str:
+    """How ``language`` writes a portable type (``int[]``)."""
+    if language == "java":
+        return JAVA_TYPE_NAMES[kind]
+    if kind in ELEMENT_TYPE:
+        return f"{C_ELEMENT_TYPE_NAMES[ELEMENT_TYPE[kind]]}[]"
+    return C_ELEMENT_TYPE_NAMES[kind]
+
+
+def _compiled_type_error(
+    name: str, type_hint: str, value: Any, language: str
+) -> ProbeInputProblem | None:
     """Why ``value`` cannot be passed to a Java or C function, or None.
 
     Args:
+        name: The parameter's name.
         type_hint: The parameter's canonical type hint.
         value: The JSON-decoded probe value.
         language: ``"java"`` or ``"c"``.
 
     Returns:
-        The end of a sentence that starts with the parameter's name: the
-        expected type when the shape is wrong, or what does not fit (a 32-bit
-        overflow, a NUL in a C string) when only the value is.
+        The expected type when the shape is wrong, or what does not fit (a
+        32-bit overflow, a NUL in a C string) when only the value is.
     """
     kind = value_type(type_hint)
     if kind not in _COMPILED_DESCRIPTIONS:
@@ -780,11 +800,19 @@ def _compiled_type_error(type_hint: str, value: Any, language: str) -> str | Non
     else:
         right_shape = _matches_container(value, normalize_container_type(type_hint))
     if not right_shape:
-        return f"must be {_COMPILED_DESCRIPTIONS[kind]}"
+        return ProbeInputProblem(
+            f"Parameter '{name}' must be {_COMPILED_DESCRIPTIONS[kind]}",
+            ErrorCode.WRONG_TYPE,
+            {"name": name, "type": _compiled_type_name(kind, language)},
+        )
     try:
         render_literal(_COMPILED_LITERALS[language], kind, value)
     except LiteralError as error:
-        return f"is not valid: {error}"
+        return ProbeInputProblem(
+            f"Parameter '{name}' is not valid: {error}",
+            error.code or ErrorCode.INVALID_INPUT,
+            {"name": name},
+        )
     return None
 
 
@@ -803,6 +831,17 @@ def validate_probe_input(
     *,
     language: str = DEFAULT_LANGUAGE,
 ) -> tuple[bool, str | None]:
+    """``check_probe_input`` as (is_valid, English error message)."""
+    problem = check_probe_input(signature, probe_input, language=language)
+    return (True, None) if problem is None else (False, problem.message)
+
+
+def check_probe_input(
+    signature: str,
+    probe_input: dict[str, Any],
+    *,
+    language: str = DEFAULT_LANGUAGE,
+) -> ProbeInputProblem | None:
     """
     Validate probe input against function signature.
 
@@ -825,17 +864,21 @@ def validate_probe_input(
         language: The problem's programming language key.
 
     Returns:
-        Tuple of (is_valid, error_message)
+        The first problem found, or None.
     """
     for name, value in probe_input.items():
         if not _is_finite(value):
-            return False, f"Parameter '{name}' must not be NaN or infinite"
+            return ProbeInputProblem(
+                f"Parameter '{name}' must not be NaN or infinite",
+                ErrorCode.INPUT_NOT_FINITE,
+                {"name": name},
+            )
 
     params = parse_function_signature(signature)
 
     if not params and language == DEFAULT_LANGUAGE:
         # Can't validate without signature info
-        return True, None
+        return None
 
     param_names = {p["name"] for p in params}
     input_names = set(probe_input.keys())
@@ -843,30 +886,48 @@ def validate_probe_input(
     # Check for missing required parameters
     missing = param_names - input_names
     if missing:
-        return False, f"Missing required parameters: {', '.join(missing)}"
+        names = ", ".join(missing)
+        return ProbeInputProblem(
+            f"Missing required parameters: {names}",
+            ErrorCode.MISSING_PARAMETERS,
+            {"names": names},
+        )
 
     # Check for extra parameters
     extra = input_names - param_names
     if extra:
-        return False, f"Unknown parameters: {', '.join(extra)}"
+        names = ", ".join(extra)
+        return ProbeInputProblem(
+            f"Unknown parameters: {names}",
+            ErrorCode.UNKNOWN_PARAMETERS,
+            {"names": names},
+        )
 
     # Check primitive and container types in signature order
     for param in params:
         name = param["name"]
         value = probe_input[name]
         if language != DEFAULT_LANGUAGE:
-            problem_text = _compiled_type_error(param["type"], value, language)
-            if problem_text is None:
+            problem = _compiled_type_error(name, param["type"], value, language)
+            if problem is None:
                 continue
-            return False, f"Parameter '{name}' {problem_text}"
+            return problem
         kind = normalize_primitive_type(param["type"])
         if kind is not None:
             if _matches_primitive(value, kind):
                 continue
-            return False, f"Parameter '{name}' must be {_KIND_ARTICLES[kind]} {kind}"
+            return ProbeInputProblem(
+                f"Parameter '{name}' must be {_KIND_ARTICLES[kind]} {kind}",
+                ErrorCode.WRONG_TYPE,
+                {"name": name, "type": kind},
+            )
         spec = normalize_container_type(param["type"])
         if spec is None or _matches_container(value, spec):
             continue
-        return False, f"Parameter '{name}' must be {_container_description(spec)}"
+        return ProbeInputProblem(
+            f"Parameter '{name}' must be {_container_description(spec)}",
+            ErrorCode.WRONG_TYPE,
+            {"name": name, "type": param["type"].split("=")[0].strip()},
+        )
 
-    return True, None
+    return None

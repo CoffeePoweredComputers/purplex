@@ -21,6 +21,7 @@ from ...languages import (
 )
 from ...languages.literals import check_value
 from ...languages.signature import parse_function_signature, value_type
+from ...oracle_errors import FUNCTION, oracle_error_fields
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -720,6 +721,15 @@ class RefuteHandler(ActivityHandler):
     ) -> dict[str, Any]:
         """What the student is told about one counterexample they submitted."""
         ran = exec_result["success"]
+        failure = {}
+        if not ran:
+            fields = oracle_error_fields(
+                FUNCTION, exec_result.get("error_type"), exec_result["error"]
+            )
+            failure = {
+                "execution_error_code": fields["code"],
+                "execution_error_params": fields["error_params"],
+            }
         return {
             "input_args": args,
             "result_value": (
@@ -728,6 +738,7 @@ class RefuteHandler(ActivityHandler):
             "claim_disproven": claim_disproven,
             "execution_success": ran,
             "execution_error": None if ran else exec_result["error"],
+            **failure,
             "claim_text": refute.claim_text,
             "function_signature": refute.function_signature,
         }
@@ -741,11 +752,12 @@ class RefuteHandler(ActivityHandler):
         ``may_run`` is false) to get the returned value, which is not stored.
         None when there is nothing consistent to show: the run failed, or it
         disagrees with the verdict the submission was graded with (the problem
-        was edited since).
+        was edited since). That is remembered for a few minutes, so reloading
+        does not run it each time, unless the sandbox was at fault.
         """
         cached = outcome_cache.load(submission.submission_id)
         if cached is not None:
-            return cached
+            return cached or None
         if not may_run:
             return None
         refute = _ensure_refute_problem(submission.problem)
@@ -755,9 +767,12 @@ class RefuteHandler(ActivityHandler):
             return None
         exec_result = self._run_reference(refute, args)
         if not exec_result["success"]:
+            if exec_result.get("error_type") not in ("Busy", "SandboxError"):
+                outcome_cache.store_no_outcome(submission.submission_id)
             return None
         disproven = self._claim_disproven(refute, args, exec_result["result"])
         if disproven != submission.is_correct:
+            outcome_cache.store_no_outcome(submission.submission_id)
             return None
         fields = self._outcome_fields(refute, args, exec_result, disproven)
         outcome_cache.store(submission.submission_id, fields)
@@ -794,6 +809,9 @@ class RefuteHandler(ActivityHandler):
                 "result": None,
                 "claim_disproven": False,
                 "error": exec_result["error"],
+                **oracle_error_fields(
+                    FUNCTION, exec_result.get("error_type"), exec_result["error"]
+                ),
             }
 
         result_value = exec_result["result"]

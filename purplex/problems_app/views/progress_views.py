@@ -3,6 +3,8 @@
 import logging
 
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django_ratelimit.decorators import ratelimit
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -166,8 +168,15 @@ class ProblemSetProgressView(APIView):
             )
 
 
+@method_decorator(
+    ratelimit(key="user", rate="60/m", method="GET", block=False), name="get"
+)
 class LastSubmissionView(APIView):
-    """Get user's last submission for a specific problem with problem set context."""
+    """Get user's last submission for a specific problem with problem set context.
+
+    Over the rate limit (the one of the Refute test endpoint) it still answers,
+    but never runs a problem's code to show a Refute outcome again.
+    """
 
     permission_classes = [IsAuthenticated]
 
@@ -223,6 +232,10 @@ class LastSubmissionView(APIView):
                     "segmentation": ProgressService._extract_segmentation(submission),
                     "segmentation_passed": ProgressService._check_segmentation_passed(
                         submission
+                    ),
+                    "mcq_result": ProgressService.get_mcq_result(submission),
+                    "refute_result": ProgressService.get_refute_result(
+                        submission, may_run=not getattr(request, "limited", False)
                     ),
                     "score": submission_outcome_shown(submission)["score"],
                     "submitted_at": submission.submitted_at,

@@ -225,7 +225,8 @@
         "listItems": "Cada elemento debe ser {kind}",
         "dict": "Debe ser un diccionario, p. ej. {'{'}\"a\": 1{'}'}",
         "dictItems": "Las claves deben ser {key} y los valores {value}",
-        "literal": "No es un valor de {language} válido"
+        "literal": "No es un valor de {language} válido",
+        "singleQuotes": "Usa comillas dobles para una cadena de {language}, p. ej. \"abc\""
       }
     },
     "refute": {
@@ -236,6 +237,7 @@
       "claimHolds": "la afirmación se mantiene",
       "submitCounterexample": "Enviar {call} como contraejemplo",
       "keepTrying": "¡Sigue intentando! Encuentra una entrada que haga falsa la afirmación.",
+      "testFailed": "No se pudo probar la entrada. Inténtalo de nuevo.",
       "argAriaLabel": "Ingresa un valor para {name} (tipo: {type})"
     },
     "activity": {

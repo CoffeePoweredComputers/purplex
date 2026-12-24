@@ -131,6 +131,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { SubmissionHistoryItem } from '../types'
+import { resolveApiError } from '../../../utils/errorResolver'
 import { callForDisplay } from '../../../utils/signatureForm'
 import { formatValue, isPythonLanguage } from '../../../utils/valueFormat'
 
@@ -142,6 +143,8 @@ interface RefuteResult {
   result_value: unknown
   execution_success: boolean
   execution_error?: string
+  execution_error_code?: string
+  execution_error_params?: Record<string, unknown>
   claim_text?: string
   function_signature?: string
   score?: number
@@ -181,7 +184,21 @@ defineEmits<{
 const hasResult = computed(() => props.refuteResult !== null)
 const isCounterexampleFound = computed(() => props.refuteResult?.claim_disproven ?? false)
 const executionSuccess = computed(() => props.refuteResult?.execution_success ?? false)
-const executionError = computed(() => props.refuteResult?.execution_error ?? '')
+const executionError = computed(() => {
+  const result = props.refuteResult
+  // An exception without a text has a code only
+  return result?.execution_error || result?.execution_error_code
+    ? resolveApiError(
+        {
+          error: result.execution_error,
+          code: result.execution_error_code,
+          error_params: result.execution_error_params,
+        },
+        'feedback.refute.executionError',
+        t,
+      )
+    : ''
+})
 const score = computed(() => props.refuteResult?.score ?? (isCounterexampleFound.value ? 100 : 0))
 const claimText = computed(() => props.refuteResult?.claim_text ?? t('feedback.refute.noClaimSpecified'))
 
