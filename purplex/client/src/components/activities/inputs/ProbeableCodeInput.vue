@@ -36,6 +36,7 @@
       :language="problem?.programming_language"
       @execute-probe="executeProbe"
       @update-args="setArgsLine"
+      @touch-args="markArgsTouched"
     />
 
     <!-- Divider between probe and editor -->
@@ -172,6 +173,7 @@ const {
   formatFunctionCall,
   formatOutput,
   setArgsLine,
+  markArgsTouched,
 } = useProbeState(() => props.problem, { isSubmitting: () => props.disabled })
 
 const { t } = useI18n()

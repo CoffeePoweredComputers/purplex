@@ -114,6 +114,36 @@ describe('the default question', () => {
     expect(state.argsLine.value).toBe('[9]')
   })
 
+  it.each([
+    ['ProbeableCodeInput', ProbeableCodeInput],
+    ['ProbeableSpecInput', ProbeableSpecInput],
+  ])('stays out of the empty line of %s once the student is in it', async (_name, component) => {
+    serve(UNLIMITED)
+    const wrapper = mount(component, {
+      props: { problem: makeProblem(), modelValue: '' } as never,
+      global: { stubs: { Editor: true } },
+    })
+    const line = wrapper.find('#probe-args')
+    await line.trigger('focus')
+    await flushPromises()
+    expect(line.text()).toBe('')
+
+    // The next problem's line has not been used yet
+    await wrapper.setProps({ problem: { ...makeProblem(), slug: 'q' } } as never)
+    await flushPromises()
+    expect(line.text()).toBe('[1, 2], "a"')
+  })
+
+  it('stays out when the student typed and emptied the line again', async () => {
+    serve(UNLIMITED)
+    const state = withSetup(() => useProbeState(makeProblem()))
+    state.markArgsTouched()
+    state.setArgsLine('[9]')
+    state.setArgsLine('')
+    await flushPromises()
+    expect(state.argsLine.value).toBe('')
+  })
+
   it('is the next problem\'s own after moving to it', async () => {
     serve(UNLIMITED)
     const box = reactive({ problem: makeProblem() })
