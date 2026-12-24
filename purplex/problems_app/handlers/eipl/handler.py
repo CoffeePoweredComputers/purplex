@@ -26,6 +26,7 @@ from ..base import (
     ValidationResult,
     enqueue,
 )
+from ..student_tests import build_version_result
 
 logger = logging.getLogger(__name__)
 
@@ -154,67 +155,21 @@ class EiPLHandler(ActivityHandler):
         return [v.generated_code for v in variations]
 
     def extract_test_results(
-        self, submission: "Submission", problem: "Problem"
+        self,
+        submission: "Submission",
+        problem: "Problem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
-        """Transform TestExecution objects to frontend format for EiPL."""
-        results = []
-        language = self._display_language(problem)
-
-        # Group test results by code variation
-        variations = submission.code_variations.all().order_by("variation_index")
-        for variation in variations:
-            test_execs = variation.test_executions.all().order_by("execution_order")
-            var_results = []
-
-            # If we have TestExecution records, use them
-            if test_execs.exists():
-                for test_exec in test_execs:
-                    var_results.append(
-                        {
-                            "isSuccessful": test_exec.passed,
-                            "function_call": self._format_function_call(
-                                problem.function_name,
-                                test_exec.input_values,
-                                language,
-                            ),
-                            "expected_output": test_exec.expected_output,
-                            "actual_output": test_exec.actual_output,
-                            "error": test_exec.error_message,
-                        }
-                    )
-            # Fallback: If no TestExecution records exist but we have summary data
-            elif variation.tests_total > 0:
-                # Create placeholder results based on the summary
-                for i in range(variation.tests_total):
-                    is_passed = i < variation.tests_passed
-                    var_results.append(
-                        {
-                            "isSuccessful": is_passed,
-                            "function_call": f"{problem.function_name}(test_case_{i + 1})",
-                            "expected_output": "Test details not available",
-                            "actual_output": "Passed" if is_passed else "Failed",
-                            "error": (
-                                ""
-                                if is_passed
-                                else "Test failed (details not available)"
-                            ),
-                        }
-                    )
-
-            results.append(
-                {
-                    "success": (
-                        variation.tests_passed == variation.tests_total
-                        and variation.tests_total > 0
-                    ),
-                    "testsPassed": variation.tests_passed,
-                    "totalTests": variation.tests_total,
-                    "test_results": var_results,
-                    "results": var_results,  # Duplicate for frontend compatibility
-                }
+        """One result per generated version (see ``build_version_result``)."""
+        return [
+            build_version_result(
+                variation, problem, show_hidden=show_hidden, placeholders=True
             )
-
-        return results
+            for variation in submission.code_variations.all().order_by(
+                "variation_index"
+            )
+        ]
 
     def count_variations(self, submission: "Submission") -> int:
         """Count total variations for EiPL submission."""
@@ -257,7 +212,9 @@ class EiPLHandler(ActivityHandler):
             },
         }
 
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """Serialize EiPL submission result for API response."""
         # The language tells the client how to write the values it shows.
         result = {
@@ -283,7 +240,7 @@ class EiPLHandler(ActivityHandler):
         # Serialize test results using extract_test_results
         if hasattr(submission, "problem") and submission.problem:
             result["test_results"] = self.extract_test_results(
-                submission, submission.problem
+                submission, submission.problem, show_hidden=show_hidden
             )
 
         # Serialize segmentation (full data for modal display)

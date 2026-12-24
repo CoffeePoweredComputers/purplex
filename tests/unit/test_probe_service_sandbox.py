@@ -30,32 +30,51 @@ TOO_LARGE = {"ok": False, "error_type": "InputTooLarge", "error": "too big"}
 
 class TestOracleMapping:
     @pytest.mark.parametrize(
-        "outcome, message",
-        [(TIMEOUT, ORACLE_TIMEOUT_ERROR), (MEMORY, ORACLE_MEMORY_ERROR)],
+        "outcome, message, code",
+        [
+            (TIMEOUT, ORACLE_TIMEOUT_ERROR, "client_timeout"),
+            (MEMORY, ORACLE_MEMORY_ERROR, "client_memory"),
+        ],
         ids=["timeout", "memory"],
     )
-    def test_resource_limit_message(self, outcome, message):
+    def test_resource_limit_message(self, outcome, message, code):
         with patch(SANDBOX, return_value=outcome):
             result = ProbeService._execute_oracle(
                 "def f(x):\n    return x", "f", {"x": 1}
             )
-        assert result == {"success": False, "result": None, "error": message}
+        assert result == {
+            "success": False,
+            "result": None,
+            "error": message,
+            "code": code,
+            "error_params": {},
+        }
         assert "Try smaller values." in result["error"]
 
     @pytest.mark.parametrize(
-        "outcome, message",
+        "outcome, message, code",
         [
-            (NOT_FOUND, "Function 'f' not defined in reference solution"),
-            (TOO_LARGE, ORACLE_INPUT_TOO_LARGE_ERROR),
+            (
+                NOT_FOUND,
+                "Function 'f' not defined in reference solution",
+                "client_broken",
+            ),
+            (TOO_LARGE, ORACLE_INPUT_TOO_LARGE_ERROR, "input_too_large"),
         ],
         ids=["function-not-found", "input-too-large"],
     )
-    def test_fixed_messages(self, outcome, message):
+    def test_fixed_messages(self, outcome, message, code):
         with patch(SANDBOX, return_value=outcome):
             result = ProbeService._execute_oracle(
                 "def f(x):\n    return x", "f", {"x": 1}
             )
-        assert result == {"success": False, "result": None, "error": message}
+        assert result == {
+            "success": False,
+            "result": None,
+            "error": message,
+            "code": code,
+            "error_params": {},
+        }
 
     def test_type_error_keeps_prefix(self):
         outcome = {"ok": False, "error_type": "TypeError", "error": "str + int"}
@@ -67,18 +86,22 @@ class TestOracleMapping:
 
 
 class TestExecuteProbe:
-    def test_timeout_does_not_charge_budget(self):
+    @pytest.mark.parametrize("mode", ["explore", "timed", "cooldown"])
+    def test_timeout_does_not_charge_budget(self, mode):
         problem = SimpleNamespace(
             id=1,
             reference_solution="def f(x):\n    return x",
             function_name="f",
+            function_signature="",
+            probe_mode=mode,
+            max_probes=3,
+            refill_seconds=60,
+            cooldown_attempts=1,
+            cooldown_refill=1,
         )
-        status = {"mode": "block", "remaining": 3, "can_probe": True}
+        before = ProbeService.get_probe_status(problem, 7)
         with (
             patch(SANDBOX, return_value=TIMEOUT),
-            patch.object(
-                ProbeService, "check_probe_limit", return_value=(True, status)
-            ),
             patch.object(ProbeService, "_record_probe") as record,
         ):
             result = ProbeService.execute_probe(
@@ -87,6 +110,7 @@ class TestExecuteProbe:
         record.assert_not_called()
         assert result["success"] is False
         assert result["error"] == ORACLE_TIMEOUT_ERROR
+        assert result["probe_status"] == before
 
 
 class TestRefuteSafeExecute:
@@ -133,7 +157,13 @@ class TestInfrastructureFailures:
             result = ProbeService._execute_oracle(
                 "def f(x):\n    return x", "f", {"x": 1}
             )
-        assert result == {"success": False, "result": None, "error": ORACLE_BUSY_ERROR}
+        assert result == {
+            "success": False,
+            "result": None,
+            "error": ORACLE_BUSY_ERROR,
+            "code": "client_busy",
+            "error_params": {},
+        }
 
     @pytest.mark.parametrize("outcome", [BUSY, SANDBOX_DOWN], ids=["busy", "down"])
     def test_refute_submit_does_not_grade_on_sandbox_failure(self, outcome):

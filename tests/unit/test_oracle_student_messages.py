@@ -38,31 +38,31 @@ OUTCOMES = [
     (
         "Timeout",
         "Oracle exceeded the 3s time limit.",
-        "The oracle took too long on these inputs. Try smaller values.",
+        "The client took too long on these inputs. Try smaller values.",
         "The function took too long on these inputs. Try smaller values.",
     ),
     (
         "MemoryError",
         "",
-        "The oracle ran out of memory on these inputs. Try smaller values.",
+        "The client ran out of memory on these inputs. Try smaller values.",
         "The function ran out of memory on these inputs. Try smaller values.",
     ),
     (
         "InputTooLarge",
         "Inputs exceed the 10000-byte limit.",
-        "Probe inputs are too large.",
+        "These inputs are too large.",
         "These inputs are too large.",
     ),
     (
         "Busy",
         "Too many oracle runs in progress.",
-        "The oracle is busy right now. Try again in a moment.",
+        "The client is busy right now. Try again in a moment.",
         "The checker is busy right now. Try again in a moment.",
     ),
     (
         "SandboxError",
         "The oracle could not be run.",
-        "The oracle could not be run.",
+        "The client is temporarily unavailable. Try again in a moment.",
         "The checker is temporarily unavailable. Try again in a moment.",
     ),
     (
@@ -98,11 +98,35 @@ OUTCOMES = [
     (
         "CompileError",
         COMPILER_TEXT,
-        "The oracle for this problem is not working. Please tell your instructor.",
+        "The client for this problem is not working. Please tell your instructor.",
         "The function for this problem is not working. Please tell your instructor.",
     ),
 ]
 OUTCOME_IDS = [row[0] for row in OUTCOMES]
+
+# End of the code after "client_" (probe) or "function_" (Refute).
+CODES = {
+    "FunctionNotFound": "broken",
+    "Timeout": "timeout",
+    "MemoryError": "memory",
+    "Busy": "busy",
+    "SandboxError": "unavailable",
+    "CompileError": "broken",
+}
+SHARED_CODES = {
+    "InputTooLarge": "input_too_large",
+    "SerializationError": "result_unusable",
+    "InvalidInput": "invalid_input",
+}
+
+
+def expected_code(subject, error_type, error):
+    """The code and params a client translates; the exception's text is a param."""
+    if error_type in SHARED_CODES:
+        return {"code": SHARED_CODES[error_type], "error_params": {}}
+    if error_type in CODES:
+        return {"code": f"{subject}_{CODES[error_type]}", "error_params": {}}
+    return {"code": f"{subject}_error", "error_params": {"detail": error}}
 
 
 class TestOracleOutcomes:
@@ -119,7 +143,12 @@ class TestOracleOutcomes:
                 language=language,
                 signature="def f(x: int) -> int",
             )
-        assert result == {"success": False, "result": None, "error": message}
+        assert result == {
+            "success": False,
+            "result": None,
+            "error": message,
+            **expected_code("client", error_type, error),
+        }
 
     @pytest.mark.parametrize("language", ["python", "java", "c"])
     @pytest.mark.parametrize("row", OUTCOMES, ids=OUTCOME_IDS)
@@ -135,10 +164,41 @@ class TestOracleOutcomes:
             "error_type": error_type,
         }
 
+    @pytest.mark.parametrize("row", OUTCOMES, ids=OUTCOME_IDS)
+    def test_refute_test_endpoint(self, row):
+        error_type, error, _, expected = row
+        outcome = {"ok": False, "error_type": error_type, "error": error}
+        with patch(ORACLE_CALL, return_value=outcome):
+            result = get_handler("refute").test_counterexample(
+                refute_problem(), {"x": 1, "s": ""}
+            )
+        assert result == {
+            "success": False,
+            "result": None,
+            "claim_disproven": False,
+            "error": expected,
+            **expected_code("function", error_type, error),
+        }
 
-def limit_problem(mode):
+    def test_an_exception_without_text_is_named(self):
+        outcome = {"ok": False, "error_type": "AssertionError", "error": ""}
+        with patch(ORACLE_CALL, return_value=outcome):
+            result = ProbeService._execute_oracle("code", "f", {"x": 1})
+        assert result["error_params"] == {"detail": "AssertionError"}
+
+
+def limit_problem(mode, **settings):
     return SimpleNamespace(
-        id=1, probe_mode=mode, max_probes=3, cooldown_attempts=2, cooldown_refill=2
+        **{
+            "id": 1,
+            "function_signature": "",
+            "probe_mode": mode,
+            "max_probes": 3,
+            "refill_seconds": 60,
+            "cooldown_attempts": 2,
+            "cooldown_refill": 2,
+            **settings,
+        }
     )
 
 
@@ -146,42 +206,39 @@ class TestProbeLimitMessages:
     @pytest.mark.parametrize(
         "mode, used, submissions, message",
         [
-            ("explore", 50, 0, "Unlimited probes available"),
-            ("block", 1, 0, "2 probes remaining"),
-            ("block", 3, 0, "No probes remaining"),
-            ("cooldown", 1, 0, "2 probes remaining"),
-            (
-                "cooldown",
-                3,
-                0,
-                "No probes remaining. Submit 2 more times to unlock more probes.",
-            ),
-            (
-                "cooldown",
-                3,
-                1,
-                "No probes remaining. Submit 1 more time to unlock more probes.",
-            ),
-            ("unheard-of", 0, 0, "Probing allowed"),
+            ("explore", 50, 0, "Unlimited questions"),
+            ("timed", 1, 0, "2 questions left"),
+            ("timed", 2, 0, "1 question left"),
+            ("timed", 3, 0, "No questions left. The next one comes back in 60 s."),
+            ("cooldown", 1, 0, "2 questions left"),
+            ("cooldown", 3, 0, "No questions left. Submit 2 more times to ask more."),
+            ("cooldown", 3, 1, "No questions left. Submit 1 more time to ask more."),
+            ("block", 50, 0, "Unlimited questions"),
+            ("unheard-of", 50, 0, "Unlimited questions"),
         ],
     )
     def test_message(self, mode, used, submissions, message):
-        with (
-            patch.object(ProbeService, "_get_probe_count", return_value=used),
-            patch.object(
-                ProbeService,
-                "_get_submission_count_since_refill",
-                return_value=submissions,
-            ),
-        ):
-            _, status = ProbeService.check_probe_limit(limit_problem(mode), 7)
+        problem = limit_problem(mode)
+        with patch.object(ProbeService, "_now_ms", return_value=1_000_000):
+            for _ in range(used):
+                assert ProbeService._take_probe(problem, 7)
+            for _ in range(submissions):
+                ProbeService.record_submission(problem.id, 7)
+            status = ProbeService.get_probe_status(problem, 7)
         assert status["message"] == message
+        assert status["used"] == used
 
-    def test_refused_probe_shows_the_limit_message(self):
-        with patch.object(ProbeService, "_get_probe_count", return_value=3):
-            result = ProbeService.execute_probe(limit_problem("block"), 7, {"x": 1})
+    @pytest.mark.parametrize("mode", ["timed", "cooldown"])
+    def test_refused_probe_shows_the_limit_message(self, mode):
+        problem = limit_problem(mode)
+        for _ in range(3):
+            assert ProbeService._take_probe(problem, 7)
+        with patch(ORACLE_CALL) as oracle:
+            result = ProbeService.execute_probe(problem, 7, {"x": 1})
+        oracle.assert_not_called()
         assert result["success"] is False
-        assert result["error"] == "No probes remaining"
+        assert result["error"].startswith("No questions left.")
+        assert result["error"] == result["probe_status"]["message"]
 
 
 class TestInputCheckMessages:

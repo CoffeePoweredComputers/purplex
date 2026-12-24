@@ -13,7 +13,6 @@ from ..serializers import (
     ProblemSetListSerializer,
     ProblemSetSerializer,
     StudentProblemSerializer,
-    TestCaseSerializer,
 )
 from ..services.student_service import StudentService
 
@@ -45,10 +44,6 @@ class ProblemDetailView(APIView):
         StudentService.withhold_hidden_fields(
             data, StudentService.get_handler_config(problem)
         )
-
-        # Get visible test cases through service
-        visible_test_cases = StudentService.get_visible_test_cases(problem)
-        data["test_cases"] = TestCaseSerializer(visible_test_cases, many=True).data
 
         return Response(data)
 

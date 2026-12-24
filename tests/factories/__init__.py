@@ -350,6 +350,7 @@ class ProbeableCodeProblemFactory(DjangoModelFactory):
     function_name = "mystery"
     probe_mode = "explore"
     max_probes = 10
+    refill_seconds = 60
     cooldown_attempts = 3
     cooldown_refill = 5
 
@@ -381,6 +382,7 @@ class ProbeableSpecProblemFactory(DjangoModelFactory):
     function_name = "discover"
     probe_mode = "cooldown"
     max_probes = 10
+    refill_seconds = 60
     cooldown_attempts = 3
     cooldown_refill = 5
 

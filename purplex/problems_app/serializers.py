@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+
 from rest_framework import serializers
 from rest_polymorphic.serializers import PolymorphicSerializer
 
@@ -5,6 +7,7 @@ from .languages import DEFAULT_LANGUAGE, default_function_name, get_language
 from .models import (
     Course,
     CourseEnrollment,
+    CourseProblemSet,
     DebugFixProblem,
     EiplProblem,
     McqProblem,
@@ -16,8 +19,22 @@ from .models import (
     RefuteProblem,
     TestCase,
 )
+from .probe_modes import normalize_probe_mode
 from .repositories import ProblemCategoryRepository, ProblemRepository
 from .services.admin_service import AdminProblemService
+
+
+class CodeField(serializers.CharField):
+    """Source code: required, and stored exactly as sent, final newline included."""
+
+    def __init__(self, **kwargs):
+        super().__init__(trim_whitespace=False, **kwargs)
+
+    def run_validation(self, data=serializers.empty):
+        """Refuse code that is only whitespace, as a trimming field does."""
+        if isinstance(data, str) and not data.strip():
+            self.fail("blank")
+        return super().run_validation(data)
 
 
 class ProgrammingLanguageMixin:
@@ -66,6 +83,25 @@ class ProgrammingLanguageMixin:
         return attrs
 
 
+class ProbeSettingsMixin:
+    """Validates the probe settings of both probeable types' serializers."""
+
+    def to_internal_value(self, data):
+        """Read the retired ``block`` mode (old clients, imports) as ``explore``."""
+        if isinstance(data, Mapping) and "probe_mode" in data:
+            mode = normalize_probe_mode(data["probe_mode"])
+            data = {**{key: data[key] for key in data}, "probe_mode": mode}
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        """Check the settings that the chosen probe mode uses."""
+        attrs = super().validate(attrs)
+        errors = AdminProblemService.validate_probe_settings(attrs, self.instance)
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+
 class ProblemCategorySerializer(serializers.ModelSerializer):
     problems_count = serializers.ReadOnlyField()
 
@@ -103,6 +139,64 @@ class TestCaseSerializer(serializers.ModelSerializer):
             "is_sample",
             "order",
         ]
+        extra_kwargs = {"description": {"trim_whitespace": False}}
+
+    def validate_inputs(self, value):
+        """One value per parameter, so always a list."""
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Must be a list of input values.")
+        return value
+
+
+class SavedTestCaseSerializer(TestCaseSerializer):
+    """A test case saved with its problem: ``id`` names the stored one.
+
+    A test case without an id, or with a null one, is new.
+
+    ``kept_inputs`` (positions) and ``kept_expected_output`` name the values the
+    author did not edit. The stored ones stay, unless they changed since the
+    author loaded them: a browser cannot send every number back as it is (2.0,
+    integers above 2**53).
+    """
+
+    id = serializers.IntegerField(required=False, allow_null=True)
+    kept_inputs = serializers.ListField(
+        child=serializers.IntegerField(min_value=0), required=False, write_only=True
+    )
+    kept_expected_output = serializers.BooleanField(required=False, write_only=True)
+
+    class Meta(TestCaseSerializer.Meta):
+        fields = [
+            *TestCaseSerializer.Meta.fields,
+            "kept_inputs",
+            "kept_expected_output",
+        ]
+
+
+class TestCasesMixin:
+    """Checks which stored test cases a problem's payload refers to."""
+
+    def validate_test_cases(self, value):
+        """On update, each ``id`` must be one of this problem's test cases.
+
+        The stored values that stay are filled in here, so that ``validate``
+        checks what will be saved.
+        """
+        if self.instance is not None:
+            errors = AdminProblemService.validate_test_case_ids(self.instance, value)
+            if errors:
+                raise serializers.ValidationError(errors)
+        return AdminProblemService.with_kept_values(self.instance, value)
+
+
+class SegmentationConfigMixin:
+    """Checks the comprehension-level settings of a problem's payload."""
+
+    def validate_segmentation_config(self, value):
+        """Grading reads the settings by name, so they must be an object."""
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Must be an object")
+        return value
 
 
 class ProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
@@ -126,6 +220,7 @@ class ProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
     created_by_name = serializers.CharField(
         source="created_by.username", read_only=True
     )
+    reference_solution = CodeField()
 
     class Meta:
         model = EiplProblem  # Use EiplProblem as the concrete model
@@ -177,6 +272,12 @@ class StudentProblemSerializer(ProblemSerializer):
     segmentation_config = serializers.ReadOnlyField(default=None)
     requires_highlevel_comprehension = serializers.ReadOnlyField(default=None)
     segmentation_threshold = serializers.ReadOnlyField(default=None)
+    test_cases = serializers.SerializerMethodField()
+
+    def get_test_cases(self, problem) -> list[dict]:
+        """The tests students may see: never a hidden one."""
+        visible = [tc for tc in problem.test_cases.all() if not tc.is_hidden]
+        return TestCaseSerializer(visible, many=True).data
 
 
 class McqProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
@@ -334,7 +435,7 @@ class AdminMcqProblemSerializer(McqProblemSerializer):
 
 
 class ProbeableCodeProblemSerializer(
-    ProgrammingLanguageMixin, serializers.ModelSerializer
+    ProbeSettingsMixin, ProgrammingLanguageMixin, serializers.ModelSerializer
 ):
     """Serializer for Probeable Code problems."""
 
@@ -353,6 +454,7 @@ class ProbeableCodeProblemSerializer(
     created_by_name = serializers.CharField(
         source="created_by.username", read_only=True
     )
+    reference_solution = CodeField()
 
     class Meta:
         model = ProbeableCodeProblem
@@ -387,8 +489,11 @@ class ProbeableCodeProblemSerializer(
             # ProbeableCode-specific fields
             "probe_mode",
             "max_probes",
+            "refill_seconds",
             "cooldown_attempts",
             "cooldown_refill",
+            "probe_first_reminder",
+            "default_probe",
         ]
         read_only_fields = [
             "slug",
@@ -400,7 +505,9 @@ class ProbeableCodeProblemSerializer(
         ]
 
 
-class AdminProbeableCodeProblemSerializer(ProbeableCodeProblemSerializer):
+class AdminProbeableCodeProblemSerializer(
+    TestCasesMixin, ProbeableCodeProblemSerializer
+):
     """Admin serializer for Probeable Code problems with full CRUD support."""
 
     category_ids = serializers.ListField(
@@ -409,7 +516,7 @@ class AdminProbeableCodeProblemSerializer(ProbeableCodeProblemSerializer):
         required=False,
         allow_empty=True,
     )
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
 
     class Meta(ProbeableCodeProblemSerializer.Meta):
         read_only_fields = ["slug", "created_at", "updated_at"]
@@ -432,10 +539,7 @@ class AdminProbeableCodeProblemSerializer(ProbeableCodeProblemSerializer):
                 )
                 problem.categories.set(categories)
 
-            # Create test cases
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                TestCase.objects.create(problem=problem, **test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -459,10 +563,7 @@ class AdminProbeableCodeProblemSerializer(ProbeableCodeProblemSerializer):
                 instance.categories.set(categories)
 
             if test_cases_data is not None:
-                instance.test_cases.all().delete()
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    TestCase.objects.create(problem=instance, **test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 
@@ -587,6 +688,7 @@ class RefuteProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSeriali
     problem_sets = SimpleProblemSetSerializer(many=True, read_only=True)
     # question_text is inherited from StaticProblem but we auto-populate from claim_text
     question_text = serializers.CharField(required=False, allow_blank=True, default="")
+    reference_solution = CodeField()
 
     class Meta:
         model = RefuteProblem
@@ -690,9 +792,13 @@ class AdminRefuteProblemSerializer(RefuteProblemSerializer):
 
         category_ids = validated_data.pop("category_ids", None)
 
-        # Auto-populate question_text from claim_text if not provided
-        if not validated_data.get("question_text") and validated_data.get("claim_text"):
-            validated_data["question_text"] = validated_data.get("claim_text")
+        # A blank question_text, or one that repeated the claim, follows the claim.
+        # One the author wrote is left as it is.
+        claim = validated_data.get("claim_text")
+        question = validated_data.get("question_text", instance.question_text)
+        repeats_claim = question == instance.claim_text
+        if claim and (repeats_claim or not question):
+            validated_data["question_text"] = claim
 
         with transaction.atomic():
             for attr, value in validated_data.items():
@@ -710,7 +816,7 @@ class AdminRefuteProblemSerializer(RefuteProblemSerializer):
 
 
 class AdminPromptProblemSerializer(
-    ProgrammingLanguageMixin, serializers.ModelSerializer
+    TestCasesMixin, ProgrammingLanguageMixin, serializers.ModelSerializer
 ):
     """Admin serializer for Prompt problems with full CRUD support."""
 
@@ -721,13 +827,14 @@ class AdminPromptProblemSerializer(
         required=False,
         allow_empty=True,
     )
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
     display_mode = serializers.ChoiceField(
         choices=PromptProblem.DISPLAY_MODE_CHOICES,
         default="image",
     )
     display_data = serializers.JSONField(default=dict, required=False)
     image_url = serializers.URLField(required=False, allow_blank=True, default="")
+    reference_solution = CodeField()
 
     class Meta:
         model = PromptProblem
@@ -864,9 +971,7 @@ class AdminPromptProblemSerializer(
                 )
                 problem.categories.set(categories)
 
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                TestCase.objects.create(problem=problem, **test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -890,16 +995,13 @@ class AdminPromptProblemSerializer(
                 instance.categories.set(categories)
 
             if test_cases_data is not None:
-                instance.test_cases.all().delete()
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    TestCase.objects.create(problem=instance, **test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 
 
 class AdminDebugFixProblemSerializer(
-    ProgrammingLanguageMixin, serializers.ModelSerializer
+    TestCasesMixin, ProgrammingLanguageMixin, serializers.ModelSerializer
 ):
     """Admin serializer for Debug Fix problems with full CRUD support."""
 
@@ -910,7 +1012,9 @@ class AdminDebugFixProblemSerializer(
         required=False,
         allow_empty=True,
     )
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
+    reference_solution = CodeField()
+    buggy_code = CodeField()
 
     class Meta:
         model = DebugFixProblem
@@ -960,9 +1064,7 @@ class AdminDebugFixProblemSerializer(
                 )
                 problem.categories.set(categories)
 
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                TestCase.objects.create(problem=problem, **test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -986,16 +1088,17 @@ class AdminDebugFixProblemSerializer(
                 instance.categories.set(categories)
 
             if test_cases_data is not None:
-                instance.test_cases.all().delete()
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    TestCase.objects.create(problem=instance, **test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 
 
 class AdminProbeableSpecProblemSerializer(
-    ProgrammingLanguageMixin, serializers.ModelSerializer
+    TestCasesMixin,
+    SegmentationConfigMixin,
+    ProbeSettingsMixin,
+    ProgrammingLanguageMixin,
+    serializers.ModelSerializer,
 ):
     """Admin serializer for Probeable Spec problems with full CRUD support."""
 
@@ -1006,7 +1109,8 @@ class AdminProbeableSpecProblemSerializer(
         required=False,
         allow_empty=True,
     )
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
+    reference_solution = CodeField()
 
     class Meta:
         model = ProbeableSpecProblem
@@ -1029,11 +1133,19 @@ class AdminProbeableSpecProblemSerializer(
             "reference_solution",
             "function_signature",
             "function_name",
+            # Comprehension levels: grading reads them for this type
+            "segmentation_enabled",
+            "segmentation_config",
+            "requires_highlevel_comprehension",
+            "segmentation_threshold",
             # ProbeableSpec-specific fields
             "probe_mode",
             "max_probes",
+            "refill_seconds",
             "cooldown_attempts",
             "cooldown_refill",
+            "probe_first_reminder",
+            "default_probe",
             # Admin fields
             "test_cases",
             "completion_threshold",
@@ -1058,9 +1170,7 @@ class AdminProbeableSpecProblemSerializer(
                 )
                 problem.categories.set(categories)
 
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                TestCase.objects.create(problem=problem, **test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -1084,10 +1194,7 @@ class AdminProbeableSpecProblemSerializer(
                 instance.categories.set(categories)
 
             if test_cases_data is not None:
-                instance.test_cases.all().delete()
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    TestCase.objects.create(problem=instance, **test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 
@@ -1217,6 +1324,7 @@ class ProblemSetSerializer(serializers.ModelSerializer):
             "problems_count",
             "icon",
             "is_public",
+            "reveal_mcq_answers",
             "created_by",
             "created_by_name",
             "created_at",
@@ -1265,6 +1373,7 @@ class AdminProblemSetSerializer(serializers.ModelSerializer):
             "problems_count",
             "icon",
             "is_public",
+            "reveal_mcq_answers",
             "created_by",
             "created_by_name",
             "created_at",
@@ -1315,7 +1424,9 @@ class AdminProblemSetSerializer(serializers.ModelSerializer):
 
 
 # Admin-specific serializers with more control
-class AdminProblemSerializer(ProblemSerializer):
+class AdminProblemSerializer(
+    TestCasesMixin, SegmentationConfigMixin, ProblemSerializer
+):
     """Enhanced serializer for admin problem operations with test case handling"""
 
     # Read-only fields
@@ -1335,7 +1446,7 @@ class AdminProblemSerializer(ProblemSerializer):
     )
 
     # Test cases handling
-    test_cases = TestCaseSerializer(many=True, required=False)
+    test_cases = SavedTestCaseSerializer(many=True, required=False)
 
     class Meta(ProblemSerializer.Meta):
         read_only_fields = ["created_at", "updated_at"]
@@ -1469,10 +1580,7 @@ class AdminProblemSerializer(ProblemSerializer):
                 categories = AdminProblemService.get_categories_by_ids(category_ids)
                 problem.categories.set(categories)
 
-            # Create test cases using service
-            for order, test_case_data in enumerate(test_cases_data):
-                test_case_data["order"] = order
-                AdminProblemService.create_test_case(problem, test_case_data)
+            AdminProblemService.save_test_cases(problem, test_cases_data)
 
             return problem
 
@@ -1508,17 +1616,16 @@ class AdminProblemSerializer(ProblemSerializer):
                 if function_name is not None:
                     validated_data["function_name"] = function_name
 
-        # Automatically set requires_highlevel_comprehension for EiPL problems with segmentation
-        problem_type = validated_data.get("problem_type", instance.problem_type)
-        if problem_type == "eipl":
-            segmentation_config = validated_data.get(
-                "segmentation_config", instance.segmentation_config
+        # A new segmentation config decides requires_highlevel_comprehension, unless
+        # the request does. If segmentation is enabled (or not explicitly disabled),
+        # require high-level comprehension.
+        if (
+            "segmentation_config" in validated_data
+            and "requires_highlevel_comprehension" not in validated_data
+        ):
+            validated_data["requires_highlevel_comprehension"] = bool(
+                validated_data["segmentation_config"].get("enabled", True)
             )
-            # If segmentation is enabled (or not explicitly disabled), require high-level comprehension
-            if segmentation_config.get("enabled", True):
-                validated_data["requires_highlevel_comprehension"] = True
-            else:
-                validated_data["requires_highlevel_comprehension"] = False
 
         with transaction.atomic():
             # Update problem fields
@@ -1536,13 +1643,7 @@ class AdminProblemSerializer(ProblemSerializer):
 
             # Update test cases if provided
             if test_cases_data is not None:
-                # Delete existing test cases
-                instance.test_cases.all().delete()
-
-                # Create new test cases using service
-                for order, test_case_data in enumerate(test_cases_data):
-                    test_case_data["order"] = order
-                    AdminProblemService.create_test_case(instance, test_case_data)
+                AdminProblemService.save_test_cases(instance, test_cases_data)
 
             return instance
 
@@ -1673,7 +1774,7 @@ class CourseDetailSerializer(serializers.ModelSerializer):
         """Get problem sets ordered by position in course"""
         course_problem_sets = obj.courseproblemset_set.select_related(
             "problem_set"
-        ).order_by("order")
+        ).order_by("order", "added_at", "id")
         return [
             {
                 "id": cps.id,
@@ -1775,6 +1876,20 @@ class CourseCreateUpdateSerializer(serializers.ModelSerializer):
                     )
 
         return instance
+
+
+class CourseProblemSetSerializer(serializers.ModelSerializer):
+    """The settings of a problem set in a course that its editors can change"""
+
+    class Meta:
+        model = CourseProblemSet
+        fields = ["order", "is_required", "due_date", "deadline_type"]
+
+
+class CourseProblemSetOrderSerializer(serializers.Serializer):
+    """All of a course's CourseProblemSet ids, in the new order"""
+
+    order = serializers.ListField(child=serializers.IntegerField())
 
 
 class CourseEnrollmentSerializer(serializers.ModelSerializer):

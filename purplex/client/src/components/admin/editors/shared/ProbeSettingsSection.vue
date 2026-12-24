@@ -2,7 +2,7 @@
   <div class="form-section rounded-lg border-default">
     <h3>{{ $t('admin.editors.probeSettings.title') }}</h3>
     <p class="section-description">
-      {{ sectionDescription || $t('admin.editors.probeSettings.sectionDescription') }}
+      {{ $t('admin.editors.probeSettings.sectionDescription') }}
     </p>
 
     <!-- Probe Mode Selection - Segmented Control -->
@@ -13,15 +13,16 @@
 
       <div class="segmented-control">
         <button
-          v-for="(mode, index) in probeModes"
+          v-for="(mode, index) in PROBE_MODES"
           :key="mode.value"
           :class="[
             'segment',
             { 'selected': config.probeMode.value === mode.value },
             { 'first': index === 0 },
-            { 'last': index === probeModes.length - 1 }
+            { 'last': index === PROBE_MODES.length - 1 }
           ]"
           type="button"
+          :aria-pressed="config.probeMode.value === mode.value"
           @click="config.setProbeMode(mode.value)"
         >
           {{ $t(mode.labelKey) }}
@@ -56,6 +57,22 @@
           >
         </div>
 
+        <div
+          v-if="config.showRefillSecondsField.value"
+          class="limit-field"
+        >
+          <label for="refill_seconds">{{ $t('admin.editors.probeSettings.refillSeconds') }}</label>
+          <input
+            id="refill_seconds"
+            :value="config.refillSeconds.value"
+            type="number"
+            :min="REFILL_SECONDS_MIN"
+            :max="REFILL_SECONDS_MAX"
+            required
+            @input="config.setRefillSeconds(Number(($event.target as HTMLInputElement).value))"
+          >
+        </div>
+
         <template v-if="config.showCooldownFields.value">
           <div class="limit-field">
             <label for="cooldown_attempts">{{ $t('admin.editors.probeSettings.submissionsToRefill') }}</label>
@@ -86,6 +103,46 @@
       </div>
     </div>
 
+    <div class="default-probe-setting">
+      <label for="default_probe">{{ $t('admin.editors.probeSettings.defaultProbe') }}</label>
+      <div class="default-probe-call">
+        <span>{{ config.functionName.value }}(</span>
+        <input
+          id="default_probe"
+          :value="config.defaultProbeText.value"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          aria-describedby="default-probe-hint"
+          :aria-invalid="config.defaultProbeError.value ? 'true' : undefined"
+          @input="config.setDefaultProbeText(($event.target as HTMLInputElement).value)"
+        >
+        <span>)</span>
+      </div>
+      <p v-if="config.keepsSavedDefault.value">
+        {{ $t('admin.editors.probeSettings.defaultProbeKept') }}
+      </p>
+      <p id="default-probe-hint">
+        {{ $t('admin.editors.probeSettings.defaultProbeHint') }}
+      </p>
+    </div>
+
+    <div class="reminder-setting">
+      <label for="probe_first_reminder">
+        <input
+          id="probe_first_reminder"
+          type="checkbox"
+          :checked="config.probeFirstReminder.value"
+          aria-describedby="probe-first-reminder-hint"
+          @change="config.setProbeFirstReminder(($event.target as HTMLInputElement).checked)"
+        >
+        {{ $t('admin.editors.probeSettings.reminder') }}
+      </label>
+      <p id="probe-first-reminder-hint">
+        {{ $t('admin.editors.probeSettings.reminderHint') }}
+      </p>
+    </div>
+
     <!-- Validation Warning -->
     <div
       v-if="config.validationError.value"
@@ -100,29 +157,25 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { ProbeMode, UseProbeConfigReturn } from '@/composables/admin/useProbeConfig';
+import {
+  PROBE_MODES,
+  REFILL_SECONDS_MAX,
+  REFILL_SECONDS_MIN,
+  type UseProbeConfigReturn,
+} from '@/composables/admin/useProbeConfig';
 
 const { t } = useI18n();
 
 interface Props {
   /** Probe configuration composable */
   config: UseProbeConfigReturn;
-  /** Probe modes with locale key paths */
-  probeModes: { value: ProbeMode; labelKey: string; descriptionKey: string }[];
-  /** Custom section description (optional) */
-  sectionDescription?: string;
-  /** Custom cooldown attempts hint (optional) */
-  cooldownAttemptsHint?: string;
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  sectionDescription: undefined,
-  cooldownAttemptsHint: undefined,
-});
+const props = defineProps<Props>();
 
 // Get description for currently selected mode
 const selectedModeDescription = computed(() => {
-  const selected = props.probeModes.find(m => m.value === props.config.probeMode.value);
+  const selected = PROBE_MODES.find(m => m.value === props.config.probeMode.value);
   return selected ? t(selected.descriptionKey) : '';
 });
 </script>
@@ -154,7 +207,7 @@ const selectedModeDescription = computed(() => {
 }
 
 .section-description {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   margin-bottom: var(--spacing-lg);
 }
@@ -209,7 +262,7 @@ const selectedModeDescription = computed(() => {
 
 .mode-description-text {
   margin: var(--spacing-sm) 0 0 0;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
 }
 
@@ -243,13 +296,22 @@ const selectedModeDescription = computed(() => {
 }
 
 .limit-field label {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   font-weight: 500;
 }
 
 .limit-field input[type="number"] {
   width: 80px;
+}
+
+.default-probe-call input {
+  flex: 1;
+  min-width: 0;
+}
+
+.limit-field input[type="number"],
+.default-probe-call input {
   padding: var(--spacing-sm);
   background: var(--color-bg-input);
   border: 2px solid var(--color-border);
@@ -260,10 +322,52 @@ const selectedModeDescription = computed(() => {
   transition: var(--transition-base);
 }
 
-.limit-field input:focus {
+.limit-field input:focus,
+.default-probe-call input:focus {
   outline: none;
   border-color: var(--color-focus-ring);
   background: var(--color-bg-panel);
+}
+
+.default-probe-setting {
+  margin-top: var(--spacing-lg);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  text-align: left;
+}
+
+.default-probe-setting label {
+  font-weight: 500;
+}
+
+.default-probe-setting p {
+  margin: var(--spacing-xs) 0 0;
+}
+
+.default-probe-call {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-xs);
+  font-family: monospace;
+}
+
+.reminder-setting {
+  margin-top: var(--spacing-lg);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  text-align: left;
+}
+
+.reminder-setting label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-weight: 500;
+}
+
+.reminder-setting p {
+  margin: var(--spacing-xs) 0 0;
 }
 
 /* Validation Warning */

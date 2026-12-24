@@ -35,6 +35,8 @@ export interface ProblemSet {
   description?: string;
   icon?: string;
   is_public?: boolean;
+  /** Show students an MCQ's correct answer after each submission */
+  reveal_mcq_answers?: boolean;
   readonly problems_count?: number;
   readonly problems?: ProblemSetProblem[];
   readonly problems_detail?: ProblemSetProblem[];
@@ -54,9 +56,21 @@ export interface TestCaseInput {
   order: number;
 }
 
+/** A stored value and the declared type and language it was loaded under */
+export interface StoredTestValue {
+  value: unknown;
+  type: string;
+  language: string | null;
+}
+
 export interface TestCaseDisplay extends TestCaseInput {
   readonly id?: number;
   error?: string | null;
+  /** The stored values behind the editor's texts; null once the author edits one */
+  stored?: {
+    inputs: (StoredTestValue | null)[];
+    expected_output: StoredTestValue | null;
+  };
 }
 
 // ===== HANDLER CONFIG TYPES =====
@@ -217,6 +231,8 @@ export interface BaseProblem {
   // Segmentation settings (model fields)
   segmentation_enabled?: boolean;
   segmentation_config?: SegmentationConfig;
+  segmentation_threshold?: number;
+  requires_highlevel_comprehension?: boolean;
   // Prompt config (model field for prompt type)
   prompt_config?: { image_url?: string; image_alt_text?: string };
 }
@@ -245,6 +261,11 @@ export interface ProblemDetailed extends BaseProblem {
   grading_mode?: 'deterministic' | 'llm' | 'manual';
   allow_multiple?: boolean;
   shuffle_options?: boolean;
+  /**
+   * Public sets that show students this MCQ's correct answer (authoring list
+   * only). Both fields are null for a set the viewer does not own.
+   */
+  answer_shown_in?: Array<{ slug: string | null; title: string | null }>;
   // Prompt-specific fields (present when problem_type is 'prompt')
   image_url?: string;
   image_alt_text?: string;
@@ -627,6 +648,7 @@ export interface EiplResultData {
     success: boolean;
     testsPassed: number;
     totalTests: number;
+    hidden_tests?: { passed: number; total: number } | null;
     test_results: Array<{
       isSuccessful: boolean;
       function_call: string;
@@ -655,7 +677,8 @@ export interface EiplResultData {
  */
 export interface McqResultData {
   selected_option: { id: string; text: string };
-  correct_option: { id: string; text: string; explanation?: string };
+  /** The correct_* fields are absent when the problem set does not reveal answers */
+  correct_option?: { id: string; text: string; explanation?: string };
   selected_options?: Array<{ id: string; text: string }>;
   correct_options?: Array<{ id: string; text: string; explanation?: string }>;
   is_correct: boolean;
@@ -724,8 +747,10 @@ export interface SubmissionHistoryItem {
       passed_all_tests: boolean;
       tests_passed: number;
       total_tests: number;
+      hidden_tests?: { passed: number; total: number } | null;
       test_results: Array<{
-        test_case_id: number;
+        /** Null when the test was deleted after the submission */
+        test_case_id: number | null;
         passed: boolean;
         expected: string;
         actual: string;
@@ -733,8 +758,10 @@ export interface SubmissionHistoryItem {
         inputs: string;
       }>;
     }>;
+    hidden_tests?: { passed: number; total: number } | null;
     test_results: Array<{
-      test_case_id: number;
+      /** Null when the test was deleted after the submission */
+      test_case_id: number | null;
       passed: boolean;
       expected: string;
       actual: string;
@@ -814,6 +841,14 @@ export interface Deadline {
   is_locked: boolean;
 }
 
+export interface CourseProblem {
+  slug: string;
+  title: string;
+  is_active: boolean;
+  /** Whether this user can open the problem in their editor */
+  can_edit: boolean;
+}
+
 export interface CourseProblemSet {
   id: number;
   problem_set: {
@@ -821,6 +856,7 @@ export interface CourseProblemSet {
     title: string;
     description?: string;
     problems_count: number;
+    problems: CourseProblem[];
   };
   order?: number;
   is_required?: boolean;

@@ -1,4 +1,32 @@
-/* pl-purplex: PrairieLearn's Save and Save & Grade buttons while auto-grade
+/* pl-purplex. Colours are PrairieLearn's own (Bootstrap). */
+.pl-purplex {
+  scroll-margin-top: 0.5rem;
+}
+
+/* The frame when it is back with a result just saved: one pulse, then a
+   plain outline. Only the outline without motion. */
+.pl-purplex-highlight {
+  outline: 2px solid var(--bs-success);
+  animation: pl-purplex-saved 1.2s ease-out 1;
+}
+
+@keyframes pl-purplex-saved {
+  from {
+    outline-width: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-purplex-highlight {
+    animation: none;
+  }
+
+  .pl-purplex-spinner {
+    display: none;
+  }
+}
+
+/* PrairieLearn's Save and Save & Grade buttons while auto-grade
    is on. pl-purplex.js adds the class to those buttons only, and removes it
    whenever it cannot auto-grade. */
 .pl-purplex-hidden-control {

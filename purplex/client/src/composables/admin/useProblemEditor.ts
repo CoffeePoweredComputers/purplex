@@ -156,8 +156,12 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   const editorSettings = useEditorSettings();
   const refuteConfig = useRefuteConfig();
   const debugFixConfig = useDebugFixConfig();
-  const probeableCodeConfig = useProbeableCodeConfig();
-  const probeableSpecConfig = useProbeableSpecConfig();
+  const probeContext = {
+    signature: () => form.form.function_signature || '',
+    language: () => programmingLanguage.value,
+  };
+  const probeableCodeConfig = useProbeableCodeConfig(probeContext);
+  const probeableSpecConfig = useProbeableSpecConfig(probeContext);
 
   // Bundle of type-specific composables for registry handlers
   const composables: ComposableBundle = {
@@ -287,6 +291,16 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     testCases.setServerErrors(asMessages(fields.test_cases));
   };
 
+  /** Load a problem's test cases (their composable owns them) under its signature. */
+  const loadTestCases = (problem: ProblemDetailed, functionSignature: string): void => {
+    signature.parse(functionSignature);
+    testCases.loadFromBackend(
+      problem.test_cases || [],
+      signature.functionParameters.value,
+      signature.returnType.value,
+    );
+  };
+
   // ===== Load Problem =====
 
   const loadProblem = (slug: string): Promise<void> => {
@@ -303,8 +317,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       savedLanguage.value = programmingLanguage.value;
       languageError.value = null;
 
-      // Load test cases via their composable (single source of truth)
-      testCases.loadFromBackend(problemData.test_cases || []);
+      loadTestCases(problemData, normalized.function_signature);
 
       // Load type-specific data via registry
       const typeHandler = problemTypeHandlers[problemData.problem_type];
@@ -330,9 +343,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
       // Set current slug
       currentSlug.value = slug;
-
-      // Parse function signature
-      signature.parse(normalized.function_signature);
     });
   };
 
@@ -352,7 +362,8 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
         category_ids: categories.selectedIds.value,
         function_name: extractFunctionName() || '',
         function_signature: form.form.function_signature || '',
-        reference_solution: form.getApiSafeString(form.form.reference_solution),
+        // As typed: a final newline belongs to the code
+        reference_solution: form.form.reference_solution,
         tags: form.form.tags,
       };
 
@@ -405,8 +416,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       programmingLanguage.value = savedProblem.programming_language ?? null;
       savedLanguage.value = programmingLanguage.value;
 
-      // Reload test cases from saved data
-      testCases.loadFromBackend(savedProblem.test_cases || []);
+      loadTestCases(savedProblem, normalized.function_signature);
 
       // Save hints (for both new and existing problems)
       if (currentSlug.value) {

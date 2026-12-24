@@ -1,9 +1,26 @@
 {
   "admin": {
     "editors": {
+      "probeSettings": {
+        "defaultProbe": "Default question",
+        "defaultProbeHint": "Student का question box इस call से शुरू होता है। इसे पूछने से कोई question खर्च नहीं होता। खाली हो तो पहले sample test case से शुरू होता है जो hidden नहीं है; ऐसा कोई न हो तो खाली रहता है। ऐसी call चुनें जिसका जवाब statement के हर मतलब से मेल खाए।",
+        "defaultProbeKept": "इस problem में एक saved default question है जो यहाँ दिखाया नहीं जा सकता। जब तक आप दूसरा type नहीं करते, वह बना रहेगा।",
+        "validation": {
+          "defaultProbeMissing": "Default question में {names} के लिए value चाहिए"
+        }
+      },
       "refute": {
         "predicateLanguageNote": "Java और C problems में भी claim predicate एक Python expression होता है। Function का result और arguments उसे Python values के रूप में मिलते हैं: true, True होता है और array, list होता है।"
       }
+    },
+    "problemSets": {
+      "revealMcqAnswers": "हर multiple-choice submission के बाद सही उत्तर दिखाएँ",
+      "answersShownElsewhere": "Students इनमें से कुछ multiple-choice उत्तर यहाँ अब भी देख सकते हैं: {sets}",
+      "anotherPublicSet": "एक और public problem set"
+    },
+    "courseProblemSets": {
+      "orderSaved": "क्रम save हो गया",
+      "orderNotSaved": "क्रम save नहीं हो सका"
     }
   }
 }

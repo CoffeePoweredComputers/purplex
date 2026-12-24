@@ -72,15 +72,19 @@ test.describe('Probeable Code Problem Authoring', () => {
   test('probe settings section is visible', async ({ page }) => {
     await goToNewProblem(page, 'probeable_code');
 
-    const probeHeading = page.locator('text=Probe Settings');
+    const probeHeading = page.locator('text=Questions to the Client');
     await expect(probeHeading).toBeVisible();
   });
 
   test('max_probes input in create form', async ({ page }) => {
     await goToNewProblem(page, 'probeable_code');
 
-    // The probe settings section should have a number input for max probes
-    const maxProbesInput = page.locator('input[type="number"]');
+    // A new problem is unlimited, so it has no limit field until a limited
+    // mode is chosen
+    await expect(page.getByRole('button', { name: 'Unlimited' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('input[type="number"]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Timed refill' }).click();
+    const maxProbesInput = page.locator('#max_probes');
     await expect(maxProbesInput).toBeVisible({ timeout: 5000 });
 
     // Default should be 10
@@ -90,6 +94,20 @@ test.describe('Probeable Code Problem Authoring', () => {
     // Should be editable
     await maxProbesInput.fill('25');
     expect(await maxProbesInput.inputValue()).toBe('25');
+  });
+
+  test('the refill interval has bounds, and says so', async ({ page }) => {
+    await goToNewProblem(page, 'probeable_code');
+    await page.getByRole('button', { name: 'Timed refill' }).click();
+
+    const seconds = page.getByLabel('Seconds until one comes back');
+    await expect(seconds).toHaveValue('60');
+    await seconds.fill('5');
+    await expect(page.locator('.validation-warning')).toContainText(
+      'Seconds until one comes back must be between 10 and 1800',
+    );
+    await seconds.fill('10');
+    await expect(page.locator('.validation-warning')).toHaveCount(0);
   });
 
   test('delete ProbeableCode and verify removal', async ({ page }) => {

@@ -65,16 +65,8 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
   },
 
   eipl: {
-    load: (data, c) => {
-      if (data.segmentation_config) {
-        c.segmentation.loadConfig(data.segmentation_config);
-      }
-    },
-    save: (c) => ({
-      segmentation_config: c.segmentation.formatForApi(),
-      segmentation_threshold: c.segmentation.threshold.value,
-      requires_highlevel_comprehension: c.segmentation.isEnabled.value,
-    }),
+    load: (data, c) => c.segmentation.loadFromProblem(data),
+    save: (c) => ({ ...c.segmentation.getFieldsForApi() }),
   },
 
   prompt: {
@@ -113,8 +105,11 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
         c.probeableCodeConfig.loadConfig({
           probe_mode: data.probe_mode,
           max_probes: data.max_probes,
+          refill_seconds: data.refill_seconds,
           cooldown_attempts: data.cooldown_attempts,
           cooldown_refill: data.cooldown_refill,
+          probe_first_reminder: data.probe_first_reminder,
+          default_probe: data.default_probe,
         });
       }
     },
@@ -128,20 +123,19 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
         c.probeableSpecConfig.loadConfig({
           probe_mode: data.probe_mode,
           max_probes: data.max_probes,
+          refill_seconds: data.refill_seconds,
           cooldown_attempts: data.cooldown_attempts,
           cooldown_refill: data.cooldown_refill,
+          probe_first_reminder: data.probe_first_reminder,
+          default_probe: data.default_probe,
         });
       }
       // Segmentation config (probeable_spec also supports segmentation)
-      if (data.segmentation_config) {
-        c.segmentation.loadConfig(data.segmentation_config);
-      }
+      c.segmentation.loadFromProblem(data);
     },
     save: (c) => ({
       ...c.probeableSpecConfig.getConfigForApi(),
-      segmentation_config: c.segmentation.formatForApi(),
-      segmentation_threshold: c.segmentation.threshold.value,
-      requires_highlevel_comprehension: c.segmentation.isEnabled.value,
+      ...c.segmentation.getFieldsForApi(),
     }),
   },
 

@@ -47,6 +47,7 @@ from ..serializers import (
 from ..services.admin_service import AdminProblemService
 from ..services.course_service import CourseService
 from ..services.docker_service_factory import SharedDockerServiceContext
+from ..services.instructor_content_service import InstructorContentService
 
 logger = logging.getLogger(__name__)
 SERVER_URL = getattr(settings, "SERVER_URL", "http://localhost:8000")
@@ -61,8 +62,9 @@ class AdminProblemListView(APIView):
         # Use service layer to get problems with optimized queries
         problems = AdminProblemService.get_all_problems_optimized()
         # Use polymorphic serializer to handle different problem types
-        serializer = ProblemPolymorphicListSerializer(problems, many=True)
-        return Response(serializer.data)
+        data = ProblemPolymorphicListSerializer(problems, many=True).data
+        InstructorContentService.add_answer_exposure(problems, data, viewer=None)
+        return Response(data)
 
     def post(self, request):
         # Use service layer to prepare data

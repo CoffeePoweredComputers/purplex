@@ -3,7 +3,7 @@
  *
  * Problem set e2e-probeable (seed_e2e_data._seed_probeable_workflows):
  *   p=2 e2e-probeable-locked  clamp(n: int) -> max(0, min(n, 10)), explore mode
- *   p=3 e2e-probeable-errors  recip(x: int) -> 10 // x, block mode, 3 probes
+ *   p=3 e2e-probeable-errors  recip(x: int) -> 10 // x, timed refill, 3 probes
  *   p=4 e2e-probeable-hidden  recip(x: int), explore mode; stored the retired "hide the signature" option
  *   p=7 e2e-probeable-list    tag(items: list[str], prefix: str), explore mode
  *
@@ -64,6 +64,10 @@ async function probeWith(page: Page, args: string, via: 'click' | 'enter' = 'cli
   return response.json();
 }
 
+/** The whole message when the reference solution divides by zero. */
+const ORACLE_ZERO_DIVISION =
+  /^The client stopped with an error on these inputs: (integer division or modulo|division) by zero$/;
+
 test.describe('A Probing the oracle', () => {
   test('A1 first probe shows the result, the explore badge and History (1)', async ({ page }) => {
     await openAsFreshStudent(page, 'a1-first-probe', 2, 'clamp');
@@ -72,9 +76,14 @@ test.describe('A Probing the oracle', () => {
     const result = page.locator(probe.result);
     const button = page.locator(probe.button);
 
-    // Fresh state: empty call line showing the parameter name and its declared
-    // type (the signature is visible here; A10 covers names only), no result,
-    // no history, unlimited badge
+    // Fresh state: the sample test case's input, no result
+    await expect(line).toHaveJSProperty('textContent', '5');
+    await expect(result).toHaveText('?');
+
+    // Emptied: the call line shows the parameter name and its declared type
+    // (the signature is visible here; A10 covers names only), no result, no
+    // history, unlimited badge
+    await fillProbeArgs(page, '');
     await expect(line).toHaveJSProperty('textContent', '');
     await expect(line).toHaveAttribute('role', 'textbox');
     await expect(line).toHaveAttribute('aria-label', 'Arguments for clamp');
@@ -142,7 +151,7 @@ test.describe('A Probing the oracle', () => {
     await expect(result).toHaveClass(/is-cached/);
     await expect(result).toHaveText('7');
     await expect(button).toHaveClass(/is-duplicate/);
-    await expect(button).toContainText('Already probed');
+    await expect(button).toContainText('Already asked');
     await expect(button).toBeDisabled();
     await expect(page.locator(probe.badge)).toHaveCount(0);
 
@@ -207,7 +216,7 @@ test.describe('A Probing the oracle', () => {
 
     const modal = page.locator(probe.historyModal);
     await expect(modal).toBeVisible();
-    await expect(modal.locator('#history-modal-title')).toHaveText('Probe History');
+    await expect(modal.locator('#history-modal-title')).toHaveText('Questions You Asked');
 
     const rows = page.locator(probe.historyRow);
     await expect(rows).toHaveCount(3);
@@ -264,7 +273,7 @@ test.describe('A Probing the oracle', () => {
     await fillProbeArgs(page, '7');
     await expect(page.locator(probe.result)).toHaveClass(/is-cached/);
     await expect(page.locator(probe.result)).toHaveText('7');
-    await expect(page.locator(probe.button)).toContainText('Already probed');
+    await expect(page.locator(probe.button)).toContainText('Already asked');
   });
 
   test('A7 explore mode never runs out of probes', async ({ page }) => {
@@ -302,6 +311,7 @@ test.describe('A Probing the oracle', () => {
     const user = await openAsFreshStudent(page, 'a10-hidden', 4, 'recip');
 
     const line = page.locator(probe.argsLine);
+    await fillProbeArgs(page, ''); // the box starts with the sample test case
     expect(await readArgsPlaceholder(page)).toBe('x: int');
     await expect(line).toHaveAttribute('aria-label', 'Arguments for recip');
 
@@ -323,7 +333,7 @@ test.describe('A Probing the oracle', () => {
     const error = page.locator(probe.error);
     const failed = await probeWith(page, '0');
     expect(failed.success).toBe(false);
-    await expect(error).toHaveText(/^(integer division or modulo|division) by zero$/);
+    await expect(error).toHaveText(ORACLE_ZERO_DIVISION);
     await expect(page.locator(probe.result)).toHaveText('?');
     await expect(page.locator(probe.historyButton)).toHaveCount(0);
 
@@ -345,13 +355,11 @@ test.describe('A Probing the oracle', () => {
     const failed = await probeWith(page, '0');
     expect(failed.success).toBe(false);
     expect(failed.probe_status.remaining).toBe(3);
-    // Exactly the exception text, nothing else (no traceback, no type name).
+    // One sentence around the exception text: no traceback, no type name.
     // The oracle runs under the server's interpreter (oracle_sandbox.py uses
     // sys.executable): Python <= 3.13 says "integer division or modulo by
     // zero" for `10 // 0`, 3.14 says "division by zero".
-    await expect(page.locator(probe.error)).toHaveText(
-      /^(integer division or modulo|division) by zero$/,
-    );
+    await expect(page.locator(probe.error)).toHaveText(ORACLE_ZERO_DIVISION);
     await expect(badge).toHaveText('· 3 left');
     await expect(page.locator(probe.result)).toHaveText('?');
     await expect(page.locator(probe.historyButton)).toHaveCount(0);
@@ -431,7 +439,7 @@ test.describe('A Probing the oracle', () => {
     await expect(lineError).toHaveCount(0);
     await expect(result).toHaveClass(/is-cached/);
     await expect(result).toHaveText('7');
-    await expect(button).toContainText('Already probed');
+    await expect(button).toContainText('Already asked');
 
     await fillProbeArgs(page, 'n=7, n=8');
     await expectArgError(page, 'line', 'Argument n given twice');

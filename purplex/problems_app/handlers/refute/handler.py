@@ -21,6 +21,7 @@ from ...languages import (
 )
 from ...languages.literals import check_value
 from ...languages.signature import parse_function_signature, value_type
+from ...oracle_errors import FUNCTION, oracle_error_fields
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -28,6 +29,7 @@ from ..base import (
     SubmissionOutcome,
     ValidationResult,
 )
+from . import outcome_cache
 
 if TYPE_CHECKING:
     from purplex.problems_app.models import RefuteProblem
@@ -577,7 +579,11 @@ class RefuteHandler(ActivityHandler):
         return [submission.raw_input] if submission.raw_input else []
 
     def extract_test_results(
-        self, submission: "Submission", problem: "RefuteProblem"
+        self,
+        submission: "Submission",
+        problem: "RefuteProblem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
         """Extract test results for refute (single result)."""
         # Parse type-specific data if available
@@ -678,7 +684,9 @@ class RefuteHandler(ActivityHandler):
 
         return "{" + ", ".join(examples) + "}"
 
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """Serialize refute submission result for API response."""
         refute = _ensure_refute_problem(submission.problem)
 
@@ -703,6 +711,72 @@ class RefuteHandler(ActivityHandler):
             "claim_text": refute.claim_text,
             "function_signature": refute.function_signature,
         }
+
+    def _outcome_fields(
+        self,
+        refute: "RefuteProblem",
+        args: dict[str, Any],
+        exec_result: dict[str, Any],
+        claim_disproven: bool,
+    ) -> dict[str, Any]:
+        """What the student is told about one counterexample they submitted."""
+        ran = exec_result["success"]
+        failure = {}
+        if not ran:
+            fields = oracle_error_fields(
+                FUNCTION, exec_result.get("error_type"), exec_result["error"]
+            )
+            failure = {
+                "execution_error_code": fields["code"],
+                "execution_error_params": fields["error_params"],
+            }
+        return {
+            "input_args": args,
+            "result_value": (
+                self._serialize_result(exec_result["result"]) if ran else None
+            ),
+            "claim_disproven": claim_disproven,
+            "execution_success": ran,
+            "execution_error": None if ran else exec_result["error"],
+            **failure,
+            "claim_text": refute.claim_text,
+            "function_signature": refute.function_signature,
+        }
+
+    def rebuild_result_fields(
+        self, submission: "Submission", *, may_run: bool = True
+    ) -> dict[str, Any] | None:
+        """What ``submit`` told the student, kept in a cache since then.
+
+        When it is no longer there, the submitted input is run again (unless
+        ``may_run`` is false) to get the returned value, which is not stored.
+        None when there is nothing consistent to show: the run failed, or it
+        disagrees with the verdict the submission was graded with (the problem
+        was edited since). That is remembered for a few minutes, so reloading
+        does not run it each time, unless the sandbox was at fault.
+        """
+        cached = outcome_cache.load(submission.submission_id)
+        if cached is not None:
+            return cached or None
+        if not may_run:
+            return None
+        refute = _ensure_refute_problem(submission.problem)
+        try:
+            args = _parse_args(submission.raw_input)
+        except ValueError:
+            return None
+        exec_result = self._run_reference(refute, args)
+        if not exec_result["success"]:
+            if exec_result.get("error_type") not in ("Busy", "SandboxError"):
+                outcome_cache.store_no_outcome(submission.submission_id)
+            return None
+        disproven = self._claim_disproven(refute, args, exec_result["result"])
+        if disproven != submission.is_correct:
+            outcome_cache.store_no_outcome(submission.submission_id)
+            return None
+        fields = self._outcome_fields(refute, args, exec_result, disproven)
+        outcome_cache.store(submission.submission_id, fields)
+        return fields
 
     def test_counterexample(
         self,
@@ -735,6 +809,9 @@ class RefuteHandler(ActivityHandler):
                 "result": None,
                 "claim_disproven": False,
                 "error": exec_result["error"],
+                **oracle_error_fields(
+                    FUNCTION, exec_result.get("error_type"), exec_result["error"]
+                ),
             }
 
         result_value = exec_result["result"]
@@ -808,12 +885,8 @@ class RefuteHandler(ActivityHandler):
         # Determine if claim is disproven using predicate or legacy pattern matching
         if exec_result["success"]:
             claim_disproven = self._claim_disproven(refute, args, exec_result["result"])
-            result_value = self._serialize_result(exec_result["result"])
-            execution_error = None
         else:
             claim_disproven = False
-            result_value = None
-            execution_error = exec_result["error"]
 
         is_correct = claim_disproven
         score = 100 if is_correct else 0
@@ -834,8 +907,13 @@ class RefuteHandler(ActivityHandler):
 
         logger.info(
             f"Refute submission {submission.submission_id}: "
-            f"args={args}, result={result_value}, disproven={claim_disproven}, score={score}"
+            f"args={args}, result={exec_result.get('result')}, disproven={claim_disproven}, score={score}"
         )
+
+        outcome_fields = self._outcome_fields(
+            refute, args, exec_result, claim_disproven
+        )
+        outcome_cache.store(submission.submission_id, outcome_fields)
 
         # Build result data
         result_data = {
@@ -846,13 +924,7 @@ class RefuteHandler(ActivityHandler):
             "completion_status": submission.completion_status,
             "problem_slug": problem.slug,
             "user_input": raw_input,
-            "input_args": args,
-            "result_value": result_value,
-            "claim_disproven": claim_disproven,
-            "execution_success": exec_result["success"],
-            "execution_error": execution_error,
-            "claim_text": refute.claim_text,
-            "function_signature": refute.function_signature,
+            **outcome_fields,
             "result": self.serialize_result(submission),
         }
 

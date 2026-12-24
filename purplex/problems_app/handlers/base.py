@@ -178,10 +178,17 @@ class ActivityHandler(ABC):
 
     @abstractmethod
     def extract_test_results(
-        self, submission: "Submission", problem: "Problem"
+        self,
+        submission: "Submission",
+        problem: "Problem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
         """
         Extract test results in frontend-compatible format.
+
+        ``show_hidden`` is for staff only (``CourseService.sees_hidden_tests``).
+        By default hidden tests are counts, never rows (``student_tests``).
         """
         pass
 
@@ -215,13 +222,29 @@ class ActivityHandler(ABC):
         pass
 
     @abstractmethod
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """
         Serialize submission result for API response.
 
-        Returns type-specific data for the feedback panel.
+        Returns type-specific data for the feedback panel. ``show_hidden`` as
+        in ``extract_test_results``.
         """
         pass
+
+    def rebuild_result_fields(
+        self, submission: "Submission", *, may_run: bool = True
+    ) -> dict[str, Any] | None:
+        """
+        Rebuild what the submit response said beside ``result``.
+
+        For showing the student a graded submission again. Types whose result
+        is all in ``serialize_result`` have nothing to add (``{}``). None
+        means the outcome cannot be rebuilt right now. With ``may_run``
+        false the problem's code must not be run for it.
+        """
+        return {}
 
     @abstractmethod
     def get_admin_config(self) -> dict[str, Any]:

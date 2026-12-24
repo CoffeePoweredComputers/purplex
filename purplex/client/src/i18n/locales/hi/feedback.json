@@ -62,7 +62,9 @@
       "gotInline": "मिला",
       "expectedInline": "expected",
       "lockedRow": "{count} और tests · test {n} pass होने पर unlock होंगे",
-      "lockedRowOne": "1 और test · test {n} pass होने पर unlock होगा"
+      "lockedRowOne": "1 और test · test {n} pass होने पर unlock होगा",
+      "hiddenPassed": "{total} में से {passed} hidden tests pass हुए",
+      "hiddenPassedOne": "1 में से {passed} hidden test pass हुआ"
     },
     "attempts": {
       "label": "पिछले submissions:",
@@ -78,6 +80,7 @@
       "correct": "सही!",
       "partiallyCorrect": "आंशिक रूप से सही",
       "incorrect": "गलत",
+      "notYetCorrect": "अभी सही नहीं है",
       "score": "Score: {score}%",
       "yourAnswer": "आपका उत्तर",
       "correctAnswer": "सही उत्तर",
@@ -90,8 +93,7 @@
       "generatedCode": "Generated code",
       "submitToSeeResults": "Test results देखने के लिए अपना solution submit करें",
       "debugTestCase": "Test case debug करें: {call}",
-      "testResults": "Test results",
-      "probeLoading": "लोड हो रहा है..."
+      "testResults": "Test results"
     },
     "refute": {
       "title": "Counterexample का परिणाम",

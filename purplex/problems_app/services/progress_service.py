@@ -10,6 +10,11 @@ from django.db import DatabaseError, IntegrityError, transaction
 from django.utils import timezone
 
 from purplex.problems_app.handlers import get_handler
+from purplex.problems_app.handlers.result_visibility import (
+    correct_answer_revealed,
+    progress_shown,
+    submission_outcome_shown,
+)
 from purplex.submissions.grading_service import GradingService
 
 from ..repositories import (
@@ -32,6 +37,9 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+# Graded while the request waits, so one that is not completed never will be.
+GRADED_IN_REQUEST = ("mcq", "refute")
 
 
 class ProgressService:
@@ -95,14 +103,15 @@ class ProgressService:
             {
                 "problem_slug": p.problem.slug,
                 "status": p.status,
-                "best_score": p.best_score,
+                "best_score": shown["best_score"],
                 "attempts": p.attempts,
                 "is_completed": p.is_completed,
-                "completion_percentage": getattr(p, "completion_percentage", 0),
+                "completion_percentage": shown["completion_percentage"],
                 "last_attempt": p.last_attempt,
                 "completed_at": p.completed_at,
             }
             for p in progress_records
+            for shown in [progress_shown(p)]
         ]
 
         # Cache for 5 minutes
@@ -133,13 +142,14 @@ class ProgressService:
                     if problem
                     else None
                 )
+                shown = progress_shown(progress)
                 return {
                     "problem_slug": problem.slug,
                     "status": progress.status,
-                    "best_score": progress.best_score,
+                    "best_score": shown["best_score"],
                     "attempts": progress.attempts,
                     "is_completed": progress.is_completed,
-                    "completion_percentage": progress.completion_percentage,
+                    "completion_percentage": shown["completion_percentage"],
                     "last_attempt": progress.last_attempt,
                     "completed_at": progress.completed_at,
                 }
@@ -420,16 +430,32 @@ class ProgressService:
                         "status": (
                             user_progress.status if user_progress else "not_started"
                         ),
-                        "best_score": user_progress.best_score if user_progress else 0,
+                        "best_score": (
+                            progress_shown(user_progress)["best_score"]
+                            if user_progress
+                            else 0
+                        ),
                         "attempts": user_progress.attempts if user_progress else 0,
                         "segmentation_passed": segmentation_passed,
                     }
                 )
 
+            # The stored average is of the exact scores: where one of them is
+            # not shown, average the shown ones over the same attempted problems.
+            average_score = progress.average_score
+            if not correct_answer_revealed(problem_set):
+                shown = [
+                    item["best_score"]
+                    for item in problems_with_progress
+                    if item["progress"]
+                ]
+                average_score = sum(shown) / len(shown) if shown else 0
+
             return {
                 "problem_set": problem_set,
                 "course": course,
                 "progress": progress,
+                "average_score_shown": average_score,
                 "problems_with_progress": problems_with_progress,
                 "completion_percentage": progress.completion_percentage,
                 "completed_problems": progress.completed_problems,
@@ -492,6 +518,18 @@ class ProgressService:
         submission = SubmissionRepository.get_latest_with_variations(
             user=user, problem=problem, problem_set=problem_set, course=course
         )
+        if (
+            submission is not None
+            and submission.submission_type in GRADED_IN_REQUEST
+            and submission.execution_status != "completed"
+        ):
+            # An attempt the checker could not grade does not hide a graded one
+            submission = (
+                SubmissionRepository.get_latest_completed(
+                    user=user, problem=problem, problem_set=problem_set, course=course
+                )
+                or submission
+            )
 
         return {
             "problem": problem,
@@ -509,9 +547,50 @@ class ProgressService:
 
     @staticmethod
     def _extract_test_results(submission, problem):
-        """Transform TestExecution objects to frontend format by delegating to handler."""
+        """The submission's tests as its author may see them, from the handler."""
+        from .course_service import CourseService
+
         handler = get_handler(submission.submission_type)
-        return handler.extract_test_results(submission, problem)
+        return handler.extract_test_results(
+            submission,
+            problem,
+            show_hidden=CourseService.sees_hidden_tests(submission),
+        )
+
+    @staticmethod
+    def get_mcq_result(submission) -> dict | None:
+        """What an MCQ submission told the student, to show it again.
+
+        The handler leaves the correct answer out where the problem set
+        withholds it. None for other types and for an ungraded submission.
+        """
+        if (
+            submission.submission_type != "mcq"
+            or submission.execution_status != "completed"
+        ):
+            return None
+        return {
+            **get_handler("mcq").serialize_result(submission),
+            **submission_outcome_shown(submission),
+            "submission_id": str(submission.submission_id),
+        }
+
+    @staticmethod
+    def get_refute_result(submission, *, may_run: bool = True) -> dict | None:
+        """What a Refute submission told the student, to show it again.
+
+        None for other types, for a submission that was not graded, and when
+        the outcome cannot be rebuilt (``RefuteHandler.rebuild_result_fields``).
+        """
+        if (
+            submission.submission_type != "refute"
+            or submission.execution_status != "completed"
+        ):
+            return None
+        fields = get_handler("refute").rebuild_result_fields(
+            submission, may_run=may_run
+        )
+        return fields and {**fields, "score": submission.score}
 
     @staticmethod
     def _extract_segmentation(submission):

@@ -156,6 +156,8 @@ import type { ActivityProblem, ProbeParameter } from '../types'
 import { signatureTypeLabel } from '../../../utils/signatureForm'
 import { formatCall as formatLanguageCall, formatValue, isPythonLanguage } from '../../../utils/valueFormat'
 import { describeInputErrors, parseInputs, parseSignatureParams, stableStringify } from './shared/probeArgs'
+import { requestErrorText } from './shared/requestError'
+import { resolveApiError } from '@/utils/errorResolver'
 import { log } from '@/utils/logger'
 
 interface TestAttempt {
@@ -198,7 +200,7 @@ const inputConfig = computed(() => props.problem.input_config || {})
 const claimText = computed(() =>
   displayConfig.value.claim_text ||
   props.problem.description ||
-  'No claim specified'
+  t('feedback.refute.noClaimSpecified')
 )
 
 const functionSignature = computed(() =>
@@ -229,6 +231,25 @@ watch(parameters, (params) => {
     }
   })
 }, { immediate: true })
+
+// A stored counterexample (the student's last submission) goes back in an
+// empty call, written as they would type it. It is tested again before it can
+// be submitted again.
+function fillFrom(modelValue: string) {
+  let stored: unknown
+  try {
+    stored = JSON.parse(modelValue)
+  } catch {
+    return
+  }
+  if (typeof stored !== 'object' || stored === null) {return}
+  const values = stored as Record<string, unknown>
+  if (!parameters.value.every(p => p.name in values && !inputs[p.name])) {return}
+  parameters.value.forEach(p => {
+    inputs[p.name] = formatValue(values[p.name], language.value, 'call')
+  })
+}
+watch(() => props.modelValue, fillFrom, { immediate: true })
 
 // Computed
 const parsedInputs = computed(() => parseInputs(parameters.value, inputs, language.value))
@@ -277,10 +298,10 @@ async function testInput() {
       { input: inputArgs }
     )
 
-    const { success, result, claim_disproven, error } = response.data
+    const { success, result, claim_disproven } = response.data
 
     if (!success) {
-      testError.value = error || 'Execution failed'
+      testError.value = resolveApiError(response.data, 'problems.refute.testFailed', t)
       return
     }
 
@@ -298,9 +319,7 @@ async function testInput() {
     log.info('Refute test', { input: inputArgs, result, disproven: claim_disproven })
 
   } catch (err) {
-    // Handle both AxiosError (direct axios) and APIError (service) shapes
-    const apiErr = err as { error?: string; response?: { data?: { error?: string } } }
-    testError.value = apiErr.error || apiErr.response?.data?.error || 'Test failed'
+    testError.value = requestErrorText(err, 'problems.refute.testFailed', t)
     log.error('Refute test failed', err)
   } finally {
     testing.value = false
@@ -417,7 +436,7 @@ function formatOutput(value: unknown): string {
 
 .fn-paren,
 .fn-comma {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .param-name {
@@ -425,7 +444,7 @@ function formatOutput(value: unknown): string {
 }
 
 .param-eq {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   margin: 0 2px;
 }
 
@@ -444,8 +463,8 @@ function formatOutput(value: unknown): string {
 }
 
 .param-input::placeholder {
-  color: var(--color-text-muted);
-  opacity: 0.5;
+  color: var(--color-text-primary);
+  font-style: italic;
   font-size: var(--font-size-xs);
 }
 
@@ -461,12 +480,12 @@ function formatOutput(value: unknown): string {
 }
 
 .fn-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   margin: 0 var(--spacing-sm);
 }
 
 .fn-result {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-style: italic;
   min-width: 40px;
   overflow-wrap: anywhere;
@@ -602,7 +621,7 @@ function formatOutput(value: unknown): string {
 }
 
 .attempt-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   flex-shrink: 0;
 }
 
@@ -623,7 +642,7 @@ function formatOutput(value: unknown): string {
 }
 
 .badge-muted {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   flex-shrink: 0;
 }
@@ -695,7 +714,7 @@ function formatOutput(value: unknown): string {
   padding: var(--spacing-sm) var(--spacing-md);
   background: var(--color-bg-section);
   border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   text-align: center;
 }

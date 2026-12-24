@@ -8,9 +8,13 @@ markers of the fields that are hidden for that type.
 
 An MCQ's answer is a flag on each option, and the feedback after a submission
 does show it, so TestMcqAnswer sweeps the endpoints without a submission.
+A problem set can turn that feedback off (``reveal_mcq_answers``): then
+TestMcqAnswerNotRevealed sweeps them after submissions too.
 """
 
+import base64
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 from unittest import mock
@@ -21,16 +25,21 @@ from rest_framework.test import APIClient
 
 from purplex.problems_app import urls as problem_urls
 from purplex.problems_app.handlers import get_handler, get_registered_types
-from tests.embed_helpers import embed_client, visitor
+from purplex.problems_app.models import UserProgress
+from purplex.problems_app.tasks.pipeline import build_completion_result
+from purplex.submissions.models import Submission
+from tests.embed_helpers import embed_client, pl_visitor, visitor
 from tests.factories import (
     CodeVariationFactory,
     CourseEnrollmentFactory,
     CourseFactory,
+    CourseInstructorFactory,
     CourseProblemSetFactory,
     DebugFixProblemFactory,
     EiplProblemFactory,
     EmbedFactory,
     McqProblemFactory,
+    PrairieLearnEmbedFactory,
     ProbeableCodeProblemFactory,
     ProbeableSpecProblemFactory,
     ProblemHintFactory,
@@ -430,6 +439,37 @@ def assert_no_mcq_answer(response, where: str) -> None:
         assert marker not in body, f"{marker} sent by {where}"
 
 
+def fresh_world(user, problem, **set_fields) -> World:
+    """A student enrolled in a course whose new set holds the problem."""
+    problem_set = ProblemSetFactory(**set_fields)
+    ProblemSetMembershipFactory(problem=problem, problem_set=problem_set)
+    course = CourseFactory()
+    CourseProblemSetFactory(course=course, problem_set=problem_set)
+    CourseEnrollmentFactory(course=course, user=user)
+    if not problem.hints.exists():  # a second set shares the problem's hints
+        for hint_type in HINT_TYPES:
+            ProblemHintFactory(problem=problem, hint_type=hint_type, min_attempts=0)
+    client = APIClient()
+    client.force_authenticate(user=user)
+    return World(client, problem, problem_set, course)
+
+
+def submit_mcq(world, selected_ids, allow_multiple) -> dict:
+    raw_input = json.dumps(selected_ids) if allow_multiple else selected_ids[0]
+    response = world.client.post(
+        reverse("submit_activity"),
+        {
+            "problem_slug": world.problem.slug,
+            "problem_set_slug": world.problem_set.slug,
+            "course_id": world.course.course_id,
+            "raw_input": raw_input,
+        },
+        format="json",
+    )
+    assert response.status_code == 200, response.content
+    return response.json()
+
+
 @pytest.mark.parametrize("allow_multiple", [False, True], ids=["single", "multiple"])
 class TestMcqAnswer:
     """The correct options are sent with the result, never before it."""
@@ -445,30 +485,7 @@ class TestMcqAnswer:
     @pytest.fixture
     def fresh(self, user, problem):
         """An enrolled student who has not answered yet."""
-        problem_set = ProblemSetMembershipFactory(problem=problem).problem_set
-        course = CourseFactory()
-        CourseProblemSetFactory(course=course, problem_set=problem_set)
-        CourseEnrollmentFactory(course=course, user=user)
-        for hint_type in HINT_TYPES:
-            ProblemHintFactory(problem=problem, hint_type=hint_type, min_attempts=0)
-        client = APIClient()
-        client.force_authenticate(user=user)
-        return World(client, problem, problem_set, course)
-
-    def _submit(self, world, selected_ids, allow_multiple):
-        raw_input = json.dumps(selected_ids) if allow_multiple else selected_ids[0]
-        response = world.client.post(
-            reverse("submit_activity"),
-            {
-                "problem_slug": world.problem.slug,
-                "problem_set_slug": world.problem_set.slug,
-                "course_id": world.course.course_id,
-                "raw_input": raw_input,
-            },
-            format="json",
-        )
-        assert response.status_code == 200, response.content
-        return response.json()
+        return fresh_world(user, problem)
 
     def test_no_endpoint_sends_it_before_a_submission(self, fresh):
         for name, urls in student_get_urls(fresh).items():
@@ -516,7 +533,7 @@ class TestMcqAnswer:
         assert payload["options"] is None
 
     def test_a_wrong_answer_is_told_the_correct_one(self, fresh, allow_multiple):
-        result = self._submit(fresh, ["a"], allow_multiple)
+        result = submit_mcq(fresh, ["a"], allow_multiple)
         correct = [
             {
                 "id": option_id,
@@ -543,7 +560,7 @@ class TestMcqAnswer:
         assert_no_mcq_answer(response, "problem_set_detail")
 
     def test_the_correct_answer_is_graded_correct(self, fresh, allow_multiple):
-        result = self._submit(fresh, MCQ_CORRECT_IDS[allow_multiple], allow_multiple)
+        result = submit_mcq(fresh, MCQ_CORRECT_IDS[allow_multiple], allow_multiple)
         assert result["is_correct"] is True
         assert result["score"] == 100
         assert result["completion_status"] == "complete"
@@ -557,6 +574,478 @@ class TestMcqAnswer:
         )
         assert response.status_code == 200
         assert response.json()["options"] == problem.options
+
+
+# What a result may say when the problem set does not reveal the answer.
+VERDICT_KEYS = {"selected_option", "selected_options", "is_correct"}
+# None of these is in any student payload of such a set, before or after an
+# attempt. The quotes keep feedback_config's "show_correct_answer" apart.
+REVEALED_ANSWER_MARKERS = (EXPLANATION_MARKER, "correct_option", '"correct_answer"')
+
+
+def mcq_result_payloads(world) -> dict[str, dict]:
+    """The newest attempt as each endpoint that re-reads a result sends it."""
+    urls = student_get_urls(world)
+    payloads = {}
+    for url in urls["submission_history"]:
+        newest = world.client.get(url).json()["submissions"][0]
+        payloads[url] = newest["type_specific"]
+    (url,) = urls["last_submission"]
+    (payloads[url],) = world.client.get(url).json()["results"]
+    return payloads
+
+
+def assert_only_own_choice(payload: Any, chosen: list[str], where: str) -> None:
+    """The payload names the chosen options and no other, and no answer."""
+    body = json.dumps(payload)
+    for marker in (*REVEALED_ANSWER_MARKERS, "explanation"):
+        assert marker not in body, f"{marker} sent by {where}"
+    for option_id in "abcd":
+        named = f"Option {option_id}" in body
+        assert named == (option_id in chosen), f"option {option_id} in {where}"
+
+
+@pytest.mark.parametrize("allow_multiple", [False, True], ids=["single", "multiple"])
+class TestMcqAnswerNotRevealed:
+    """With reveal_mcq_answers off, a result judges the student's own answer
+    and nothing else, however many attempts they make."""
+
+    @pytest.fixture
+    def problem(self, allow_multiple):
+        return McqProblemFactory(
+            is_active=True,
+            allow_multiple=allow_multiple,
+            options=mcq_options(MCQ_CORRECT_IDS[allow_multiple]),
+        )
+
+    @pytest.fixture
+    def world(self, user, problem):
+        return fresh_world(user, problem, reveal_mcq_answers=False)
+
+    # Each list is the student's attempts, oldest first.
+    @pytest.mark.parametrize(
+        "attempts",
+        [
+            [["a"]],
+            [["a"], ["d"]],
+            [["a"], ["d"], ["a"]],
+            [["a"], "correct"],
+            ["correct"],
+        ],
+        ids=["wrong", "wrong x2", "wrong x3", "wrong then correct", "correct"],
+    )
+    def test_no_endpoint_sends_it_after(self, world, allow_multiple, attempts):
+        correct = MCQ_CORRECT_IDS[allow_multiple]
+        for attempt in attempts:
+            chosen = correct if attempt == "correct" else attempt
+            result = submit_mcq(world, chosen, allow_multiple)
+
+            assert result["is_correct"] is (chosen == correct)
+            assert result["score"] == (100 if chosen == correct else 0)
+            assert set(result["result"]) == VERDICT_KEYS
+            assert_only_own_choice(result, chosen, "submit_activity")
+            for url, payload in mcq_result_payloads(world).items():
+                assert_only_own_choice(payload, chosen, url)
+
+        for name, urls in student_get_urls(world).items():
+            for url in urls:
+                self._assert_not_revealed(world.client.get(url), name)
+        lookup = world.client.post(
+            reverse("course_lookup"),
+            {"course_id": world.course.course_id},
+            format="json",
+        )
+        self._assert_not_revealed(lookup, "course_lookup")
+        self._assert_not_revealed(
+            world.client.get(reverse("data_export")), "data_export"
+        )
+
+    def _assert_not_revealed(self, response, where):
+        assert response.status_code == 200, f"{where}: {response.content}"
+        body = response.content.decode()
+        for marker in REVEALED_ANSWER_MARKERS:
+            assert marker not in body, f"{marker} sent by {where}"
+
+    def test_stored_results_do_not_depend_on_the_answer(self, world, allow_multiple):
+        """Finds a leak under any name: only the correct option changes."""
+        submit_mcq(world, ["a"], allow_multiple)
+        before = mcq_result_payloads(world)
+        world.problem.options = mcq_options(["d"])
+        world.problem.save()
+        assert mcq_result_payloads(world) == before
+
+    def test_completion_event_does_not_send_it(self, world, allow_multiple):
+        """The SSE envelope, which every handler's result can go through."""
+        submit_mcq(world, ["a"], allow_multiple)
+        event = build_completion_result(
+            Submission.objects.get(), get_handler("mcq"), "a"
+        )
+        assert event["is_correct"] is False
+        assert set(event["result"]) == VERDICT_KEYS
+        assert_only_own_choice(event, ["a"], "completion event")
+
+    def test_the_problem_says_the_answer_is_not_shown(self, world):
+        assert set_payload(world)["feedback_config"]["show_correct_answer"] is False
+
+    def test_turning_it_off_covers_earlier_attempts(self, user, problem):
+        world = fresh_world(user, problem)
+        submit_mcq(world, ["a"], problem.allow_multiple)
+        for url, payload in mcq_result_payloads(world).items():
+            assert EXPLANATION_MARKER in json.dumps(payload), url
+        world.problem_set.reveal_mcq_answers = False
+        world.problem_set.save()
+        for url, payload in mcq_result_payloads(world).items():
+            assert_only_own_choice(payload, ["a"], url)
+
+    @pytest.mark.parametrize("prefix", ["admin", "instructor"])
+    def test_staff_still_see_it(
+        self, prefix, world, admin_client, admin_user, allow_multiple
+    ):
+        CourseInstructorFactory(course=world.course, user=admin_user)
+        submission_id = submit_mcq(world, ["a"], allow_multiple)["submission_id"]
+        course_args = [world.course.course_id] if prefix == "instructor" else []
+        name = f"{prefix}_submission_detail"
+        response = admin_client.get(reverse(name, args=[*course_args, submission_id]))
+        assert response.status_code == 200, response.content
+        type_data = response.json()["type_data"]
+        assert type_data["options"] == world.problem.options
+        assert [o["id"] for o in type_data["correct_options"]] == MCQ_CORRECT_IDS[
+            allow_multiple
+        ]
+
+
+class TestMcqRevealPerSet:
+    """The setting belongs to the set: one MCQ, two assignments."""
+
+    @pytest.fixture
+    def problem(self):
+        return McqProblemFactory(is_active=True, options=mcq_options(["b"]))
+
+    @pytest.fixture
+    def shown(self, user, problem):
+        return fresh_world(user, problem)
+
+    @pytest.fixture
+    def withheld(self, user, problem):
+        return fresh_world(user, problem, reveal_mcq_answers=False)
+
+    def test_each_set_follows_its_own_setting(self, shown, withheld):
+        for world, revealed in ((withheld, False), (shown, True)):
+            result = submit_mcq(world, ["a"], False)
+            assert ("correct_option" in result) is revealed
+            assert ("correct_options" in result["result"]) is revealed
+            config = set_payload(world)["feedback_config"]
+            assert config["show_correct_answer"] is revealed
+
+        # With no set named, each attempt still follows the set it was made in.
+        url = reverse("submission_history", args=[shown.problem.slug])
+        newest, oldest = shown.client.get(url).json()["submissions"]
+        assert newest["type_specific"]["correct_option"]["id"] == "b"
+        assert_only_own_choice(oldest["type_specific"], ["a"], "submission_history")
+
+    def test_grading_and_progress_are_the_same(self, user, shown, withheld):
+        """Formative: no penalty, no attempt limit, full credit at the end."""
+        fields = ("status", "best_score", "attempts", "is_completed", "grade")
+        outcomes = []
+        for world in (shown, withheld):
+            results = [submit_mcq(world, [c], False) for c in ("a", "c", "d", "b")]
+            progress = UserProgress.objects.get(
+                user=user, problem_set=world.problem_set
+            )
+            outcomes.append(
+                (
+                    [
+                        (r["score"], r["is_correct"], r["completion_status"])
+                        for r in results
+                    ],
+                    [getattr(progress, name) for name in fields],
+                )
+            )
+        assert outcomes[0] == outcomes[1]
+        results, progress = outcomes[1]
+        assert results[-1] == (100, True, "complete")
+        assert progress[1:4] == [100, 4, True]
+
+    def test_detail_without_a_set_sends_no_answer(self, shown, withheld):
+        """The detail view knows no set, so it says nothing in either case."""
+        for world in (shown, withheld):
+            submit_mcq(world, ["a"], False)
+            url = reverse("problem_detail", args=[world.problem.slug])
+            assert_no_mcq_answer(world.client.get(url), "problem_detail")
+
+
+def without_ids_and_times(payload: Any) -> Any:
+    """The payload without what differs between any two attempts."""
+    if isinstance(payload, list):
+        return [without_ids_and_times(item) for item in payload]
+    if not isinstance(payload, dict):
+        return payload
+    varying = {
+        "id",
+        "submission_id",
+        "best_attempt_id",
+        "submitted_at",
+        "last_attempt",
+        "last_activity",
+        "completed_at",
+    }
+    return {
+        key: without_ids_and_times(value)
+        for key, value in payload.items()
+        if key not in varying
+    }
+
+
+class TestMcqPartialScoreNotRevealed:
+    """With reveal off, a partly right answer looks like a wrong one."""
+
+    CORRECT = ["b", "c", "d"]  # "b" alone scores 33
+
+    def _world(self, user, **set_fields):
+        problem = McqProblemFactory(
+            is_active=True, allow_multiple=True, options=mcq_options(self.CORRECT)
+        )
+        return fresh_world(user, problem, **set_fields)
+
+    @pytest.fixture
+    def world(self, user):
+        return self._world(user, reveal_mcq_answers=False)
+
+    def _score_payloads(self, world) -> dict[str, Any]:
+        """Every student payload with a score or a status of the attempts."""
+        urls = student_get_urls(world)
+        course = f"course_id={world.course.course_id}"
+        slug, set_slug = world.problem.slug, world.problem_set.slug
+        names = (
+            "submission_history",
+            "last_submission",
+            "user_progress_all",
+            "user_progress_problem",
+            "problem_set_progress",
+            "student_enrolled_courses",
+            "student_course_progress",
+        )
+        wanted = [url for name in names for url in urls[name]]
+        wanted += [
+            reverse("problem_set_progress", args=[set_slug]) + f"?{course}",
+            reverse("user_progress_problem", args=[slug])
+            + f"?problem_set_slug={set_slug}&{course}",
+            reverse("submission_history", args=[slug])
+            + f"?problem_set_slug={set_slug}&{course}",
+        ]
+        payloads = {}
+        for url in wanted:
+            response = world.client.get(url)
+            assert response.status_code == 200, f"{url}: {response.content}"
+            payloads[url] = response.json()
+        return payloads
+
+    def test_no_payload_tells_it_from_a_wrong_answer(self, world):
+        """The same payloads after any attempt that is not right, so no field
+        under any name (score, status, best attempt, average) gives it away."""
+        problem = world.problem
+        seen = []
+        # One answer that scores 0, then 50, then 66 as the correct set changes.
+        for correct in (["d"], ["a", "b", "c", "d"], ["a", "b", "c"]):
+            Submission.objects.filter(problem=problem).delete()
+            UserProgress.objects.filter(problem=problem).delete()
+            problem.options = mcq_options(correct)
+            problem.save()
+            result = submit_mcq(world, ["a", "b"], True)
+            seen.append(
+                without_ids_and_times([result, *self._score_payloads(world).values()])
+            )
+            assert result["score"] == 0
+            assert result["completion_status"] == "incomplete"
+        stored = Submission.objects.get()
+        assert (stored.score, stored.completion_status) == (66, "partial")
+        assert seen[0] == seen[1] == seen[2]
+
+    def test_what_progress_shows(self, world):
+        submit_mcq(world, ["b"], True)
+        url = reverse("problem_set_progress", args=[world.problem_set.slug])
+        shown = world.client.get(url + f"?course_id={world.course.course_id}").json()
+        (row,) = shown["problems_progress"]
+        assert (row["status"], row["best_score"]) == ("in_progress", 0)
+        assert shown["problem_set"]["average_score"] == 0
+        history = world.client.get(student_get_urls(world)["submission_history"][0])
+        assert history.json()["best_attempt_id"] is None
+
+        submit_mcq(world, self.CORRECT, True)
+        shown = world.client.get(url + f"?course_id={world.course.course_id}").json()
+        (row,) = shown["problems_progress"]
+        assert (row["status"], row["best_score"]) == ("completed", 100)
+        assert shown["problem_set"]["average_score"] == 100
+
+    def test_other_problems_keep_their_scores_in_the_set_average(self, user, world):
+        other = EiplProblemFactory(is_active=True)
+        ProblemSetMembershipFactory(problem=other, problem_set=world.problem_set)
+        UserProgressFactory(
+            user=user,
+            problem=other,
+            problem_set=world.problem_set,
+            course=world.course,
+            status="in_progress",
+            best_score=60,
+        )
+        submit_mcq(world, ["b"], True)
+        url = reverse("problem_set_progress", args=[world.problem_set.slug])
+        shown = world.client.get(url + f"?course_id={world.course.course_id}").json()
+        scores = {
+            row["problem_slug"]: row["best_score"] for row in shown["problems_progress"]
+        }
+        assert scores == {world.problem.slug: 0, other.slug: 60}
+        assert shown["problem_set"]["average_score"] == 30
+
+    def test_an_old_full_score_that_did_not_pass_shows_as_wrong(self, user, world):
+        """Before right-minus-wrong, ticking every option stored score 100."""
+        fields = {
+            "user": user,
+            "problem": world.problem,
+            "problem_set": world.problem_set,
+            "course": world.course,
+        }
+        submission = SubmissionFactory(
+            **fields,
+            submission_type="mcq",
+            raw_input='["a", "b", "c", "d"]',
+            score=100,
+            passed_all_tests=False,
+            is_correct=False,
+            completion_status="partial",
+        )
+        progress = UserProgressFactory(**fields, status="in_progress", best_score=100)
+        shown = self._score_payloads(world)
+
+        # The same attempt stored as a wrong one. Compared, not searched for
+        # "100": slugs, titles, orders and times can contain that too.
+        submission.score, submission.completion_status = 0, "incomplete"
+        submission.save()
+        progress.best_score = 0
+        progress.save()
+        wrong = self._score_payloads(world)
+        for url, payload in shown.items():
+            assert without_ids_and_times(payload) == without_ids_and_times(
+                wrong[url]
+            ), url
+            # Nor is it 100 for both.
+            assert not re.search(
+                r'(score|percentage|grade)": "?100\b', json.dumps(payload)
+            ), url
+
+    def test_completion_event(self, world):
+        submit_mcq(world, ["b"], True)
+        event = build_completion_result(
+            Submission.objects.get(), get_handler("mcq"), '["b"]'
+        )
+        assert (event["score"], event["completion_status"]) == (0, "incomplete")
+
+    def test_a_revealing_set_still_shows_it(self, user):
+        world = self._world(user)
+        result = submit_mcq(world, ["b"], True)
+        assert (result["score"], result["completion_status"]) == (33, "partial")
+        payloads = self._score_payloads(world)
+        for name in ("submission_history", "last_submission", "problem_set_progress"):
+            url = student_get_urls(world)[name][0]
+            if name == "problem_set_progress":
+                url += f"?course_id={world.course.course_id}"
+            assert "33" in json.dumps(payloads[url]), url
+
+    def test_staff_and_the_stored_row_keep_the_exact_score(self, world, admin_client):
+        submission_id = submit_mcq(world, ["b"], True)["submission_id"]
+        response = admin_client.get(
+            reverse("admin_submission_detail", args=[submission_id])
+        )
+        assert response.json()["score"] == 33
+        assert response.json()["completion_status"] == "partial"
+        progress = UserProgress.objects.get(problem=world.problem)
+        assert (progress.best_score, progress.grade) == (33, "partial")
+
+    def test_the_privacy_export_keeps_the_exact_score(self, world):
+        """A person's copy of their stored data (GDPR Art. 15) is complete."""
+        submit_mcq(world, ["b"], True)
+        export = world.client.get(reverse("data_export")).json()
+        assert '"score": 33' in json.dumps(export)
+
+    @pytest.mark.parametrize("reveal, percent", [(False, 0), (True, 33)])
+    def test_prairielearn_gets_the_score_the_student_is_shown(
+        self, settings, reveal, percent
+    ):
+        settings.DEMO_EMBED_ENABLED = True
+        settings.PRAIRIELEARN_EMBED_ENABLED = True
+        problem = McqProblemFactory(
+            is_active=True, allow_multiple=True, options=mcq_options(self.CORRECT)
+        )
+        embed = PrairieLearnEmbedFactory(
+            problem=problem, problem_set__reveal_mcq_answers=reveal
+        )
+        _, token = pl_visitor(embed)
+        client = embed_client(token)
+        result = client.post(
+            reverse("submit_activity"),
+            {"problem_slug": problem.slug, "raw_input": '["b"]'},
+            format="json",
+        ).json()
+        assert result["score"] == percent
+        response = client.post(
+            "/api/embed/score/", {"submission_id": result["submission_id"]}
+        )
+        assert response.json()["score"] == percent / 100
+        body = response.json()["score_token"].split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        assert claims["score"] == percent
+
+
+@pytest.mark.usefixtures("demo_counters")
+class TestMcqRevealInEmbeds:
+    """An embed follows the problem set its submissions are recorded under."""
+
+    @pytest.fixture(autouse=True)
+    def _embeds_on(self, settings):
+        settings.DEMO_EMBED_ENABLED = True
+        settings.PRAIRIELEARN_EMBED_ENABLED = True
+        with mock.patch(
+            "purplex.embed.services.session_service.demo_queue_is_healthy",
+            return_value=True,
+        ):
+            yield
+
+    @pytest.mark.parametrize("revealed", [True, False])
+    @pytest.mark.parametrize(
+        "factory, visit",
+        [(EmbedFactory, visitor), (PrairieLearnEmbedFactory, pl_visitor)],
+        ids=["demo", "prairielearn"],
+    )
+    def test_submit(self, factory, visit, revealed):
+        fields = {} if revealed else {"problem_set__reveal_mcq_answers": False}
+        problem = McqProblemFactory(is_active=True, options=mcq_options(["b"]))
+        _, token = visit(factory(problem=problem, **fields))
+        client = embed_client(token)
+        consent = {"research_use": False}  # read for PrairieLearn only
+        response = client.post("/api/embed/consent/", consent, format="json")
+        assert response.status_code == 201, response.content
+
+        response = client.post(
+            reverse("submit_activity"),
+            {"problem_slug": problem.slug, "raw_input": "a"},
+            format="json",
+        )
+        assert response.status_code == 200, response.content
+        result = response.json()
+        assert result["is_correct"] is False
+        if revealed:
+            assert result["correct_option"] == {
+                "id": "b",
+                "text": "Option b",
+                "explanation": f"{EXPLANATION_MARKER}_b",
+            }
+        else:
+            assert_only_own_choice(result, ["a"], "embed submit")
+
+        payload = client.get(reverse("embed_problem"))
+        assert_no_mcq_answer(payload, "embed_problem")
+        config = payload.json()["feedback_config"]
+        assert config["show_correct_answer"] is revealed
 
 
 class TestDetailAccess:

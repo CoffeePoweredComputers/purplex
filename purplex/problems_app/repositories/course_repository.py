@@ -5,13 +5,14 @@ Repository for Course model data access.
 from typing import Any
 
 from django.contrib.auth.models import User
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 
 from purplex.problems_app.models import (
     Course,
     CourseEnrollment,
     CourseInstructor,
     CourseProblemSet,
+    ProblemSetMembership,
 )
 
 from .base_repository import BaseRepository
@@ -97,7 +98,7 @@ class CourseRepository(BaseRepository):
         return (
             CourseProblemSet.objects.filter(course=course)
             .select_related("problem_set")
-            .order_by("order")
+            .order_by("order", "added_at", "id")
         )
 
     @classmethod
@@ -225,6 +226,12 @@ class CourseRepository(BaseRepository):
             )
             .select_related("course")
             .prefetch_related(
+                Prefetch(
+                    "course__courseproblemset_set",
+                    queryset=CourseProblemSet.objects.order_by(
+                        "order", "added_at", "id"
+                    ),
+                ),
                 "course__courseproblemset_set__problem_set__problems",
                 "course__course_instructors__user",
             )
@@ -391,8 +398,15 @@ class CourseRepository(BaseRepository):
         course_problem_sets = (
             CourseProblemSet.objects.filter(course_id=course_id)
             .select_related("problem_set")
-            .prefetch_related("problem_set__problems")
-            .order_by("order")
+            .prefetch_related(
+                Prefetch(
+                    "problem_set__problemsetmembership_set",
+                    queryset=ProblemSetMembership.objects.select_related(
+                        "problem"
+                    ).order_by("order", "id"),
+                )
+            )
+            .order_by("order", "added_at", "id")
         )
 
         return [
@@ -408,13 +422,23 @@ class CourseRepository(BaseRepository):
                     "icon_url": (
                         cps.problem_set.icon.url if cps.problem_set.icon else None
                     ),
-                    "problems_count": cps.problem_set.problems.count(),
+                    "problems_count": len(memberships),
                     "is_public": cps.problem_set.is_public,
+                    "problems": [
+                        {
+                            "slug": membership.problem.slug,
+                            "title": membership.problem.title,
+                            "is_active": membership.problem.is_active,
+                            "created_by_id": membership.problem.created_by_id,
+                        }
+                        for membership in memberships
+                    ],
                 },
                 "due_date": cps.due_date.isoformat() if cps.due_date else None,
                 "deadline_type": cps.deadline_type,
             }
             for cps in course_problem_sets
+            for memberships in [cps.problem_set.problemsetmembership_set.all()]
         ]
 
     @classmethod

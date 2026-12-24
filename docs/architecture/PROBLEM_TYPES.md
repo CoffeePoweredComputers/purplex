@@ -78,13 +78,33 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 - `shuffle_options` - Randomize option order per attempt
 
 **Pipeline**:
-1. Student selects an option
+1. Student selects an option (or several, with `allow_multiple`)
 2. Compare to correct answer(s)
-3. Score: 100 (correct) or 0 (incorrect)
+3. Score: right minus wrong, `max(0, correct selected - wrong selected) / correct options`, as a whole percentage. 100 means exactly the correct options and nothing else, and only that passes. With one correct option the score is 100 or 0. With two correct options: one of them scores 50, both plus one wrong option 50, one plus one wrong option 0
+
+This is a scoring formula, not a penalty for attempts: resubmitting is free. Submissions made before this formula keep the score they were stored with; a selection of every option then scored 100 without passing.
 
 **Grading Logic**:
-- **Complete**: Correct answer selected
-- **Incomplete**: Wrong answer selected
+- **Complete**: Exactly the correct options selected
+- **Partial**: Not an exact match, but more correct than wrong options selected
+- **Incomplete**: No more correct than wrong options selected
+
+**Showing the correct answer** (`ProblemSet.reveal_mcq_answers`, default on):
+
+The problem set decides what a student sees after each submission, for every MCQ in it, so one MCQ can behave differently in two sets. Instructors change it in the problem-set editor.
+
+| Setting | After a submission the student gets |
+|---------|-------------------------------------|
+| On | whether they are right, their score, the correct option(s) and the explanations |
+| Off | whether they are right (correct or not yet correct), for the options they chose |
+
+- It changes only what is shown. Grading, progress and attempts are the same: resubmitting is free and can earn full credit.
+- It applies to earlier attempts too, as soon as it is changed.
+- When off, the server leaves the answer out of the payload (`correct_option`, `correct_options`, `correct_answer` and `explanation` are absent). `correct_answer_revealed()` in `handlers/result_visibility.py` is the only reader of the setting; `MCQHandler` builds every result with it (submit response, completion event, submission history, last submission), in embeds as well.
+- When off, a partial score is not sent either, because it says how much of the selection is right: every student payload has score 100 / `complete` for a passing answer and 0 / `incomplete` for any other (`submission_outcome_shown()` and `progress_shown()` in the same module). That covers the submit response, completion event, history, last submission, best score, the set's average score, and the score token of a PrairieLearn embed. The exact score is still stored, and staff see it. A person's own data export also contains it, because that is a copy of the stored data.
+- An attempt follows the set it was made in, also when the history is requested without naming a set. A problem requested with no set (`GET /api/problems/<slug>/`) never carries the answer. An embed follows its own problem set, and an embed without one accepts no visitors.
+- If the same MCQ is also in another public set with the setting on, students can see the answer there. The problem-set editor notes this and names the other set if the author owns it (admins see every name).
+- Submission details for instructors and admins always include the answer.
 
 **Handler**: `MCQHandler` in `handlers/mcq/handler.py`
 
@@ -173,28 +193,27 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 
 ---
 
-### Probeable Code (Oracle Discovery -> Code)
+### Probeable Code (Ask the Client -> Code)
 
 **Status**: Implemented
 **Type Identifier**: `probeable_code`
 **Base Class**: `SpecProblem`
 **Processing Model**: Asynchronous (Celery)
 
-**Purpose**: Students discover function behavior by querying an oracle, then implement the function.
+**Purpose**: The statement is a client's request that leaves things out. Students ask the client questions, then write the code. A question ("probe" in code, URLs and event names) is a function call; the answer is the value the reference solution returns.
 
 **Key Fields**:
-- `reference_solution` - Hidden oracle implementation
+- `reference_solution` - The client: hidden from students, it answers their questions (the "oracle")
 - `function_signature` - Function signature with type hints; always shown to students (see the note below)
-- `probe_mode` - How probe limits are enforced: `block`, `cooldown`, or `explore`
-- `max_probes` - Initial probe budget (ignored for 'explore' mode)
-- `cooldown_attempts` - Submission attempts before probe refill (cooldown mode)
-- `cooldown_refill` - Probes granted after cooldown (cooldown mode)
+- `probe_mode`, `max_probes`, `refill_seconds`, `cooldown_attempts`,
+  `cooldown_refill`, `probe_first_reminder` - see [Probe modes](#probe-modes)
+- `default_probe` - see [The default question](#the-default-question)
 
 **Pipeline**:
-1. Hidden reference implementation acts as oracle
-2. Students can "probe" with inputs to see outputs (sync API)
-3. Probe limit enforced based on probe_mode
-4. After discovery, student writes implementation
+1. Students ask about inputs and see the reference solution's output (sync API)
+2. Questions are limited by `probe_mode`; submitting never is
+3. Student writes the code
+4. The code is checked for syntax when submitted
 5. Implementation tested against hidden test cases in Docker
 
 **Grading Logic**:
@@ -205,30 +224,29 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 
 ---
 
-### Probeable Spec (Oracle Discovery -> NL)
+### Probeable Spec (Ask the Client -> Specification)
 
 **Status**: Implemented
 **Type Identifier**: `probeable_spec`
 **Base Class**: `SpecProblem`
 **Processing Model**: Asynchronous (Celery)
 
-**Purpose**: Students discover function behavior by querying an oracle, then write a natural language specification.
+**Purpose**: Like Probeable Code, but students write the specification in natural language.
 
 **Key Fields**:
-- `reference_solution` - Hidden oracle implementation. Never in the problem payload, segmentation on or off: segment analysis gets it as `segmentation.reference_code`, with the result of a submission that passed every test (`SegmentationAnalysis.reference_code`). Only EiPL (the code to explain) and Refute (the code whose claim is disproved) send it up front
+- `reference_solution` - The client: hidden from students, it answers their questions (the "oracle"). Never in the problem payload, segmentation on or off: segment analysis gets it as `segmentation.reference_code`, with the result of a submission that passed every test (`SegmentationAnalysis.reference_code`). Only EiPL (the code to explain) and Refute (the code whose claim is disproved) send it up front
 - `function_signature` - Function signature with type hints; always shown to students (see the note below)
-- `probe_mode` - How probe limits are enforced: `block`, `cooldown`, or `explore`
-- `max_probes` - Initial probe budget (ignored for 'explore' mode)
-- `cooldown_attempts` - Submission attempts before probe refill (cooldown mode)
-- `cooldown_refill` - Probes granted after cooldown (cooldown mode)
+- `probe_mode`, `max_probes`, `refill_seconds`, `cooldown_attempts`,
+  `cooldown_refill`, `probe_first_reminder` - see [Probe modes](#probe-modes)
+- `default_probe` - see [The default question](#the-default-question)
 - `segmentation_config` - Segmentation analysis settings
 - `segmentation_threshold` - Max segments for high-level comprehension
 
 **Pipeline**:
-1. Same oracle probing mechanism as Probeable Code (sync API)
-2. Probe limit enforced based on probe_mode
-3. Instead of writing code, student writes NL description
-4. LLM generates code from description (reuses EiPL pipeline)
+1. Same questions as Probeable Code (sync API)
+2. Questions are limited by `probe_mode`; submitting never is
+3. Instead of code, the student writes a specification
+4. LLM generates code from it (reuses EiPL pipeline)
 5. Generated code tested against hidden test cases
 
 **Grading Logic**: Same as EiPL (tests + optional segmentation)
@@ -237,6 +255,91 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 - **Incomplete**: Tests fail
 
 **Handler**: `ProbeableSpecHandler` in `handlers/probeable_spec/handler.py`
+
+### Probe modes
+
+Purplex is formative: every limit is on the questions, always refills, and
+never touches a score or the Submit button. Decision of 2026-12-23. The author
+picks the mode per problem; students always see the rule in the probe panel.
+
+| Mode | Editor label | Rule | Settings |
+|------|--------------|------|----------|
+| `explore` (default) | Unlimited | no limit | none |
+| `timed` | Timed refill | up to `max_probes`; one comes back every `refill_seconds` | `max_probes`, `refill_seconds` (10 to 1800) |
+| `cooldown` | Submit to refill | `max_probes`; every `cooldown_attempts` graded submissions give `cooldown_refill` back | `max_probes`, `cooldown_attempts`, `cooldown_refill` |
+
+- A question the client could not answer (an error, a timeout) is not charged.
+- `block`, which never gave probes back, was removed. Stored problems were
+  migrated to `explore`, and `block` sent by an old client or an import is
+  saved as `explore`.
+- Counters live in Redis for 7 days (`services/probe_service.py`). `timed` is a
+  token bucket worked out from stored state and the clock, in one Lua script, so
+  parallel requests cannot overspend. If Redis is down, probes are allowed.
+- `GET /api/problems/<slug>/probe/status/` returns `mode`, `remaining`, `used`,
+  `can_probe`, `message`, `reminder_due` and the settings of the mode; `timed`
+  adds `seconds_to_next_probe` (null when full). The page counts down by itself.
+
+`probe_first_reminder` (off by default): a student who submits without a new
+answered question since their last submission gets one confirmation. It is
+skipped while they have no questions left. The page sends `probe_reminder`
+(`not_shown`, `accepted` or `declined`) with the submission; the server never
+refuses because of it. A skipped reminder is recorded as `not_shown`, with
+`probes_since_last_submission` 0. Asking the default question counts as asking
+here, although that stored count leaves it out.
+
+### The default question
+
+The student's question box starts with one call already in it, so they see what
+a question looks like (#170; every problem in Denny et al., ITiCSE 2025, has
+one). It is, in this order:
+
+1. `default_probe` (parameter name to value), which the author types in the
+   editor as the arguments of a call. It is checked against the signature and
+   the language on every save.
+2. The inputs of the first test case marked `is_sample` that is not hidden, if
+   they fit the signature. (Saving in the editor clears `is_sample`, issue #322,
+   so until that is fixed a problem saved there has no such test case.)
+3. Nothing: the box is empty.
+
+- Nothing is asked until the student asks it. `probe_config.default_input` holds
+  only the inputs. That does not make the answer secret: the student payload has
+  every test case that is not hidden, expected output included (`test_cases`),
+  so the answer to a question taken from a sample test case is in it.
+- Asking it is free: it is not charged in any mode, and the page says so when
+  there is a limit. The server answers it with no question left. So does the
+  page while it is in the box, but once the limit is used up the box is locked,
+  so a student who replaced it cannot type it again until a question comes back.
+- It is filled in only while the student has no questions in their history
+  (kept 7 days).
+- Choose a call whose answer fits every reading of the statement, so that it
+  gives nothing away.
+
+### What is recorded about probes
+
+| Where | What | Consent |
+|-------|------|---------|
+| `ActivityEvent` `probe.execute`, `payload.rules` (schema_version 2) | the mode and its settings when the question was asked | operational: the reminder counts these events |
+| `ActivityEvent` `probe.execute`, `payload.is_default` | whether it was the default question; absent on older events | operational |
+| `Submission.probe_context` | the mode, its settings and `probe_first_reminder` when submitted | none: author configuration |
+| `Submission.probe_context`: `probes_since_last_submission`, `reminder` | what the student did; the count leaves out the default question | only with `BEHAVIORAL_TRACKING` |
+
+`probe.execute` events are stored for every student because the feature needs
+them. A research export must include only students with `BEHAVIORAL_TRACKING`
+consent (decision of 2026-12-23).
+
+### Writing a client's request
+
+The papers present these problems as a vague client whose request has to be
+clarified, not as a black box to reverse-engineer (Denny et al., ITiCSE 2025,
+Section 3; Kumar et al., ACE 2026, Section 5.1).
+
+- Leave out decisions a client would have to make: edge cases, ties, empty or
+  invalid input, order, rounding. "Return the smallest even number" says nothing
+  about a list without one.
+- The signature is always shown, so names and types give nothing away that you
+  meant to hide.
+- A student must be able to settle each open point with a question: check that
+  some input shows the difference, and cover it with a test case.
 
 ### Probeable problems always show the signature
 
@@ -318,7 +421,7 @@ class ActivityHandler(ABC):
 
     @abstractmethod
     def extract_test_results(
-        self, submission: 'Submission', problem: 'Problem'
+        self, submission: 'Submission', problem: 'Problem', *, show_hidden: bool = False
     ) -> List[Dict[str, Any]]:
         """Extract test results in frontend-compatible format."""
 
@@ -336,13 +439,29 @@ class ActivityHandler(ABC):
         """Return frontend rendering configuration."""
 
     @abstractmethod
-    def serialize_result(self, submission: 'Submission') -> Dict[str, Any]:
+    def serialize_result(
+        self, submission: 'Submission', *, show_hidden: bool = False
+    ) -> Dict[str, Any]:
         """Serialize submission result for API response."""
 
     @abstractmethod
     def get_admin_config(self) -> Dict[str, Any]:
         """Return admin UI configuration."""
 ```
+
+## Hidden Tests
+
+A test case marked `is_hidden` never reaches students, only a count of how many passed (`hidden_tests: {"passed", "total"}`, shown as "3 of 5 hidden tests passed"). Course instructors, TAs, admins and the problem's author see every row (`CourseService.sees_hidden_tests`). The course must contain the submission's problem set: the client names the course, and staff of one course are students in the others. A submission that names a course without the problem set is refused.
+
+- Results are stored in full and redacted when they are read, in `handlers/student_tests.py`. Every channel builds its rows there: the live result, submission history, last submission, and embeds. Handlers redact unless they are passed `show_hidden=True`.
+- Python and Java run all tests in one process, so when a run stops early its output ends up on rows of other tests and may hold a hidden input. Such rows are stored with `error_type="runtime_error"`, and with hidden tests present students see "The run stopped before all tests finished." instead. If Python code did not load (a syntax error, an undefined name at module level), they see that traceback, without anything else the code printed. C runs each test in its own process, so its output stays on its own row.
+- Probeable types lock their visible tests after the first visible failure; hidden tests are not part of that ladder.
+- `tests/unit/test_hidden_test_architecture.py` fails when another module reads a stored test's values, serializes them, or asks for hidden tests. Its docstring lists what it cannot see.
+
+Not covered:
+
+- Code written to leak its own inputs. All Python and Java tests share a process, so code can keep what it was called with and return it from a later visible test, or put it in an exit message that looks like a load error (`raise SystemExit("Traceback...")`), without a wrong return value.
+- Where the visible rows stop: if a run ends early, the first row without a result shows roughly where a hidden test sits in the order.
 
 ## Adding New Types
 

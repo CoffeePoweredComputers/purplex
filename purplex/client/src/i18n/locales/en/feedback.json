@@ -62,7 +62,9 @@
       "gotInline": "got",
       "expectedInline": "expected",
       "lockedRow": "{count} more tests · unlock when test {n} passes",
-      "lockedRowOne": "1 more test · unlock when test {n} passes"
+      "lockedRowOne": "1 more test · unlock when test {n} passes",
+      "hiddenPassed": "{passed} of {total} hidden tests passed",
+      "hiddenPassedOne": "{passed} of 1 hidden test passed"
     },
     "attempts": {
       "label": "Previous Submissions:",
@@ -78,6 +80,7 @@
       "correct": "Correct!",
       "partiallyCorrect": "Partially Correct",
       "incorrect": "Incorrect",
+      "notYetCorrect": "Not yet correct",
       "score": "Score: {score}%",
       "yourAnswer": "Your Answer",
       "correctAnswer": "Correct Answer",
@@ -90,8 +93,7 @@
       "generatedCode": "Generated Code",
       "submitToSeeResults": "Submit your solution to see test results",
       "debugTestCase": "Debug test case: {call}",
-      "testResults": "Test Results",
-      "probeLoading": "Loading..."
+      "testResults": "Test Results"
     },
     "refute": {
       "title": "Counterexample Result",

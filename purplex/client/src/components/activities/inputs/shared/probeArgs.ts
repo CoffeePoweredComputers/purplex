@@ -9,7 +9,7 @@
 import type { ProbeParameter } from '../../types'
 import { getLanguageInfo } from '../../../../composables/useProgrammingLanguages'
 import { fitsInt32, signatureTypeLabel } from '../../../../utils/signatureForm'
-import { isPythonLanguage } from '../../../../utils/valueFormat'
+import { formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
 import { parseCFamilyLiteral } from './cFamilyLiteral'
 import { hasUnsafeInt, type LiteralNode, parsePythonLiteral, toValue } from './pythonLiteral'
 
@@ -27,6 +27,7 @@ export type ProbeInputError =
   | 'dict'
   | 'dictItems'
   | 'literal'
+  | 'singleQuotes'
 
 export interface ParsedProbeInput {
   value: unknown
@@ -247,7 +248,8 @@ function parseCFamilyValue(text: string, type: string | null | undefined, langua
     ({ value: text, error, errorParams })
   // Bare text, unless it starts like a literal or is the null these problems never take
   const bareText = (): ParsedProbeInput =>
-    /^["'{[]|^(null|NULL)$/.test(text) ? fail('literal') : { value: text, error: null }
+    text.startsWith("'") ? fail('singleQuotes') :
+    /^["{[]|^(null|NULL)$/.test(text) ? fail('literal') : { value: text, error: null }
 
   const primitive = normalizePrimitiveType(type)
   if (primitive === 'str') {
@@ -471,6 +473,73 @@ export function parseArgsLine(
     raw[name] = value
   }
   return { raw, lineError }
+}
+
+/**
+ * A Python literal of declared type `kind`. A float too large to read back as an
+ * int is written with an exponent: String(1e16) has no point, so it would be one.
+ */
+function pythonText(value: unknown, kind: PrimitiveType | null): string {
+  return kind === 'float' && Number.isInteger(value) && !Number.isSafeInteger(value)
+    ? (value as number).toExponential()
+    : formatValue(value, null, 'call')
+}
+
+/** A dict key as a Python literal; JSON object keys are always strings. */
+function pythonKeyText(key: string, kind: PrimitiveType | null): string {
+  switch (kind) {
+    case 'int':
+    case 'float':
+      return key
+    case 'bool':
+      return key === 'true' ? 'True' : 'False'
+    default:
+      return formatValue(key)
+  }
+}
+
+/** One argument as the student would type it; the inverse of parseInputValue. */
+function argumentText(value: unknown, type: string, language?: string | null): string {
+  if (!isPythonLanguage(language)) {
+    return formatValue(value, language)
+  }
+  if (typeof value === 'string') {
+    // As the panel shows asked questions; every JSON escape is a Python one too
+    return JSON.stringify(value)
+  }
+  const container = normalizeContainerType(type)
+  if (container?.container === 'list' && container.item === 'float' && Array.isArray(value)) {
+    return `[${value.map(v => pythonText(v, 'float')).join(', ')}]`
+  }
+  if (container?.container === 'dict' && container.key && value !== null && typeof value === 'object') {
+    const entries = Object.entries(value)
+      .map(([k, v]) => `${pythonKeyText(k, container.key)}: ${pythonText(v, container.value)}`)
+    return `{${entries.join(', ')}}`
+  }
+  return formatValue(value, language, 'call')
+}
+
+/**
+ * Argument list text for `input`, in signature order, as literals of `language`.
+ *
+ * Returns '' unless the text reads back as exactly the same values, so a box
+ * is never filled with something the student could not ask (an integer too
+ * large for JavaScript, a missing parameter).
+ */
+export function formatArgsLine(
+  input: Record<string, unknown>,
+  parameters: ProbeParameter[],
+  language?: string | null,
+): string {
+  if (!parameters.every(p => p.name in input)) {
+    return ''
+  }
+  const line = parameters.map(p => argumentText(input[p.name], p.type, language)).join(', ')
+  const { raw, lineError } = parseArgsLine(line, parameters.map(p => p.name))
+  const { values, errors } = parseInputs(parameters, raw, language)
+  const same = !lineError && Object.keys(errors).length === 0
+    && stableStringify(values) === stableStringify(input)
+  return same ? line : ''
 }
 
 /**

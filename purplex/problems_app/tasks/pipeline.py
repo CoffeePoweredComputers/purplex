@@ -38,6 +38,7 @@ except ImportError:
     SENTRY_AVAILABLE = False
 
 # Import services and repositories
+from purplex.problems_app.handlers.student_tests import task_error_shown
 from purplex.problems_app.languages import DEFAULT_LANGUAGE
 from purplex.problems_app.repositories import ProblemRepository
 from purplex.problems_app.services.ai_generation_service import AITestGenerationService
@@ -161,17 +162,24 @@ def build_completion_result(
     Returns:
         Unified envelope with common metadata and type-specific result
     """
+    from purplex.problems_app.handlers.result_visibility import (
+        submission_outcome_shown,
+    )
+
+    outcome = submission_outcome_shown(submission)
     envelope = {
         # Common metadata (all types)
         "submission_id": str(submission.submission_id),
         "problem_type": handler.type_name,
-        "score": submission.score,
+        "score": outcome["score"],
         "is_correct": submission.passed_all_tests,
-        "completion_status": submission.completion_status or "incomplete",
+        "completion_status": outcome["completion_status"] or "incomplete",
         "problem_slug": submission.problem.slug,
         "user_input": user_input,
         # Type-specific payload from handler
-        "result": handler.serialize_result(submission),
+        "result": handler.serialize_result(
+            submission, show_hidden=CourseService.sees_hidden_tests(submission)
+        ),
     }
 
     # Merge legacy fields for backward compatibility during migration
@@ -210,7 +218,6 @@ def _build_cached_eipl_result(submission: "Submission") -> dict[str, Any]:
     # Build legacy fields from code variations
     legacy_fields = {
         "variations": [cv.generated_code for cv in submission.code_variations.all()],
-        "test_results": [],  # Will be populated by handler.serialize_result
         "segmentation": None,
         "successful_variations": sum(
             1
@@ -402,6 +409,13 @@ def displayed_output(row: dict[str, Any]) -> Any:
     if output is None and row.get("error"):
         return ""
     return output
+
+
+def recorded_error_type(row: dict[str, Any]) -> str:
+    """The ``TestExecution.error_type`` to store for a result row."""
+    if row.get("pass", False) or row.get("isSuccessful", False):
+        return "none"
+    return row.get("error_type") or "wrong_output"
 
 
 def test_variation_helper(
@@ -758,14 +772,7 @@ def save_submission_helper(
                             "inputs": test_result.get("inputs", {}),
                             "expected": test_result.get("expected_output", ""),
                             "actual": actual_output,  # Preserve False, 0, and other falsy values
-                            "error_type": (
-                                "none"
-                                if (
-                                    test_result.get("pass", False)
-                                    or test_result.get("isSuccessful", False)
-                                )
-                                else "wrong_output"
-                            ),
+                            "error_type": recorded_error_type(test_result),
                             "error_message": test_result.get("error", ""),
                         }
                     )
@@ -1061,7 +1068,8 @@ def execute_eipl_pipeline(
                             publish_progress(
                                 task_id,
                                 test_progress,
-                                f"Variation {i + 1}: ERROR - {error_msg[:80]} ({completed}/{variation_count} complete)",
+                                # Not the message: it can quote a hidden test
+                                f"Variation {i + 1}: ERROR - could not be tested ({completed}/{variation_count} complete)",
                             )
                             logger.warning(f"Variation {i + 1} failed: {error_msg}")
                         else:
@@ -1096,7 +1104,7 @@ def execute_eipl_pipeline(
                     publish_progress(
                         task_id,
                         20 + (50 * completed / max(variation_count, 1)),
-                        f"⚠️ Variation {i + 1}: Testing failed - {str(e)[:100]} ({completed}/{variation_count} complete)",
+                        f"⚠️ Variation {i + 1}: Testing failed ({completed}/{variation_count} complete)",
                     )
 
                     results_by_index[i] = {
@@ -1262,10 +1270,11 @@ def execute_eipl_pipeline(
             recorded = getattr(submission, "segmentation", None)
             segmentation["reference_code"] = recorded and recorded.reference_code
 
-        # Legacy fields for backward compatibility during migration
+        # Legacy fields for backward compatibility during migration. Never the
+        # sandbox's own test rows: they hold the hidden tests. The handler's
+        # result carries the rows the student may see.
         legacy_fields = {
             "variations": submission_result.get("variations", []),
-            "test_results": submission_result.get("test_results", []),
             "segmentation": segmentation,
             "successful_variations": submission_result.get("successful_variations", 0),
             "total_variations": submission_result.get("total_variations", 0),
@@ -1308,7 +1317,7 @@ def execute_eipl_pipeline(
             f"   Problem Set ID: {problem_set_id}, Course ID: {course_id}",
             exc_info=True,
         )
-        publish_error(task_id, error_msg)
+        publish_error(task_id, task_error_shown(e))
 
         # Mark transaction as failed and capture exception in Sentry
         if SENTRY_AVAILABLE:
@@ -1348,7 +1357,9 @@ def _build_cached_debug_fix_result(existing: "Submission") -> dict[str, Any]:
         "is_correct": existing.passed_all_tests,
         "completion_status": existing.completion_status or "incomplete",
         "idempotent_hit": True,
-        "result": handler.serialize_result(existing),
+        "result": handler.serialize_result(
+            existing, show_hidden=CourseService.sees_hidden_tests(existing)
+        ),
     }
 
 
@@ -1577,14 +1588,7 @@ def execute_debug_fix_pipeline(
                             "inputs": test_result.get("inputs", {}),
                             "expected": test_result.get("expected_output", ""),
                             "actual": actual_output,
-                            "error_type": (
-                                "none"
-                                if (
-                                    test_result.get("pass", False)
-                                    or test_result.get("isSuccessful", False)
-                                )
-                                else "wrong_output"
-                            ),
+                            "error_type": recorded_error_type(test_result),
                             "error_message": test_result.get("error", ""),
                         }
                     )
@@ -1662,7 +1666,7 @@ def execute_debug_fix_pipeline(
             f"DEBUG_FIX PIPELINE FAILED: task_id={task_id}, error={error_msg}",
             exc_info=True,
         )
-        publish_error(task_id, error_msg)
+        publish_error(task_id, task_error_shown(e))
 
         if SENTRY_AVAILABLE:
             if sentry_txn:
@@ -1697,7 +1701,9 @@ def _build_cached_probeable_code_result(existing: "Submission") -> dict[str, Any
         "is_correct": existing.passed_all_tests,
         "completion_status": existing.completion_status or "incomplete",
         "idempotent_hit": True,
-        "result": handler.serialize_result(existing),
+        "result": handler.serialize_result(
+            existing, show_hidden=CourseService.sees_hidden_tests(existing)
+        ),
     }
 
 
@@ -1928,14 +1934,7 @@ def execute_probeable_code_pipeline(
                             "inputs": test_result.get("inputs", {}),
                             "expected": test_result.get("expected_output", ""),
                             "actual": actual_output,
-                            "error_type": (
-                                "none"
-                                if (
-                                    test_result.get("pass", False)
-                                    or test_result.get("isSuccessful", False)
-                                )
-                                else "wrong_output"
-                            ),
+                            "error_type": recorded_error_type(test_result),
                             "error_message": test_result.get("error", ""),
                         }
                     )
@@ -2020,7 +2019,7 @@ def execute_probeable_code_pipeline(
             f"PROBEABLE_CODE PIPELINE FAILED: task_id={task_id}, error={error_msg}",
             exc_info=True,
         )
-        publish_error(task_id, error_msg)
+        publish_error(task_id, task_error_shown(e))
 
         if SENTRY_AVAILABLE:
             if sentry_txn:

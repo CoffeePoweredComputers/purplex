@@ -139,18 +139,24 @@ export interface PromptConfig {
   image_alt_text?: string
 }
 
+/** How questions to the client are limited: not at all, by time, or by submissions. */
+export type ProbeMode = 'explore' | 'timed' | 'cooldown'
+
 /**
  * Probe configuration for probeable problem types.
  */
 export interface ProbeConfig {
   enabled?: boolean
-  mode?: 'explore' | 'cooldown'
+  mode?: ProbeMode
   max_probes?: number
+  refill_seconds?: number
   cooldown_attempts?: number
   cooldown_refill?: number
   function_signature?: string
   function_name?: string
   parameters?: ProbeParameter[]
+  /** Inputs of the question the box starts with; null when there is none */
+  default_input?: Record<string, unknown> | null
 }
 
 // NOTE: DisplayConfig, InputConfig, FeedbackConfig, and McqOption are now
@@ -181,6 +187,14 @@ export interface TestResultRow {
 }
 
 /**
+ * How a student's code did on the hidden tests: all the server tells them.
+ */
+export interface HiddenTests {
+  passed: number
+  total: number
+}
+
+/**
  * Per-variation test result entry as sent by the backend handlers.
  *
  * testsPassed/totalTests always count every test. For probeable_code the
@@ -188,6 +202,8 @@ export interface TestResultRow {
  * and visibleCount the number of rows sent.
  */
 export interface TestResultEntry {
+  /** Counts of the tests this viewer gets no rows for (null: none left out) */
+  hidden_tests?: HiddenTests | null
   success?: boolean
   testsPassed?: number
   totalTests?: number
@@ -201,7 +217,7 @@ export interface TestResultEntry {
  * Test result display data.
  */
 export interface TestResultDisplay {
-  test_case_id?: number
+  test_case_id?: number | null
   passed: boolean
   expected: string
   actual: string
@@ -239,6 +255,7 @@ export interface Segment {
  * MCQ submission result data (MCQ-specific).
  */
 export interface McqResult {
+  // correct_option(s) are absent when the problem set does not reveal answers
   is_correct: boolean
   score?: number
   submission_id?: string
@@ -301,10 +318,21 @@ export interface ProbeHistoryEntry {
  * Probe status from backend.
  */
 export interface ProbeStatus {
-  mode: 'block' | 'cooldown' | 'explore'
+  mode: ProbeMode
   remaining: number | null
   used: number
   can_probe: boolean
   message: string
-  submissions_to_next_refill?: number
+  /** A submission now would come without a new question, and the author wants a reminder */
+  reminder_due?: boolean
+  /** Timed and cooldown modes */
+  max_probes?: number
+  /** Timed mode */
+  refill_seconds?: number
+  /** Timed mode; null while every question is available */
+  seconds_to_next_probe?: number | null
+  /** Cooldown mode */
+  cooldown_attempts?: number
+  cooldown_refill?: number
+  submissions_to_next_refill?: number | null
 }

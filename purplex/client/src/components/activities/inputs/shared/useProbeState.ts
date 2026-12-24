@@ -4,19 +4,24 @@
  * Manages probe state, API calls, and utility functions for probeable activities.
  * Used by both ProbeableCodeInput and ProbeableSpecInput.
  */
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import axios from 'axios'
 import type { ActivityProblem, ProbeHistoryEntry, ProbeParameter, ProbeStatus } from '../../types'
 import {
   type ArgsLineError,
   describeInputErrors,
+  formatArgsLine,
   parseArgsLine,
   parseInputs,
   parseSignatureParams,
   stableStringify,
 } from './probeArgs'
+import { balanceAfter, describeRule } from './probeRule'
 import { formatCall, formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
+import { embedProblemKind } from '../../../../embed/embedErrors'
+import { resolveApiError } from '../../../../utils/errorResolver'
+import { requestErrorText } from './requestError'
 
 export interface UseProbeStateOptions {
   /** Whether a submission is in flight; status is re-fetched when it ends (cooldown refills). */
@@ -33,10 +38,17 @@ export function useProbeState(
   const probeError = ref<string | null>(null)
   const probeHistory = ref<ProbeHistoryEntry[]>([])
   const probeStatus = ref<ProbeStatus | null>(null)
+  // The clock a timed refill counts down on, and when the status came in
+  const statusReceivedAt = ref(0)
+  const now = ref(0)
+  // A demo visitor used up the demo's own daily cap, whatever the problem's rule says
+  const demoLimitReached = ref(false)
   const probeInputs = reactive<Record<string, string>>({})
   // The argument list as typed in the call line, and its line-level error
   const argsLine = ref('')
   const argsLineError = ref<ArgsLineError | null>(null)
+  // The student has been in the call line of this problem, even without typing
+  let argsTouched = false
 
   // Support both direct problem object and computed problem
   const getProblem = () => typeof problem === 'function' ? problem() : problem
@@ -56,6 +68,19 @@ export function useProbeState(
   // Function name is available from probe config or problem
   const functionName = computed(() => probeConfig.value?.function_name || getProblem()?.function_name || 'f')
 
+  // What is left right now: a timed refill moves on without asking the server
+  const balance = computed(() =>
+    probeStatus.value ? balanceAfter(probeStatus.value, now.value - statusReceivedAt.value) : null
+  )
+
+  // The rule in force, always shown. Hidden only under the demo's own limit,
+  // which the error line states ("Unlimited questions" would contradict it).
+  const probeRule = computed(() =>
+    demoLimitReached.value
+      ? ''
+      : describeRule(probeStatus.value, probeConfig.value, balance.value?.secondsToNext ?? null, t)
+  )
+
   // Probe count display for UI
   const probeCountDisplay = computed(() => {
     if (!probeStatus.value) {
@@ -64,7 +89,7 @@ export function useProbeState(
     if (probeStatus.value.mode === 'explore') {
       return '∞'
     }
-    const remaining = probeStatus.value.remaining ?? 0
+    const remaining = balance.value?.remaining ?? 0
     return t('problems.probe.remainingShort', { count: remaining })
   })
 
@@ -87,34 +112,47 @@ export function useProbeState(
     if (!probeStatus.value) {
       return true
     }
+    if (probeStatus.value.mode === 'timed') {
+      return (balance.value?.remaining ?? 0) > 0
+    }
     return probeStatus.value.can_probe
   })
 
-  const probeStatusText = computed(() => {
-    if (!probeStatus.value) {
-      return t('feedback.codeSubmission.probeLoading')
-    }
-    return probeStatus.value.message
+  // Whether submitting now should first remind the student to ask. Only while
+  // they can ask: a timed refill changes that without asking the server.
+  const reminderDue = computed(
+    () => !!probeStatus.value?.reminder_due && canProbe.value && !demoLimitReached.value
+  )
+
+  // Whether the call in the box is the problem's default question
+  const isDefaultQuestion = computed(() => {
+    const input = probeConfig.value?.default_input
+    return !!input && hasValidInputs.value
+      && stableStringify(parsedInputs.value.values) === stableStringify(input)
   })
 
-  // Hint shown only when probes are exhausted: the badge already carries the
-  // count otherwise. Built from the structured status fields so it is
-  // translated; the backend's English message is only a fallback.
+  // Whether the call in the box may be asked: the default question is free, so
+  // it still may be when no questions are left
+  const canAsk = computed(
+    () => canProbe.value || (isDefaultQuestion.value && !demoLimitReached.value)
+  )
+
+  // Hint shown when a cooldown budget is used up: how many submissions bring
+  // questions back (the rule line counts down a timed refill). Under a limit,
+  // also says that the default question does not count towards it.
   const probeStatusHint = computed(() => {
     const status = probeStatus.value
-    if (!status || status.can_probe) {
+    if (status && status.mode !== 'explore' && !demoLimitReached.value
+      && isDefaultQuestion.value && !isDuplicate.value) {
+      return t('problems.probe.defaultFree')
+    }
+    const toRefill = status?.submissions_to_next_refill
+    if (!status || status.can_probe || typeof toRefill !== 'number') {
       return ''
     }
-    const toRefill = status.submissions_to_next_refill
-    if (status.mode === 'cooldown' && typeof toRefill === 'number') {
-      return toRefill === 1
-        ? t('problems.probe.exhaustedRefillOne')
-        : t('problems.probe.exhaustedRefill', { count: toRefill })
-    }
-    if (status.mode === 'block' || status.mode === 'cooldown') {
-      return t('problems.probe.exhaustedHint')
-    }
-    return status.message || ''
+    return toRefill === 1
+      ? t('problems.probe.exhaustedRefillOne')
+      : t('problems.probe.exhaustedRefill', { count: toRefill })
   })
 
   const probeStatusClass = computed(() => {
@@ -124,7 +162,7 @@ export function useProbeState(
     if (probeStatus.value.mode === 'explore') {
       return 'status-explore'
     }
-    if (probeStatus.value.can_probe) {
+    if (canProbe.value) {
       return 'status-available'
     }
     return 'status-exhausted'
@@ -179,22 +217,67 @@ export function useProbeState(
     })
   }, { immediate: true })
 
-  // Load probe status and history on mount
-  onMounted(async () => {
+  // Load probe status and history, then fill in the default question
+  async function loadProblem() {
+    const slug = getProblem()?.slug
     await loadProbeStatus()
     await loadProbeHistory()
+    if (getProblem()?.slug === slug) {
+      prefillDefault()
+    }
+  }
+
+  onMounted(loadProblem)
+
+  function markArgsTouched() {
+    argsTouched = true
+  }
+
+  /**
+   * Only a starting point: not once a question was asked or the line was used.
+   * An empty line with the caret in it counts as used: the default would land
+   * behind the caret and join what is typed next ("1, 4" + "1, 2").
+   */
+  function prefillDefault() {
+    const input = probeConfig.value?.default_input
+    if (input && probeHistory.value.length === 0 && argsLine.value === '' && !argsTouched) {
+      setArgsLine(formatArgsLine(input, parameters.value, language.value))
+    }
+  }
+
+  // Tick once a second while a question is on its way back
+  let ticker: ReturnType<typeof setInterval> | undefined
+  function stopTicking() {
+    clearInterval(ticker)
+    ticker = undefined
+  }
+  watch(() => typeof balance.value?.secondsToNext === 'number', (counting) => {
+    stopTicking()
+    if (counting) {
+      ticker = setInterval(() => { now.value = Date.now() }, 1000)
+    }
   })
+  onBeforeUnmount(stopTicking)
+
+  function setStatus(status: ProbeStatus) {
+    statusReceivedAt.value = now.value = Date.now()
+    probeStatus.value = status
+  }
 
   // Watch for problem changes
   watch(() => getProblem()?.slug, async () => {
-    await loadProbeStatus()
-    await loadProbeHistory()
+    probeStatus.value = null
+    probeError.value = null
+    demoLimitReached.value = false
+    probeHistory.value = []
     // Reset inputs
     Object.keys(probeInputs).forEach(key => {
       probeInputs[key] = ''
     })
     argsLine.value = ''
     argsLineError.value = null
+    argsTouched = false
+    await loadProblem()
   })
 
   // A completed submission can refill a cooldown budget server-side
@@ -210,7 +293,7 @@ export function useProbeState(
     try {
       const p = getProblem()
       const response = await axios.get(`/api/problems/${p.slug}/probe/status/`)
-      probeStatus.value = response.data
+      setStatus(response.data)
     } catch (_error) {
       // Failed to load probe status - will use defaults
     }
@@ -222,7 +305,7 @@ export function useProbeState(
       const response = await axios.get(`/api/problems/${p.slug}/probe/history/`)
       probeHistory.value = response.data.history || []
       if (response.data.probe_status) {
-        probeStatus.value = response.data.probe_status
+        setStatus(response.data.probe_status)
       }
     } catch (_error) {
       // Failed to load probe history - will start with empty history
@@ -231,7 +314,7 @@ export function useProbeState(
 
   async function executeProbe() {
     // A duplicate already has its cached result; probing again would spend budget
-    if (!canProbe.value || probing.value || isDuplicate.value) {
+    if (!canAsk.value || probing.value || isDuplicate.value) {
       return
     }
     if (!hasValidInputs.value) {
@@ -261,16 +344,18 @@ export function useProbeState(
         if (probeHistory.value.length > 20) {
           probeHistory.value = probeHistory.value.slice(0, 20)
         }
-      } else {
-        probeError.value = response.data.error || 'Probe failed'
+      } else if (response.data.is_default || response.data.probe_status?.can_probe !== false) {
+        probeError.value = resolveApiError(response.data, 'problems.probe.askFailed', t)
       }
+      // else: no question left (asked in another tab); the status below says so
 
       // Update probe status
       if (response.data.probe_status) {
-        probeStatus.value = response.data.probe_status
+        setStatus(response.data.probe_status)
       }
     } catch (error: unknown) {
-      probeError.value = axios.isAxiosError(error) ? (error.response?.data?.error || 'Failed to probe oracle') : 'Failed to probe oracle'
+      demoLimitReached.value = embedProblemKind(error) === 'limit'
+      probeError.value = requestErrorText(error, 'problems.probe.askFailed', t)
     } finally {
       probing.value = false
     }
@@ -322,8 +407,10 @@ export function useProbeState(
     probeCountDisplay,
     parameters,
     canProbe,
-    probeStatusText,
+    canAsk,
+    probeRule,
     probeStatusHint,
+    reminderDue,
     probeStatusClass,
     hasValidInputs,
     inputErrors,
@@ -337,5 +424,6 @@ export function useProbeState(
     formatOutput,
     formatFunctionCall,
     setArgsLine,
+    markArgsTouched,
   }
 }

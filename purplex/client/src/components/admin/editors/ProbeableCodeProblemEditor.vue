@@ -2,6 +2,7 @@
   <div class="probeable-code-problem-editor">
     <!-- Basic Information -->
     <BasicInfoSection :editor="editor" />
+    <ClientStatementGuide />
 
     <!-- Function Configuration -->
     <div class="form-section rounded-lg border-default">
@@ -56,10 +57,7 @@
     </div>
 
     <!-- Probe Settings -->
-    <ProbeSettingsSection
-      :config="editor.probeableCodeConfig"
-      :probe-modes="probeModes"
-    />
+    <ProbeSettingsSection :config="editor.probeableCodeConfig" />
 
     <!-- Test Cases -->
     <TestCasesSection
@@ -73,9 +71,9 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import type { ProblemEditorEmits, ProblemEditorProps } from './types'
 import { log } from '@/utils/logger'
-import { PROBE_MODES } from '@/composables/admin/useProbeableCodeConfig'
 import Editor from '@/features/editor/Editor.vue'
 import BasicInfoSection from './shared/BasicInfoSection.vue'
+import ClientStatementGuide from './shared/ClientStatementGuide.vue'
 import SignatureForm from './shared/SignatureForm.vue'
 import TestCasesSection from './shared/TestCasesSection.vue'
 import EditorToolbar from './shared/EditorToolbar.vue'
@@ -90,9 +88,6 @@ const referenceEditor = ref<InstanceType<typeof Editor> | null>(null)
 
 // Access the editor from props
 const editor = computed(() => props.editor)
-
-// Probe modes for radio buttons
-const probeModes = PROBE_MODES
 
 // ===== Helper Functions =====
 

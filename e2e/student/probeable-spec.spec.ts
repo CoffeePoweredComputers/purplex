@@ -90,21 +90,21 @@ async function expectAttemptBadge(page: Page, attemptText: string, score: string
   await expect(trigger.locator('.attempt-score-badge')).toHaveText(new RegExp(`^\\S\\s*${score}%\\s*$`));
 }
 
-/** Both tests pass: two green pips, two passed rows, nothing failing or locked. */
+/** Both tests pass: the visible one has a pip and a row, the hidden one a count. */
 async function expectAllPassLadder(page: Page): Promise<void> {
-  await expect(page.locator(codeFeedback.pip)).toHaveCount(2);
-  await expect(page.locator(codeFeedback.pipPass)).toHaveCount(2);
+  await expect(page.locator(codeFeedback.pip)).toHaveCount(1);
+  await expect(page.locator(codeFeedback.pipPass)).toHaveCount(1);
+  await expect(page.locator(codeFeedback.hiddenLine)).toHaveText('1 of 1 hidden test passed');
   await expect(page.locator(codeFeedback.pipFail)).toHaveCount(0);
   await expect(page.locator(codeFeedback.pipLock)).toHaveCount(0);
   await expect(page.locator(codeFeedback.lockedRow)).toHaveCount(0);
   await expect(page.locator(codeFeedback.failingItem)).toHaveCount(0);
 
   const rows = page.locator(codeFeedback.passingItem);
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(1);
   await expect(rows.nth(0).locator('.test-call')).toHaveText('square(3)');
   await expect(rows.nth(0).locator('.result')).toHaveText('9');
-  await expect(rows.nth(1).locator('.test-call')).toHaveText('square(-2)');
-  await expect(rows.nth(1).locator('.result')).toHaveText('4');
+  await expect(page.locator('.feedback-container')).not.toContainText('square(-2)');
 }
 
 /** Put the explanation in #promptEditor, submit, and require a 2xx. */
@@ -142,7 +142,7 @@ test.describe('C24 Probeable Spec', () => {
     await expect(page.locator(probe.historyButton)).toHaveText('History (2)');
     // The call line still holds the last probed value, so the button reports it
     // as already probed (no badge while duplicate).
-    await expect(page.locator(probe.button)).toHaveText(/Already probed/);
+    await expect(page.locator(probe.button)).toHaveText(/Already asked/);
     await expect(page.locator(probe.button)).toHaveClass(/is-duplicate/);
     await expect(page.locator(probe.button)).toBeDisabled();
     // A new value re-enables probing; explore mode keeps the badge unlimited.
@@ -190,8 +190,8 @@ test.describe('C24 Probeable Spec', () => {
     await expect(container.locator('.code-section')).toHaveCount(1);
     await expect(container.locator('.code-section .code-header')).toHaveText('Generated Code');
 
-    // Every test passes, so nothing is locked: both rows, the hidden one
-    // included, appear as passed one-liners.
+    // Every test passes, so nothing is locked: the visible test appears as a
+    // passed one-liner, the hidden one as a count.
     await expectAllPassLadder(page);
 
     // The student did not write the code: no debugger.
@@ -259,6 +259,8 @@ test.describe('C24 Probeable Spec', () => {
       expect(submission.tests_passed).toBe(2);
       expect(submission.total_tests).toBe(2);
       expect(submission.locked_count).toBe(0);
+      expect(submission.data.variations[0].hidden_tests).toEqual({ passed: 1, total: 1 });
+      expect(submission.data.variations[0].test_results).toHaveLength(1);
     }
 
     // The dropdown shows each attempt's tests_passed/total_tests from history.

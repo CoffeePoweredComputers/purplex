@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
 import BasicInfoSection from '../shared/BasicInfoSection.vue'
 import SignatureForm from '../shared/SignatureForm.vue'
+import TestCasesSection from '../shared/TestCasesSection.vue'
 import DebugFixProblemEditor from '../DebugFixProblemEditor.vue'
 import ProbeableCodeProblemEditor from '../ProbeableCodeProblemEditor.vue'
 import ProbeableSpecProblemEditor from '../ProbeableSpecProblemEditor.vue'
@@ -16,7 +17,7 @@ import {
 import type { ContentApiService } from '../../../../services/contentService'
 import { LANGUAGE_METADATA } from '../../../../test/languageMetadata'
 import { withSetup } from '../../../../test/setup'
-import type { ProblemDetailed } from '../../../../types'
+import type { ProblemDetailed, TestExecutionResult } from '../../../../types'
 
 vi.mock('axios', () => ({
   default: { get: vi.fn() },
@@ -266,6 +267,30 @@ describe('RefuteProblemEditor: predicate language note', () => {
   })
 })
 
+describe('TestCasesSection: a failed test', () => {
+  function failureText(language: string | null): string {
+    const editor = makeEditor()
+    editor.setProgrammingLanguage(language)
+    editor.testCases.addTestCase(1)
+    editor.ui.setTestResults({
+      results: [{ isSuccessful: false, expected_output: [1, 2], actual_output: [true, false] }],
+    } as unknown as TestExecutionResult)
+    return mount(TestCasesSection, { props: { editor } }).find('.failure-msg').text()
+  }
+
+  it.each(['java', 'c'])('writes the values in %s', (language) => {
+    const text = failureText(language)
+    expect(text).toContain('{1, 2}')
+    expect(text).toContain('{true, false}')
+  })
+
+  it('leaves Python as it was', () => {
+    const text = failureText(null)
+    expect(text).toContain('[1,2]')
+    expect(text).toContain('[true,false]')
+  })
+})
+
 describe('PromptProblemEditor: function table preview', () => {
   const stubs = {
     Editor: true,
@@ -275,7 +300,7 @@ describe('PromptProblemEditor: function table preview', () => {
     SignatureForm: true,
   }
 
-  async function previewCall(language: string | null): Promise<string> {
+  async function mountTable(language: string | null) {
     const editor = makeEditor()
     if (language) {
       editor.setProgrammingLanguage(language)
@@ -288,8 +313,36 @@ describe('PromptProblemEditor: function table preview', () => {
       global: { stubs },
     })
     await flushPromises()
+    return { editor, wrapper }
+  }
+
+  async function previewCall(language: string | null): Promise<string> {
+    const { wrapper } = await mountTable(language)
     return wrapper.find('.table-preview code').text()
   }
+
+  it.each(['java', 'c'])('shows and takes %s literals in the call fields', async (language) => {
+    const { editor, wrapper } = await mountTable(language)
+    const [args, returned] = wrapper.findAll('.call-row input')
+    expect((args.element as HTMLInputElement).value).toBe('{1, 2}, true')
+
+    await args.setValue('{3, 4}, false')
+    await returned.setValue('{"a"}')
+    expect(editor.promptConfig.functionCalls.value).toEqual([
+      { args: [[3, 4], false], return_value: ['a'] },
+    ])
+    // JSON still works
+    await args.setValue('[5], true')
+    expect(editor.promptConfig.functionCalls.value[0].args).toEqual([[5], true])
+  })
+
+  it('keeps JSON in the Python call fields', async () => {
+    const { editor, wrapper } = await mountTable(null)
+    const [args] = wrapper.findAll('.call-row input')
+    expect((args.element as HTMLInputElement).value).toBe('[1,2], true')
+    await args.setValue('{3, 4}, false')
+    expect(editor.promptConfig.functionCalls.value[0].args).toEqual([[1, 2], true])
+  })
 
   it('writes the calls in the problem\'s language', async () => {
     expect(await previewCall('java')).toBe('f({1, 2}, true)')

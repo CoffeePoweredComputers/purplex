@@ -202,7 +202,7 @@ test.describe('Probeable Code Submission', () => {
 test.describe('Probe Input Type Validation', () => {
   test('non-integer input for an int parameter shows an error and disables Probe', async ({ page }) => {
     // Fresh student: a probe history containing the typed value would put the
-    // button in its 'Already probed' state
+    // button in its 'Already asked' state
     await navigateAsFreshStudent(page, 'probe-typed', TYPED_PROBEABLE_PATH);
     await waitForProbeableInput(page);
 

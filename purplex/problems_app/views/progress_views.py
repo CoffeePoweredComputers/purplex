@@ -3,12 +3,15 @@
 import logging
 
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django_ratelimit.decorators import ratelimit
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from purplex.users_app.permissions import IsAuthenticated
 from purplex.utils.error_codes import ErrorCode, error_response
 
+from ..handlers.result_visibility import progress_shown, submission_outcome_shown
 from ..models import CourseProblemSet
 from ..services.progress_service import ProgressService
 
@@ -53,15 +56,12 @@ class UserProgressView(APIView):
                         progress_data = {
                             "problem_slug": problem.slug,
                             "status": progress.status,
-                            "best_score": progress.best_score,
                             "attempts": progress.attempts,
                             "is_completed": progress.is_completed,
-                            "completion_percentage": progress.completion_percentage,
                             "last_attempt": progress.last_attempt,
                             "completed_at": progress.completed_at,
-                            "grade": getattr(
-                                progress, "grade", None
-                            ),  # New grade field
+                            # best_score, completion_percentage, grade
+                            **progress_shown(progress),
                         }
                         logger.info(
                             f"[DEBUG-VIEW] Returning progress data: is_completed={progress_data['is_completed']}, status={progress_data['status']}, best_score={progress_data['best_score']}"
@@ -132,7 +132,7 @@ class ProblemSetProgressView(APIView):
                     "in_progress_problems": set_progress.in_progress_problems,
                     "completion_percentage": set_progress.completion_percentage,
                     "is_completed": set_progress.is_completed,
-                    "average_score": set_progress.average_score,
+                    "average_score": progress_data["average_score_shown"],
                     "last_activity": set_progress.last_activity,
                 },
                 "problems_progress": problems_progress,
@@ -168,8 +168,15 @@ class ProblemSetProgressView(APIView):
             )
 
 
+@method_decorator(
+    ratelimit(key="user", rate="60/m", method="GET", block=False), name="get"
+)
 class LastSubmissionView(APIView):
-    """Get user's last submission for a specific problem with problem set context."""
+    """Get user's last submission for a specific problem with problem set context.
+
+    Over the rate limit (the one of the Refute test endpoint) it still answers,
+    but never runs a problem's code to show a Refute outcome again.
+    """
 
     permission_classes = [IsAuthenticated]
 
@@ -226,7 +233,11 @@ class LastSubmissionView(APIView):
                     "segmentation_passed": ProgressService._check_segmentation_passed(
                         submission
                     ),
-                    "score": submission.score,
+                    "mcq_result": ProgressService.get_mcq_result(submission),
+                    "refute_result": ProgressService.get_refute_result(
+                        submission, may_run=not getattr(request, "limited", False)
+                    ),
+                    "score": submission_outcome_shown(submission)["score"],
                     "submitted_at": submission.submitted_at,
                     "grade": (
                         getattr(submission, "grade", None)

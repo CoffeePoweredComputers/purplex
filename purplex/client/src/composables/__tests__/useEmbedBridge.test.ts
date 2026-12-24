@@ -205,6 +205,20 @@ describe('useEmbedBridge', () => {
     expect(resizes()).toHaveLength(1)
   })
 
+  it('growFrame asks only for more than was ever asked for', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win })
+    const heights = () =>
+      frame.posted().filter((m) => m.subject === LTI_FRAME_RESIZE).map((m) => m.height)
+    bridge.requestFrameHeight(560)
+    bridge.growFrame(560)
+    bridge.growFrame(694.4)
+    bridge.growFrame(695)
+    bridge.growFrame(600)
+    bridge.growFrame(Number.NaN)
+    expect(heights()).toEqual([560, 695])
+  })
+
   it('ignores a height that is not a positive number', () => {
     const frame = makeFramedWindow()
     const bridge = useEmbedBridge({ win: frame.win })

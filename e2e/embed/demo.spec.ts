@@ -23,6 +23,7 @@
 
 import { test, expect, Frame, Page } from '@playwright/test';
 import { setAceEditorValue } from '../helpers/ace-editor';
+import { holdProbeHistory } from '../helpers/probe';
 import { codeFeedback } from '../helpers/selectors';
 import {
   APP_ORIGIN,
@@ -234,6 +235,50 @@ test.describe('Demo embed on a foreign host', () => {
     await expect(frame.locator('.embed-message')).toHaveCount(0);
   });
 
+  test('Probeable Code: a timed refill counts down and comes back by itself', async ({ page }) => {
+    await page.clock.install();
+    const frame = await openHost(page, 'demo', EMBEDS.probeableRefill);
+    await startEmbed(frame);
+    const rule = frame.locator('.probe-panel .probe-rule');
+    const line = frame.locator('#probe-args');
+    await expect(rule).toHaveText('1 question; it comes back after 10 s');
+
+    await probeWith(frame, '1, 4', '5');
+    await expect(rule).toHaveText(/\(next in 0:(10|0\d)\)$/);
+    await expect(line).toHaveAttribute('contenteditable', 'false');
+
+    await page.clock.fastForward(10_000);
+    await expect(rule).toHaveText('1 question; it comes back after 10 s');
+    await expect(line).not.toHaveAttribute('contenteditable', 'false');
+  });
+
+  test('Probeable Code: a late default question stays out of a box in use (#330)', async ({
+    page,
+  }) => {
+    const release = await holdProbeHistory(page);
+    const frame = await openHost(page, 'demo', EMBEDS.probeableRefill);
+    await startEmbed(frame);
+    const line = frame.locator('#probe-args');
+    await line.click();
+
+    await release();
+    await page.keyboard.type('1, 4');
+    await expect(line).toHaveJSProperty('textContent', '1, 4');
+  });
+
+  test('Probeable Code: the ask-first reminder asks once, then submits', async ({ page }) => {
+    const frame = await openHost(page, 'demo', EMBEDS.probeableReminder);
+    await startEmbed(frame);
+
+    await submitCode(frame, 'def add(a, b):\n    return a + b');
+    const dialog = frame.getByRole('alertdialog');
+    await expect(dialog).toContainText('You have not asked the client anything');
+    await dialog.getByRole('button', { name: 'Submit anyway' }).click();
+
+    await expect(dialog).toHaveCount(0);
+    expect(await expectScoreInRange(page)).toBe(1);
+  });
+
   test('Probeable Code (Java): probe the oracle, then submit code', async ({ page }) => {
     const frame = await openHost(page, 'demo', EMBEDS.javaProbeable);
     await startEmbed(frame);
@@ -249,7 +294,8 @@ test.describe('Demo embed on a foreign host', () => {
     );
 
     expect(await expectScoreInRange(page)).toBe(1);
-    await expect(frame.locator(codeFeedback.pipPass)).toHaveCount(3);
+    await expect(frame.locator(codeFeedback.pipPass)).toHaveCount(2);
+    await expect(frame.locator(codeFeedback.hiddenLine)).toHaveText('1 of 1 hidden test passed');
     await expect(frame.locator(codeFeedback.pipFail)).toHaveCount(0);
   });
 

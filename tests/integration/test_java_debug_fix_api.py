@@ -90,7 +90,7 @@ class TestCreateJavaDebugFix:
         assert response.status_code == 201, response.data
         assert response.data["programming_language"] == "java"
         assert response.data["function_name"] == "add"
-        assert response.data["buggy_code"] == BUGGY.strip()
+        assert response.data["buggy_code"] == BUGGY
 
     def test_instructor_create_rejects_bad_test_values(
         self, instructor_client, java_enabled

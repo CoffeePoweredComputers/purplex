@@ -92,7 +92,7 @@ class InstructorAnalyticsService:
         course_problem_sets = (
             CourseProblemSet.objects.filter(course=course)
             .select_related("problem_set")
-            .order_by("order")
+            .order_by("order", "added_at", "id")
         )
 
         problem_set_stats = []

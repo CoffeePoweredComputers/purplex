@@ -26,6 +26,7 @@ from purplex.embed import pl_protocol
 from purplex.embed.models import EmbedMode
 from purplex.embed.repositories import NonceAlreadyUsed, PrairieLearnRepository
 from purplex.problems_app.handlers import get_handler, is_registered
+from purplex.problems_app.handlers.result_visibility import submission_outcome_shown
 from purplex.problems_app.repositories import ProblemRepository
 from purplex.users_app.models import ConsentMethod, ConsentType
 from purplex.users_app.services.consent_service import ConsentService
@@ -226,6 +227,42 @@ def record_consent(user, scope, data: Any, client_ip: str) -> dict[str, Any]:
     return consent_status(user, scope)
 
 
+# ─── The student's last submission ─────────────────────────────────────────
+
+
+def last_submission(user, scope, *, may_run: bool = True) -> dict[str, Any] | None:
+    """The student's newest graded submission to this question, with its result.
+
+    PrairieLearn reloads its page to record a score, so the embed starts over
+    right after grading; it shows this again. The payload is the one the
+    student got when the submission was graded, built by the same code, so it
+    holds nothing they were not shown then (locked rows and a withheld
+    reference solution stay so). It carries no score token. Only a Refute
+    outcome that is no longer cached runs the problem's code, and not when
+    ``may_run`` is false: the answer then comes without its outcome.
+
+    Raises:
+        PLForbidden: Not a PrairieLearn visitor, or the launch is gone.
+    """
+    if scope.mode != EmbedMode.PL or scope.launch_id is None or not enabled():
+        raise PLForbidden("Only for PrairieLearn embeds")
+    launch = PrairieLearnRepository.get_launch(scope.launch_id, user.id)
+    if launch is None:
+        raise PLForbidden("This launch is no longer valid")
+    submission = PrairieLearnRepository.get_latest_completed_submission(launch)
+    if submission is None or not is_registered(submission.submission_type):
+        return None
+    from purplex.problems_app.tasks.pipeline import build_completion_result
+
+    handler = get_handler(submission.submission_type)
+    return build_completion_result(
+        submission=submission,
+        handler=handler,
+        user_input=submission.raw_input,
+        legacy_fields=handler.rebuild_result_fields(submission, may_run=may_run),
+    )
+
+
 # ─── Score tokens ──────────────────────────────────────────────────────────
 
 
@@ -268,7 +305,10 @@ def issue_score_token(user, scope, submission_id: Any) -> dict[str, Any]:
     )
     if submission is None or submission.submitted_at < launch.created_at:
         raise PLNotFound("Submission not found")
-    score = max(0, min(100, int(submission.score)))
+    # The token passes through the student's browser and PrairieLearn shows its
+    # score, so it is the score the student is shown here.
+    shown = submission_outcome_shown(submission)["score"]
+    score = max(0, min(100, int(shown)))
     token = pl_protocol.sign_score(
         launch.key.secret,
         launch.claims(),

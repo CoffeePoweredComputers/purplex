@@ -244,6 +244,7 @@
               :problem-set-slug="$route.params.slug"
               :current-attempts="getCurrentProblemAttempts()"
               :programming-language="currentProgrammingLanguage"
+              :active-hint-types="Object.keys(hintsByType)"
               @hint-used="onHintUsed"
               @hint-toggled="onHintToggled"
               @show-original="onShowOriginal"
@@ -351,6 +352,7 @@
           :user-prompt="feedback.userPrompt"
           :segmentation="feedback.segmentationData"
           :mcq-result="feedback.mcqResult"
+          :refute-result="feedback.refuteResult"
           :programming-language="currentProgrammingLanguage"
           :reference-code="feedback.segmentationData?.reference_code || ''"
           :segmentation-enabled="getCurrentProblem()?.feedback_config?.show_segmentation === true"
@@ -400,6 +402,8 @@ import {
     supportsSuggestedTrace
 } from '../../composables/useProgrammingLanguages'
 import { submitErrorNotice } from './submitError'
+import { refuteResultOf } from '@/embed/embedResults'
+import { hiddenTestsText, isPassingRow } from '@/components/activities/feedback/feedbackTests'
 import { sseService } from '@/services/sseService'
 import { submissionService } from '@/services/submissionService'
 import { ref } from 'vue'
@@ -455,6 +459,7 @@ export default {
             modifiedCode,
             subgoalMarkers,
             hasActiveHints,
+            hintsByType,
             activeOverlays,
             applyHint,
             removeHint,
@@ -493,6 +498,7 @@ export default {
             modifiedCode,
             subgoalMarkers,
             hasActiveHints,
+            hintsByType,
             activeOverlays,
             applyHint,
             removeHint,
@@ -808,7 +814,8 @@ export default {
                         comprehensionResults: submissionData.feedback || '',
                         userPrompt: submissionData.user_prompt || '',
                         segmentationData: segData,
-                        mcqResult: submissionData.mcq_result || null
+                        mcqResult: submissionData.mcq_result || null,
+                        refuteResult: refuteResultOf(submissionData.refute_result)
                     });
 
                     // Update problem status with segmentation_passed if available
@@ -951,7 +958,9 @@ export default {
                     promptCorrectness: submissionData.passing_variations || 0,
                     comprehensionResults: submissionData.feedback || '',
                     userPrompt: submissionData.user_prompt || '',
-                    segmentationData: submissionData.segmentation || null
+                    segmentationData: submissionData.segmentation || null,
+                    mcqResult: submissionData.mcq_result || null,
+                    refuteResult: refuteResultOf(submissionData.refute_result)
                 });
 
                 // Update problem status with segmentation_passed if available
@@ -1109,6 +1118,7 @@ export default {
                         testsPassed: variation.tests_passed,
                         totalTests: variation.total_tests,
                         lockedCount: variation.locked_count ?? 0,
+                        hidden_tests: variation.hidden_tests ?? null,
                         results: testResultsArray.map(tr => ({
                             pass: tr.passed,
                             isSuccessful: tr.passed,
@@ -1121,13 +1131,14 @@ export default {
                     };
                     testResultsPerVariation.push(varTestResults);
                 });
-            } else if (data.test_results && data.test_results.length > 0) {
+            } else if (data.test_results?.length > 0 || data.hidden_tests) {
                 // For non-variation submissions, use top-level test_results
                 const varTestResults = {
                     success: attempt.passed_all_tests,
                     testsPassed: attempt.tests_passed,
                     totalTests: attempt.total_tests,
                     lockedCount: attempt.locked_count ?? 0,
+                    hidden_tests: data.hidden_tests ?? null,
                     results: data.test_results.map(tr => ({
                         pass: tr.passed,
                         isSuccessful: tr.passed,
@@ -1229,7 +1240,7 @@ export default {
             }
         },
 
-        async submit() {
+        async submit(probeReminder) {
             const currentProblemSlug = this.getCurrentProblem().slug;
             if (this.submissionTracking.isSubmitting(currentProblemSlug)) {return;}
 
@@ -1278,7 +1289,8 @@ export default {
                     problem_set_slug: this.$route.params.slug,
                     raw_input: rawInput,
                     activated_hints: activatedHints,
-                    course_id: this.courseId || undefined
+                    course_id: this.courseId || undefined,
+                    probe_reminder: probeReminder
                 };
 
                 this.logger.info('Submitting activity solution', { problemSlug: currentProblemSlug });
@@ -1340,7 +1352,7 @@ export default {
                             const resultData = unifiedResult.result;
                             const mcqResult = resultData || {
                                 selected_option: unifiedResult.selected_option || { id: '', text: '' },
-                                correct_option: unifiedResult.correct_option || { id: '', text: '' },
+                                correct_option: unifiedResult.correct_option,
                                 selected_options: unifiedResult.selected_options,
                                 correct_options: unifiedResult.correct_options,
                                 is_correct: unifiedResult.is_correct ?? false
@@ -1477,13 +1489,21 @@ export default {
                             const allPassed = totalTestsRun > 0 && totalTestsPassed === totalTestsRun;
                             const ladder = testResults[0] || {};
                             const lockedCount = ladder.lockedCount ?? 0;
-                            const failedTestNumber = ladder.visibleCount ?? (ladder.test_results || ladder.results || []).length;
-                            const message = allPassed
-                                ? this.$t('problems.problemSet.notify.testsPassed', { problem: problemIdentifier, passed: totalTestsPassed, total: totalTestsRun })
-                                : this.$t(
+                            const visibleTests = ladder.test_results || ladder.results || [];
+                            const failedTestNumber = ladder.visibleCount ?? visibleTests.length;
+                            // Every visible test passed: only hidden ones, which have no number, failed.
+                            const onlyHiddenFailed = ladder.hidden_tests && visibleTests.every(isPassingRow);
+                            let message;
+                            if (allPassed) {
+                                message = this.$t('problems.problemSet.notify.testsPassed', { problem: problemIdentifier, passed: totalTestsPassed, total: totalTestsRun });
+                            } else if (onlyHiddenFailed) {
+                                message = `${problemIdentifier}: ${hiddenTestsText(ladder.hidden_tests, this.$t)}`;
+                            } else {
+                                message = this.$t(
                                     lockedCount > 0 ? 'problems.problemSet.notify.ladderFailed' : 'problems.problemSet.notify.ladderFailedLast',
                                     { problem: problemIdentifier, n: failedTestNumber, locked: lockedCount }
                                 );
+                            }
                             // A too-detailed explanation (probeable_spec) keeps the problem open: warn
                             if (allPassed && finalStatus === 'completed') {
                                 this.notify.success(message);
@@ -1693,20 +1713,33 @@ export default {
 
         handleSyncSubmissionResult(response, problemSlug, rawInput) {
             /**
-             * Handle synchronous submission result (e.g., MCQ).
-             * MCQ submissions return immediately with complete results.
+             * Handle synchronous submission result (MCQ and Refute).
+             * These submissions return immediately with complete results.
              */
             const problemType = response.problem_type || 'mcq';
             const problemIndex = this.problems.findIndex(p => p.slug === problemSlug);
             const problemIdentifier = problemIndex >= 0 ? this.$t('problems.problemSet.notify.problemIdentifier', { number: problemIndex + 1 }) : this.$t('problems.problemSet.notify.submission');
 
+            const isRefute = problemType === 'refute';
+            const refuteResult = isRefute ? refuteResultOf(response) : null;
+            if (isRefute && !refuteResult) {
+                // The checker could not run: nothing was graded
+                this.notify.error(this.$t('problems.problemSet.notify.failedToGetResults'));
+                this.clearOptimistic(problemSlug);
+                this.submissionTracking.removeSubmission(problemSlug);
+                this.loading = this.submissionTracking.isSubmitting(this.getCurrentProblem().slug);
+                this.currentAttemptHints = new Set();
+                return;
+            }
+
             // Build MCQ result from response
-            const mcqResult = {
-                is_correct: response.is_correct ?? false,
+            const isCorrect = response.is_correct ?? false;
+            const mcqResult = isRefute ? null : {
+                is_correct: isCorrect,
                 score: response.score ?? 0,
                 submission_id: response.submission_id,
                 selected_option: response.selected_option || { id: '', text: '' },
-                correct_option: response.correct_option || { id: '', text: '', explanation: '' },
+                correct_option: response.correct_option,
                 selected_options: response.selected_options,
                 correct_options: response.correct_options,
                 completion_status: response.completion_status
@@ -1716,6 +1749,7 @@ export default {
             if (problemSlug === this.getCurrentProblem().slug) {
                 this.setFeedback({
                     mcqResult: mcqResult,
+                    refuteResult: refuteResult,
                     promptCorrectness: response.score ?? 0,
                     userPrompt: response.user_input ?? rawInput,
                     // Clear EiPL-specific fields
@@ -1728,7 +1762,7 @@ export default {
             }
 
             // Update problem status
-            const finalStatus = mcqResult.is_correct ? 'completed' : 'in_progress';
+            const finalStatus = isCorrect ? 'completed' : 'in_progress';
             this.problemStatuses = {
                 ...this.problemStatuses,
                 [problemSlug]: {
@@ -1747,12 +1781,13 @@ export default {
             this.submissionCache.set(cacheKey, {
                 has_submission: true,
                 mcq_result: mcqResult,
+                refute_result: refuteResult,
                 user_prompt: response.user_input
             });
 
             // Show notification
-            const message = mcqResult.is_correct ? this.$t('problems.problemSet.notify.mcqCorrect', { problem: problemIdentifier }) : this.$t('problems.problemSet.notify.mcqIncorrect', { problem: problemIdentifier });
-            if (mcqResult.is_correct) {
+            const message = isCorrect ? this.$t('problems.problemSet.notify.mcqCorrect', { problem: problemIdentifier }) : this.$t('problems.problemSet.notify.mcqIncorrect', { problem: problemIdentifier });
+            if (isCorrect) {
                 this.notify.success(message);
             } else {
                 this.notify.warning(message);
@@ -1776,7 +1811,7 @@ export default {
             this.logger.info('Sync submission processed', {
                 problemSlug,
                 problemType,
-                isCorrect: mcqResult.is_correct,
+                isCorrect,
                 score: response.score
             });
         },
@@ -1906,6 +1941,9 @@ export default {
 
             if (!status || status.status === 'not_started') {
                 return this.$t('problems.problemSet.tooltip.notAttempted', { name: problemName });
+            } else if (status.status === 'in_progress' && problem.problem_type === 'mcq' && problem.feedback_config?.show_correct_answer === false) {
+                // Right or wrong only: the score sent is not the real one
+                return this.$t('problems.problemSet.tooltip.inProgressNoScore', { name: problemName });
             } else if (status.status === 'in_progress') {
                 return this.$t('problems.problemSet.tooltip.inProgress', { name: problemName, score: status.score });
             } else if (status.status === 'completed') {
@@ -2037,6 +2075,10 @@ export default {
                         this.logger.info('Applied hint', { hintType });
                     } else {
                         this.logger.error('Failed to apply hint', { hintType });
+                        this.notify.error(
+                            this.$t('problems.hintButton.applyFailed'),
+                            this.$t('problems.hintButton.applyFailedDetail')
+                        );
                     }
                 } else {
                     // Remove the hint using the composable
@@ -2201,7 +2243,7 @@ export default {
     background: var(--color-bg-panel);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-md);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
 }
 
 .problem-set-container {
@@ -2319,7 +2361,7 @@ export default {
 }
 
 .progress-stat.remaining {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
 }
 
 .problem-progress {
@@ -2553,7 +2595,7 @@ export default {
 }
 
 .problem-image-placeholder {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     font-style: italic;
     text-align: center;
     padding: var(--spacing-xl);
@@ -2715,7 +2757,7 @@ export default {
 
 .zoom-level {
     font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     min-width: 45px;
     text-align: center;
     font-weight: 600;

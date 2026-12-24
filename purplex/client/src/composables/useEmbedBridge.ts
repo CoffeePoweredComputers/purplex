@@ -8,7 +8,8 @@
  * and the LTI `lti.frameResize` message that SPLICE reuses (we send `height`
  * only; the host keeps control of the width). The embed has a fixed height:
  * it sends `lti.frameResize` once, at load, and lays itself out inside
- * whatever height the frame then has.
+ * whatever height the frame then has. (A PrairieLearn embed may ask again for
+ * more: `growFrame`.)
  *
  * Checked message by message against that specification (2026-12-19):
  * - `SPLICE.getState` {subject, message_id}: sent once, as soon as the page
@@ -103,6 +104,8 @@ export interface EmbedBridge {
   sendEvent: (name: EmbedLifecycleEvent, data?: EmbedBridgeState) => void
   /** Ask the host for this frame height (lti.frameResize). Sent at most once. */
   requestFrameHeight: (height: number) => void
+  /** Ask for a taller frame than any asked for before (PrairieLearn embeds). */
+  growFrame: (height: number) => void
   dispose: () => void
 }
 
@@ -141,6 +144,7 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
   const acceptLaunch = options.acceptLaunch === true
   let targetOrigin = '*'
   let heightRequested = false
+  let tallestRequested = 0
   let pendingGetStateId: string | null = null
   let disposed = false
 
@@ -220,6 +224,16 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
       return
     }
     heightRequested = true
+    tallestRequested = px
+    post({ subject: LTI_FRAME_RESIZE, message_id: newMessageId(win), height: px })
+  }
+
+  function growFrame(height: number): void {
+    const px = Math.ceil(height)
+    if (!Number.isFinite(px) || px <= tallestRequested) {
+      return
+    }
+    tallestRequested = px
     post({ subject: LTI_FRAME_RESIZE, message_id: newMessageId(win), height: px })
   }
 
@@ -251,6 +265,7 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
     reportScore,
     sendEvent,
     requestFrameHeight,
+    growFrame,
     dispose,
   }
 }

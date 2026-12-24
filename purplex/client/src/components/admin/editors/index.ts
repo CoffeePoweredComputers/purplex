@@ -39,12 +39,12 @@ const PROBLEM_EDITORS: ProblemEditorRegistry = {
   probeable_code: {
     editor: () => import('./ProbeableCodeProblemEditor.vue'),
     label: 'Probeable Problem (Code)',
-    description: 'Student discovers behavior via oracle, writes code',
+    description: 'Student asks the client questions, then writes the code',
   },
   probeable_spec: {
     editor: () => import('./ProbeableSpecProblemEditor.vue'),
     label: 'Probeable Problem (Explanation)',
-    description: 'Student probes oracle, writes NL explanation',
+    description: 'Student asks the client questions, then writes the specification',
   },
   refute: {
     editor: () => import('./RefuteProblemEditor.vue'),

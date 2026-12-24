@@ -74,7 +74,9 @@ describe.each(['java', 'c'])('parseInputValue: %s', (language) => {
     ['"1.5"', 'float', 'float'],
     ['True', 'bool', 'bool'],
     ['1', 'bool', 'bool'],
-    ["'hi'", 'str', 'literal'],
+    ["'hi'", 'str', 'singleQuotes'],
+    ["'open", 'str', 'singleQuotes'],
+    ["'hi'", '', 'singleQuotes'],
     ['"open', 'str', 'literal'],
     ['null', 'str', 'literal'],
     ['5', 'list[int]', 'list'],
@@ -140,7 +142,7 @@ describe('useProbeState by language', () => {
     state.setArgsLine(`5, 'x', True`)
     expect(state.inputErrors.value).toEqual({
       xs: 'Must be an array, e.g. {1, 2, 3}',
-      label: 'Not a valid Java value',
+      label: 'Use double quotes for a Java string, e.g. "abc"',
       on: 'Must be true or false',
     })
     state.setArgsLine('{1.5}, x, true')
@@ -315,6 +317,37 @@ describe('RefuteInput', () => {
     await wrapper.find('.submit-button').trigger('click')
     expect(wrapper.emitted('update:modelValue')?.slice(-1)).toEqual([['{"xs":[1,2],"ok":false}']])
     expect(wrapper.emitted('submit')).toHaveLength(1)
+  })
+
+  it.each([
+    [undefined, '[1, 2]', 'False'],
+    ['java', '{1, 2}', 'false'],
+    ['c', '{1, 2}', 'false'],
+  ])('starts with a stored counterexample as %s literals', (language, xs, ok) => {
+    const wrapper = mount(RefuteInput, {
+      props: { problem: refute(language, PARAMS), modelValue: '{"xs":[1,2],"ok":false}' },
+    })
+    const value = (id: string) => (wrapper.find(id).element as HTMLInputElement).value
+    expect([value('#param-xs'), value('#param-ok')]).toEqual([xs, ok])
+  })
+
+  it('takes a stored counterexample that arrives later, unless something is typed', async () => {
+    const value = (w: ReturnType<typeof mount>, id: string) => (w.find(id).element as HTMLInputElement).value
+    const stored = '{"xs":[1,2],"ok":false}'
+    const empty = mount(RefuteInput, { props: { problem: refute('java', PARAMS), modelValue: '' } })
+    await empty.setProps({ modelValue: stored })
+    expect([value(empty, '#param-xs'), value(empty, '#param-ok')]).toEqual(['{1, 2}', 'false'])
+
+    const started = mount(RefuteInput, { props: { problem: refute('java', PARAMS), modelValue: '' } })
+    await started.find('#param-xs').setValue('{9}')
+    await started.setProps({ modelValue: stored })
+    expect([value(started, '#param-xs'), value(started, '#param-ok')]).toEqual(['{9}', ''])
+  })
+
+  it.each(['', 'not json', '3', '{"xs":[1,2]}'])('leaves the inputs alone for %j', (modelValue) => {
+    const wrapper = mount(RefuteInput, { props: { problem: refute('java', PARAMS), modelValue } })
+    const values = wrapper.findAll('.param-input').map(i => (i.element as HTMLInputElement).value)
+    expect(values).toEqual(['', ''])
   })
 
   it('shows no result beside arguments it does not belong to', async () => {

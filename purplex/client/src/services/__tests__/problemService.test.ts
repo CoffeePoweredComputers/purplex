@@ -294,7 +294,7 @@ describe('ProblemService', () => {
 
         const result = await problemService.loadCategories()
 
-        expect(axios.get).toHaveBeenCalledWith('/api/admin/categories/')
+        expect(axios.get).toHaveBeenCalledWith('/api/categories/')
         expect(result).toEqual(categories)
       })
 

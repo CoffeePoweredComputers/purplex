@@ -31,6 +31,8 @@ export interface RefuteResult {
   result_value: unknown
   execution_success: boolean
   execution_error?: string
+  execution_error_code?: string
+  execution_error_params?: Record<string, unknown>
   claim_text?: string
   function_signature?: string
   score?: number
@@ -122,7 +124,7 @@ const mcqFeedback: FeedbackAdapter = (_problem, result, rawInput) => {
       score: result.score ?? 0,
       submission_id: result.submission_id,
       selected_option: (fields.selected_option as McqResult['selected_option']) ?? { id: '', text: '' },
-      correct_option: (fields.correct_option as McqResult['correct_option']) ?? { id: '', text: '' },
+      correct_option: fields.correct_option as McqResult['correct_option'],
       selected_options: fields.selected_options as McqResult['selected_options'],
       correct_options: fields.correct_options as McqResult['correct_options'],
       completion_status: result.completion_status,
@@ -131,27 +133,32 @@ const mcqFeedback: FeedbackAdapter = (_problem, result, rawInput) => {
 }
 
 /**
- * Refute's submit response carries the attempt's outcome at the top level.
- * Without `claim_disproven` the checker itself failed (nothing was graded).
+ * What RefuteFeedback shows of a submit response, which carries the attempt's
+ * outcome at the top level, or of last-submission's `refute_result`. Null
+ * without `claim_disproven`: the checker itself failed (nothing was graded).
  */
-const refuteFeedback: FeedbackAdapter = (_problem, result, rawInput) => {
-  const fields = result as unknown as Fields
+export function refuteResultOf(response: object | null | undefined): RefuteResult | null {
+  const fields = (response ?? {}) as Fields
   if (typeof fields.claim_disproven !== 'boolean') {
     return null
   }
   return {
-    ...noCodeFeedback(result, rawInput),
-    refuteResult: {
-      claim_disproven: fields.claim_disproven,
-      input_args: (fields.input_args as Record<string, unknown>) ?? {},
-      result_value: fields.result_value,
-      execution_success: Boolean(fields.execution_success),
-      execution_error: (fields.execution_error as string | null) ?? undefined,
-      claim_text: fields.claim_text as string | undefined,
-      function_signature: fields.function_signature as string | undefined,
-      score: result.score,
-    },
+    claim_disproven: fields.claim_disproven,
+    input_args: (fields.input_args as Record<string, unknown>) ?? {},
+    result_value: fields.result_value,
+    execution_success: Boolean(fields.execution_success),
+    execution_error: (fields.execution_error as string | null) ?? undefined,
+    execution_error_code: fields.execution_error_code as string | undefined,
+    execution_error_params: fields.execution_error_params as Record<string, unknown> | undefined,
+    claim_text: fields.claim_text as string | undefined,
+    function_signature: fields.function_signature as string | undefined,
+    score: fields.score as number | undefined,
   }
+}
+
+const refuteFeedback: FeedbackAdapter = (_problem, result, rawInput) => {
+  const refuteResult = refuteResultOf(result)
+  return refuteResult && { ...noCodeFeedback(result, rawInput), refuteResult }
 }
 
 const FEEDBACK_ADAPTERS: Record<string, FeedbackAdapter> = {

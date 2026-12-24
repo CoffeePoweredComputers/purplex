@@ -123,6 +123,42 @@ test.describe('Course-Problem Set Management', () => {
     expect(await downButtons.count()).toBeGreaterThanOrEqual(1);
   });
 
+  test('reordering is confirmed and survives a reload', async ({ page }) => {
+    await goToCourseProblemSets(page);
+    const cells = page.locator('.problem-sets-table tbody tr td:nth-child(2)');
+    const before = await cells.allTextContents();
+    expect(before.length).toBeGreaterThanOrEqual(2);
+
+    const swapFirstTwo = async () => {
+      const saved = page.waitForResponse(
+        r => r.url().endsWith('/problem-sets/reorder/') && r.request().method() === 'PUT',
+      );
+      await page.getByTitle('Move down').first().click();
+      expect((await saved).status()).toBe(200);
+    };
+    const swapped = [before[1], before[0], ...before.slice(2)];
+
+    await swapFirstTwo();
+    await expect(page.getByText('Order saved')).toBeVisible();
+    await expect(cells).toHaveText(swapped);
+    await page.reload();
+    await expect(cells).toHaveText(swapped);
+
+    // Restore the seeded order
+    await swapFirstTwo();
+    await page.reload();
+    await expect(cells).toHaveText(before);
+  });
+
+  test("lists each set's problems with links", async ({ page }) => {
+    await goToCourseProblemSets(page);
+    const link = page.locator('.set-problems a[href^="/instructor/problems/"]').first();
+    const title = (await link.textContent())!.trim();
+    await link.click();
+    await expect(page).toHaveURL(/\/instructor\/problems\/.+\/edit$/);
+    await expect(page.locator('#title')).toHaveValue(title);
+  });
+
   test('set due date and verify persistence', async ({ page }) => {
     await goToCourseProblemSets(page);
 

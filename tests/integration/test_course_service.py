@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from purplex.problems_app.models import Course, CourseEnrollment, CourseProblemSet
 from purplex.problems_app.services.course_service import CourseService
+from tests.factories import CourseProblemSetFactory
 
 pytestmark = pytest.mark.integration
 
@@ -438,18 +439,17 @@ class TestCourseServiceReorderProblemSets:
         ps2 = ProblemSetFactory(title="PS 2", slug="reorder-ps-2")
         ps3 = ProblemSetFactory(title="PS 3", slug="reorder-ps-3")
 
-        CourseService.add_problem_set_to_course(course, ps1.slug, order=0)
-        CourseService.add_problem_set_to_course(course, ps2.slug, order=1)
-        CourseService.add_problem_set_to_course(course, ps3.slug, order=2)
+        first, second, third = (
+            CourseService.add_problem_set_to_course(course, ps.slug, order=order)[
+                "course_problem_set"
+            ].id
+            for order, ps in enumerate([ps1, ps2, ps3])
+        )
 
         # Reorder: swap ps1 and ps3
-        ordering_data = [
-            {"problem_set_id": ps1.id, "order": 2},
-            {"problem_set_id": ps2.id, "order": 1},
-            {"problem_set_id": ps3.id, "order": 0},
-        ]
-
-        result = CourseService.reorder_course_problem_sets(course, ordering_data)
+        result = CourseService.reorder_course_problem_sets(
+            course, [third, second, first]
+        )
         assert result is True
 
         # Verify new order
@@ -462,6 +462,7 @@ class TestCourseServiceReorderProblemSets:
         """Reordering should not affect other fields."""
         due = timezone.now() + timedelta(days=7)
         CourseService.add_problem_set_to_course(course, problem_set.slug, order=0)
+        other = CourseProblemSetFactory(course=course, order=1)
         CourseService.update_course_problem_set(
             course,
             problem_set.slug,
@@ -471,12 +472,12 @@ class TestCourseServiceReorderProblemSets:
         )
 
         # Reorder
-        ordering_data = [{"problem_set_id": problem_set.id, "order": 5}]
-        CourseService.reorder_course_problem_sets(course, ordering_data)
+        cps = CourseProblemSet.objects.get(course=course, problem_set=problem_set)
+        assert CourseService.reorder_course_problem_sets(course, [other.id, cps.id])
 
         # Verify other fields unchanged
         cps = CourseProblemSet.objects.get(course=course, problem_set=problem_set)
-        assert cps.order == 5
+        assert cps.order == 1
         assert cps.is_required is False
         assert cps.deadline_type == "soft"
 

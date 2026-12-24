@@ -14,8 +14,8 @@
  *
  * The example questions: purplex-debug-fix (auto-grade, the default),
  * purplex-debug-fix-manual (auto-grade="false"), purplex-debug-fix-full
- * (auto-grade-on="full"), all on the embed example-debug-fix, and
- * purplex-eipl.
+ * (auto-grade-on="full"), purplex-debug-fix-one-variant (singleVariant), all
+ * on the embed example-debug-fix, and purplex-eipl.
  *
  * Each test signs in to PrairieLearn as a new student (development-mode
  * login), so it gets its own assessment instance, variants and Purplex
@@ -25,16 +25,21 @@
  */
 
 import { createHmac } from 'node:crypto';
-import { test, expect, Browser, Frame, Page } from '@playwright/test';
+import { test, expect, Browser, Frame, Page, Route } from '@playwright/test';
 import { setAceEditorValue } from '../helpers/ace-editor';
 
 const PL = 'http://localhost:3000';
 // The Purplex address the browser uses (as in prairielearn.sh).
 const PURPLEX = process.env.PURPLEX_ORIGIN ?? 'http://localhost:5173';
 const GRADING_TIMEOUT = 60_000;
+// How long the Purplex frame waits for a launch before it says so
+// (launchTimeout in purplex/client/src/embed/EmbedApp.vue).
+const LAUNCH_WAIT = 20_000;
 
 const AUTO = 'Fix the function (Purplex Debug-fix)';
 const MANUAL = 'Fix the function, Save & Grade by hand (Purplex Debug-fix)';
+// singleVariant: the question stays open after a graded submission.
+const ONE_VARIANT = 'Fix the function, keep submitting (Purplex Debug-fix)';
 const FULL_ONLY = 'Fix the function, full score only (Purplex Debug-fix)';
 
 // Passes one of the problem's two tests (n=1), so Purplex scores it 50%.
@@ -289,6 +294,104 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     await context.close();
   });
 
+  test('after an auto-grade the page shows the answer, its result and that it is saved', async ({
+    browser,
+  }) => {
+    // Two gradings and three page loads.
+    test.slow();
+    const { context, page } = await openQuestion(browser, ONE_VARIANT);
+    await launched(page);
+    await submitInFrame(page, HALF_SUM_TO_N);
+
+    // Said while it is happening; the page is then replaced.
+    const saving = page.locator('.pl-purplex-saving');
+    await expect(saving).toHaveText('Saving your score to PrairieLearn…', {
+      timeout: GRADING_TIMEOUT,
+    });
+    await expect(submissions(page)).toHaveCount(1, { timeout: GRADING_TIMEOUT });
+    await expect(submissionScore(page)).toHaveText('50%');
+    await expect(saving).toHaveCount(0);
+    await expect(page.locator('.pl-purplex-notice')).toHaveText('Saved to PrairieLearn: 50%.');
+    await expect(page.locator('.pl-purplex-notice')).toBeInViewport();
+    await expect(page.locator('iframe.pl-purplex-frame')).toHaveClass(/pl-purplex-highlight/, {
+      timeout: 20_000,
+    });
+
+    // The new frame holds the submitted answer and its result.
+    const frame = await purplexFrame(page);
+    await expect(frame.locator('#embed-pane-results')).toContainText('Failing Tests (1)');
+    const problemTab = frame.locator('#embed-tab-problem');
+    if (await problemTab.isVisible()) {
+      await problemTab.click();
+    }
+    await expect(frame.locator('#codeEditor .ace_content')).toContainText('return 1');
+    // The whole left pane fits: its submit button is not below the fold.
+    await expect
+      .poll(() =>
+        frame.locator('#embed-pane-problem').evaluate((p) => p.scrollHeight - p.clientHeight),
+      )
+      .toBeLessThanOrEqual(1);
+
+    // A plain visit neither claims a save nor scrolls.
+    await page.goto(page.url());
+    await expect((await purplexFrame(page)).locator('.embed-problem')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator('.pl-purplex-notice')).toHaveCount(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    // A full score: PrairieLearn's empty "Correct answer" panel stays away.
+    await submitInFrame(page, FIXED_SUM_TO_N);
+    await expect(submissions(page)).toHaveCount(2, { timeout: GRADING_TIMEOUT });
+    await expect(submissionScore(page)).toHaveText('100%');
+    await expect(page.locator('.answer-body')).toBeHidden();
+    await context.close();
+  });
+
+  test('a page left before the score was saved says that the result is not recorded', async ({
+    browser,
+  }) => {
+    test.slow();
+    const { context, page } = await openQuestion(browser, ONE_VARIANT);
+    // The student leaves while "Saving…" shows: the submit never goes out.
+    let posts = 0;
+    const block = async (route: Route) => {
+      if (route.request().method() === 'POST') {
+        posts += 1;
+        await route.abort();
+        return;
+      }
+      await route.continue();
+    };
+    await page.route('**/instance_question/**', block);
+    await launched(page);
+    await submitInFrame(page, HALF_SUM_TO_N);
+    await expect(page.locator('.pl-purplex-saving')).toBeVisible({ timeout: GRADING_TIMEOUT });
+    // PrairieLearn asks about leaving with unsaved changes: they leave.
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.reload();
+    expect(posts).toBe(0);
+    await page.unroute('**/instance_question/**', block);
+
+    await expect(page.locator('.pl-purplex-notice')).toHaveText(
+      'This result is not recorded in PrairieLearn. Submit again in the frame to record it.',
+      { timeout: 20_000 },
+    );
+    const frame = await purplexFrame(page);
+    await expect(frame.locator('#embed-pane-results')).toContainText('Failing Tests (1)');
+    await expect(submissions(page)).toHaveCount(0);
+
+    // Submitting again records it.
+    const problemTab = frame.locator('#embed-tab-problem');
+    if (await problemTab.isVisible()) {
+      await problemTab.click();
+    }
+    await submitInFrame(page, FIXED_SUM_TO_N);
+    await expect(submissions(page)).toHaveCount(1, { timeout: GRADING_TIMEOUT });
+    await expect(page.locator('.pl-purplex-notice')).toHaveText('Saved to PrairieLearn: 100%.');
+    await context.close();
+  });
+
   test('auto-grade-on="full": a lower score shows the buttons, a full score auto-grades', async ({
     browser,
   }) => {
@@ -347,6 +450,11 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     await expect(gradeButton(page)).toBeEnabled();
     await expect(saveButton(page)).toBeEnabled();
     await expect(submissions(page)).toHaveCount(0);
+    await expect(page.locator('.pl-purplex-saving')).toHaveCount(0);
+    await expect(page.locator('.pl-purplex-notice')).toContainText(
+      'Your score was not saved to PrairieLearn.',
+    );
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     await context.close();
   });
 
@@ -451,7 +559,24 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     // has nothing to do.
     const staff = await browser.newContext();
     const staffPage = await staff.newPage();
+    // An embed session, and anything done with one, goes through /api/.
+    const purplexCalls: string[] = [];
+    staff.on('request', (request) => {
+      if (request.url().startsWith(`${PURPLEX}/api/`)) {
+        purplexCalls.push(`${request.method()} ${request.url()}`);
+      }
+    });
+    await staffPage.addInitScript(() => {
+      window.addEventListener('message', (event) => {
+        if (event.data?.subject === 'SPLICE.getState.response') {
+          document.documentElement.setAttribute('data-e2e-host-answered', '');
+        }
+      });
+    });
     await staffPage.goto(`${PL}/pl/dev_login`);
+    // The page's clock, so that the test can skip the frame's launch wait:
+    // waiting it out for real leaves too little of the test's 30 seconds.
+    await staffPage.clock.install();
     await staffPage.goto(questionUrl);
     const launch = claimsOf(
       (await staffPage.locator('.pl-purplex').getAttribute('data-launch')) ?? '',
@@ -459,12 +584,17 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     expect(launch.uid).toBe(uid);
     await expect(staffPage.locator('button[name="__action"][value="grade"]')).toHaveCount(0);
     const frame = await purplexFrame(staffPage);
+    // The element hands a launch over, if at all, in the same step in which it
+    // answers the frame's SPLICE.getState. Skip the wait only after that.
+    await expect(frame.locator('html[data-e2e-host-answered]')).toHaveCount(1);
+    await expect(staffPage.locator('.pl-purplex[data-launched]')).toHaveCount(0);
+    await staffPage.clock.fastForward(LAUNCH_WAIT);
     await expect(frame.getByRole('alert')).toHaveText(
       'Open this problem from its PrairieLearn page.',
-      { timeout: 30_000 },
     );
     await expect(staffPage.locator('.pl-purplex[data-launched]')).toHaveCount(0);
     await expect(staffPage.locator('.pl-purplex[data-auto-grade-active]')).toHaveCount(0);
+    expect(purplexCalls).toEqual([]);
     await staff.close();
   });
 

@@ -27,19 +27,19 @@ FAILURES = {
     "timeout": (
         LOOP,
         {"x": 1},
-        "The oracle took too long on these inputs. Try smaller values.",
+        "The client took too long on these inputs. Try smaller values.",
         "The function took too long on these inputs. Try smaller values.",
     ),
     "memory": (
         "def f(x):\n    return [0] * (10 ** x)",
         {"x": 9},
-        "The oracle ran out of memory on these inputs. Try smaller values.",
+        "The client ran out of memory on these inputs. Try smaller values.",
         "The function ran out of memory on these inputs. Try smaller values.",
     ),
     "input-too-large": (
         "def f(x):\n    return 1",
         {"x": "a" * 10_000},
-        "Probe inputs are too large.",
+        "These inputs are too large.",
         "These inputs are too large.",
     ),
     "type-error": (
@@ -103,6 +103,17 @@ FAILURES = {
 }
 
 
+# Every other failure is the reference solution's own exception.
+PROBE_CODES = {
+    "function-not-found": "client_broken",
+    "timeout": "client_timeout",
+    "memory": "client_memory",
+    "input-too-large": "input_too_large",
+    "not-serializable": "result_unusable",
+    "result-too-large": "result_unusable",
+}
+
+
 @pytest.fixture
 def without_free_slots(settings):
     settings.PROBE_SANDBOX = {**settings.PROBE_SANDBOX, "QUEUE_TIMEOUT_SECONDS": 0.05}
@@ -118,11 +129,15 @@ def without_free_slots(settings):
 class TestFailureMessages:
     @pytest.mark.parametrize("case", FAILURES)
     def test_probe(self, case):
-        code, args, message, _ = FAILURES[case]
+        code, args, message, raised = FAILURES[case]
+        error_code = PROBE_CODES.get(case, "client_error")
+        params = {"detail": raised} if error_code == "client_error" else {}
         assert ProbeService._execute_oracle(code, "f", args) == {
             "success": False,
             "result": None,
             "error": message,
+            "code": error_code,
+            "error_params": params,
         }
 
     @pytest.mark.parametrize("case", FAILURES)
@@ -138,7 +153,7 @@ class TestFailureMessages:
         code = "def f(x):\n    return x"
         assert (
             ProbeService._execute_oracle(code, "f", {"x": 1})["error"]
-            == "The oracle is busy right now. Try again in a moment."
+            == "The client is busy right now. Try again in a moment."
         )
         assert (
             _safe_execute(code, "f", {"x": 1})["error"]

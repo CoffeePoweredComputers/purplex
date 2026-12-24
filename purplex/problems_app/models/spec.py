@@ -11,6 +11,14 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from ..languages import LANGUAGES, default_function_name, language_for
+from ..probe_modes import (
+    EXPLORE,
+    PROBE_MODE_CHOICES,
+    REFILL_SECONDS_DEFAULT,
+    REFILL_SECONDS_MAX,
+    REFILL_SECONDS_MIN,
+    probe_settings_errors,
+)
 from .base import Problem
 
 
@@ -264,33 +272,18 @@ class DebugFixProblem(SpecProblem):
         return f"[DebugFix] {self.title}"
 
 
-class ProbeableCodeProblem(SpecProblem):
+class ProbeSettings(models.Model):
     """
-    Probeable Code problem type.
+    How many questions (probes) a student may ask, shared by both probeable types.
 
-    Student discovers hidden function behavior by querying an oracle (reference_solution),
-    then writes code that implements the same behavior.
+    Probe modes (rules in ``problems_app/probe_modes.py``):
+    - explore: unlimited
+    - timed: up to max_probes; one comes back every refill_seconds
+    - cooldown: up to max_probes; every cooldown_attempts submissions give
+      cooldown_refill more
 
-    Flow:
-    1. Student sees function signature
-    2. Student probes oracle with inputs, gets outputs (sync API)
-    3. Probe limit enforced based on probe_mode
-    4. Student writes code implementing the discovered behavior
-    5. Submit code (async): Tests against hidden test cases
-
-    Probe Modes:
-    - block: N probes total, then disabled permanently
-    - cooldown: N probes -> submit X times -> get M more probes
-    - explore: Unlimited probing
+    A submission is never refused, whatever the mode.
     """
-
-    SEGMENTATION_DEFAULT_ENABLED = False
-
-    PROBE_MODE_CHOICES = [
-        ("block", "Block after limit"),
-        ("cooldown", "Cooldown refill"),
-        ("explore", "Unlimited"),
-    ]
 
     # Retired and read by nothing: students always see the signature
     # (docs/architecture/PROBLEM_TYPES.md). The column stays to avoid a migration.
@@ -298,15 +291,24 @@ class ProbeableCodeProblem(SpecProblem):
         default=True, help_text="Show function parameters/types to student"
     )
 
-    # Probe limit configuration
     probe_mode = models.CharField(
         max_length=20,
         choices=PROBE_MODE_CHOICES,
-        default="explore",
+        default=EXPLORE,
         help_text="How probe limits are enforced",
     )
     max_probes = models.PositiveIntegerField(
-        default=10, help_text="Initial probe budget (ignored for 'explore' mode)"
+        default=10, help_text="Most probes available at once (ignored for 'explore')"
+    )
+    # db_default: workers of the previous release insert without these columns
+    # during a deploy.
+    refill_seconds = models.PositiveIntegerField(
+        default=REFILL_SECONDS_DEFAULT,
+        db_default=REFILL_SECONDS_DEFAULT,
+        help_text=(
+            "Seconds until one probe comes back, "
+            f"{REFILL_SECONDS_MIN} to {REFILL_SECONDS_MAX} (timed mode only)"
+        ),
     )
     cooldown_attempts = models.PositiveIntegerField(
         default=3,
@@ -316,6 +318,54 @@ class ProbeableCodeProblem(SpecProblem):
         default=5,
         help_text="Number of probes granted after cooldown (cooldown mode only)",
     )
+    probe_first_reminder = models.BooleanField(
+        default=False,
+        db_default=False,
+        help_text=(
+            "Ask for one confirmation when a student submits without a new probe "
+            "since their last submission. Never refuses the submission."
+        ),
+    )
+    # Null, not {}: workers of the previous release insert without the column.
+    default_probe = models.JSONField(
+        null=True,
+        blank=True,
+        default=None,
+        help_text=(
+            "The question the student's box starts with: parameter name to "
+            "value. Empty: the inputs of the first sample test case that is "
+            "not hidden."
+        ),
+    )
+
+    class Meta:
+        abstract = True
+
+    def clean(self):
+        """Validate the settings the probe mode uses."""
+        super().clean()
+        errors = probe_settings_errors(lambda field: getattr(self, field))
+        if errors:
+            raise ValidationError(errors)
+
+
+class ProbeableCodeProblem(ProbeSettings, SpecProblem):
+    """
+    Probeable Code problem type ("Ask the Client").
+
+    The statement is deliberately incomplete. The student asks the client
+    questions (each one runs reference_solution on inputs they choose), then
+    writes the code the client wants.
+
+    Flow:
+    1. Student sees the statement and the function signature
+    2. Student probes with inputs, gets outputs (sync API)
+    3. Probe limit enforced based on probe_mode
+    4. Student writes code that does what the client wants
+    5. Submit code (async): Tests against hidden test cases
+    """
+
+    SEGMENTATION_DEFAULT_ENABLED = False
 
     class Meta:
         app_label = "problems_app"
@@ -326,73 +376,29 @@ class ProbeableCodeProblem(SpecProblem):
     def polymorphic_type(self) -> str:
         return "probeable_code"
 
-    def clean(self):
-        """Validate Probeable Code specific fields."""
-        super().clean()
-        if self.probe_mode == "cooldown":
-            if self.cooldown_attempts < 1:
-                raise ValidationError(
-                    {"cooldown_attempts": "Must be at least 1 for cooldown mode"}
-                )
-            if self.cooldown_refill < 1:
-                raise ValidationError(
-                    {"cooldown_refill": "Must be at least 1 for cooldown mode"}
-                )
-
     def __str__(self):
         return f"[ProbeableCode] {self.title}"
 
 
-class ProbeableSpecProblem(SpecProblem):
+class ProbeableSpecProblem(ProbeSettings, SpecProblem):
     """
-    Probeable Spec problem type.
+    Probeable Spec problem type ("Ask the Client").
 
-    Like EiPL but student first discovers behavior via oracle probes,
-    THEN writes natural language explanation that gets converted to code by LLM.
+    Like Probeable Code, but the student writes the specification in natural
+    language and an LLM turns it into code.
 
     Flow:
-    1. Student sees function signature
-    2. Student probes oracle with inputs, gets outputs (sync API)
+    1. Student sees the statement and the function signature
+    2. Student probes with inputs, gets outputs (sync API)
     3. Probe limit enforced based on probe_mode
-    4. Student writes NL explanation of the function
-    5. LLM generates code from explanation (reuses EiPL pipeline)
+    4. Student writes a specification of what the client wants
+    5. LLM generates code from it (reuses EiPL pipeline)
     6. Code tested against test cases
 
     Grading: Test pass + comprehension level (reuses EiPL logic)
     """
 
     SEGMENTATION_DEFAULT_ENABLED = True  # Uses comprehension analysis
-
-    PROBE_MODE_CHOICES = [
-        ("block", "Block after limit"),
-        ("cooldown", "Cooldown refill"),
-        ("explore", "Unlimited"),
-    ]
-
-    # Retired and read by nothing: students always see the signature
-    # (docs/architecture/PROBLEM_TYPES.md). The column stays to avoid a migration.
-    show_function_signature = models.BooleanField(
-        default=True, help_text="Show function parameters/types to student"
-    )
-
-    # Probe limit configuration
-    probe_mode = models.CharField(
-        max_length=20,
-        choices=PROBE_MODE_CHOICES,
-        default="explore",
-        help_text="How probe limits are enforced",
-    )
-    max_probes = models.PositiveIntegerField(
-        default=10, help_text="Initial probe budget (ignored for 'explore' mode)"
-    )
-    cooldown_attempts = models.PositiveIntegerField(
-        default=3,
-        help_text="Submission attempts required before probe refill (cooldown mode only)",
-    )
-    cooldown_refill = models.PositiveIntegerField(
-        default=5,
-        help_text="Number of probes granted after cooldown (cooldown mode only)",
-    )
 
     class Meta:
         app_label = "problems_app"
@@ -402,19 +408,6 @@ class ProbeableSpecProblem(SpecProblem):
     @property
     def polymorphic_type(self) -> str:
         return "probeable_spec"
-
-    def clean(self):
-        """Validate Probeable Spec specific fields."""
-        super().clean()
-        if self.probe_mode == "cooldown":
-            if self.cooldown_attempts < 1:
-                raise ValidationError(
-                    {"cooldown_attempts": "Must be at least 1 for cooldown mode"}
-                )
-            if self.cooldown_refill < 1:
-                raise ValidationError(
-                    {"cooldown_refill": "Must be at least 1 for cooldown mode"}
-                )
 
     def __str__(self):
         return f"[ProbeableSpec] {self.title}"

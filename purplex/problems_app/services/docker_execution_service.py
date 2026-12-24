@@ -441,7 +441,9 @@ _purplex_run_tests(__ALL_INPUTS__)
 #   or crashed), the driver reports the records it received, and the tests
 #   without one get the reason; after a timeout, the first test without a
 #   record is the one that ran out of time and the rest are reported as not
-#   run. Such a line claims only an actual value too.
+#   run. Such a line claims only an actual value too. A reason that quotes
+#   the program's output carries "stopped": true, because that output may
+#   come from another test (test_grading.RUN_STOPPED_ERROR_TYPE).
 # - "per_test": one process per test, started with the test index as its
 #   last argument. It writes that test's record ({"value": ...} or
 #   {"error": str}) to file descriptor 3. A crash, a timeout or a missing
@@ -778,8 +780,9 @@ def last_line(text):
     return lines[-1] if lines else ''
 
 
-def describe(finished, run_timeout):
-    # Why a test has no record, in words a student can act on.
+def describe(finished, run_timeout, quote=True):
+    # Why a test has no record, in words a student can act on. 'quote' adds
+    # the last line the program printed.
     if finished.spawn_error is not None:
         message = 'Could not start the program: ' + finished.spawn_error
     elif finished.timed_out:
@@ -796,7 +799,7 @@ def describe(finished, run_timeout):
         else:
             message = 'Finished without reporting a result'
         detail = last_line(clean_text(bytes(finished.output.tail)))
-        if detail:
+        if quote and detail:
             message += ': ' + detail
     return message[:MAX_ERROR_CHARS]
 
@@ -843,10 +846,14 @@ def run_single(manifest, count, deadline, run_timeout):
     # No result line: keep the records of the tests that finished.
     records = []
     message = describe(finished, run_timeout)
+    # What the program printed last may come from any of the tests.
+    quotes_output = message != describe(finished, run_timeout, quote=False)
     for index in range(count):
         record = finished.output.records.get(index)
         if record is None:
             record = {'error': message}
+            if quotes_output:
+                record['stopped'] = True
             if finished.timed_out:
                 message = NOT_RUN_MESSAGE
         records.append(dict(record, index=index))
@@ -1201,7 +1208,8 @@ def parse_result_records(
     ``error_type`` of an error record.
 
     Returns:
-        ``{index: {"value": ...} | {"error": str}}``, or None when the output
+        ``{index: {"value": ...} | {"error": str}}`` (an error the driver
+        marked also has ``"stopped": True``), or None when the output
         does not end with a well-formed result line.
     """
     result_lines = [
@@ -1227,6 +1235,8 @@ def parse_result_records(
         error = record.get("error")
         if isinstance(error, str):
             records[index] = {"error": error[:MAX_ERROR_CHARS]}
+            if record.get("stopped") is True:
+                records[index]["stopped"] = True
             error_type = record.get("error_type")
             if with_error_type and isinstance(error_type, str):
                 records[index]["error_type"] = error_type
@@ -1350,6 +1360,9 @@ def _strip_result_lines(text: str) -> str:
     """Drop result lines from output shown as an error message."""
     kept = [line for line in text.splitlines() if not line.startswith(RESULT_MARKER)]
     return "\n".join(kept).strip() or "Code execution failed"
+
+
+_HOST_TIMEOUT_RE = re.compile(rf"{re.escape(HOST_TIMEOUT_ERROR)} [\d.]+ seconds")
 
 
 class ExecutionRateLimitedError(Exception):
@@ -2344,8 +2357,13 @@ class DockerExecutionService:
                 # The problem's signature or test inputs do not fit the
                 # language (an authoring error); nothing can run.
                 message = f"These tests cannot be run in {lang.label}: {e}"
+                # The message can quote the input that does not fit.
                 return test_grading.failed_run(
-                    test_cases, function_name, error=message, row_error=message
+                    test_cases,
+                    function_name,
+                    error=message,
+                    row_error=message,
+                    row_error_type=test_grading.RUN_STOPPED_ERROR_TYPE,
                 )
             result = self._execute_argv(
                 self._driver_argv(job, len(test_cases)),
@@ -2636,7 +2654,16 @@ class DockerExecutionService:
         )
         logger.warning(f"Docker execution failed: {error_message}")
         failed = test_grading.failed_run(
-            test_cases, function_name, error=error_message, row_error=error_message
+            test_cases,
+            function_name,
+            error=error_message,
+            row_error=error_message,
+            # The host's own timeout message holds nothing the code printed.
+            row_error_type=(
+                None
+                if _HOST_TIMEOUT_RE.fullmatch(error_message)
+                else test_grading.RUN_STOPPED_ERROR_TYPE
+            ),
         )
         if result.get("error_type") == SANDBOX_ERROR_TYPE:
             failed["error_type"] = SANDBOX_ERROR_TYPE

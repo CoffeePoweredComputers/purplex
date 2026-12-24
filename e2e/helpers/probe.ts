@@ -65,3 +65,29 @@ export async function readArgsPlaceholder(page: Page): Promise<string> {
     return content === 'none' ? '' : JSON.parse(content);
   });
 }
+
+/**
+ * Hold the probe history, the last response the default question waits for.
+ * Returns a function that lets it through and resolves once the page has
+ * handled it. Call before opening the problem.
+ */
+export async function holdProbeHistory(page: Page): Promise<() => Promise<void>> {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  await page.route('**/probe/history/', async (route) => {
+    await opened;
+    await route.continue();
+  });
+  return async () => {
+    const answered = page.waitForResponse('**/probe/history/');
+    open();
+    const response = await answered;
+    await response.finished();
+    // Two frames in the document that asked: its handlers and Vue's update ran
+    await response.frame().evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+  };
+}

@@ -1,5 +1,13 @@
 <template>
   <div class="probe-panel">
+    <!-- The rule in force. Not a live region: it changes every second while a question comes back -->
+    <p
+      v-if="probeRule"
+      class="probe-rule"
+    >
+      {{ probeRule }}
+    </p>
+
     <div class="probe-input-wrapper">
       <div class="probe-row">
         <div class="probe-call">
@@ -26,6 +34,7 @@
               :aria-disabled="editable ? undefined : 'true'"
               :aria-invalid="hasErrors ? 'true' : undefined"
               :aria-describedby="hasErrors ? 'probe-field-errors probe-args-help' : 'probe-args-help'"
+              @focus="$emit('touch-args')"
               @input="onArgsInput"
               @keydown="onArgsKeydown"
               @paste="onArgsPaste"
@@ -81,7 +90,7 @@
       <button
         class="probe-btn"
         :class="{ 'is-duplicate': isDuplicate && canProbe }"
-        :disabled="!canProbe || isExecuting || !hasValidInputs || isDuplicate"
+        :disabled="!mayAsk || isExecuting || !hasValidInputs || isDuplicate"
         :aria-busy="isExecuting"
         :aria-disabled="isDuplicate && canProbe"
         :title="buttonTooltip"
@@ -202,10 +211,14 @@ interface Props {
   probeStatusClass: string
   probeCountDisplay: string
   probeStatusText?: string
+  /** The rule the student asks questions under, in plain words */
+  probeRule: string
   probeParams: ProbeParameter[]
   argsLine: string
   lineError: string | null
   canProbe: boolean
+  /** Whether the call in the line may be asked: the free one may with none left */
+  canAsk?: boolean
   isExecuting: boolean
   hasValidInputs: boolean
   inputErrors: Record<string, string>
@@ -221,12 +234,14 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   probeStatusText: '',
+  canAsk: false,
   language: null,
 })
 
 const emit = defineEmits<{
   (e: 'execute-probe'): void
   (e: 'update-args', text: string): void
+  (e: 'touch-args'): void
 }>()
 
 /** 'plaintext-only' where supported; older browsers reject it and get plain 'true'. */
@@ -244,6 +259,7 @@ const EDITABLE_MODE = detectEditableMode()
 
 const argsRef = ref<HTMLElement | null>(null)
 
+const mayAsk = computed(() => props.canProbe || props.canAsk)
 const editable = computed(() => props.canProbe && !props.isExecuting)
 const hasErrors = computed(() => !!props.lineError || Object.keys(props.inputErrors).length > 0)
 const argsPlaceholder = computed(() =>
@@ -340,7 +356,7 @@ function onArgsKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter') {
     // One logical line: Enter probes, Shift+Enter does nothing
     event.preventDefault()
-    if (!event.shiftKey && !props.isExecuting && props.canProbe && props.hasValidInputs && !props.isDuplicate) {
+    if (!event.shiftKey && !props.isExecuting && mayAsk.value && props.hasValidInputs && !props.isDuplicate) {
       emit('execute-probe')
     }
     return
@@ -409,18 +425,25 @@ const buttonTooltip = computed(() => {
   if (props.probeStatusClass === 'status-explore') {
     return t('problems.probe.tooltipUnlimited')
   }
-  if (props.probeStatusClass === 'status-exhausted') {
+  if (props.probeStatusClass === 'status-exhausted' && (!props.canAsk || props.isDuplicate)) {
     return t('problems.probe.tooltipExhausted')
   }
   return t('problems.probe.tooltipDefault')
 })
 
-// Screen reader announcement for duplicate state
+// Questions came back (after a wait or a submission): said once, as the rule
+// line is not a live region
+const availableAgain = ref(false)
+watch(() => props.canProbe, (can, could) => {
+  availableAgain.value = can && !could
+})
+
+// Screen reader announcement: a question already asked, or questions being back
 const srAnnouncement = computed(() => {
   if (props.isDuplicate) {
     return t('problems.probe.srDuplicate', { result: props.formatOutput(props.cachedResult) })
   }
-  return ''
+  return availableAgain.value ? t('problems.probe.srAvailable') : ''
 })
 
 // Flash animation when new result arrives
@@ -439,6 +462,14 @@ watch(() => props.probeHistory.length, () => {
 .probe-panel {
   background: var(--color-bg-panel);
   border-radius: var(--radius-lg);
+}
+
+.probe-rule {
+  margin: 0 var(--spacing-lg) var(--spacing-sm);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
 }
 
 /* ===========================================
@@ -490,7 +521,7 @@ watch(() => props.probeHistory.length, () => {
   background: var(--color-bg-hover);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   font-weight: 500;
   cursor: pointer;
@@ -514,7 +545,7 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .fn-paren {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-weight: 400;
 }
 
@@ -576,17 +607,18 @@ watch(() => props.probeHistory.length, () => {
 
 .call-args:empty::before {
   content: attr(data-placeholder);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
+  font-style: italic;
   pointer-events: none;
 }
 
 .fn-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   margin: 0 var(--spacing-sm);
 }
 
 .fn-result {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-style: italic;
   min-width: 24px;
   overflow-wrap: anywhere;
@@ -791,7 +823,7 @@ watch(() => props.probeHistory.length, () => {
   background: var(--color-bg-hover);
   border: none;
   border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   cursor: pointer;
   font-size: var(--font-size-sm);
   transition: all 0.2s ease;
@@ -827,10 +859,9 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .modal-index {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   min-width: 32px;
-  opacity: 0.7;
 }
 
 .modal-call {
@@ -840,7 +871,7 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .modal-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .modal-result {
@@ -853,7 +884,7 @@ watch(() => props.probeHistory.length, () => {
 .empty-state {
   text-align: center;
   padding: var(--spacing-xl);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
 }
 </style>

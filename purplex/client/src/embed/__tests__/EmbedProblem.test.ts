@@ -73,7 +73,7 @@ function mountProblem(
   feedbackStub: object = FeedbackStub,
   hostState: Ref<unknown> = ref(null)
 ) {
-  const bridge = { reportScore: vi.fn(), sendEvent: vi.fn(), hostState }
+  const bridge = { reportScore: vi.fn(), sendEvent: vi.fn(), growFrame: vi.fn(), hostState }
   const wrapper = mount(EmbedProblem, {
     props: { problem: problem as never, bridge },
     global: {
@@ -470,6 +470,47 @@ describe('EmbedProblem', () => {
     ])('ignores a state of %s', (_label, state) => {
       const { wrapper } = mountProblem(PROBLEM, FeedbackStub, ref(state))
       expect(value(wrapper)).toBe('')
+    })
+  })
+
+  describe('with the last submission (after PrairieLearn reloaded the page)', () => {
+    const LAST = {
+      submission_id: 's1',
+      score: 50,
+      user_input: 'my last answer',
+      result: { variations: [{ code: 'a' }], test_results: [{ success: true }, { success: false }] },
+    }
+
+    type Restorable = { restore: (last: unknown) => boolean }
+
+    it('shows its answer and result, and reports nothing to the host', async () => {
+      const { wrapper, bridge } = mountProblem()
+      expect((wrapper.vm as unknown as Restorable).restore(LAST)).toBe(true)
+      await flushPromises()
+      expect(wrapper.find('.submit-stub').attributes('data-value')).toBe('my last answer')
+      expect(wrapper.find('.feedback-stub').text()).toBe('false 1 1')
+      expect(wrapper.find('.embed-results-empty').exists()).toBe(false)
+      expect(bridge.reportScore).not.toHaveBeenCalled()
+      expect(bridge.sendEvent).not.toHaveBeenCalled()
+    })
+
+    it('restores a Refute answer that comes without its outcome', async () => {
+      const { wrapper } = mountProblem({ ...PROBLEM, problem_type: 'refute' })
+      const last = { ...LAST, user_input: '{"x":-3}', result: {} }
+      expect((wrapper.vm as unknown as Restorable).restore(last)).toBe(true)
+      await flushPromises()
+      expect(wrapper.find('.submit-stub').attributes('data-value')).toBe('{"x":-3}')
+      expect(wrapper.find('.embed-results-empty').exists()).toBe(true)
+    })
+
+    it('does not overwrite what the student wrote meanwhile', async () => {
+      const { wrapper } = mountProblem()
+      wrapper.findComponent({ name: 'InputSelector' }).vm.$emit('update:modelValue', 'my own words')
+      await nextTick()
+      expect((wrapper.vm as unknown as Restorable).restore(LAST)).toBe(false)
+      await nextTick()
+      expect(wrapper.find('.submit-stub').attributes('data-value')).toBe('my own words')
+      expect(wrapper.find('.feedback-stub').exists()).toBe(false)
     })
   })
 })
