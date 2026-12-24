@@ -7,15 +7,18 @@ the editor uses, and the responses are the ones students and staff load.
 
 import importlib
 import json
+import threading
 from types import SimpleNamespace
 
 import pytest
 from django.apps import apps
-from django.db import connection
+from django.db import connection, transaction
 from django.urls import reverse
 from rest_framework.test import APIClient
 
 from purplex.problems_app.models import TestCase
+from purplex.problems_app.repositories import ProblemRepository
+from purplex.problems_app.services.admin_service import AdminProblemService
 from purplex.submissions.models import TestExecution
 from purplex.submissions.services import SubmissionService
 from tests.factories import (
@@ -319,6 +322,20 @@ class TestSaveDetails:
         test.refresh_from_db()
         assert test.expected_output is True
 
+    def test_null_id_is_a_new_test(self, make_world):
+        world = make_world()
+        seen, secret = load_tests(world)
+        saved = save(world, [seen, secret, {**values_of("third"), "id": None}])
+        assert [t["id"] for t in saved[:2]] == [seen["id"], secret["id"]]
+        assert saved[2]["id"] not in (None, seen["id"], secret["id"])
+
+    def test_problem_loaded_with_its_tests_shows_the_saved_ones(self, make_world):
+        slug = make_world().problem.slug
+        problem = ProblemRepository.get_problem_with_test_cases(slug)
+        assert len(problem.test_cases.all()) == 2
+        AdminProblemService.save_test_cases(problem, [values_of("other")])
+        assert [t.inputs for t in problem.test_cases.all()] == [["other-input"]]
+
     def test_new_problem_ignores_ids(self, make_world):
         """A payload copied from another problem makes new tests."""
         world = make_world()
@@ -409,6 +426,53 @@ class TestHiddenness:
         assert world.submission.score == 100
         assert shown_to_student(world)["hidden_tests"] == {"passed": 2, "total": 2}
         assert len(shown_to_staff(world)) == 2
+
+
+def is_waiting_for_a_lock(pid):
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT cardinality(pg_blocking_pids(%s)) > 0", [pid])
+        return cursor.fetchone()[0]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_author_deletes_the_tests_while_a_grade_is_being_stored(make_world):
+    """The save waits for the grade; both succeed and every result stays."""
+    world = make_world()
+    started, done = threading.Event(), threading.Event()
+    author = {}
+
+    def delete_all_tests():
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                author["pid"] = cursor.fetchone()[0]
+            started.set()
+            author["status"] = put(world, []).status_code
+        finally:
+            started.set()
+            done.set()
+            connection.close()
+
+    thread = threading.Thread(target=delete_all_tests)
+    with transaction.atomic():
+        grade(world)
+        thread.start()
+        started.wait(10)
+        while not done.wait(0.05):
+            if is_waiting_for_a_lock(author["pid"]):
+                break
+    thread.join(10)
+
+    assert author["status"] == 200
+    assert TestCase.objects.count() == 0
+    assert sorted(
+        TestExecution.objects.values_list("test_case", "test_description", "is_hidden")
+    ) == [
+        (None, "LEAK-description", True),
+        (None, "LEAK-description", True),
+        (None, "seen-description", False),
+        (None, "seen-description", False),
+    ]
 
 
 def test_backfill_copies_from_the_current_test():

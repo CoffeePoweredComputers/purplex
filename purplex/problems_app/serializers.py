@@ -129,9 +129,12 @@ class TestCaseSerializer(serializers.ModelSerializer):
 
 
 class SavedTestCaseSerializer(TestCaseSerializer):
-    """A test case saved with its problem: ``id`` names the stored one."""
+    """A test case saved with its problem: ``id`` names the stored one.
 
-    id = serializers.IntegerField(required=False)
+    A test case without an id, or with a null one, is new.
+    """
+
+    id = serializers.IntegerField(required=False, allow_null=True)
 
 
 class TestCasesMixin:

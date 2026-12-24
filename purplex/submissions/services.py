@@ -201,8 +201,9 @@ class SubmissionService:
         variation_updates = []
 
         # A test deleted while the code ran is missing here; its result is kept
-        # without it, and hidden, as its flag is not known.
-        test_cases = TestCaseRepository.get_test_cases_by_ids(
+        # without it, and hidden, as its flag is not known. The others cannot be
+        # deleted before this transaction ends.
+        test_cases = TestCaseRepository.keep_test_cases_by_ids(
             test_result["test_case_id"]
             for var_data in variations_with_tests
             for test_result in var_data["test_results"]

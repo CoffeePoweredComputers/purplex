@@ -157,13 +157,16 @@ class TestCaseRepository(BaseRepository):
 
         A stored test case named by ``id`` is updated in place and keeps the
         fields left out; an entry without a known ``id`` is created; stored test
-        cases that are not named are deleted.
+        cases that are not named are deleted. Call it in a transaction.
 
         Args:
             problem: The problem whose test cases to save
             test_cases: Dicts with test case fields and, for a stored one, ``id``
         """
-        stored = {tc.id: tc for tc in TestCase.objects.filter(problem=problem)}
+        # The lock waits for grading that refers to these tests (see
+        # keep_test_cases_by_ids), so that its results are seen by the delete.
+        locked = TestCase.objects.filter(problem=problem).order_by("id")
+        stored = {tc.id: tc for tc in locked.select_for_update()}
         kept, new, sent_fields = [], [], {"order"}
         for order, data in enumerate(test_cases):
             fields = {**data, "order": order}
@@ -182,9 +185,15 @@ class TestCaseRepository(BaseRepository):
         getattr(problem, "_prefetched_objects_cache", {}).pop("test_cases", None)
 
     @classmethod
-    def get_test_cases_by_ids(cls, ids: Iterable[int]) -> dict[int, TestCase]:
+    def keep_test_cases_by_ids(cls, ids: Iterable[int]) -> dict[int, TestCase]:
         """
-        Get test cases by ID; IDs that do not exist are left out.
+        Get test cases by ID and keep them from being deleted until the caller's
+        transaction ends; IDs that do not exist are left out.
+
+        Without the lock, a test deleted between this read and the commit fails
+        the foreign key check of the rows stored for it. FOR KEY SHARE is the lock
+        PostgreSQL takes for that check: it does not block other grading. Django
+        has no option for it, hence the SQL.
 
         Args:
             ids: The test case IDs
@@ -192,7 +201,12 @@ class TestCaseRepository(BaseRepository):
         Returns:
             Test cases by ID
         """
-        return TestCase.objects.in_bulk(set(ids))
+        rows = TestCase.objects.raw(
+            "SELECT * FROM problems_app_testcase WHERE id = ANY(%s) "
+            "ORDER BY id FOR KEY SHARE",
+            [list(set(ids))],
+        )
+        return {test_case.id: test_case for test_case in rows}
 
     @classmethod
     def update_test_case(cls, test_case_id: int, **kwargs) -> bool:
