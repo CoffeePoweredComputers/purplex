@@ -79,6 +79,7 @@
       "tooltip": {
         "notAttempted": "{name} - Sin intentar",
         "inProgress": "{name} - En Progreso (Puntuación: {score}%)",
+        "inProgressNoScore": "{name} - En Progreso",
         "completed": "{name} - Completado (Puntuación: {score}%)"
       },
       "notify": {

@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("problems_app", "0036_problem_programming_language_registry"),
+        ("problems_app", "0037_problemset_reveal_mcq_answers"),
     ]
 
     operations = [

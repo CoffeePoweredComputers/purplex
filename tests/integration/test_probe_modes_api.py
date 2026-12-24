@@ -343,6 +343,20 @@ class TestRecord:
         assert latest["probes_since_last_submission"] == 0
         assert latest["reminder"] == "accepted"
 
+    def test_a_reminder_skipped_for_want_of_questions(
+        self, authenticated_client, consent
+    ):
+        """The page skips it when ``can_probe`` is false, and says "not_shown"."""
+        problem = make(probe_mode="timed", max_probes=1, probe_first_reminder=True)
+        probe(authenticated_client, problem)
+        submit(authenticated_client, problem, probe_reminder="not_shown")
+        body = get_status(authenticated_client, problem)
+        assert (body["can_probe"], body["reminder_due"]) == (False, True)
+        submit(authenticated_client, problem, probe_reminder="not_shown")
+        latest = context_of(problem)
+        assert latest["probes_since_last_submission"] == 0
+        assert latest["reminder"] == "not_shown"
+
     def test_no_reminder_outcome_when_the_author_left_it_off(
         self, authenticated_client, consent
     ):

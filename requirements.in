@@ -85,7 +85,7 @@ docker>=7.1.0
 # Production Server
 # ---------------------------------------------------------------------------
 # SECURITY: 23.0.0 patches CVE-2024-6827 (HTTP request smuggling)
-gunicorn>=23.0.0
+gunicorn>=27.0.1
 gevent>=24.10.1                      # SECURITY: patches CVE-2023-41419 (privilege escalation)
 
 # ---------------------------------------------------------------------------

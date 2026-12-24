@@ -14,7 +14,7 @@ def block_to_explore(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("problems_app", "0037_probe_modes_timed_refill"),
+        ("problems_app", "0038_probe_modes_timed_refill"),
     ]
 
     operations = [

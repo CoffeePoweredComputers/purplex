@@ -1341,7 +1341,7 @@ export default {
                             const resultData = unifiedResult.result;
                             const mcqResult = resultData || {
                                 selected_option: unifiedResult.selected_option || { id: '', text: '' },
-                                correct_option: unifiedResult.correct_option || { id: '', text: '' },
+                                correct_option: unifiedResult.correct_option,
                                 selected_options: unifiedResult.selected_options,
                                 correct_options: unifiedResult.correct_options,
                                 is_correct: unifiedResult.is_correct ?? false
@@ -1707,7 +1707,7 @@ export default {
                 score: response.score ?? 0,
                 submission_id: response.submission_id,
                 selected_option: response.selected_option || { id: '', text: '' },
-                correct_option: response.correct_option || { id: '', text: '', explanation: '' },
+                correct_option: response.correct_option,
                 selected_options: response.selected_options,
                 correct_options: response.correct_options,
                 completion_status: response.completion_status
@@ -1907,6 +1907,9 @@ export default {
 
             if (!status || status.status === 'not_started') {
                 return this.$t('problems.problemSet.tooltip.notAttempted', { name: problemName });
+            } else if (status.status === 'in_progress' && problem.problem_type === 'mcq' && problem.feedback_config?.show_correct_answer === false) {
+                // Right or wrong only: the score sent is not the real one
+                return this.$t('problems.problemSet.tooltip.inProgressNoScore', { name: problemName });
             } else if (status.status === 'in_progress') {
                 return this.$t('problems.problemSet.tooltip.inProgress', { name: problemName, score: status.score });
             } else if (status.status === 'completed') {

@@ -227,7 +227,7 @@ class Command(BaseCommand):
         probeable, created = ProbeableCodeProblem.objects.get_or_create(
             slug="sampler-probeable-code-divide",
             defaults={
-                "title": "Ask the Client: Integer Divide",
+                "title": "Ask the Client: Divide Two Numbers",
                 "description": "Implement a function that divides two numbers.",
                 "function_signature": "def divide(a: int, b: int)",
                 "function_name": "divide",

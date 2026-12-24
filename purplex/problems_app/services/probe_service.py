@@ -309,7 +309,11 @@ class ProbeService:
 
     @classmethod
     def reminder_due(cls, problem: "ProbeableCodeProblem", user_id: int) -> bool:
-        """Whether submitting now should first show the "ask the client" reminder."""
+        """Whether the reminder is on and nothing was asked since the last submission.
+
+        The page also skips it while no question is left. It decides that
+        itself, because a timed refill brings questions back between requests.
+        """
         return (
             problem.probe_first_reminder
             and cls.probes_since_last_submission(problem, user_id) == 0

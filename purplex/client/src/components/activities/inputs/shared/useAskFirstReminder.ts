@@ -2,7 +2,7 @@
  * useAskFirstReminder - one confirmation before submitting without having
  * asked the client anything since the last submission.
  *
- * On only where the author turned it on (the server says when it is due). It
+ * On only where the author turned it on (see reminderDue in useProbeState). It
  * never refuses: "Submit anyway" always submits. The outcome goes with the
  * submission, which records it.
  */

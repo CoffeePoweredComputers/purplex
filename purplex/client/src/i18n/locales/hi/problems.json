@@ -1,6 +1,9 @@
 {
   "problems": {
     "problemSet": {
+      "tooltip": {
+        "inProgressNoScore": "{name} - जारी है"
+      },
       "problemImage": "समस्या का चित्र",
       "problemImageAlt": "समस्या का चित्र",
       "noImageConfigured": "इस समस्या के लिए कोई चित्र set नहीं किया गया है",

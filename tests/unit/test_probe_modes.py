@@ -398,10 +398,10 @@ class TestSnapshot:
 
 
 class TestBlockMigration:
-    """0038 moves the removed mode to ``explore`` and touches nothing else."""
+    """0039 moves the removed mode to ``explore`` and touches nothing else."""
 
     migration = importlib.import_module(
-        "purplex.problems_app.migrations.0038_block_probe_mode_to_explore"
+        "purplex.problems_app.migrations.0039_block_probe_mode_to_explore"
     )
 
     @both_factories

@@ -76,9 +76,6 @@ export function useProbeState(
       : describeRule(probeStatus.value, probeConfig.value, balance.value?.secondsToNext ?? null, t)
   )
 
-  // Whether submitting now should first remind the student to ask
-  const reminderDue = computed(() => !!probeStatus.value?.reminder_due && !demoLimitReached.value)
-
   // Probe count display for UI
   const probeCountDisplay = computed(() => {
     if (!probeStatus.value) {
@@ -115,6 +112,12 @@ export function useProbeState(
     }
     return probeStatus.value.can_probe
   })
+
+  // Whether submitting now should first remind the student to ask. Only while
+  // they can ask: a timed refill changes that without asking the server.
+  const reminderDue = computed(
+    () => !!probeStatus.value?.reminder_due && canProbe.value && !demoLimitReached.value
+  )
 
   // Hint shown only when a cooldown budget is used up: how many submissions
   // bring questions back. (The rule line counts down a timed refill.)

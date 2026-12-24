@@ -70,6 +70,14 @@ class TestProblemSetRepositoryFieldBugs:
         )
         assert result.title == "Cloned Set"
 
+    @pytest.mark.parametrize("reveal", [True, False])
+    def test_clone_keeps_the_mcq_answer_setting(self, reveal):
+        ps = ProblemSetFactory(reveal_mcq_answers=reveal)
+        clone = ProblemSetRepository.clone_problem_set(
+            ps, UserFactory(), "Cloned Set", "cloned-set"
+        )
+        assert clone.reveal_mcq_answers is reveal
+
     def test_publish_problem_set(self):
         ps = ProblemSetFactory(is_public=False)
         ProblemSetRepository.publish_problem_set(ps)

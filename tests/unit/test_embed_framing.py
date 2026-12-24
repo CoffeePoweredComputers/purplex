@@ -475,6 +475,22 @@ class TestNginxConfig:
                     r"proxy_set_header\s+X-Real-IP\s+\$remote_addr;", own
                 ), match.group(1)
 
+    def test_upstream_connections_are_not_reused(self, nginx_conf):
+        """nginx >= 1.29.7 reuses idle upstream connections by default, longer
+        than gunicorn keeps them open, which turns some POSTs into 502s."""
+        upstream = _block(nginx_conf, "upstream django")
+        assert re.findall(r"\bkeepalive\s+([^;]+);", upstream) == ["0"]
+
+    def test_both_nginx_images_have_the_same_tag(self):
+        """Production runs the tag in config/docker/production.yml; Dependabot
+        only bumps Dockerfile.nginx."""
+        tags = {
+            path: re.findall(r"\bnginx:([\w.-]+)", (REPO_ROOT / path).read_text())
+            for path in ("Dockerfile.nginx", "config/docker/production.yml")
+        }
+        assert tags["Dockerfile.nginx"] == tags["config/docker/production.yml"]
+        assert len(tags["Dockerfile.nginx"]) == 1
+
     def test_cloudflare_real_ip_include_is_enabled(self):
         raw = (NGINX_DIR / "nginx.conf").read_text()
         line = "include /etc/nginx/sites-available/cloudflare-real-ip.conf;"

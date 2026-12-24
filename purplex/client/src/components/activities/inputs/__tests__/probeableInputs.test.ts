@@ -62,6 +62,26 @@ describe.each([
     expect(wrapper.emitted('submit')).toEqual([['not_shown']])
   })
 
+  it('skips the reminder while no question is left, and shows it once one is back', async () => {
+    vi.useFakeTimers()
+    try {
+      const submit = await setup({
+        mode: 'timed', remaining: 0, max_probes: 1, refill_seconds: 60,
+        seconds_to_next_probe: 60, can_probe: false, reminder_due: true,
+      })
+      await submit.trigger('click')
+      expect(dialog()).toBeNull()
+      expect(wrapper.emitted('submit')).toEqual([['not_shown']])
+
+      await vi.advanceTimersByTimeAsync(60_000)
+      await submit.trigger('click')
+      expect(dialog()?.textContent).toContain(MESSAGE)
+      expect(wrapper.emitted('submit')).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('submits at once when the status never loaded', async () => {
     vi.mocked(axios.get).mockRejectedValue(new Error('offline'))
     const submit = await setup({})
@@ -108,7 +128,7 @@ describe.each([
     ['timed', { mode: 'timed', remaining: 0, max_probes: 1, refill_seconds: 60, seconds_to_next_probe: 60 }],
     ['cooldown', { mode: 'cooldown', remaining: 0, max_probes: 1, cooldown_attempts: 1, cooldown_refill: 1, submissions_to_next_refill: 1 }],
   ])('keeps Submit available with no questions left (%s)', async (_mode, status) => {
-    const submit = await setup({ ...status, can_probe: false })
+    const submit = await setup({ ...status, can_probe: false, reminder_due: true })
     expect(wrapper.find('.probe-btn').attributes('disabled')).toBeDefined()
     expect(submit.attributes('disabled')).toBeUndefined()
     await submit.trigger('click')

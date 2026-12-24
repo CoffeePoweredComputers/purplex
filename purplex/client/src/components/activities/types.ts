@@ -243,6 +243,7 @@ export interface Segment {
  * MCQ submission result data (MCQ-specific).
  */
 export interface McqResult {
+  // correct_option(s) are absent when the problem set does not reveal answers
   is_correct: boolean
   score?: number
   submission_id?: string

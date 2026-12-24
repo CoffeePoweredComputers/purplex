@@ -78,6 +78,7 @@
       "correct": "Tika!",
       "partiallyCorrect": "Tika Ētahi Wāhanga",
       "incorrect": "Hē",
+      "notYetCorrect": "Kāore anō kia tika",
       "score": "Score: {score}%",
       "yourAnswer": "Tō Whakautu",
       "correctAnswer": "Te Whakautu Tika",

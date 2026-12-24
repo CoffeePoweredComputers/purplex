@@ -93,6 +93,9 @@
       "titlePlaceholder": "e.g., Python Basics",
       "descriptionLabel": "Description",
       "descriptionPlaceholder": "Brief description of this problem set",
+      "revealMcqAnswers": "Show the correct answer after each multiple-choice submission",
+      "answersShownElsewhere": "Students can still see some of these multiple-choice answers in: {sets}",
+      "anotherPublicSet": "another public problem set",
       "problemsSection": "Problems",
       "loadingProblems": "Loading problems...",
       "selectedProblems": "Selected Problems ({count})",
@@ -481,7 +484,7 @@
         "submissionsToRefill": "Submissions to refill",
         "probesPerRefill": "Questions per refill",
         "reminder": "Remind students to ask before they submit",
-        "reminderHint": "Submitting without a new question since the last submission asks for one confirmation. The student can always submit.",
+        "reminderHint": "Submitting without a new question since the last submission asks for one confirmation, unless no questions are left. The student can always submit.",
         "modes": {
           "explore": {
             "label": "Unlimited",

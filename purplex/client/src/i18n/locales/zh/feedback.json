@@ -78,6 +78,7 @@
       "correct": "正确！",
       "partiallyCorrect": "部分正确",
       "incorrect": "错误",
+      "notYetCorrect": "尚未正确",
       "score": "得分：{score}%",
       "yourAnswer": "你的答案",
       "correctAnswer": "正确答案",

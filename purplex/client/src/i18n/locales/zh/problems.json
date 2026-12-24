@@ -1,6 +1,9 @@
 {
   "problems": {
     "problemSet": {
+      "tooltip": {
+        "inProgressNoScore": "{name} - 进行中"
+      },
       "problemImage": "题目图片",
       "problemImageAlt": "题目图片",
       "noImageConfigured": "此题目未配置图片",

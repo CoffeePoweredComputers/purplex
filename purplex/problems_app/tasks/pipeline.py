@@ -161,13 +161,18 @@ def build_completion_result(
     Returns:
         Unified envelope with common metadata and type-specific result
     """
+    from purplex.problems_app.handlers.result_visibility import (
+        submission_outcome_shown,
+    )
+
+    outcome = submission_outcome_shown(submission)
     envelope = {
         # Common metadata (all types)
         "submission_id": str(submission.submission_id),
         "problem_type": handler.type_name,
-        "score": submission.score,
+        "score": outcome["score"],
         "is_correct": submission.passed_all_tests,
-        "completion_status": submission.completion_status or "incomplete",
+        "completion_status": outcome["completion_status"] or "incomplete",
         "problem_slug": submission.problem.slug,
         "user_input": user_input,
         # Type-specific payload from handler
