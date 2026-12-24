@@ -118,7 +118,8 @@
         "listItems": "ప్రతి item {kind} అయి ఉండాలి",
         "dict": "dict అయి ఉండాలి, ఉదా. {'{'}\"a\": 1{'}'}",
         "dictItems": "Keys {key}, values {value} అయి ఉండాలి",
-        "literal": "Valid {language} value కాదు"
+        "literal": "Valid {language} value కాదు",
+        "singleQuotes": "{language} string కి double quotes వాడండి, ఉదా. \"abc\""
       }
     },
     "refute": {
@@ -129,6 +130,7 @@
       "claimHolds": "claim నిలుస్తుంది",
       "submitCounterexample": "{call} ని counterexample గా submit చేయండి",
       "keepTrying": "ప్రయత్నిస్తూ ఉండండి! Claim ని తప్పు చేసే input ని కనుక్కోండి.",
+      "testFailed": "Input ని test చేయలేకపోయాం. మళ్ళీ try చేయండి.",
       "argAriaLabel": "{name} కోసం value ఇవ్వండి (type: {type})"
     },
     "activity": {

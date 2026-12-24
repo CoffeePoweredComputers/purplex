@@ -118,7 +118,8 @@
         "listItems": "Me noho ia tūemi hei {kind}",
         "dict": "Me noho hei dict, pērā i {'{'}\"a\": 1{'}'}",
         "dictItems": "Me noho ngā kī hei {key}, ngā uara hei {value}",
-        "literal": "Ehara i te uara {language} tika"
+        "literal": "Ehara i te uara {language} tika",
+        "singleQuotes": "Whakamahia ngā double quotes mō te string {language}, pērā i \"abc\""
       }
     },
     "refute": {
@@ -129,6 +130,7 @@
       "claimHolds": "e tū tonu ana te claim",
       "submitCounterexample": "Submit i te {call} hei counterexample",
       "keepTrying": "Kia kaha tonu! Kimihia he input e hē ai te claim.",
+      "testFailed": "Kāore i taea te whakamātau i te input. Whakamātau anō.",
       "argAriaLabel": "Tāurua he uara mō {name} (type: {type})"
     },
     "activity": {

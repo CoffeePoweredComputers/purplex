@@ -19,7 +19,9 @@ import {
 } from './probeArgs'
 import { balanceAfter, describeRule } from './probeRule'
 import { formatCall, formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
-import { EMBED_MESSAGE_KEYS, embedProblemKind } from '../../../../embed/embedErrors'
+import { embedProblemKind } from '../../../../embed/embedErrors'
+import { resolveApiError } from '../../../../utils/errorResolver'
+import { requestErrorText } from './requestError'
 
 export interface UseProbeStateOptions {
   /** Whether a submission is in flight; status is re-fetched when it ends (cooldown refills). */
@@ -332,7 +334,7 @@ export function useProbeState(
           probeHistory.value = probeHistory.value.slice(0, 20)
         }
       } else if (response.data.is_default || response.data.probe_status?.can_probe !== false) {
-        probeError.value = response.data.error || t('problems.probe.askFailed')
+        probeError.value = resolveApiError(response.data, 'problems.probe.askFailed', t)
       }
       // else: no question left (asked in another tab); the status below says so
 
@@ -342,12 +344,7 @@ export function useProbeState(
       }
     } catch (error: unknown) {
       demoLimitReached.value = embedProblemKind(error) === 'limit'
-      if (demoLimitReached.value) {
-        probeError.value = t(EMBED_MESSAGE_KEYS.limit)
-      } else {
-        const serverError = axios.isAxiosError(error) ? error.response?.data?.error : null
-        probeError.value = serverError || t('problems.probe.askFailed')
-      }
+      probeError.value = requestErrorText(error, 'problems.probe.askFailed', t)
     } finally {
       probing.value = false
     }

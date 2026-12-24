@@ -104,6 +104,12 @@ test.describe('MCQ Submission', () => {
     await expect(correctSection.locator('.answer-value--correct')).toContainText(
       'A named storage location in memory',
     );
+
+    // A reload shows the same result.
+    const shown = await page.locator('.mcq-feedback').innerText();
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(page.locator('.result-banner--incorrect')).toBeVisible();
+    expect(await page.locator('.mcq-feedback').innerText()).toBe(shown);
   });
 
   test('selecting an option enables the submit button', async ({ page }) => {

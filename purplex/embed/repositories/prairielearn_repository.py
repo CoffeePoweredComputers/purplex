@@ -14,6 +14,7 @@ from purplex.embed.models import (
     PrairieLearnLaunch,
     PrairieLearnSubmission,
 )
+from purplex.submissions.repositories import SubmissionRepository
 from purplex.users_app.repositories.user_repository import UserRepository
 
 
@@ -155,23 +156,19 @@ class PrairieLearnRepository:
         variant, question, course instance and assessment (every page load is
         a new launch). None when there is none.
         """
-        link = (
-            PrairieLearnSubmission.objects.select_related("submission")
-            .filter(
-                launch__account_id=launch.account_id,
-                launch__embed_id=launch.embed_id,
-                launch__variant=launch.variant,
-                launch__question=launch.question,
-                launch__course_instance=launch.course_instance,
-                launch__assessment=launch.assessment,
-                submission__user_id=launch.account.user_id,
-                submission__problem_id=launch.embed.problem_id,
-                submission__execution_status="completed",
-            )
-            .order_by("-submission__submitted_at", "-submission__id")
-            .first()
+        made_here = PrairieLearnSubmission.objects.filter(
+            launch__account_id=launch.account_id,
+            launch__embed_id=launch.embed_id,
+            launch__variant=launch.variant,
+            launch__question=launch.question,
+            launch__course_instance=launch.course_instance,
+            launch__assessment=launch.assessment,
         )
-        return link.submission if link is not None else None
+        return SubmissionRepository.get_latest_completed(
+            launch.account.user_id,
+            launch.embed.problem_id,
+            among=made_here.values("submission_id"),
+        )
 
     @staticmethod
     def get_account_of_user(user_id: int) -> PrairieLearnAccount | None:

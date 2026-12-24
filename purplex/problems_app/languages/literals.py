@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
+from purplex.utils.error_codes import ErrorCode
+
 from .base import ValueType
 
 # Range of the int type in the compiled languages (32-bit two's complement).
@@ -49,7 +51,15 @@ def display_string(value: str) -> str:
 
 
 class LiteralError(ValueError):
-    """A test input does not fit the declared type, or cannot be written."""
+    """A test input does not fit the declared type, or cannot be written.
+
+    ``code`` names the reason (an ``ErrorCode``) where a value of the right
+    type is refused; None where the type is wrong.
+    """
+
+    def __init__(self, message: str, code: str | None = None):
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -118,7 +128,8 @@ def check_value(value_type: ValueType, value: Any) -> Any:
             raise LiteralError(f"expected an int, got {_describe(value)}")
         if not INT_MIN <= value <= INT_MAX:
             raise LiteralError(
-                f"{value} does not fit in a 32-bit int ({INT_MIN} to {INT_MAX})"
+                f"{value} does not fit in a 32-bit int ({INT_MIN} to {INT_MAX})",
+                ErrorCode.INT_OUT_OF_RANGE,
             )
         return value
     if value_type is ValueType.FLOAT:
@@ -127,7 +138,10 @@ def check_value(value_type: ValueType, value: Any) -> Any:
         if type(value) is int:
             converted = _float_of_int(value)
             if converted is None:
-                raise LiteralError(f"{value} cannot be represented exactly as a float")
+                raise LiteralError(
+                    f"{value} cannot be represented exactly as a float",
+                    ErrorCode.FLOAT_NOT_EXACT,
+                )
             return converted
         raise LiteralError(f"expected a float, got {_describe(value)}")
     if value_type is ValueType.BOOL:
@@ -148,7 +162,7 @@ def check_value(value_type: ValueType, value: Any) -> Any:
         try:
             checked.append(check_value(element_type, item))
         except LiteralError as error:
-            raise LiteralError(f"element {position}: {error}") from None
+            raise LiteralError(f"element {position}: {error}", error.code) from None
     return checked
 
 
@@ -187,7 +201,7 @@ def _render_checked(syntax: LiteralSyntax, value_type: ValueType, value: Any) ->
         try:
             items.append(_render_checked(syntax, element_type, item))
         except LiteralError as error:
-            raise LiteralError(f"element {position}: {error}") from None
+            raise LiteralError(f"element {position}: {error}", error.code) from None
     return syntax.array_literal(element_type, items)
 
 
@@ -346,12 +360,15 @@ def _c_str(value: str) -> str:
             lone surrogate (it has no UTF-8 encoding).
     """
     if "\0" in value:
-        raise LiteralError("a C string cannot contain the NUL character")
+        raise LiteralError(
+            "a C string cannot contain the NUL character", ErrorCode.NUL_IN_STRING
+        )
     try:
         data = value.encode("utf-8")
     except UnicodeEncodeError:
         raise LiteralError(
-            "the string contains a lone surrogate, which has no UTF-8 encoding"
+            "the string contains a lone surrogate, which has no UTF-8 encoding",
+            ErrorCode.INVALID_CHARACTER,
         ) from None
     parts = ['"']
     for byte in data:

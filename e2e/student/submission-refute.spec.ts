@@ -29,6 +29,18 @@ async function open(page: Page, label: string, index: number, claim: string) {
   return user;
 }
 
+/** The results panel shows this attempt, not the "enter arguments and submit" text. */
+async function expectOutcome(
+  page: Page,
+  { verdict, input, output }: { verdict: string; input: string | RegExp; output: string },
+) {
+  const panel = page.locator('.refute-feedback');
+  await expect(panel.locator('.result-label')).toHaveText(verdict, { timeout: 15_000 });
+  await expect(panel.locator('.input-display')).toHaveText(input);
+  await expect(panel.locator('.output-display code')).toHaveText(output);
+  await expect(panel.locator('.no-result')).toHaveCount(0);
+}
+
 /** Fill one parameter, press Test, and return the JSON input the page sent. */
 async function tryInput(page: Page, name: string, text: string): Promise<unknown> {
   await page.locator(`#param-${name}`).fill(text);
@@ -51,8 +63,8 @@ for (const { language, index, claim, name, holds, refutes, wrong } of [
     index: 9,
     claim: 'doubled always returns a larger number',
     name: 'n',
-    holds: { text: '4', sent: { n: 4 }, call: 'doubled(4)', result: '8' },
-    refutes: { text: '-3', sent: { n: -3 }, call: 'doubled(-3)', result: '-6' },
+    holds: { text: '4', sent: { n: 4 }, call: 'doubled(4)', result: '8', shown: 'doubled(4)' },
+    refutes: { text: '-3', sent: { n: -3 }, call: 'doubled(-3)', result: '-6', shown: 'doubled(-3)' },
     wrong: '2147483648',
   },
   {
@@ -60,8 +72,8 @@ for (const { language, index, claim, name, holds, refutes, wrong } of [
     index: 10,
     claim: 'lastOf always returns the largest number',
     name: 'nums',
-    holds: { text: '{1, 2}', sent: { nums: [1, 2] }, call: 'lastOf({1, 2})', result: '2' },
-    refutes: { text: '{5, 2}', sent: { nums: [5, 2] }, call: 'lastOf({5, 2})', result: '2' },
+    holds: { text: '{1, 2}', sent: { nums: [1, 2] }, call: 'lastOf({1, 2})', result: '2', shown: 'lastOf({1, 2})' },
+    refutes: { text: '{5, 2}', sent: { nums: [5, 2] }, call: 'lastOf({5, 2})', result: '2', shown: 'lastOf({5, 2})' },
     wrong: '{1, true}',
   },
   {
@@ -69,8 +81,8 @@ for (const { language, index, claim, name, holds, refutes, wrong } of [
     index: 11,
     claim: 'halve always returns a smaller number',
     name: 'n',
-    holds: { text: '10', sent: { n: 10 }, call: 'halve(n=10)', result: '5' },
-    refutes: { text: '0', sent: { n: 0 }, call: 'halve(n=0)', result: '0' },
+    holds: { text: '10', sent: { n: 10 }, call: 'halve(n=10)', result: '5', shown: /"n": 10/ },
+    refutes: { text: '0', sent: { n: 0 }, call: 'halve(n=0)', result: '0', shown: /"n": 0/ },
     wrong: 'abc',
   },
 ]) {
@@ -115,6 +127,23 @@ for (const { language, index, claim, name, holds, refutes, wrong } of [
       `Problem ${index + 1}: Correct!`,
     );
 
+    // The panel shows the counterexample at once, after visiting another
+    // problem, and after a reload.
+    const found = {
+      verdict: 'Counterexample Found!',
+      input: refutes.shown,
+      output: refutes.result,
+    };
+    await expectOutcome(page, found);
+    const problems = page.locator('.problem-progress .progress-bar');
+    for (const visited of [index - 1, index]) {
+      await problems.nth(visited).click();
+      await expect(problems.nth(visited)).toHaveClass(/active/);
+    }
+    await expectOutcome(page, found);
+    await page.reload({ waitUntil: 'networkidle' });
+    await expectOutcome(page, found);
+
     // The same input graded through the API as one that keeps the claim.
     const { status, data } = await apiAsUser(page, user, 'POST', '/api/submit/', {
       problem_slug: body.problem_slug,
@@ -125,5 +154,11 @@ for (const { language, index, claim, name, holds, refutes, wrong } of [
     expect(status).toBe(200);
     expect(data.claim_disproven).toBe(false);
     expect(data.score).toBe(0);
+    await page.reload({ waitUntil: 'networkidle' });
+    await expectOutcome(page, {
+      verdict: 'Not a Counterexample',
+      input: holds.shown,
+      output: holds.result,
+    });
   });
 }

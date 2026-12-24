@@ -103,6 +103,17 @@ FAILURES = {
 }
 
 
+# Every other failure is the reference solution's own exception.
+PROBE_CODES = {
+    "function-not-found": "client_broken",
+    "timeout": "client_timeout",
+    "memory": "client_memory",
+    "input-too-large": "input_too_large",
+    "not-serializable": "result_unusable",
+    "result-too-large": "result_unusable",
+}
+
+
 @pytest.fixture
 def without_free_slots(settings):
     settings.PROBE_SANDBOX = {**settings.PROBE_SANDBOX, "QUEUE_TIMEOUT_SECONDS": 0.05}
@@ -118,11 +129,15 @@ def without_free_slots(settings):
 class TestFailureMessages:
     @pytest.mark.parametrize("case", FAILURES)
     def test_probe(self, case):
-        code, args, message, _ = FAILURES[case]
+        code, args, message, raised = FAILURES[case]
+        error_code = PROBE_CODES.get(case, "client_error")
+        params = {"detail": raised} if error_code == "client_error" else {}
         assert ProbeService._execute_oracle(code, "f", args) == {
             "success": False,
             "result": None,
             "error": message,
+            "code": error_code,
+            "error_params": params,
         }
 
     @pytest.mark.parametrize("case", FAILURES)

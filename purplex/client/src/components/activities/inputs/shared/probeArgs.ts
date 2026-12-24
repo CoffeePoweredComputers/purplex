@@ -27,6 +27,7 @@ export type ProbeInputError =
   | 'dict'
   | 'dictItems'
   | 'literal'
+  | 'singleQuotes'
 
 export interface ParsedProbeInput {
   value: unknown
@@ -247,7 +248,8 @@ function parseCFamilyValue(text: string, type: string | null | undefined, langua
     ({ value: text, error, errorParams })
   // Bare text, unless it starts like a literal or is the null these problems never take
   const bareText = (): ParsedProbeInput =>
-    /^["'{[]|^(null|NULL)$/.test(text) ? fail('literal') : { value: text, error: null }
+    text.startsWith("'") ? fail('singleQuotes') :
+    /^["{[]|^(null|NULL)$/.test(text) ? fail('literal') : { value: text, error: null }
 
   const primitive = normalizePrimitiveType(type)
   if (primitive === 'str') {
