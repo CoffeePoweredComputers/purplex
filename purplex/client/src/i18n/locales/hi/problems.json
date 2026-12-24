@@ -51,38 +51,53 @@
       "selectFirst": "Submit करने से पहले कृपया एक उत्तर चुनें"
     },
     "probeableCode": {
-      "sectionLabel": "Function का behavior पता करें और उसका implementation दोबारा बनाएँ",
-      "instructions": "Function क्या करता है यह जानने के लिए अपनी पसंद के inputs try करें, फिर ऐसा code लिखें जो वही काम करे।",
+      "sectionLabel": "Client से पूछें, फिर code लिखें",
+      "instructions": "Client की request में कुछ बातें छूटी हुई हैं। अपनी पसंद के inputs के लिए client से पूछें कि उन्हें क्या चाहिए, फिर code लिखें। सवाल पूछने से आपका score कभी कम नहीं होता।",
       "starterComment": "अपना code यहाँ लिखें"
     },
     "probeableSpec": {
-      "sectionLabel": "Specification पता करें और उसे बेहतर बनाएँ",
-      "describeFunction": "बताइए कि function क्या करता है",
-      "instructions": "Function क्या करता है यह जानने के लिए अपनी पसंद के inputs try करें, फिर उसे आसान भाषा में समझाएँ।"
+      "sectionLabel": "Client से पूछें, फिर specification लिखें",
+      "describeFunction": "Specification लिखें",
+      "instructions": "Client की request में कुछ बातें छूटी हुई हैं। अपनी पसंद के inputs के लिए client से पूछें कि उन्हें क्या चाहिए, फिर आसान भाषा में specification लिखें। सवाल पूछने से आपका score कभी कम नहीं होता।"
     },
     "debugFix": {
       "sectionLabel": "Buggy code ठीक करें"
     },
     "probe": {
       "history": "History ({count})",
-      "historyAriaLabel": "Probe history देखें ({count} अलग entries)",
-      "probeHistory": "Probe history",
-      "probing": "Probe हो रहा है",
-      "alreadyProbed": "पहले ही probe किया जा चुका है",
-      "probe": "Probe",
+      "historyAriaLabel": "अपने questions देखें ({count} अलग questions)",
+      "probeHistory": "आपके पूछे हुए questions",
+      "probing": "पूछा जा रहा है",
+      "alreadyProbed": "पहले ही पूछा जा चुका है",
+      "probe": "Client से पूछें",
       "remainingShort": "{count} बाकी",
-      "exhaustedHint": "कोई probe बाकी नहीं है।",
-      "exhaustedRefill": "कोई probe बाकी नहीं है। और probes unlock करने के लिए {count} बार और submit करें।",
-      "exhaustedRefillOne": "कोई probe बाकी नहीं है। और probes unlock करने के लिए 1 बार और submit करें।",
-      "noProbesYet": "अभी तक कोई probe नहीं। Function का behavior जानने के लिए values डालें और Probe पर click करें।",
-      "tooltipDuplicate": "आप ये inputs पहले ही probe कर चुके हैं - परिणाम ऊपर दिखाया गया है",
-      "tooltipUnlimited": "Unlimited probes उपलब्ध हैं",
-      "tooltipExhausted": "कोई probe बाकी नहीं है",
-      "tooltipDefault": "इन inputs से oracle को query करें",
-      "srDuplicate": "ये inputs पहले ही probe किए जा चुके हैं। परिणाम: {result}",
-      "cachedResultAriaLabel": "Cached परिणाम: {result}",
+      "exhaustedRefill": "कोई question बाकी नहीं है। और पूछने के लिए {count} बार और submit करें।",
+      "exhaustedRefillOne": "कोई question बाकी नहीं है। और पूछने के लिए 1 बार और submit करें।",
+      "noProbesYet": "अभी तक कोई question नहीं। Values डालें और client से पूछें कि उन्हें क्या चाहिए।",
+      "tooltipDuplicate": "आप यह पहले ही पूछ चुके हैं - जवाब ऊपर दिखाया गया है",
+      "tooltipUnlimited": "Unlimited questions",
+      "tooltipExhausted": "कोई question बाकी नहीं है",
+      "tooltipDefault": "इन inputs के बारे में client से पूछें",
+      "srDuplicate": "आप यह पहले ही पूछ चुके हैं। जवाब: {result}",
+      "cachedResultAriaLabel": "पहले का जवाब: {result}",
       "argsAriaLabel": "{name} के arguments",
-      "argsHelp": "Probes डालें।",
+      "argsHelp": "पूछने के लिए Enter दबाएँ।",
+      "srAvailable": "अब आप client से फिर पूछ सकते हैं।",
+      "askFailed": "Client से संपर्क नहीं हो सका। फिर से try करें।",
+      "rule": {
+        "unlimited": "Unlimited questions",
+        "timed": "1 question; {interval} बाद वापस मिलता है | {count} questions; हर {interval} में एक वापस मिलता है",
+        "next": "{rule} (अगला {time} में)",
+        "cooldown": "1 question; submit करने पर {refill} वापस मिलता है | {count} questions; submit करने पर {refill} वापस मिलते हैं",
+        "cooldownEvery": "1 question; हर {attempts} submissions पर {refill} वापस मिलता है | {count} questions; हर {attempts} submissions पर {refill} वापस मिलते हैं",
+        "seconds": "{count} s",
+        "minutes": "{count} min"
+      },
+      "reminder": {
+        "title": "पहले client से पूछें?",
+        "message": "पिछले attempt के बाद आपने client से कुछ नहीं पूछा है। फिर भी submit करें?",
+        "confirm": "फिर भी submit करें"
+      },
       "lineError": {
         "unknownKeyword": "अज्ञात argument {name}",
         "duplicateArgument": "Argument {name} दो बार दिया गया है",

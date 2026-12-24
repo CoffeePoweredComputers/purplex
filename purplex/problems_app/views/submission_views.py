@@ -193,6 +193,7 @@ class ActivitySubmissionView(APIView):
                 course=course,
                 activated_hints=activated_hints,
                 is_late=is_late,
+                probe_reminder=request.data.get("probe_reminder"),
             )
             if embed_scope is not None:
                 # A PrairieLearn student's work earns credit only in the

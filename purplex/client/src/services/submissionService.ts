@@ -87,6 +87,8 @@ export interface ActivitySubmissionRequest {
     hint_id?: number;  // Optional - backend looks up by hint_type
     duration_seconds?: number;
   }>;
+  /** Probeable types: what happened with the ask-first reminder. */
+  probe_reminder?: 'not_shown' | 'accepted' | 'declined';
 }
 
 // ===== SUBMISSION SERVICE =====

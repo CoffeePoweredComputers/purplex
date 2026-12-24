@@ -2,6 +2,8 @@
   "common": {
     "loading": "लोड हो रहा है...",
     "cancel": "रद्द करें",
+    "confirm": "पुष्टि करें",
+    "pleaseWait": "कृपया प्रतीक्षा करें...",
     "close": "बंद करें",
     "tryAgain": "फिर से कोशिश करें",
     "failedToLoad": "Component लोड नहीं हो सका",

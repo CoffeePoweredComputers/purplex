@@ -1,14 +1,15 @@
 """
 Probeable Code activity handler.
 
-Students discover hidden function behavior by querying an oracle,
-then write code that implements the same behavior.
+"Ask the Client": the statement is deliberately incomplete. Students ask the
+client questions (probes: a call answered by the reference solution), then
+write the code the client wants.
 
 Flow:
-1. Student sees function signature
-2. Student probes oracle: enters input, gets output (sync API)
-3. Probe limit enforced based on probe_mode
-4. Student writes code implementing the behavior
+1. Student sees the statement and the function signature
+2. Student probes: enters input, gets output (sync API)
+3. Probe limit enforced based on probe_mode; it never stops a submission
+4. Student writes code that does what the client wants
 5. Submit code (async): Tests against hidden test cases
 
 Grading: Test pass rate
@@ -19,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from ...languages import language_for
 from ...languages.signature import parse_function_signature
+from ...probe_modes import REFILL_SECONDS_DEFAULT, probe_mode_of
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -136,8 +138,9 @@ class ProbeableCodeHandler(ActivityHandler):
     def get_problem_config(self, problem: "Problem") -> dict[str, Any]:
         """Return configuration for frontend rendering of Probeable Code problems."""
         # Get probe config from the problem model
-        probe_mode = getattr(problem, "probe_mode", "explore")
+        probe_mode = probe_mode_of(problem)
         max_probes = getattr(problem, "max_probes", 10)
+        refill_seconds = getattr(problem, "refill_seconds", REFILL_SECONDS_DEFAULT)
         cooldown_attempts = getattr(problem, "cooldown_attempts", 3)
         cooldown_refill = getattr(problem, "cooldown_refill", 5)
 
@@ -154,9 +157,7 @@ class ProbeableCodeHandler(ActivityHandler):
                 # or, in Java and C, code that compiles.
                 "show_function_signature": True,
                 "code_read_only": False,  # Code is editable
-                "section_label": (
-                    "Discover Function Behavior and Replicate Implementation"
-                ),
+                "section_label": "Ask the client, then write the code",
             },
             "input": {
                 "type": "probeable_code",
@@ -169,6 +170,7 @@ class ProbeableCodeHandler(ActivityHandler):
                 "enabled": True,
                 "mode": probe_mode,
                 "max_probes": max_probes,
+                "refill_seconds": refill_seconds,
                 "cooldown_attempts": cooldown_attempts,
                 "cooldown_refill": cooldown_refill,
                 "function_signature": problem.function_signature,
@@ -213,8 +215,10 @@ class ProbeableCodeHandler(ActivityHandler):
                 "categories",
                 "probe_mode",
                 "max_probes",
+                "refill_seconds",
                 "cooldown_attempts",
                 "cooldown_refill",
+                "probe_first_reminder",
             ],
             "type_specific_section": "probeable_code_config",
             "supports": {

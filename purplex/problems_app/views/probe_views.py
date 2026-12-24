@@ -18,6 +18,7 @@ from purplex.embed.services import demo_limits
 from purplex.embed.services.session_service import embed_scope_of
 from purplex.problems_app.handlers import get_handler
 from purplex.problems_app.languages import language_for
+from purplex.problems_app.probe_modes import probe_rules_snapshot
 from purplex.problems_app.repositories.problem_repository import ProblemRepository
 from purplex.problems_app.services.course_service import CourseService
 from purplex.problems_app.services.probe_service import (
@@ -54,11 +55,13 @@ class ProbeOracleView(APIView):
         "result": <oracle output>,
         "error": null or "error message",
         "probe_status": {
-            "mode": "block"|"cooldown"|"explore",
+            "mode": "explore"|"timed"|"cooldown",
             "remaining": int or null,
             "used": int,
             "can_probe": bool,
-            "message": "human-readable status"
+            "message": "human-readable status",
+            "reminder_due": bool,
+            ...the settings of the mode (ProbeService.get_probe_status)
         }
     }
     """
@@ -71,7 +74,7 @@ class ProbeOracleView(APIView):
         if getattr(request, "limited", False):
             return Response(
                 {
-                    "error": "Rate limit exceeded. Please wait a moment before probing again.",
+                    "error": "Too many questions at once. Please wait a moment before asking again.",
                     "code": ErrorCode.RATE_LIMITED,
                     "success": False,
                     "result": None,
@@ -98,7 +101,7 @@ class ProbeOracleView(APIView):
         if problem.problem_type not in ("probeable_code", "probeable_spec"):
             return Response(
                 {
-                    "error": f"Problem type {problem.problem_type} does not support probing",
+                    "error": f"Problem type {problem.problem_type} has no client to ask",
                     "code": ErrorCode.NOT_PROBEABLE,
                     "success": False,
                     "result": None,
@@ -130,7 +133,7 @@ class ProbeOracleView(APIView):
         if not isinstance(probe_input, dict):
             return Response(
                 {
-                    "error": "Probe input must be an object mapping parameter names to values",
+                    "error": "Inputs must be an object mapping parameter names to values",
                     "code": ErrorCode.INVALID_INPUT,
                     "success": False,
                     "result": None,
@@ -187,7 +190,8 @@ class ProbeOracleView(APIView):
             demo=demo,
         )
 
-        # Record durable activity event (fire-and-forget)
+        # Record durable activity event (fire-and-forget). It is also what the
+        # reminder counts, so it is recorded with or without research consent.
         from purplex.submissions.activity_event_service import ActivityEventService
 
         ActivityEventService.record_best_effort(
@@ -200,8 +204,13 @@ class ProbeOracleView(APIView):
                 "probe_mode": result.get("probe_status", {}).get("mode"),
                 "probes_remaining": result.get("probe_status", {}).get("remaining"),
                 "course_id": course_id,
+                "rules": probe_rules_snapshot(problem),
             },
             problem=problem,
+            schema_version=2,
+        )
+        result["probe_status"]["reminder_due"] = ProbeService.reminder_due(
+            problem, request.user.id
         )
 
         return Response(result, status=status.HTTP_200_OK)
@@ -215,11 +224,13 @@ class ProbeStatusView(APIView):
 
     Response:
     {
-        "mode": "block"|"cooldown"|"explore",
+        "mode": "explore"|"timed"|"cooldown",
         "remaining": int or null,
         "used": int,
         "can_probe": bool,
         "message": "human-readable status",
+        "reminder_due": bool,
+        ...the settings of the mode (ProbeService.get_probe_status),
         "function_signature": "f(x: int, y: str) -> bool" or null,
         "function_name": "function_name",
         "parameters": [{"name": "x", "type": "int"}, ...]
@@ -240,13 +251,17 @@ class ProbeStatusView(APIView):
         # Verify this is a probeable_code or probeable_spec problem
         if problem.problem_type not in ("probeable_code", "probeable_spec"):
             return error_response(
-                f"Problem type {problem.problem_type} does not support probing",
+                f"Problem type {problem.problem_type} has no client to ask",
                 ErrorCode.NOT_PROBEABLE,
             )
 
         # Get probe status
         probe_status = ProbeService.get_probe_status(
             problem=problem, user_id=request.user.id
+        )
+
+        probe_status["reminder_due"] = ProbeService.reminder_due(
+            problem, request.user.id
         )
 
         # Add function info
@@ -296,7 +311,7 @@ class ProbeHistoryView(APIView):
         # Verify this is a probeable_code or probeable_spec problem
         if problem.problem_type not in ("probeable_code", "probeable_spec"):
             return error_response(
-                f"Problem type {problem.problem_type} does not support probing",
+                f"Problem type {problem.problem_type} has no client to ask",
                 ErrorCode.NOT_PROBEABLE,
             )
 
@@ -314,6 +329,10 @@ class ProbeHistoryView(APIView):
         # Get current status
         probe_status = ProbeService.get_probe_status(
             problem=problem, user_id=request.user.id
+        )
+
+        probe_status["reminder_due"] = ProbeService.reminder_due(
+            problem, request.user.id
         )
 
         return Response(

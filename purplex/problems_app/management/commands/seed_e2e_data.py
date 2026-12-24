@@ -299,7 +299,7 @@ class Command(BaseCommand):
             slug="e2e-probeable-code-1",
             defaults={
                 "title": "E2E: Probe the Function",
-                "description": "Discover what this function does by probing it with inputs.",
+                "description": "The client wants this list tidied up. Ask what they mean.",
                 "function_signature": "def mystery(lst: list[int]) -> list[int]",
                 "function_name": "mystery",
                 "reference_solution": ("def mystery(lst):\n    return sorted(lst)"),
@@ -321,7 +321,7 @@ class Command(BaseCommand):
             slug="e2e-probeable-code-typed",
             defaults={
                 "title": "E2E: Probe a Typed Function",
-                "description": "Discover what this function does by probing it with integers.",
+                "description": "The client wants a new number from an old one. Ask what they mean.",
                 "function_signature": "def double(n: int) -> int",
                 "function_name": "double",
                 "reference_solution": "def double(n):\n    return n * 2",
@@ -341,7 +341,7 @@ class Command(BaseCommand):
             slug="e2e-probeable-spec-1",
             defaults={
                 "title": "E2E: Probe the Spec",
-                "description": "Discover the function behavior, then explain it in plain language.",
+                "description": "The client wants a number computed from x. Ask what they mean.",
                 "function_signature": "def discover(x: int) -> int",
                 "function_name": "discover",
                 "reference_solution": "def discover(x):\n    return x ** 2",
@@ -745,15 +745,19 @@ class Command(BaseCommand):
         # 5b. Probeable workflows set (e2e-probeable), soft deadline in 30 days
         #
         # URL: /courses/CS101-2024/problem-set/e2e-probeable?p=<index>
-        #   p=0  e2e-probeable-block      code, block mode, 3 probes
+        #   p=0  e2e-probeable-timed      code, timed, 3 probes, +1 per 10 min
         #   p=1  e2e-probeable-cooldown   code, cooldown 2 probes, +2 per submit
         #   p=2  e2e-probeable-locked     code, explore, 4 tests (truncation)
-        #   p=3  e2e-probeable-errors     code, block 3, recip(0) raises
+        #   p=3  e2e-probeable-errors     code, timed 3 (+1 per 10 min), recip(0) raises
         #   p=4  e2e-probeable-hidden     code, explore, stored hidden setting (ignored)
         #   p=5  e2e-probeable-spec-open  spec, explore, no segmentation
         #   p=6  e2e-probeable-cooldown-2 code, cooldown 1 probe, +1 per 2 submits
         #   p=7  e2e-probeable-list       code, explore, tag(items: list[str], prefix)
         #   p=8  e2e-probeable-spec-segmented  spec, explore, segment analysis
+        #   p=9  e2e-probeable-refill     code, timed, 1 probe, back after 10 s
+        #   p=10 e2e-probeable-spec-refill    spec, timed, 1 probe, back after 10 s
+        #   p=11 e2e-probeable-reminder       code, explore, ask-first reminder
+        #   p=12 e2e-probeable-spec-reminder  spec, explore, ask-first reminder
         #
         # These slugs are separate from the older probeable problems so their
         # defaults can be relied on (get_or_create ignores changed defaults).
@@ -769,10 +773,10 @@ class Command(BaseCommand):
         #   p=2  e2e-java-prompt-1    maxOf, function table
         #   p=3  e2e-c-debugfix-1     sumArray, loop starts at 1
         #   p=4  e2e-c-eipl-1         countZeros
-        #   p=5  e2e-java-probeable-code-1  repeatWord, probe then code
-        #   p=6  e2e-c-probeable-code-1     countAbove, probe then code
-        #   p=7  e2e-java-probeable-spec-1  isMultiple, probe then explain
-        #   p=8  e2e-c-probeable-spec-1     largestOf, probe then explain
+        #   p=5  e2e-java-probeable-code-1  repeatWord, ask then code
+        #   p=6  e2e-c-probeable-code-1     countAbove, ask then code
+        #   p=7  e2e-java-probeable-spec-1  isMultiple, ask then specify
+        #   p=8  e2e-c-probeable-spec-1     largestOf, ask then specify
         #   p=9  e2e-java-refute-1          doubled, claim result > n
         #   p=10 e2e-c-refute-1             lastOf, claim result is the largest
         #   p=11 e2e-python-refute-1        halve, the same flow in Python
@@ -929,7 +933,7 @@ class Command(BaseCommand):
                 "\nE2E seed data ready!\n"
                 f"  Categories: 2\n"
                 f"  Problems: {len(all_problems)} (7 by instructor + 4 by admin)"
-                " + 8 probeable workflow problems + 12 language problems\n"
+                " + 12 probeable workflow problems + 12 language problems\n"
                 f"  Problem Sets: 6 (4 assigned to CS101-2024, 2 unassigned)\n"
                 f"  CourseProblemSet linkages: 4\n"
                 f"  Hints: 3 (variable_fade, subgoal_highlight, suggested_trace)\n"
@@ -969,21 +973,32 @@ class Command(BaseCommand):
         recip_signature = "def recip(x: int) -> int"
         recip_reference = "def recip(x):\n    return 10 // x"
 
+        square_spec = {
+            "description": "Ask the client, then write the specification.",
+            "function_signature": "def square(x: int) -> int",
+            "function_name": "square",
+            "reference_solution": "def square(x):\n    return x * x",
+            # Plain pass/fail grade: no comprehension analysis.
+            "segmentation_config": {"enabled": False},
+            "requires_highlevel_comprehension": False,
+        }
+        square_cases = [([3], 9, True), ([-2], 4, False)]
+
         # (model, slug, defaults, test cases as (inputs, expected, is_sample))
         specs = [
             (
                 ProbeableCodeProblem,
-                "e2e-probeable-block",
+                "e2e-probeable-timed",
                 {
-                    "title": "E2E Probeable: Block Mode",
-                    "description": "Probe the function, then write it.",
+                    "title": "E2E Probeable: Timed Refill",
+                    "description": "Ask the client, then write the code.",
                     "function_signature": add_signature,
                     "function_name": "add",
                     "reference_solution": add_reference,
-                    "probe_mode": "block",
+                    # Long enough that no probe comes back during a test.
+                    "probe_mode": "timed",
                     "max_probes": 3,
-                    "cooldown_attempts": 3,
-                    "cooldown_refill": 5,
+                    "refill_seconds": 600,
                 },
                 [([1, 2], 3, True)],
             ),
@@ -992,7 +1007,7 @@ class Command(BaseCommand):
                 "e2e-probeable-cooldown",
                 {
                     "title": "E2E Probeable: Cooldown Mode",
-                    "description": "Probe the function, then write it.",
+                    "description": "Ask the client, then write the code.",
                     "function_signature": add_signature,
                     "function_name": "add",
                     "reference_solution": add_reference,
@@ -1008,7 +1023,7 @@ class Command(BaseCommand):
                 "e2e-probeable-locked",
                 {
                     "title": "E2E Probeable: Locked Tests",
-                    "description": "Probe the function, then write it.",
+                    "description": "Ask the client, then write the code.",
                     "function_signature": "def clamp(n: int) -> int",
                     "function_name": "clamp",
                     "reference_solution": "def clamp(n):\n    return max(0, min(n, 10))",
@@ -1021,12 +1036,13 @@ class Command(BaseCommand):
                 "e2e-probeable-errors",
                 {
                     "title": "E2E Probeable: Oracle Errors",
-                    "description": "Probe the function, then write it.",
+                    "description": "Ask the client, then write the code.",
                     "function_signature": recip_signature,
                     "function_name": "recip",
                     "reference_solution": recip_reference,
-                    "probe_mode": "block",
+                    "probe_mode": "timed",
                     "max_probes": 3,
+                    "refill_seconds": 600,
                 },
                 [([2], 5, True)],
             ),
@@ -1035,7 +1051,7 @@ class Command(BaseCommand):
                 "e2e-probeable-hidden",
                 {
                     "title": "E2E Probeable: Stored Hidden Setting",
-                    "description": "Probe the function, then write it.",
+                    "description": "Ask the client, then write the code.",
                     "function_signature": recip_signature,
                     "function_name": "recip",
                     "reference_solution": recip_reference,
@@ -1050,16 +1066,10 @@ class Command(BaseCommand):
                 "e2e-probeable-spec-open",
                 {
                     "title": "E2E Probeable: Explain It",
-                    "description": "Probe the function, then explain it.",
-                    "function_signature": "def square(x: int) -> int",
-                    "function_name": "square",
-                    "reference_solution": "def square(x):\n    return x * x",
+                    **square_spec,
                     "probe_mode": "explore",
-                    # Plain pass/fail grade: no comprehension analysis.
-                    "segmentation_config": {"enabled": False},
-                    "requires_highlevel_comprehension": False,
                 },
-                [([3], 9, True), ([-2], 4, False)],
+                square_cases,
             ),
             (
                 # Two submissions per refill, so the exhausted hint counts
@@ -1068,7 +1078,7 @@ class Command(BaseCommand):
                 "e2e-probeable-cooldown-2",
                 {
                     "title": "E2E Probeable: Two-Submission Cooldown",
-                    "description": "Probe the function, then write it.",
+                    "description": "Ask the client, then write the code.",
                     "function_signature": add_signature,
                     "function_name": "add",
                     "reference_solution": add_reference,
@@ -1085,7 +1095,7 @@ class Command(BaseCommand):
                 "e2e-probeable-list",
                 {
                     "title": "E2E Probeable: List of Strings",
-                    "description": "Probe the function, then write it.",
+                    "description": "Ask the client, then write the code.",
                     "function_signature": (
                         "def tag(items: list[str], prefix: str) -> list[str]"
                     ),
@@ -1104,7 +1114,7 @@ class Command(BaseCommand):
                 "e2e-probeable-spec-segmented",
                 {
                     "title": "E2E Probeable: Explain It in Few Words",
-                    "description": "Probe the function, then explain it.",
+                    "description": "Ask the client, then write the specification.",
                     "function_signature": "def cube(x: int) -> int",
                     "function_name": "cube",
                     "reference_solution": "def cube(x):\n    return x * x * x",
@@ -1113,6 +1123,58 @@ class Command(BaseCommand):
                     "requires_highlevel_comprehension": True,
                 },
                 [([3], 27, True), ([-2], -8, False)],
+            ),
+            (
+                ProbeableCodeProblem,
+                "e2e-probeable-refill",
+                {
+                    "title": "E2E Probeable: Quick Refill",
+                    "description": "Ask the client, then write the code.",
+                    "function_signature": add_signature,
+                    "function_name": "add",
+                    "reference_solution": add_reference,
+                    "probe_mode": "timed",
+                    "max_probes": 1,
+                    "refill_seconds": 10,
+                },
+                [([1, 2], 3, True)],
+            ),
+            (
+                ProbeableSpecProblem,
+                "e2e-probeable-spec-refill",
+                {
+                    "title": "E2E Probeable: Quick Refill Spec",
+                    **square_spec,
+                    "probe_mode": "timed",
+                    "max_probes": 1,
+                    "refill_seconds": 10,
+                },
+                square_cases,
+            ),
+            (
+                ProbeableCodeProblem,
+                "e2e-probeable-reminder",
+                {
+                    "title": "E2E Probeable: Ask First",
+                    "description": "Ask the client, then write the code.",
+                    "function_signature": add_signature,
+                    "function_name": "add",
+                    "reference_solution": add_reference,
+                    "probe_mode": "explore",
+                    "probe_first_reminder": True,
+                },
+                [([1, 2], 3, True)],
+            ),
+            (
+                ProbeableSpecProblem,
+                "e2e-probeable-spec-reminder",
+                {
+                    "title": "E2E Probeable: Ask First Spec",
+                    **square_spec,
+                    "probe_mode": "explore",
+                    "probe_first_reminder": True,
+                },
+                square_cases,
             ),
         ]
 
@@ -1362,7 +1424,7 @@ class Command(BaseCommand):
                 "e2e-java-probeable-code-1",
                 {
                     "title": "E2E Java: Probe repeatWord",
-                    "description": "Discover what this method does, then write it.",
+                    "description": "Ask the client, then write the code.",
                     "programming_language": "java",
                     "function_signature": (
                         "def repeatWord(word: str, times: int) -> str"
@@ -1386,7 +1448,7 @@ class Command(BaseCommand):
                 "e2e-c-probeable-code-1",
                 {
                     "title": "E2E C: Probe countAbove",
-                    "description": "Discover what this function does, then write it.",
+                    "description": "Ask the client, then write the code.",
                     "programming_language": "c",
                     "function_signature": (
                         "def countAbove(nums: list[int], limit: int) -> int"
@@ -1416,7 +1478,7 @@ class Command(BaseCommand):
                 "e2e-java-probeable-spec-1",
                 {
                     "title": "E2E Java: Explain isMultiple",
-                    "description": "Discover what this method does, then explain it.",
+                    "description": "Ask the client, then write the specification.",
                     "programming_language": "java",
                     "function_signature": "def isMultiple(n: int, of: int) -> bool",
                     "function_name": "isMultiple",
@@ -1435,7 +1497,7 @@ class Command(BaseCommand):
                 "e2e-c-probeable-spec-1",
                 {
                     "title": "E2E C: Explain largestOf",
-                    "description": "Discover what this function does, then explain it.",
+                    "description": "Ask the client, then write the specification.",
                     "programming_language": "c",
                     "function_signature": "def largestOf(nums: list[int]) -> int",
                     "function_name": "largestOf",

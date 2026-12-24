@@ -1152,7 +1152,7 @@ expected_counterexample = models.JSONField(
 
 ### Probeable Code
 
-**Purpose**: Student discovers function behavior by querying an oracle, then writes code.
+**Purpose**: Student asks the client (the reference solution) questions about an incomplete request, then writes the code.
 
 | Aspect | Specification |
 |--------|---------------|
@@ -1168,24 +1168,26 @@ expected_counterexample = models.JSONField(
 **Model fields**:
 ```python
 probe_mode = models.CharField(
-    choices=[("block", "Block after limit"), ("cooldown", "Cooldown refill"), ("explore", "Unlimited")],
+    choices=[("explore", "Unlimited"), ("timed", "Timed refill"), ("cooldown", "Submit to refill")],
     default="explore"
 )
 max_probes = models.PositiveIntegerField(default=10)
+refill_seconds = models.PositiveIntegerField(default=60)  # 10 to 1800
 cooldown_attempts = models.PositiveIntegerField(default=3)
 cooldown_refill = models.PositiveIntegerField(default=5)
+probe_first_reminder = models.BooleanField(default=False)
 ```
 
 **Probe modes**:
-- `block`: N probes total, then disabled permanently
+- `explore`: unlimited
+- `timed`: N probes; one comes back every `refill_seconds`
 - `cooldown`: N probes -> submit X times -> get M more probes
-- `explore`: Unlimited probing
 
 ---
 
 ### Probeable Spec
 
-**Purpose**: Like Probeable Code, but student writes NL explanation instead of code.
+**Purpose**: Like Probeable Code, but the student writes a specification instead of code.
 
 | Aspect | Specification |
 |--------|---------------|

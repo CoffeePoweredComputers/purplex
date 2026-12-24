@@ -51,38 +51,53 @@
       "selectFirst": "Submit చేసే ముందు దయచేసి ఒక సమాధానాన్ని ఎంచుకోండి"
     },
     "probeableCode": {
-      "sectionLabel": "Function behavior కనుక్కొని, దాని implementation ని మళ్ళీ రాయండి",
-      "instructions": "Function ఏం చేస్తుందో తెలుసుకోవడానికి మీకు నచ్చిన inputs try చేయండి, తర్వాత అదే పని చేసే code రాయండి.",
+      "sectionLabel": "Client ని అడగండి, తర్వాత code రాయండి",
+      "instructions": "Client request లో కొన్ని విషయాలు చెప్పలేదు. మీకు నచ్చిన inputs కి ఏం కావాలో client ని అడగండి, తర్వాత code రాయండి. ప్రశ్నలు అడిగితే మీ score ఎప్పుడూ తగ్గదు.",
       "starterComment": "మీ code ఇక్కడ రాయండి"
     },
     "probeableSpec": {
-      "sectionLabel": "Specification ని కనుక్కొని మెరుగుపరచండి",
-      "describeFunction": "Function ఏం చేస్తుందో వివరించండి",
-      "instructions": "Function ఏం చేస్తుందో తెలుసుకోవడానికి మీకు నచ్చిన inputs try చేయండి, తర్వాత దాన్ని సరళమైన భాషలో వివరించండి."
+      "sectionLabel": "Client ని అడగండి, తర్వాత specification రాయండి",
+      "describeFunction": "Specification రాయండి",
+      "instructions": "Client request లో కొన్ని విషయాలు చెప్పలేదు. మీకు నచ్చిన inputs కి ఏం కావాలో client ని అడగండి, తర్వాత సరళమైన భాషలో specification రాయండి. ప్రశ్నలు అడిగితే మీ score ఎప్పుడూ తగ్గదు."
     },
     "debugFix": {
       "sectionLabel": "Bug ఉన్న code ని fix చేయండి"
     },
     "probe": {
       "history": "History ({count})",
-      "historyAriaLabel": "Probe history చూడండి ({count} వేర్వేరు entries)",
-      "probeHistory": "Probe history",
-      "probing": "Probe అవుతోంది",
-      "alreadyProbed": "ఇప్పటికే probe చేశారు",
-      "probe": "Probe",
+      "historyAriaLabel": "మీ questions చూడండి ({count} వేర్వేరు questions)",
+      "probeHistory": "మీరు అడిగిన questions",
+      "probing": "అడుగుతోంది",
+      "alreadyProbed": "ఇప్పటికే అడిగారు",
+      "probe": "Client ని అడగండి",
       "remainingShort": "{count} మిగిలాయి",
-      "exhaustedHint": "Probes ఏవీ మిగల్లేదు.",
-      "exhaustedRefill": "Probes ఏవీ మిగల్లేదు. ఇంకా probes unlock చేయడానికి మరో {count} సార్లు submit చేయండి.",
-      "exhaustedRefillOne": "Probes ఏవీ మిగల్లేదు. ఇంకా probes unlock చేయడానికి మరో 1 సారి submit చేయండి.",
-      "noProbesYet": "ఇంకా probes లేవు. Function behavior తెలుసుకోవడానికి values enter చేసి Probe మీద click చేయండి.",
-      "tooltipDuplicate": "మీరు ఈ inputs ని ఇప్పటికే probe చేశారు - ఫలితం పైన ఉంది",
-      "tooltipUnlimited": "Unlimited probes అందుబాటులో ఉన్నాయి",
-      "tooltipExhausted": "Probes ఏవీ మిగల్లేదు",
-      "tooltipDefault": "ఈ inputs తో oracle ని అడగండి",
-      "srDuplicate": "ఈ inputs ని ఇప్పటికే probe చేశారు. ఫలితం: {result}",
-      "cachedResultAriaLabel": "Cached result: {result}",
+      "exhaustedRefill": "Questions ఏవీ మిగల్లేదు. ఇంకా అడగడానికి మరో {count} సార్లు submit చేయండి.",
+      "exhaustedRefillOne": "Questions ఏవీ మిగల్లేదు. ఇంకా అడగడానికి మరో 1 సారి submit చేయండి.",
+      "noProbesYet": "ఇంకా questions లేవు. Values enter చేసి ఏం కావాలో client ని అడగండి.",
+      "tooltipDuplicate": "మీరు దీన్ని ఇప్పటికే అడిగారు - జవాబు పైన ఉంది",
+      "tooltipUnlimited": "Unlimited questions",
+      "tooltipExhausted": "Questions ఏవీ మిగల్లేదు",
+      "tooltipDefault": "ఈ inputs గురించి client ని అడగండి",
+      "srDuplicate": "మీరు దీన్ని ఇప్పటికే అడిగారు. జవాబు: {result}",
+      "cachedResultAriaLabel": "ముందు వచ్చిన జవాబు: {result}",
       "argsAriaLabel": "{name} కోసం arguments",
-      "argsHelp": "Probes enter చేయండి.",
+      "argsHelp": "అడగడానికి Enter నొక్కండి.",
+      "srAvailable": "ఇప్పుడు client ని మళ్ళీ అడగవచ్చు.",
+      "askFailed": "Client ని సంప్రదించలేకపోయాం. మళ్ళీ try చేయండి.",
+      "rule": {
+        "unlimited": "Unlimited questions",
+        "timed": "1 question; {interval} తర్వాత తిరిగి వస్తుంది | {count} questions; ప్రతి {interval} కి ఒకటి తిరిగి వస్తుంది",
+        "next": "{rule} (తర్వాతది {time} లో)",
+        "cooldown": "1 question; submit చేస్తే {refill} తిరిగి వస్తుంది | {count} questions; submit చేస్తే {refill} తిరిగి వస్తాయి",
+        "cooldownEvery": "1 question; ప్రతి {attempts} submissions కి {refill} తిరిగి వస్తుంది | {count} questions; ప్రతి {attempts} submissions కి {refill} తిరిగి వస్తాయి",
+        "seconds": "{count} s",
+        "minutes": "{count} min"
+      },
+      "reminder": {
+        "title": "ముందు client ని అడుగుతారా?",
+        "message": "మీ చివరి attempt తర్వాత client ని ఏమీ అడగలేదు. అయినా submit చేయాలా?",
+        "confirm": "అయినా submit చేయండి"
+      },
       "lineError": {
         "unknownKeyword": "తెలియని argument {name}",
         "duplicateArgument": "Argument {name} రెండుసార్లు ఇచ్చారు",

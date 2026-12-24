@@ -1,5 +1,13 @@
 <template>
   <div class="probe-panel">
+    <!-- The rule in force. Not a live region: it changes every second while a question comes back -->
+    <p
+      v-if="probeRule"
+      class="probe-rule"
+    >
+      {{ probeRule }}
+    </p>
+
     <div class="probe-input-wrapper">
       <div class="probe-row">
         <div class="probe-call">
@@ -202,6 +210,8 @@ interface Props {
   probeStatusClass: string
   probeCountDisplay: string
   probeStatusText?: string
+  /** The rule the student asks questions under, in plain words */
+  probeRule: string
   probeParams: ProbeParameter[]
   argsLine: string
   lineError: string | null
@@ -415,12 +425,19 @@ const buttonTooltip = computed(() => {
   return t('problems.probe.tooltipDefault')
 })
 
-// Screen reader announcement for duplicate state
+// Questions came back (after a wait or a submission): said once, as the rule
+// line is not a live region
+const availableAgain = ref(false)
+watch(() => props.canProbe, (can, could) => {
+  availableAgain.value = can && !could
+})
+
+// Screen reader announcement: a question already asked, or questions being back
 const srAnnouncement = computed(() => {
   if (props.isDuplicate) {
     return t('problems.probe.srDuplicate', { result: props.formatOutput(props.cachedResult) })
   }
-  return ''
+  return availableAgain.value ? t('problems.probe.srAvailable') : ''
 })
 
 // Flash animation when new result arrives
@@ -439,6 +456,14 @@ watch(() => props.probeHistory.length, () => {
 .probe-panel {
   background: var(--color-bg-panel);
   border-radius: var(--radius-lg);
+}
+
+.probe-rule {
+  margin: 0 var(--spacing-lg) var(--spacing-sm);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
 }
 
 /* ===========================================

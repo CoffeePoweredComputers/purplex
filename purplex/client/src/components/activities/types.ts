@@ -139,13 +139,17 @@ export interface PromptConfig {
   image_alt_text?: string
 }
 
+/** How questions to the client are limited: not at all, by time, or by submissions. */
+export type ProbeMode = 'explore' | 'timed' | 'cooldown'
+
 /**
  * Probe configuration for probeable problem types.
  */
 export interface ProbeConfig {
   enabled?: boolean
-  mode?: 'explore' | 'cooldown'
+  mode?: ProbeMode
   max_probes?: number
+  refill_seconds?: number
   cooldown_attempts?: number
   cooldown_refill?: number
   function_signature?: string
@@ -302,10 +306,21 @@ export interface ProbeHistoryEntry {
  * Probe status from backend.
  */
 export interface ProbeStatus {
-  mode: 'block' | 'cooldown' | 'explore'
+  mode: ProbeMode
   remaining: number | null
   used: number
   can_probe: boolean
   message: string
-  submissions_to_next_refill?: number
+  /** A submission now would come without a new question, and the author wants a reminder */
+  reminder_due?: boolean
+  /** Timed and cooldown modes */
+  max_probes?: number
+  /** Timed mode */
+  refill_seconds?: number
+  /** Timed mode; null while every question is available */
+  seconds_to_next_probe?: number | null
+  /** Cooldown mode */
+  cooldown_attempts?: number
+  cooldown_refill?: number
+  submissions_to_next_refill?: number | null
 }

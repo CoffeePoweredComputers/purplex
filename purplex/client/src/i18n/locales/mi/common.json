@@ -2,6 +2,8 @@
   "common": {
     "loading": "E uta ana...",
     "cancel": "Whakakore",
+    "confirm": "Whakaū",
+    "pleaseWait": "Tēnā, taihoa...",
     "close": "Kati",
     "tryAgain": "Whakamātau anō",
     "failedToLoad": "Kāore i taea te uta te component",

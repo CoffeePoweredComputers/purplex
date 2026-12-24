@@ -475,37 +475,35 @@
         "segmentsEquals": "segments ="
       },
       "probeSettings": {
-        "title": "Probe Settings",
-        "sectionDescription": "Configure how students can query the oracle function to discover its behavior.",
-        "probeMode": "Probe Mode",
-        "probeLimits": "Probe Limits",
-        "budget": "Budget",
+        "title": "Questions to the Client",
+        "sectionDescription": "A question is a function call that the reference solution answers. Nothing here stops a student from submitting or changes a score.",
+        "probeMode": "Question limit",
+        "probeLimits": "Limits",
+        "budget": "Questions",
+        "refillSeconds": "Seconds until one comes back",
         "submissionsToRefill": "Submissions to refill",
-        "probesPerRefill": "Probes per refill",
+        "probesPerRefill": "Questions per refill",
+        "reminder": "Remind students to ask before they submit",
+        "reminderHint": "Submitting without a new question since the last submission asks for one confirmation, unless no questions are left. The student can always submit.",
         "modes": {
-          "block": {
-            "label": "Block",
-            "description": "Student gets a fixed number of probes. Once exhausted, they must submit without further testing.",
-            "codeDescription": "Student gets a fixed number of probes. Once exhausted, they must submit code without further testing.",
-            "specDescription": "Student gets a fixed number of probes. Once exhausted, they must write their explanation without further testing."
+          "explore": {
+            "label": "Unlimited",
+            "description": "Students can ask as many questions as they want."
+          },
+          "timed": {
+            "label": "Timed refill",
+            "description": "Used questions come back one at a time, up to the number below."
           },
           "cooldown": {
-            "label": "Cooldown",
-            "description": "After initial probes are used, student can earn more probes by making submission attempts.",
-            "codeDescription": "After initial probes are used, student can earn more probes by making submission attempts.",
-            "specDescription": "After initial probes are used, student can earn more probes by making submission attempts."
-          },
-          "explore": {
-            "label": "Explore",
-            "description": "Unlimited probes. Student can test as many inputs as they want before submitting.",
-            "codeDescription": "Unlimited probes. Student can test as many inputs as they want before submitting.",
-            "specDescription": "Unlimited probes. Student can test as many inputs as they want before submitting their explanation."
+            "label": "Submit to refill",
+            "description": "Once the questions are used, submitting gives some back."
           }
         },
         "validation": {
-          "maxProbesMin": "Max probes must be at least 1",
-          "cooldownAttemptsMin": "Cooldown attempts must be at least 1",
-          "cooldownRefillMin": "Cooldown refill must be at least 1"
+          "maxProbesMin": "Questions must be at least 1",
+          "refillSecondsRange": "Seconds until one comes back must be between {min} and {max}",
+          "cooldownAttemptsMin": "Submissions to refill must be at least 1",
+          "cooldownRefillMin": "Questions per refill must be at least 1"
         }
       },
       "eipl": {
@@ -628,13 +626,20 @@
       },
       "probeable": {
         "functionConfiguration": "Function Configuration",
-        "codeConfigDescription": "Define the function signature and reference solution (oracle code). The reference solution is used to evaluate student probe queries.",
-        "specConfigDescription": "Define the function signature and reference solution (oracle code). Students will probe this function to discover its behavior, then write a natural language explanation.",
+        "codeConfigDescription": "Define the function signature and the reference solution. The reference solution is the client: it answers students' questions.",
+        "specConfigDescription": "Define the function signature and the reference solution. The reference solution is the client: it answers students' questions before they write a specification.",
         "functionSignatureLabel": "Function Signature *",
-        "functionSignaturePlaceholder": "e.g., def mystery_function(x: int, y: str) -> bool:",
+        "functionSignaturePlaceholder": "e.g., def first_even(numbers: list[int]) -> int:",
         "functionSignatureHint": "Include type hints (e.g., {example})",
-        "referenceSolutionLabel": "Reference Solution (Oracle Code) *",
-        "oracleCodeHint": "This code is hidden from students. It is executed when students probe with inputs."
+        "referenceSolutionLabel": "Reference Solution (the Client's Answers) *",
+        "oracleCodeHint": "This code is hidden from students. It runs when they ask the client a question.",
+        "statementGuide": {
+          "title": "Writing the Client's Request",
+          "intro": "The description is the client's request. Leave it incomplete on purpose:",
+          "leaveOut": "Leave out decisions the client would have to make: edge cases, ties, empty or invalid input, order, rounding.",
+          "signature": "The function signature is always shown, so do not count on hiding names or types.",
+          "discoverable": "A student must be able to settle each open point with a question. Check that some input shows the difference, and cover it with a test case."
+        }
       },
       "refute": {
         "claimToDisprove": "Claim to Disprove",

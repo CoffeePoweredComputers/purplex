@@ -142,7 +142,7 @@ test.describe('C24 Probeable Spec', () => {
     await expect(page.locator(probe.historyButton)).toHaveText('History (2)');
     // The call line still holds the last probed value, so the button reports it
     // as already probed (no badge while duplicate).
-    await expect(page.locator(probe.button)).toHaveText(/Already probed/);
+    await expect(page.locator(probe.button)).toHaveText(/Already asked/);
     await expect(page.locator(probe.button)).toHaveClass(/is-duplicate/);
     await expect(page.locator(probe.button)).toBeDisabled();
     // A new value re-enables probing; explore mode keeps the badge unlimited.

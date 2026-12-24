@@ -3,6 +3,7 @@ Repository for Submission model operations.
 Handles all database queries related to submissions.
 """
 
+from datetime import datetime
 from typing import Any
 
 from django.core.paginator import Paginator
@@ -265,6 +266,16 @@ class SubmissionRepository(BaseRepository[Submission]):
             activation_order=activation_order,
             trigger_type=trigger_type,
             viewed_duration_seconds=viewed_duration_seconds,
+        )
+
+    @classmethod
+    def last_submitted_at(cls, user_id: int, problem_id: int) -> datetime | None:
+        """When a user last submitted to a problem, in any course (None: never)."""
+        return (
+            Submission.objects.filter(user_id=user_id, problem_id=problem_id)
+            .order_by("-submitted_at")
+            .values_list("submitted_at", flat=True)
+            .first()
         )
 
     @classmethod

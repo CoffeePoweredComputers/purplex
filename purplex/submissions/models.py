@@ -148,6 +148,23 @@ class Submission(models.Model):
         help_text="True if submitted after soft deadline",
     )
 
+    # What was in force when a probeable problem was submitted, so later edits to
+    # the problem do not rewrite history. db_default keeps inserts that omit the
+    # column (older workers mid-deploy) valid.
+    probe_context = models.JSONField(
+        default=dict,
+        db_default={},
+        blank=True,
+        help_text=(
+            "Probeable types only, {} otherwise. Always: {schema_version: int, "
+            "probe_mode: str, probe_first_reminder: bool} and the settings that "
+            "mode uses (max_probes, refill_seconds, cooldown_attempts, "
+            "cooldown_refill: int). Only with BEHAVIORAL_TRACKING consent: "
+            "{probes_since_last_submission: int, reminder: not_shown | accepted "
+            "| declined | null}"
+        ),
+    )
+
     # Async processing - unique constraint prevents duplicate submissions on task retry
     celery_task_id = models.CharField(
         max_length=255, null=True, blank=True, unique=True
@@ -473,7 +490,8 @@ class ActivityEvent(models.Model):
     payload = models.JSONField(
         default=dict,
         help_text="Event-specific data. Schema varies by event_type: "
-        "probe.execute: {input: dict, output: str, success: bool, probe_mode: str, probes_remaining: int}; "
+        "probe.execute: {input: dict, output: str, success: bool, probe_mode: str, probes_remaining: int, "
+        "course_id: str, rules (schema_version 2): dict, see Submission.probe_context}; "
         "hint.view: {hint_type: str, problem_slug: str}; "
         "refute.attempt: {input: dict, output: str, claim_disproven: bool, success: bool}",
     )

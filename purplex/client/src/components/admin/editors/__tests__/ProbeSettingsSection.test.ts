@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import ProbeSettingsSection from '../shared/ProbeSettingsSection.vue'
+import { type ProbeMode, useProbeConfig } from '@/composables/admin/useProbeConfig'
+import { withSetup } from '@/test/setup'
+
+const LIMIT_FIELDS = ['max_probes', 'refill_seconds', 'cooldown_attempts', 'cooldown_refill']
+
+function setup() {
+  const config = withSetup(() => useProbeConfig())
+  return { config, wrapper: mount(ProbeSettingsSection, { props: { config } }) }
+}
+
+describe('ProbeSettingsSection', () => {
+  it('offers the three modes with Unlimited selected', () => {
+    const { wrapper } = setup()
+    expect(wrapper.findAll('.segment').map(s => s.text())).toEqual([
+      'Unlimited', 'Timed refill', 'Submit to refill',
+    ])
+    expect(wrapper.findAll('.segment').map(s => s.attributes('aria-pressed'))).toEqual([
+      'true', 'false', 'false',
+    ])
+  })
+
+  it.each<[ProbeMode, string[]]>([
+    ['explore', []],
+    ['timed', ['max_probes', 'refill_seconds']],
+    ['cooldown', ['max_probes', 'cooldown_attempts', 'cooldown_refill']],
+  ])('%s shows only the fields it needs', async (mode, fields) => {
+    const { config, wrapper } = setup()
+    config.setProbeMode(mode)
+    await nextTick()
+    expect(LIMIT_FIELDS.filter(id => wrapper.find(`#${id}`).exists())).toEqual(fields)
+    expect(wrapper.find('#probe_first_reminder').exists()).toBe(true)
+  })
+
+  it('says when the refill is out of bounds, and keeps what was typed', async () => {
+    const { config, wrapper } = setup()
+    config.setProbeMode('timed')
+    await nextTick()
+    await wrapper.find('#refill_seconds').setValue('5')
+    expect(config.refillSeconds.value).toBe(5)
+    expect(wrapper.find('.validation-warning').text()).toContain('between 10 and 1800')
+  })
+
+  it('turns the reminder on', async () => {
+    const { config, wrapper } = setup()
+    await wrapper.find('#probe_first_reminder').setValue(true)
+    expect(config.getConfigForApi().probe_first_reminder).toBe(true)
+  })
+})

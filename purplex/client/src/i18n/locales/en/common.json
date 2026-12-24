@@ -96,7 +96,7 @@
       "invalid_problem_type": "Invalid problem type.",
       "has_submissions": "This problem has student submissions and cannot be deleted. You can deactivate it instead.",
       "not_owner": "You can only manage your own content.",
-      "not_probeable": "This problem type does not support probing.",
+      "not_probeable": "This problem has no client to ask.",
       "not_refutable": "This problem type does not support counterexample testing.",
       "invalid_input": "Invalid input format. Please check your values.",
       "hint_locked": "This hint is not yet available.",

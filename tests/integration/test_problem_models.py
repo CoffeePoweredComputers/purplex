@@ -1694,7 +1694,7 @@ class TestProbeableCodeProblemValidation:
             problem.full_clean()
         assert "cooldown_refill" in str(exc_info.value)
 
-    @pytest.mark.parametrize("mode", ["block", "explore"])
+    @pytest.mark.parametrize("mode", ["timed", "explore"])
     def test_non_cooldown_modes_allow_zero_values(self, db, mode):
         """Non-cooldown modes don't validate cooldown values."""
         problem = ProbeableCodeProblem(
@@ -1707,7 +1707,7 @@ class TestProbeableCodeProblemValidation:
         )
         problem.full_clean()  # Should not raise
 
-    @pytest.mark.parametrize("mode", ["block", "cooldown", "explore"])
+    @pytest.mark.parametrize("mode", ["timed", "cooldown", "explore"])
     def test_valid_probe_modes(self, db, mode):
         """All valid probe modes should be accepted."""
         problem = ProbeableCodeProblem(

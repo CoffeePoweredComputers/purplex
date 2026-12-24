@@ -27,19 +27,19 @@ FAILURES = {
     "timeout": (
         LOOP,
         {"x": 1},
-        "The oracle took too long on these inputs. Try smaller values.",
+        "The client took too long on these inputs. Try smaller values.",
         "The function took too long on these inputs. Try smaller values.",
     ),
     "memory": (
         "def f(x):\n    return [0] * (10 ** x)",
         {"x": 9},
-        "The oracle ran out of memory on these inputs. Try smaller values.",
+        "The client ran out of memory on these inputs. Try smaller values.",
         "The function ran out of memory on these inputs. Try smaller values.",
     ),
     "input-too-large": (
         "def f(x):\n    return 1",
         {"x": "a" * 10_000},
-        "Probe inputs are too large.",
+        "These inputs are too large.",
         "These inputs are too large.",
     ),
     "type-error": (
@@ -138,7 +138,7 @@ class TestFailureMessages:
         code = "def f(x):\n    return x"
         assert (
             ProbeService._execute_oracle(code, "f", {"x": 1})["error"]
-            == "The oracle is busy right now. Try again in a moment."
+            == "The client is busy right now. Try again in a moment."
         )
         assert (
             _safe_execute(code, "f", {"x": 1})["error"]
