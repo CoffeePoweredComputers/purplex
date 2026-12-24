@@ -47,11 +47,16 @@ test.describe('Student: Course Enrollment', () => {
 
 test.describe('Instructor: Course Overview', () => {
   test('can view instructor dashboard', async ({ page }) => {
+    const serverErrors: string[] = [];
+    page.on('response', (response) => {
+      if (response.status() >= 500) serverErrors.push(`${response.status()} ${response.url()}`);
+    });
     await navigateAs(page, 'instructor', '/instructor');
 
     // Should see course list or "no courses" message
     // On its own: the course ids listed here can hold a timestamp.
     await expect(page.locator('body')).not.toContainText(/(?<!\d)500(?!\d)/);
+    expect(serverErrors).toEqual([]);
     await expect(page.locator('body')).not.toContainText('Internal Server Error');
   });
 
