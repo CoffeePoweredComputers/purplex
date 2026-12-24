@@ -17,9 +17,12 @@ logger = logging.getLogger(__name__)
 
 CACHE_PREFIX = "refute:outcome:"
 CACHE_TTL_SECONDS = 7 * 24 * 60 * 60
+# Kept short: the author may fix the function or the claim
+NO_OUTCOME_TTL_SECONDS = 10 * 60
 
 
 def load(submission_id: Any) -> dict[str, Any] | None:
+    """The outcome, ``{}`` after ``store_no_outcome``, None when unknown."""
     try:
         stored = get_rate_limit_client().get(f"{CACHE_PREFIX}{submission_id}")
         return json.loads(stored) if stored else None
@@ -28,10 +31,17 @@ def load(submission_id: Any) -> dict[str, Any] | None:
         return None
 
 
-def store(submission_id: Any, fields: dict[str, Any]) -> None:
+def store_no_outcome(submission_id: Any) -> None:
+    """Remember for a while that running the function again shows nothing."""
+    store(submission_id, {}, ttl=NO_OUTCOME_TTL_SECONDS)
+
+
+def store(
+    submission_id: Any, fields: dict[str, Any], *, ttl: int = CACHE_TTL_SECONDS
+) -> None:
     try:
         get_rate_limit_client().set(
-            f"{CACHE_PREFIX}{submission_id}", json.dumps(fields), ex=CACHE_TTL_SECONDS
+            f"{CACHE_PREFIX}{submission_id}", json.dumps(fields), ex=ttl
         )
     except (redis.RedisError, TypeError) as e:
         logger.warning("Refute outcome could not be cached: %s", e)

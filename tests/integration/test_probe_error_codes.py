@@ -267,6 +267,22 @@ class TestRefusedRequests:
         assert_translated(response, ErrorCode.RATE_LIMITED, {})
 
 
+@pytest.mark.parametrize(
+    "factory", [ProbeableCodeProblemFactory, ProbeableSpecProblemFactory]
+)
+def test_names_the_type_whatever_the_problem_stored(
+    authenticated_client, factory, assert_translated
+):
+    problem = factory(
+        is_active=True,
+        function_signature=INT_SIGNATURE,
+        show_function_signature=False,
+    )
+    response = post(authenticated_client, "probe", problem.slug, {"n": "abc"})
+    assert response.data["error"] == "Parameter 'n' must be an int"
+    assert_translated(response, ErrorCode.WRONG_TYPE, {"name": "n", "type": "int"})
+
+
 def test_an_answer_has_no_code(authenticated_client):
     problem = make(ProbeableCodeProblemFactory, "java", INT_SIGNATURE)
     with (

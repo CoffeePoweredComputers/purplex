@@ -103,6 +103,20 @@ describe('the result shown after an immediate submission', () => {
 })
 
 describe('a Refute function that stopped with an error', () => {
+  it('is named when its exception has no text', () => {
+    const panel = mount(RefuteFeedback, {
+      props: {
+        refuteResult: {
+          claim_disproven: false, input_args: { n: 0 }, result_value: null,
+          execution_success: false, execution_error: '',
+          execution_error_code: 'function_error',
+          execution_error_params: { detail: 'AssertionError' },
+        },
+      },
+    })
+    expect(panel.find('.error-display').text()).toContain('AssertionError')
+  })
+
   it('is explained by its code', () => {
     const panel = mount(RefuteFeedback, {
       props: {

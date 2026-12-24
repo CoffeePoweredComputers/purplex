@@ -13,6 +13,7 @@ from purplex.problems_app.handlers import get_handler
 from purplex.problems_app.handlers.result_visibility import (
     correct_answer_revealed,
     progress_shown,
+    submission_outcome_shown,
 )
 from purplex.submissions.grading_service import GradingService
 
@@ -36,6 +37,9 @@ if TYPE_CHECKING:
     )
 
 logger = logging.getLogger(__name__)
+
+# Graded while the request waits, so one that is not completed never will be.
+GRADED_IN_REQUEST = ("mcq", "refute")
 
 
 class ProgressService:
@@ -514,6 +518,18 @@ class ProgressService:
         submission = SubmissionRepository.get_latest_with_variations(
             user=user, problem=problem, problem_set=problem_set, course=course
         )
+        if (
+            submission is not None
+            and submission.submission_type in GRADED_IN_REQUEST
+            and submission.execution_status != "completed"
+        ):
+            # An attempt the checker could not grade does not hide a graded one
+            submission = (
+                SubmissionRepository.get_latest_completed(
+                    user=user, problem=problem, problem_set=problem_set, course=course
+                )
+                or submission
+            )
 
         return {
             "problem": problem,
@@ -540,6 +556,24 @@ class ProgressService:
             problem,
             show_hidden=CourseService.sees_hidden_tests(submission),
         )
+
+    @staticmethod
+    def get_mcq_result(submission) -> dict | None:
+        """What an MCQ submission told the student, to show it again.
+
+        The handler leaves the correct answer out where the problem set
+        withholds it. None for other types and for an ungraded submission.
+        """
+        if (
+            submission.submission_type != "mcq"
+            or submission.execution_status != "completed"
+        ):
+            return None
+        return {
+            **get_handler("mcq").serialize_result(submission),
+            **submission_outcome_shown(submission),
+            "submission_id": str(submission.submission_id),
+        }
 
     @staticmethod
     def get_refute_result(submission, *, may_run: bool = True) -> dict | None:

@@ -186,7 +186,8 @@ const isCounterexampleFound = computed(() => props.refuteResult?.claim_disproven
 const executionSuccess = computed(() => props.refuteResult?.execution_success ?? false)
 const executionError = computed(() => {
   const result = props.refuteResult
-  return result?.execution_error
+  // An exception without a text has a code only
+  return result?.execution_error || result?.execution_error_code
     ? resolveApiError(
         {
           error: result.execution_error,

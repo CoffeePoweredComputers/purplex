@@ -198,25 +198,6 @@ class ProbeService:
         }
 
     @classmethod
-    def validate_input(
-        cls, problem: "ProbeableCodeProblem", probe_input: dict[str, Any]
-    ) -> tuple[bool, str | None]:
-        """Validate probe input against the problem's function signature.
-
-        Args:
-            problem: The probeable problem being probed.
-            probe_input: Dictionary of parameter name -> value.
-
-        Returns:
-            Tuple of (is_valid, error_message).
-        """
-        return validate_probe_input(
-            problem.function_signature,
-            probe_input,
-            language=language_for(problem).key,
-        )
-
-    @classmethod
     def get_probe_status(
         cls, problem: "ProbeableCodeProblem", user_id: int
     ) -> dict[str, Any]:

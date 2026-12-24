@@ -233,6 +233,7 @@ class LastSubmissionView(APIView):
                     "segmentation_passed": ProgressService._check_segmentation_passed(
                         submission
                     ),
+                    "mcq_result": ProgressService.get_mcq_result(submission),
                     "refute_result": ProgressService.get_refute_result(
                         submission, may_run=not getattr(request, "limited", False)
                     ),

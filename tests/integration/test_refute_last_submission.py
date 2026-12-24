@@ -135,6 +135,69 @@ def test_over_the_rate_limit_the_function_does_not_run(
     oracle.assert_not_called()
 
 
+def submit(client, membership, raw_input):
+    return client.post(
+        "/api/submit/",
+        {
+            "problem_slug": membership.problem.slug,
+            "problem_set_slug": membership.problem_set.slug,
+            "raw_input": raw_input,
+        },
+        format="json",
+    )
+
+
+def test_an_ungraded_attempt_does_not_hide_the_graded_one(authenticated_client, oracle):
+    problem = refute("python")
+    membership = ProblemSetMembershipFactory(problem=problem)
+    submit(authenticated_client, membership, '{"x": -3}')
+    before = last(authenticated_client, problem)
+
+    oracle.return_value = {"ok": False, "error_type": "Busy", "error": "busy"}
+    response = submit(authenticated_client, membership, '{"x": -4}')
+    assert "claim_disproven" not in response.data
+
+    after = last(authenticated_client, problem)
+    assert after == before
+    assert after["refute_result"]["claim_disproven"] is True
+    assert (after["user_prompt"], after["score"]) == ('{"x": -3}', 100)
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        {"ok": False, "error_type": "Timeout", "error": "slow"},
+        {"ok": False, "error_type": "ZeroDivisionError", "error": "by zero"},
+        # Disagrees with the stored verdict: the claim holds
+        {"ok": True, "result": 6},
+    ],
+    ids=["timeout", "raises", "disagrees"],
+)
+def test_a_run_that_shows_nothing_is_not_repeated(
+    authenticated_client, user, oracle, outcome
+):
+    oracle.return_value = outcome
+    problem = refute("python")
+    stored(user, problem)
+    for _ in range(3):
+        assert last(authenticated_client, problem)["refute_result"] is None
+    assert oracle.call_count == 1
+
+
+@pytest.mark.parametrize("error_type", ["Busy", "SandboxError"])
+def test_a_sandbox_failure_is_tried_again(
+    authenticated_client, user, oracle, error_type
+):
+    answer = oracle.return_value
+    oracle.return_value = {"ok": False, "error_type": error_type, "error": "x"}
+    problem = refute("python")
+    stored(user, problem)
+    assert last(authenticated_client, problem)["refute_result"] is None
+    oracle.return_value = answer
+    shown = last(authenticated_client, problem)["refute_result"]
+    assert shown["result_value"] == -6
+
+
 def test_an_attempt_that_was_not_graded_has_no_outcome(
     authenticated_client, user, oracle
 ):

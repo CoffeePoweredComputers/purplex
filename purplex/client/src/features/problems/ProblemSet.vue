@@ -959,6 +959,7 @@ export default {
                     comprehensionResults: submissionData.feedback || '',
                     userPrompt: submissionData.user_prompt || '',
                     segmentationData: submissionData.segmentation || null,
+                    mcqResult: submissionData.mcq_result || null,
                     refuteResult: refuteResultOf(submissionData.refute_result)
                 });
 
