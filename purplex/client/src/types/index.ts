@@ -634,6 +634,7 @@ export interface EiplResultData {
     success: boolean;
     testsPassed: number;
     totalTests: number;
+    hidden_tests?: { passed: number; total: number } | null;
     test_results: Array<{
       isSuccessful: boolean;
       function_call: string;
@@ -732,6 +733,7 @@ export interface SubmissionHistoryItem {
       passed_all_tests: boolean;
       tests_passed: number;
       total_tests: number;
+      hidden_tests?: { passed: number; total: number } | null;
       test_results: Array<{
         test_case_id: number;
         passed: boolean;
@@ -741,6 +743,7 @@ export interface SubmissionHistoryItem {
         inputs: string;
       }>;
     }>;
+    hidden_tests?: { passed: number; total: number } | null;
     test_results: Array<{
       test_case_id: number;
       passed: boolean;

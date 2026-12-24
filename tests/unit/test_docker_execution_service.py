@@ -2323,6 +2323,132 @@ class TestParseResultRecords:
         assert value[1] == float("inf")
 
 
+class TestRunStoppedMarker:
+    """Rows of a run whose error text may hold a hidden test's input are marked.
+
+    All tests run in one process, so what it printed is on every row, visible
+    ones included (handlers/student_tests.py shows students a fixed text).
+    """
+
+    CASES = [
+        {"inputs": [1], "expected_output": 1},
+        {"inputs": [7], "expected_output": 7},
+    ]
+
+    def _error_types(self, service, error, **kwargs):
+        result = service._grade_run(
+            {"success": False, "error": error},
+            self.CASES,
+            "f",
+            compiled=False,
+            **kwargs,
+        )
+        assert [row["error"] for row in result["results"]] == [error, error]
+        return {row.get("error_type") for row in result["results"]}
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            "called with 7",
+            "called with 7\nTraceback (most recent call last):\nSystemExit",
+            "Traceback (most recent call last):\n"
+            '  File "<string>", line 9, in <module>\n'
+            '  File "<string>", line 5, in _purplex_run_tests\nKeyboardInterrupt: 7',
+            "Code execution timed out after 5 seconds\n7",
+        ],
+        ids=["output", "output-first", "in-the-tests", "timeout-look-alike"],
+    )
+    def test_marked(self, docker_service, error):
+        assert self._error_types(docker_service, error) == {
+            test_grading.RUN_STOPPED_ERROR_TYPE
+        }
+
+    def test_the_hosts_timeout_is_not_marked(self, docker_service):
+        error = "Code execution timed out after 5 seconds"
+        assert self._error_types(docker_service, error) == {None}
+
+    def test_tests_that_do_not_fit_the_language_are_marked(self, docker_service):
+        """The message quotes the input that does not fit, on every row."""
+        result = docker_service.test_solution(
+            "int f(int n) { return n; }",
+            "f",
+            [
+                {"inputs": [1], "expected_output": 1},
+                {"inputs": ["hidden"], "expected_output": 1},
+            ],
+            language="c",
+            signature="def f(n: int) -> int",
+        )
+        rows = result["results"]
+        assert all("These tests cannot be run in C" in row["error"] for row in rows)
+        assert {row["error_type"] for row in rows} == {
+            test_grading.RUN_STOPPED_ERROR_TYPE
+        }
+
+    def test_other_failures_are_not_marked(self):
+        result = test_grading.failed_run(self.CASES, "f", "no", "no")
+        assert all("error_type" not in row for row in result["results"])
+
+
+class TestLoadError:
+    """test_grading.load_error(): the part of a stopped run's output that is safe."""
+
+    HEADER = "Traceback (most recent call last):\n"
+    MODULE = '  File "<string>", line 9, in <module>\n'
+    NAME_ERROR = HEADER + MODULE + "NameError: name 'x' is not defined"
+
+    @pytest.mark.parametrize(
+        "output",
+        [
+            NAME_ERROR,
+            "hello\n" + NAME_ERROR,
+            "no newline" + NAME_ERROR,
+            NAME_ERROR + "\nprinted at exit",
+        ],
+        ids=["alone", "after-output", "same-line", "before-output"],
+    )
+    def test_only_the_traceback(self, output):
+        assert test_grading.load_error(output) == self.NAME_ERROR
+
+    def test_calls_made_while_loading_are_kept(self):
+        output = (
+            self.HEADER
+            + self.MODULE
+            + '  File "<string>", line 2, in helper\n    return 1 / 0\n'
+            + "ZeroDivisionError: division by zero"
+        )
+        assert test_grading.load_error("hello\n" + output) == output
+
+    def test_syntax_error(self):
+        output = (
+            'File "<string>", line 2\n    return (n\n           ^\n'
+            "SyntaxError: '(' was never closed"
+        )
+        assert test_grading.load_error(output) == output
+
+    @pytest.mark.parametrize(
+        "output",
+        [
+            "called with 7",
+            HEADER + "SystemExit: 7",
+            HEADER
+            + MODULE
+            + '  File "<string>", line 5, in _purplex_run_tests\n'
+            + "KeyboardInterrupt: 7",
+            NAME_ERROR
+            + "\n\nDuring handling of the above exception, another exception "
+            + "occurred:\n\n"
+            + HEADER
+            + MODULE
+            + '  File "<string>", line 5, in _purplex_run_tests\nSystemExit: 7',
+            HEADER + '  File "/usr/lib/python3/threading.py", line 1, in run\nE: 7',
+        ],
+        ids=["output", "no-frames", "in-the-tests", "chained", "thread"],
+    )
+    def test_nothing_from_a_run_that_reached_the_tests(self, output):
+        assert test_grading.load_error(output) is None
+
+
 class TestHostGrading:
     """Tests for test_grading.grade(): rows come only from the host's test cases."""
 

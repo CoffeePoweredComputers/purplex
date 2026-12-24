@@ -358,6 +358,7 @@ class TestEiPLSerializeResult:
         # Mock test_executions for variation (empty for this test)
         mock_test_execs = MagicMock()
         mock_test_execs.order_by.return_value = mock_test_execs
+        mock_test_execs.select_related.return_value = mock_test_execs
         mock_test_execs.exists.return_value = False
         mock_test_execs.__iter__ = lambda self: iter([])
         variation1.test_executions.all.return_value = mock_test_execs

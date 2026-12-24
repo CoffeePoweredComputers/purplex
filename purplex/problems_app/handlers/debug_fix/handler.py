@@ -16,6 +16,7 @@ from ..base import (
     ValidationResult,
     enqueue,
 )
+from ..student_tests import build_version_result
 
 if TYPE_CHECKING:
     from purplex.problems_app.models import Problem
@@ -105,50 +106,23 @@ class DebugFixHandler(ActivityHandler):
         return []
 
     def extract_test_results(
-        self, submission: "Submission", problem: "Problem"
+        self,
+        submission: "Submission",
+        problem: "Problem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
-        """Transform test execution to frontend format for Debug Fix."""
-        results = []
-        language = self._display_language(problem)
-
-        # Check if we have code variations (reusing EiPL's data structure)
+        """The tests of the student's fixed code (see ``build_version_result``)."""
         if (
-            hasattr(submission, "code_variations")
-            and submission.code_variations.exists()
+            not hasattr(submission, "code_variations")
+            or not submission.code_variations.exists()
         ):
-            variation = submission.code_variations.first()
-            if variation:
-                test_execs = variation.test_executions.all().order_by("execution_order")
-                var_results = []
-
-                if test_execs.exists():
-                    for test_exec in test_execs:
-                        var_results.append(
-                            {
-                                "isSuccessful": test_exec.passed,
-                                "function_call": self._format_function_call(
-                                    problem.function_name,
-                                    test_exec.input_values,
-                                    language,
-                                ),
-                                "expected_output": test_exec.expected_output,
-                                "actual_output": test_exec.actual_output,
-                                "error": test_exec.error_message,
-                            }
-                        )
-
-                results.append(
-                    {
-                        "success": variation.tests_passed == variation.tests_total
-                        and variation.tests_total > 0,
-                        "testsPassed": variation.tests_passed,
-                        "totalTests": variation.tests_total,
-                        "test_results": var_results,
-                        "results": var_results,  # Duplicate for frontend compatibility
-                    }
-                )
-
-        return results
+            return []
+        return [
+            build_version_result(
+                submission.code_variations.first(), problem, show_hidden=show_hidden
+            )
+        ]
 
     def count_variations(self, submission: "Submission") -> int:
         """Count total variations for Debug Fix submission (always 1)."""
@@ -190,7 +164,9 @@ class DebugFixHandler(ActivityHandler):
             },
         }
 
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """Serialize Debug Fix submission result for API response.
 
         ``variations`` carries the student's code as the single variation, in
@@ -210,7 +186,7 @@ class DebugFixHandler(ActivityHandler):
         # Serialize test results using extract_test_results
         if hasattr(submission, "problem") and submission.problem:
             result["test_results"] = self.extract_test_results(
-                submission, submission.problem
+                submission, submission.problem, show_hidden=show_hidden
             )
 
         return result

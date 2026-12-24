@@ -62,7 +62,9 @@
       "gotInline": "వచ్చింది",
       "expectedInline": "expected",
       "lockedRow": "ఇంకా {count} tests · test {n} pass అయినప్పుడు unlock అవుతాయి",
-      "lockedRowOne": "ఇంకా 1 test · test {n} pass అయినప్పుడు unlock అవుతుంది"
+      "lockedRowOne": "ఇంకా 1 test · test {n} pass అయినప్పుడు unlock అవుతుంది",
+      "hiddenPassed": "{total} hidden tests లో {passed} pass అయ్యాయి",
+      "hiddenPassedOne": "1 hidden test లో {passed} pass అయింది"
     },
     "attempts": {
       "label": "మునుపటి submissions:",

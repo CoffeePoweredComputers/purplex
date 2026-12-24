@@ -185,6 +185,14 @@ export interface TestResultRow {
 }
 
 /**
+ * How a student's code did on the hidden tests: all the server tells them.
+ */
+export interface HiddenTests {
+  passed: number
+  total: number
+}
+
+/**
  * Per-variation test result entry as sent by the backend handlers.
  *
  * testsPassed/totalTests always count every test. For probeable_code the
@@ -192,6 +200,8 @@ export interface TestResultRow {
  * and visibleCount the number of rows sent.
  */
 export interface TestResultEntry {
+  /** Counts of the tests this viewer gets no rows for (null: none left out) */
+  hidden_tests?: HiddenTests | null
   success?: boolean
   testsPassed?: number
   totalTests?: number

@@ -20,7 +20,7 @@
  */
 
 import { test, expect, Page } from '@playwright/test';
-import { grantAiConsent, navigateAsFreshStudent } from '../helpers/users';
+import { apiAsUser, grantAiConsent, navigateAsFreshStudent } from '../helpers/users';
 import { getAceEditorValue, setAceEditorValue } from '../helpers/ace-editor';
 import { submitCodeAndWait } from '../helpers/submission';
 import { expectArgError, fillProbeArgs } from '../helpers/probe';
@@ -86,6 +86,8 @@ async function expectAllPass(page: Page, calls: string[], results: string[]) {
   const rows = page.locator(codeFeedback.passingItem);
   await expect(rows.locator('.test-call')).toHaveText(calls);
   await expect(rows.locator('.result')).toHaveText(results);
+  // The third test of each of these problems is hidden: a count, no row.
+  await expect(page.locator(codeFeedback.hiddenLine)).toHaveText('1 of 1 hidden test passed');
   await expect(
     page.locator(`${codeFeedback.attemptTrigger} .attempt-score-badge`),
   ).toHaveText('✓ 100%');
@@ -119,8 +121,8 @@ test.describe('Probeable Code in Java', () => {
     await submitCodeAndWait(page, JAVA_REPEAT, GRADE_TIMEOUT);
     await expectAllPass(
       page,
-      ['repeatWord("ab", 2)', 'repeatWord("x", 0)', 'repeatWord("x", -1)'],
-      ['"abab"', '""', '""'],
+      ['repeatWord("ab", 2)', 'repeatWord("x", 0)'],
+      ['"abab"', '""'],
     );
   });
 
@@ -133,7 +135,36 @@ test.describe('Probeable Code in Java', () => {
     await expect(failing.locator('.test-call')).toHaveText('repeatWord("ab", 2)');
     await expect(failing.locator('.expected')).toHaveText('"abab"');
     await expect(failing.locator('.actual')).toHaveText('"ababab"');
-    await expect(page.locator(codeFeedback.pipLock)).toHaveCount(2);
+    await expect(page.locator(codeFeedback.pipLock)).toHaveCount(1);
+    await expect(page.locator(codeFeedback.hiddenLine)).toHaveText('1 of 1 hidden test passed');
+  });
+
+  test('a failure of only the hidden test is reported as a count', async ({ page }) => {
+    const user = await open(page, 'java-pc-hidden', 5);
+    // Wrong only for a negative `times`, which only the hidden test uses.
+    const code = JAVA_REPEAT.replace('{\n', '{\n    if (times < 0) return "wrong-output";\n');
+    await submitCodeAndWait(page, code, GRADE_TIMEOUT);
+
+    await expect(
+      page.locator('.notification-container .notification.warning .notification-message'),
+    ).toHaveText('Problem 6: 0 of 1 hidden test passed');
+    await expect(page.locator(codeFeedback.pipPass)).toHaveCount(2);
+    await expect(page.locator(codeFeedback.pip)).toHaveCount(2);
+    await expect(page.locator(codeFeedback.failingItem)).toHaveCount(0);
+    await expect(page.locator(codeFeedback.hiddenLine)).toHaveText('0 of 1 hidden test passed');
+
+    // Nothing of the hidden test is in what the server sends.
+    const { status, data } = await apiAsUser(
+      page,
+      user,
+      'GET',
+      '/api/submissions/history/e2e-java-probeable-code-1/',
+    );
+    expect(status).toBe(200);
+    const [attempt] = data.submissions;
+    expect(attempt.data.variations[0].hidden_tests).toEqual({ passed: 0, total: 1 });
+    const tests = [attempt.data.variations[0].test_results, attempt.type_specific.test_results];
+    expect(JSON.stringify(tests)).not.toMatch(/wrong-output|-1/);
   });
 
   test('a value Java cannot hold is refused before it is sent', async ({ page }) => {
@@ -164,8 +195,8 @@ test.describe('Probeable Code in C', () => {
     await submitCodeAndWait(page, C_COUNT, GRADE_TIMEOUT);
     await expectAllPass(
       page,
-      ['countAbove({1, 5, 9}, 4)', 'countAbove({4, 4}, 4)', 'countAbove({}, 0)'],
-      ['2', '0', '0'],
+      ['countAbove({1, 5, 9}, 4)', 'countAbove({4, 4}, 4)'],
+      ['2', '0'],
     );
   });
 
@@ -190,8 +221,8 @@ test.describe('Probeable Spec in Java and C (mock LLM)', () => {
     await explain(page, 'Tells whether the first number is a multiple of the second one.');
     await expectAllPass(
       page,
-      ['isMultiple(6, 3)', 'isMultiple(7, 3)', 'isMultiple(7, 0)'],
-      ['true', 'false', 'false'],
+      ['isMultiple(6, 3)', 'isMultiple(7, 3)'],
+      ['true', 'false'],
     );
   });
 
@@ -204,8 +235,8 @@ test.describe('Probeable Spec in Java and C (mock LLM)', () => {
     await explain(page, 'Returns the largest number in the array, or zero when it is empty.');
     await expectAllPass(
       page,
-      ['largestOf({3, 8, 5})', 'largestOf({-2, -7})', 'largestOf({})'],
-      ['8', '-2', '0'],
+      ['largestOf({3, 8, 5})', 'largestOf({-2, -7})'],
+      ['8', '-2'],
     );
   });
 });

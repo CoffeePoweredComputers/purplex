@@ -7,6 +7,7 @@
     :is-navigating="isNavigating"
     :title="effectiveTitle"
     :language="programmingLanguage"
+    :hidden-tests="hiddenTests"
     @load-attempt="$emit('load-attempt', $event)"
   />
 </template>
@@ -25,7 +26,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CodeSubmissionFeedback from './CodeSubmissionFeedback.vue'
-import type { CodeResult, SubmissionHistoryItem, TestResultDisplay } from '../types'
+import type { CodeResult, HiddenTests, SubmissionHistoryItem, TestResultDisplay } from '../types'
 
 const { t } = useI18n()
 
@@ -33,6 +34,7 @@ interface TestResultFromBackend {
   success?: boolean
   testsPassed?: number
   totalTests?: number
+  hidden_tests?: HiddenTests | null
   test_results?: Array<{
     isSuccessful?: boolean
     pass?: boolean
@@ -107,6 +109,10 @@ const studentCode = computed(() => {
   if (typeof first === 'string') {return first}
   return first.code || ''
 })
+
+const hiddenTests = computed(() =>
+  (props.testResults[0] as TestResultFromBackend | undefined)?.hidden_tests ?? null
+)
 
 /**
  * Flatten test results into a simple array.
