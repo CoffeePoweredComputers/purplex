@@ -34,6 +34,7 @@
               :aria-disabled="editable ? undefined : 'true'"
               :aria-invalid="hasErrors ? 'true' : undefined"
               :aria-describedby="hasErrors ? 'probe-field-errors probe-args-help' : 'probe-args-help'"
+              @focus="$emit('touch-args')"
               @input="onArgsInput"
               @keydown="onArgsKeydown"
               @paste="onArgsPaste"
@@ -240,6 +241,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   (e: 'execute-probe'): void
   (e: 'update-args', text: string): void
+  (e: 'touch-args'): void
 }>()
 
 /** 'plaintext-only' where supported; older browsers reject it and get plain 'true'. */

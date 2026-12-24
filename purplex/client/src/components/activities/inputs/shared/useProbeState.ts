@@ -47,6 +47,8 @@ export function useProbeState(
   // The argument list as typed in the call line, and its line-level error
   const argsLine = ref('')
   const argsLineError = ref<ArgsLineError | null>(null)
+  // The student has been in the call line of this problem, even without typing
+  let argsTouched = false
 
   // Support both direct problem object and computed problem
   const getProblem = () => typeof problem === 'function' ? problem() : problem
@@ -227,10 +229,18 @@ export function useProbeState(
 
   onMounted(loadProblem)
 
-  /** Only a starting point: not once a question was asked or typed. */
+  function markArgsTouched() {
+    argsTouched = true
+  }
+
+  /**
+   * Only a starting point: not once a question was asked or the line was used.
+   * An empty line with the caret in it counts as used: the default would land
+   * behind the caret and join what is typed next ("1, 4" + "1, 2").
+   */
   function prefillDefault() {
     const input = probeConfig.value?.default_input
-    if (input && probeHistory.value.length === 0 && argsLine.value === '') {
+    if (input && probeHistory.value.length === 0 && argsLine.value === '' && !argsTouched) {
       setArgsLine(formatArgsLine(input, parameters.value, language.value))
     }
   }
@@ -266,6 +276,7 @@ export function useProbeState(
     })
     argsLine.value = ''
     argsLineError.value = null
+    argsTouched = false
     await loadProblem()
   })
 
@@ -413,5 +424,6 @@ export function useProbeState(
     formatOutput,
     formatFunctionCall,
     setArgsLine,
+    markArgsTouched,
   }
 }
