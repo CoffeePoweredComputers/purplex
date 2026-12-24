@@ -6,7 +6,7 @@
  * completion event for the async types, the submit response itself for the
  * synchronous ones (MCQ, Refute).
  */
-import type { ActivityProblem, McqResult } from '@/components/activities/types'
+import type { ActivityProblem, McqResult, SegmentationData } from '@/components/activities/types'
 import type { UnifiedSubmissionResult } from '@/types'
 
 /** Problem types the embed page can show. */
@@ -42,7 +42,7 @@ export interface EmbedFeedback {
   codeResults: string[]
   testResults: unknown[]
   userPrompt: string
-  segmentation: unknown
+  segmentation: SegmentationData | null
   mcqResult?: McqResult
   refuteResult?: RefuteResult
 }
@@ -60,13 +60,13 @@ interface TestResultEntry {
 interface EiplPayload {
   variations?: Array<{ code: string }>
   test_results?: TestResultEntry[]
-  segmentation?: unknown
+  segmentation?: SegmentationData | null
 }
 
 interface ProbeablePayload {
   student_code?: string
   test_results?: unknown[]
-  segmentation?: unknown
+  segmentation?: SegmentationData | null
 }
 
 /** The result's own fields (sync responses carry them at the top level). */
@@ -80,7 +80,7 @@ const eiplFeedback: FeedbackAdapter = (problem, result, rawInput) => {
   const payload = (result.result ?? {}) as EiplPayload
   const codeResults = payload.variations?.map(v => v.code) ?? result.variations ?? []
   const testResults = (payload.test_results ?? result.test_results ?? []) as TestResultEntry[]
-  const segmentation = payload.segmentation ?? result.segmentation ?? null
+  const segmentation = payload.segmentation ?? (result.segmentation as SegmentationData | undefined) ?? null
   return {
     progress: testResults.filter(r => r.success).length,
     codeResults,

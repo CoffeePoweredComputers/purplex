@@ -32,6 +32,9 @@ const PL = 'http://localhost:3000';
 // The Purplex address the browser uses (as in prairielearn.sh).
 const PURPLEX = process.env.PURPLEX_ORIGIN ?? 'http://localhost:5173';
 const GRADING_TIMEOUT = 60_000;
+// How long the Purplex frame waits for a launch before it says so
+// (launchTimeout in purplex/client/src/embed/EmbedApp.vue).
+const LAUNCH_WAIT = 20_000;
 
 const AUTO = 'Fix the function (Purplex Debug-fix)';
 const MANUAL = 'Fix the function, Save & Grade by hand (Purplex Debug-fix)';
@@ -451,7 +454,24 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     // has nothing to do.
     const staff = await browser.newContext();
     const staffPage = await staff.newPage();
+    // An embed session, and anything done with one, goes through /api/.
+    const purplexCalls: string[] = [];
+    staff.on('request', (request) => {
+      if (request.url().startsWith(`${PURPLEX}/api/`)) {
+        purplexCalls.push(`${request.method()} ${request.url()}`);
+      }
+    });
+    await staffPage.addInitScript(() => {
+      window.addEventListener('message', (event) => {
+        if (event.data?.subject === 'SPLICE.getState.response') {
+          document.documentElement.setAttribute('data-e2e-host-answered', '');
+        }
+      });
+    });
     await staffPage.goto(`${PL}/pl/dev_login`);
+    // The page's clock, so that the test can skip the frame's launch wait:
+    // waiting it out for real leaves too little of the test's 30 seconds.
+    await staffPage.clock.install();
     await staffPage.goto(questionUrl);
     const launch = claimsOf(
       (await staffPage.locator('.pl-purplex').getAttribute('data-launch')) ?? '',
@@ -459,12 +479,17 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     expect(launch.uid).toBe(uid);
     await expect(staffPage.locator('button[name="__action"][value="grade"]')).toHaveCount(0);
     const frame = await purplexFrame(staffPage);
+    // The element hands a launch over, if at all, in the same step in which it
+    // answers the frame's SPLICE.getState. Skip the wait only after that.
+    await expect(frame.locator('html[data-e2e-host-answered]')).toHaveCount(1);
+    await expect(staffPage.locator('.pl-purplex[data-launched]')).toHaveCount(0);
+    await staffPage.clock.fastForward(LAUNCH_WAIT);
     await expect(frame.getByRole('alert')).toHaveText(
       'Open this problem from its PrairieLearn page.',
-      { timeout: 30_000 },
     );
     await expect(staffPage.locator('.pl-purplex[data-launched]')).toHaveCount(0);
     await expect(staffPage.locator('.pl-purplex[data-auto-grade-active]')).toHaveCount(0);
+    expect(purplexCalls).toEqual([]);
     await staff.close();
   });
 
