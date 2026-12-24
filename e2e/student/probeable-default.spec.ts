@@ -5,12 +5,14 @@
  *     asks it for free, and finds the box empty when they come back.
  *   - Without one, the box starts with the first sample test case
  *     (e2e-probeable-timed, p=0 of e2e-probeable: add(1, 2)).
+ *   - It never mixes with what a student enters while the page still loads.
  */
 
 import { test, expect, Page } from '@playwright/test';
 import { apiAs } from '../helpers/api';
 import { cleanupProblem, cleanupProblemSet, goToEditProblem, uniqueTitle } from '../helpers/instructor';
 import { navigateAs } from '../helpers/navigation';
+import { holdProbeHistory } from '../helpers/probe';
 import { probe } from '../helpers/selectors';
 import { enrollUser, freshStudent, injectUser } from '../helpers/users';
 
@@ -118,3 +120,25 @@ test('without one, the box starts with the first sample test case', async ({ pag
   await expect(page.locator(probe.result)).toHaveText('?');
   expect(asked).toEqual([]);
 });
+
+for (const { when, before, after } of [
+  { when: 'has only clicked into the box', before: '', after: '1, 4' },
+  { when: 'is typing', before: '1, ', after: '4' },
+]) {
+  test(`the default question stays out when the student ${when} before it arrives (#330)`, async ({
+    page,
+  }) => {
+    const release = await holdProbeHistory(page);
+    const user = freshStudent('default-race');
+    await injectUser(page, user);
+    await enrollUser(page, user);
+    await page.goto('/courses/CS101-2024/problem-set/e2e-probeable?p=0');
+    const line = page.locator(probe.argsLine);
+    await line.click();
+    await page.keyboard.type(before);
+
+    await release();
+    await page.keyboard.type(after);
+    await expect(line).toHaveJSProperty('textContent', '1, 4');
+  });
+}

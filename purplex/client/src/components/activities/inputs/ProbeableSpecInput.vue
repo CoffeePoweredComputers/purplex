@@ -36,6 +36,7 @@
       :language="problem?.programming_language"
       @execute-probe="executeProbe"
       @update-args="setArgsLine"
+      @touch-args="markArgsTouched"
     />
 
     <!-- NL Description Input -->
@@ -173,6 +174,7 @@ const {
   formatFunctionCall,
   formatOutput,
   setArgsLine,
+  markArgsTouched,
 } = useProbeState(() => props.problem, { isSubmitting: () => props.disabled })
 
 const placeholder = computed(() => props.problem?.input_config?.placeholder || '')
