@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PROBE_MODES, type ProbeConfig, type ProbeMode, useProbeConfig } from '../useProbeConfig'
+import { ref } from 'vue'
 import { withSetup } from '@/test/setup'
 
 describe('useProbeConfig', () => {
@@ -123,6 +124,7 @@ describe('useProbeConfig', () => {
         cooldown_attempts: 5,
         cooldown_refill: 8,
         probe_first_reminder: true,
+        default_probe: null,
       }
 
       probe.loadConfig(config)
@@ -220,7 +222,60 @@ describe('useProbeConfig', () => {
         cooldown_attempts: 4,
         cooldown_refill: 6,
         probe_first_reminder: false,
+        default_probe: null,
       })
+    })
+  })
+
+  describe('default question', () => {
+    const SIGNATURE = 'def f(xs: list[int], label: str, on: bool) -> str:'
+    const VALUE = { xs: [1, 2], label: 'a, "b"', on: true }
+    const make = (language: string | null, signature = SIGNATURE) =>
+      withSetup(() => useProbeConfig({ signature: () => signature, language: () => language }))
+
+    it.each<[string | null, string]>([
+      [null, String.raw`[1, 2], "a, \"b\"", True`],
+      ['java', String.raw`{1, 2}, "a, \"b\"", true`],
+      ['c', String.raw`{1, 2}, "a, \"b\"", true`],
+    ])('shows a stored question in %s and saves the same values', (language, text) => {
+      const config = make(language)
+      config.loadConfig({ probe_mode: 'explore', default_probe: VALUE })
+      expect(config.defaultProbeText.value).toBe(text)
+      expect(config.functionName.value).toBe('f')
+      expect(config.validate().valid).toBe(true)
+      expect(config.getConfigForApi().default_probe).toEqual(VALUE)
+    })
+
+    it('is null when empty, also after clearing a stored one', () => {
+      const config = make(null)
+      config.loadConfig({ probe_mode: 'explore', default_probe: VALUE })
+      config.setDefaultProbeText('  ')
+      expect(config.validate().valid).toBe(true)
+      expect(config.getConfigForApi().default_probe).toBeNull()
+    })
+
+    it.each<[string, string | null, string, string]>([
+      ['a missing argument', null, '[1, 2], "a"', 'on'],
+      ['too many arguments', null, '[1], "a", True, 4', 'Too many arguments for f'],
+      ['a wrong type in Python', null, '["a"], "a", True', 'xs: '],
+      ['a wrong type in Java', 'java', '{1.5}, "a", true', 'xs: '],
+      ['a wrong type in C', 'c', '{1}, "a", 1', 'on: '],
+      ['an int over 32 bits in Java', 'java', '{2147483648}, "a", true', '2147483647'],
+    ])('refuses %s', (_name, language, text, message) => {
+      const config = make(language)
+      config.setDefaultProbeText(text)
+      expect(config.validate().valid).toBe(false)
+      expect(config.defaultProbeError.value).toContain(message)
+      expect(config.validationError.value).toBe(config.defaultProbeError.value)
+    })
+
+    it('is checked again when the signature changes', () => {
+      const signature = ref('def f(x: int) -> int')
+      const config = withSetup(() => useProbeConfig({ signature: () => signature.value }))
+      config.setDefaultProbeText('5')
+      expect(config.validate().valid).toBe(true)
+      signature.value = 'def f(x: int, y: int) -> int'
+      expect(config.validate().valid).toBe(false)
     })
   })
 

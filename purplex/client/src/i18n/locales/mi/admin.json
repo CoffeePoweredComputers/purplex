@@ -1,6 +1,13 @@
 {
   "admin": {
     "editors": {
+      "probeSettings": {
+        "defaultProbe": "Pātai taunoa",
+        "defaultProbeHint": "Ka tīmata te pouaka pātai a te ākonga ki tēnei call. Kāore e pau he pātai i te pātai i tēnei. Ki te noho piako, ka tīmata ki te sample test case tuatahi. Kōwhiria he call e hāngai ana tana whakautu ki ngā whakamārama katoa o te kōrero.",
+        "validation": {
+          "defaultProbeMissing": "Me whai uara te pātai taunoa mō {names}"
+        }
+      },
       "refute": {
         "predicateLanguageNote": "He Python expression te claim predicate i ngā problem Java me C hoki. Ka tae atu te result me ngā argument o te function hei uara Python: ko te true he True, ko te array he list."
       }

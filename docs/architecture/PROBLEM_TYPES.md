@@ -207,6 +207,7 @@ The problem set decides what a student sees after each submission, for every MCQ
 - `function_signature` - Function signature with type hints; always shown to students (see the note below)
 - `probe_mode`, `max_probes`, `refill_seconds`, `cooldown_attempts`,
   `cooldown_refill`, `probe_first_reminder` - see [Probe modes](#probe-modes)
+- `default_probe` - see [The default question](#the-default-question)
 
 **Pipeline**:
 1. Students ask about inputs and see the reference solution's output (sync API)
@@ -237,6 +238,7 @@ The problem set decides what a student sees after each submission, for every MCQ
 - `function_signature` - Function signature with type hints; always shown to students (see the note below)
 - `probe_mode`, `max_probes`, `refill_seconds`, `cooldown_attempts`,
   `cooldown_refill`, `probe_first_reminder` - see [Probe modes](#probe-modes)
+- `default_probe` - see [The default question](#the-default-question)
 - `segmentation_config` - Segmentation analysis settings
 - `segmentation_threshold` - Max segments for high-level comprehension
 
@@ -282,15 +284,39 @@ answered question since their last submission gets one confirmation. It is
 skipped while they have no questions left. The page sends `probe_reminder`
 (`not_shown`, `accepted` or `declined`) with the submission; the server never
 refuses because of it. A skipped reminder is recorded as `not_shown`, with
-`probes_since_last_submission` 0.
+`probes_since_last_submission` 0. Asking the default question counts as asking
+here, although that stored count leaves it out.
+
+### The default question
+
+The student's question box starts with one call already in it, so they see what
+a question looks like (#170; every problem in Denny et al., ITiCSE 2025, has
+one). It is, in this order:
+
+1. `default_probe` (parameter name to value), which the author types in the
+   editor as the arguments of a call. It is checked against the signature and
+   the language on every save.
+2. The inputs of the first test case marked `is_sample` that is not hidden, if
+   they fit the signature.
+3. Nothing: the box is empty.
+
+- Nothing is asked until the student asks it. Only the inputs are sent
+  (`probe_config.default_input`), never an expected value.
+- Asking it is free: it is not charged in any mode, and works with no question
+  left. The page says so when there is a limit.
+- It is filled in only while the student has no questions in their history
+  (kept 7 days).
+- Choose a call whose answer fits every reading of the statement, so that it
+  gives nothing away.
 
 ### What is recorded about probes
 
 | Where | What | Consent |
 |-------|------|---------|
 | `ActivityEvent` `probe.execute`, `payload.rules` (schema_version 2) | the mode and its settings when the question was asked | operational: the reminder counts these events |
+| `ActivityEvent` `probe.execute`, `payload.is_default` | whether it was the default question; absent on older events | operational |
 | `Submission.probe_context` | the mode, its settings and `probe_first_reminder` when submitted | none: author configuration |
-| `Submission.probe_context`: `probes_since_last_submission`, `reminder` | what the student did | only with `BEHAVIORAL_TRACKING` |
+| `Submission.probe_context`: `probes_since_last_submission`, `reminder` | what the student did; the count leaves out the default question | only with `BEHAVIORAL_TRACKING` |
 
 `probe.execute` events are stored for every student because the feature needs
 them. A research export must include only students with `BEHAVIORAL_TRACKING`

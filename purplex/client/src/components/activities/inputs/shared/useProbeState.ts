@@ -11,6 +11,7 @@ import type { ActivityProblem, ProbeHistoryEntry, ProbeParameter, ProbeStatus } 
 import {
   type ArgsLineError,
   describeInputErrors,
+  formatArgsLine,
   parseArgsLine,
   parseInputs,
   parseSignatureParams,
@@ -119,10 +120,22 @@ export function useProbeState(
     () => !!probeStatus.value?.reminder_due && canProbe.value && !demoLimitReached.value
   )
 
-  // Hint shown only when a cooldown budget is used up: how many submissions
-  // bring questions back. (The rule line counts down a timed refill.)
+  // Whether the call in the box is the problem's default question
+  const isDefaultQuestion = computed(() => {
+    const input = probeConfig.value?.default_input
+    return !!input && hasValidInputs.value
+      && stableStringify(parsedInputs.value.values) === stableStringify(input)
+  })
+
+  // Hint shown when a cooldown budget is used up: how many submissions bring
+  // questions back (the rule line counts down a timed refill). Under a limit,
+  // also says that the default question does not count towards it.
   const probeStatusHint = computed(() => {
     const status = probeStatus.value
+    if (status && status.mode !== 'explore' && canProbe.value
+      && isDefaultQuestion.value && !isDuplicate.value) {
+      return t('problems.probe.defaultFree')
+    }
     const toRefill = status?.submissions_to_next_refill
     if (!status || status.can_probe || typeof toRefill !== 'number') {
       return ''
@@ -194,11 +207,25 @@ export function useProbeState(
     })
   }, { immediate: true })
 
-  // Load probe status and history on mount
-  onMounted(async () => {
+  // Load probe status and history, then fill in the default question
+  async function loadProblem() {
+    const slug = getProblem()?.slug
     await loadProbeStatus()
     await loadProbeHistory()
-  })
+    if (getProblem()?.slug === slug) {
+      prefillDefault()
+    }
+  }
+
+  onMounted(loadProblem)
+
+  /** Only a starting point: not once a question was asked or typed. */
+  function prefillDefault() {
+    const input = probeConfig.value?.default_input
+    if (input && probeHistory.value.length === 0 && argsLine.value === '') {
+      setArgsLine(formatArgsLine(input, parameters.value, language.value))
+    }
+  }
 
   // Tick once a second while a question is on its way back
   let ticker: ReturnType<typeof setInterval> | undefined
@@ -224,14 +251,14 @@ export function useProbeState(
     probeStatus.value = null
     probeError.value = null
     demoLimitReached.value = false
-    await loadProbeStatus()
-    await loadProbeHistory()
+    probeHistory.value = []
     // Reset inputs
     Object.keys(probeInputs).forEach(key => {
       probeInputs[key] = ''
     })
     argsLine.value = ''
     argsLineError.value = null
+    await loadProblem()
   })
 
   // A completed submission can refill a cooldown budget server-side

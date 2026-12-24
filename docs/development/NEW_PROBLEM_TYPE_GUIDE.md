@@ -1176,6 +1176,7 @@ refill_seconds = models.PositiveIntegerField(default=60)  # 10 to 1800
 cooldown_attempts = models.PositiveIntegerField(default=3)
 cooldown_refill = models.PositiveIntegerField(default=5)
 probe_first_reminder = models.BooleanField(default=False)
+default_probe = models.JSONField(null=True, blank=True)  # parameter name to value
 ```
 
 **Probe modes**:

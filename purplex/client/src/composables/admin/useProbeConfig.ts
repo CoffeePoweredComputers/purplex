@@ -10,10 +10,21 @@
  *
  * probe_first_reminder asks for one confirmation when a student submits
  * without a new question; it never refuses.
+ *
+ * default_probe is the question the student's box starts with. The author
+ * types its arguments as a student would; they are read against the problem's
+ * signature and language, so a change of either is checked at once.
  */
 
-import { computed, type ComputedRef, type DeepReadonly, reactive, readonly } from 'vue';
+import { computed, type ComputedRef, type DeepReadonly, reactive, readonly, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import {
+  describeInputErrors,
+  formatArgsLine,
+  parseArgsLine,
+  parseInputs,
+  parseSignatureParams,
+} from '@/components/activities/inputs/shared/probeArgs';
 
 // ===== TYPES =====
 
@@ -26,6 +37,19 @@ export interface ProbeConfig {
   cooldown_attempts: number;
   cooldown_refill: number;
   probe_first_reminder: boolean;
+  /** Parameter name to value; null uses the first sample test case */
+  default_probe: Record<string, unknown> | null;
+}
+
+/** The settings kept as they are; default_probe is kept as the text typed. */
+type ProbeRules = Omit<ProbeConfig, 'default_probe'>;
+
+/** What the default question is read against. */
+export interface ProbeConfigOptions {
+  /** The problem's canonical signature */
+  signature?: () => string;
+  /** The problem's language key (null = Python) */
+  language?: () => string | null;
 }
 
 /** Settings as a problem in the database may still hold them. */
@@ -35,7 +59,7 @@ export type StoredProbeConfig = Partial<Omit<ProbeConfig, 'probe_mode'>> & {
 
 export interface UseProbeConfigReturn {
   /** Readonly probe config */
-  config: DeepReadonly<ProbeConfig>;
+  config: DeepReadonly<ProbeRules>;
 
   /** Probe mode: explore, timed, or cooldown */
   probeMode: ComputedRef<ProbeMode>;
@@ -49,6 +73,12 @@ export interface UseProbeConfigReturn {
   cooldownRefill: ComputedRef<number>;
   /** Whether to remind students to ask before they submit */
   probeFirstReminder: ComputedRef<boolean>;
+  /** Arguments of the default question, as typed */
+  defaultProbeText: ComputedRef<string>;
+  /** Why the default question cannot be asked, or null */
+  defaultProbeError: ComputedRef<string | null>;
+  /** Function name of the signature, to show around the arguments */
+  functionName: ComputedRef<string>;
 
   /** Whether the timed refill field is relevant */
   showRefillSecondsField: ComputedRef<boolean>;
@@ -71,6 +101,8 @@ export interface UseProbeConfigReturn {
   setCooldownRefill: (count: number) => void;
   /** Turn the reminder on or off */
   setProbeFirstReminder: (on: boolean) => void;
+  /** Set the default question's arguments ('' for none) */
+  setDefaultProbeText: (text: string) => void;
 
   /** Load config from problem data */
   loadConfig: (config: StoredProbeConfig | null | undefined) => void;
@@ -88,7 +120,7 @@ export interface UseProbeConfigReturn {
 export const REFILL_SECONDS_MIN = 10;
 export const REFILL_SECONDS_MAX = 1800;
 
-const DEFAULTS: Readonly<ProbeConfig> = {
+const DEFAULTS: Readonly<ProbeRules> = {
   probe_mode: 'explore',
   max_probes: 10,
   refill_seconds: 60,
@@ -111,11 +143,39 @@ export const PROBE_MODES: { value: ProbeMode; labelKey: string; descriptionKey: 
 
 // ===== COMPOSABLE =====
 
-export const useProbeConfig = (): UseProbeConfigReturn => {
+export const useProbeConfig = (options: ProbeConfigOptions = {}): UseProbeConfigReturn => {
   const { t } = useI18n();
-  const state = reactive<ProbeConfig>({ ...DEFAULTS });
+  const state = reactive<ProbeRules>({ ...DEFAULTS });
+  const defaultProbeText = ref('');
 
   // ===== Computed =====
+
+  const signature = computed(() => options.signature?.() ?? '');
+  const language = computed(() => options.language?.() ?? null);
+  const parameters = computed(() => parseSignatureParams(signature.value));
+  const functionName = computed(() => signature.value.match(/([^\s(]+)\s*\(/)?.[1] ?? 'f');
+
+  const defaultProbe = computed((): { value: Record<string, unknown> | null; error: string | null } => {
+    if (defaultProbeText.value.trim() === '') {
+      return { value: null, error: null };
+    }
+    const names = parameters.value.map(p => p.name);
+    const { raw, lineError } = parseArgsLine(defaultProbeText.value, names);
+    if (lineError) {
+      const name = lineError.code === 'tooManyPositional' ? functionName.value : lineError.name;
+      return { value: null, error: t(`problems.probe.lineError.${lineError.code}`, { name }) };
+    }
+    const missing = names.filter(name => raw[name] === '');
+    if (missing.length > 0) {
+      const error = t('admin.editors.probeSettings.validation.defaultProbeMissing', { names: missing.join(', ') });
+      return { value: null, error };
+    }
+    const { values, errors: found } = parseInputs(parameters.value, raw, language.value);
+    const [first] = Object.entries(describeInputErrors(found, language.value, t));
+    return first
+      ? { value: null, error: `${first[0]}: ${first[1]}` }
+      : { value: values, error: null };
+  });
 
   const errors = computed((): string[] => {
     const found: string[] = [];
@@ -139,6 +199,9 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
         found.push(t('admin.editors.probeSettings.validation.cooldownRefillMin'));
       }
     }
+    if (defaultProbe.value.error) {
+      found.push(defaultProbe.value.error);
+    }
     return found;
   });
 
@@ -153,6 +216,9 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
     state.cooldown_attempts = config?.cooldown_attempts ?? DEFAULTS.cooldown_attempts;
     state.cooldown_refill = config?.cooldown_refill ?? DEFAULTS.cooldown_refill;
     state.probe_first_reminder = config?.probe_first_reminder ?? DEFAULTS.probe_first_reminder;
+    defaultProbeText.value = config?.default_probe
+      ? formatArgsLine(config.default_probe, parameters.value, language.value)
+      : '';
   };
 
   return {
@@ -163,6 +229,9 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
     cooldownAttempts: computed(() => state.cooldown_attempts),
     cooldownRefill: computed(() => state.cooldown_refill),
     probeFirstReminder: computed(() => state.probe_first_reminder),
+    defaultProbeText: computed(() => defaultProbeText.value),
+    defaultProbeError: computed(() => defaultProbe.value.error),
+    functionName,
     showRefillSecondsField: computed(() => state.probe_mode === 'timed'),
     showCooldownFields: computed(() => state.probe_mode === 'cooldown'),
     showMaxProbesField: computed(() => state.probe_mode !== 'explore'),
@@ -173,8 +242,9 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
     setCooldownAttempts: (count) => { state.cooldown_attempts = Math.max(1, Math.floor(count)); },
     setCooldownRefill: (count) => { state.cooldown_refill = Math.max(1, Math.floor(count)); },
     setProbeFirstReminder: (on) => { state.probe_first_reminder = on; },
+    setDefaultProbeText: (text) => { defaultProbeText.value = text; },
     loadConfig,
-    getConfigForApi: () => ({ ...state }),
+    getConfigForApi: () => ({ ...state, default_probe: defaultProbe.value.value }),
     validate: () => ({ valid: errors.value.length === 0, errors: [...errors.value] }),
     reset: () => loadConfig(null),
   };

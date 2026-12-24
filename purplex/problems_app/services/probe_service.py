@@ -40,6 +40,7 @@ from ..probe_modes import (
     probe_mode_of,
     probe_rules_snapshot,
 )
+from ..repositories import TestCaseRepository
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -153,16 +154,19 @@ class ProbeService:
                 separate demo pool (see OracleService).
 
         Returns:
-            Dict with success, result, error, and probe_status fields
+            Dict with success, result, error, is_default and probe_status
+            fields. The default question (``is_default``) is never charged.
         """
+        is_default = probe_input == cls.default_question(problem)
         # Take the probe before the oracle runs, so concurrent requests cannot
         # all pass a check that only one of them may; give it back if it fails.
-        if not cls._take_probe(problem, user_id):
+        if not is_default and not cls._take_probe(problem, user_id):
             probe_status = cls.get_probe_status(problem, user_id)
             return {
                 "success": False,
                 "result": None,
                 "error": probe_status["message"],
+                "is_default": False,
                 "probe_status": probe_status,
             }
 
@@ -177,7 +181,7 @@ class ProbeService:
                 signature=getattr(problem, "function_signature", None),
             )
         finally:
-            if not result["success"]:
+            if not is_default and not result["success"]:
                 cls._return_probe(problem, user_id)
 
         if result["success"]:
@@ -187,8 +191,39 @@ class ProbeService:
             "success": result["success"],
             "result": result["result"],
             "error": result.get("error"),
+            "is_default": is_default,
             "probe_status": cls.get_probe_status(problem, user_id),
         }
+
+    @classmethod
+    def default_question(cls, problem: "ProbeableCodeProblem") -> dict[str, Any] | None:
+        """The inputs the student's question box starts with.
+
+        The author's ``default_probe``, else the inputs of the first sample
+        test case that is not hidden. Only inputs, never an expected value.
+
+        Returns:
+            Parameter name to value in signature order, or None when there is
+            no such question or it does not fit the signature.
+        """
+        names = [
+            p["name"]
+            for p in parse_function_signature(problem.function_signature or "")
+        ]
+        if not names:
+            return None
+        question = problem.default_probe
+        if question is None:
+            sample = TestCaseRepository.get_first_visible_sample(problem)
+            if sample is None or len(sample.inputs) != len(names):
+                return None
+            question = dict(zip(names, sample.inputs, strict=True))
+        if (
+            not isinstance(question, dict)
+            or not cls.validate_input(problem, question)[0]
+        ):
+            return None
+        return {name: question[name] for name in names}
 
     @classmethod
     def validate_input(
@@ -288,9 +323,16 @@ class ProbeService:
 
     @classmethod
     def probes_since_last_submission(
-        cls, problem: "ProbeableCodeProblem", user_id: int
+        cls,
+        problem: "ProbeableCodeProblem",
+        user_id: int,
+        *,
+        count_default: bool = True,
     ) -> int:
         """Answered probes since the student's last submission, or ever.
+
+        ``count_default=False`` leaves out the default question, which the
+        student did not think up.
 
         Read from the ``probe.execute`` events, not Redis: the Redis counters
         expire, and "you have not asked anything" must not become wrong a week
@@ -305,6 +347,7 @@ class ProbeService:
             user_id=user_id,
             problem_id=problem.id,
             since=SubmissionRepository.last_submitted_at(user_id, problem.id),
+            count_default=count_default,
         )
 
     @classmethod
@@ -341,7 +384,7 @@ class ProbeService:
         context = {"schema_version": 1, **probe_rules_snapshot(problem)}
         if ConsentService.has_active_consent(user, ConsentType.BEHAVIORAL_TRACKING):
             context["probes_since_last_submission"] = cls.probes_since_last_submission(
-                problem, user.id
+                problem, user.id, count_default=False
             )
             if problem.probe_first_reminder:
                 context["reminder"] = (

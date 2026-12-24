@@ -561,9 +561,29 @@ class AdminProblemService:
         Returns:
             Field name to error message; empty when the settings are valid.
         """
-        return probe_settings_errors(
-            lambda field: attrs.get(field, getattr(problem, field, None))
+        from .probe_service import validate_probe_input
+
+        def current(field: str) -> Any:
+            return attrs.get(field, getattr(problem, field, None))
+
+        errors = probe_settings_errors(current)
+        default_probe = current("default_probe")
+        if default_probe is None:
+            return errors
+        if not isinstance(default_probe, dict):
+            errors["default_probe"] = (
+                "Must be an object mapping parameter names to values"
+            )
+            return errors
+        # Checked on every save, so a changed signature cannot strand it.
+        is_valid, message = validate_probe_input(
+            current("function_signature") or "",
+            default_probe,
+            language=current("programming_language") or DEFAULT_LANGUAGE,
         )
+        if not is_valid:
+            errors["default_probe"] = message
+        return errors
 
     @staticmethod
     def validate_test_case_for_language(

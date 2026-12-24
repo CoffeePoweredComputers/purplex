@@ -523,6 +523,7 @@ interface ProbeableCodeConfig {
   cooldown_attempts: number       // default 3; submissions needed to refill ('cooldown' only)
   cooldown_refill: number         // default 5; probes granted per refill ('cooldown' only)
   probe_first_reminder: boolean   // default false; one confirmation before submitting without a new question
+  default_probe: Record<string, unknown> | null  // the question the box starts with; null uses the first sample test case
 }
 ```
 
@@ -556,6 +557,7 @@ interface ProbeableSpecConfig {
   cooldown_attempts: number       // default 3; submissions needed to refill ('cooldown' only)
   cooldown_refill: number         // default 5; probes granted per refill ('cooldown' only)
   probe_first_reminder: boolean   // default false; one confirmation before submitting without a new question
+  default_probe: Record<string, unknown> | null  // the question the box starts with; null uses the first sample test case
   segmentation_config?: SegmentationConfig
 }
 ```

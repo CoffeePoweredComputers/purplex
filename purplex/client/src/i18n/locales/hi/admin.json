@@ -1,6 +1,13 @@
 {
   "admin": {
     "editors": {
+      "probeSettings": {
+        "defaultProbe": "Default question",
+        "defaultProbeHint": "Student का question box इस call से शुरू होता है। इसे पूछने से कोई question खर्च नहीं होता। खाली हो तो पहले sample test case से शुरू होता है। ऐसी call चुनें जिसका जवाब statement के हर मतलब से मेल खाए।",
+        "validation": {
+          "defaultProbeMissing": "Default question में {names} के लिए value चाहिए"
+        }
+      },
       "refute": {
         "predicateLanguageNote": "Java और C problems में भी claim predicate एक Python expression होता है। Function का result और arguments उसे Python values के रूप में मिलते हैं: true, True होता है और array, list होता है।"
       }

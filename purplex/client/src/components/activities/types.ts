@@ -155,6 +155,8 @@ export interface ProbeConfig {
   function_signature?: string
   function_name?: string
   parameters?: ProbeParameter[]
+  /** Inputs of the question the box starts with; null when there is none */
+  default_input?: Record<string, unknown> | null
 }
 
 // NOTE: DisplayConfig, InputConfig, FeedbackConfig, and McqOption are now

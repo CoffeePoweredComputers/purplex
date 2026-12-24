@@ -156,8 +156,12 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   const editorSettings = useEditorSettings();
   const refuteConfig = useRefuteConfig();
   const debugFixConfig = useDebugFixConfig();
-  const probeableCodeConfig = useProbeableCodeConfig();
-  const probeableSpecConfig = useProbeableSpecConfig();
+  const probeContext = {
+    signature: () => form.form.function_signature || '',
+    language: () => programmingLanguage.value,
+  };
+  const probeableCodeConfig = useProbeableCodeConfig(probeContext);
+  const probeableSpecConfig = useProbeableSpecConfig(probeContext);
 
   // Bundle of type-specific composables for registry handlers
   const composables: ComposableBundle = {

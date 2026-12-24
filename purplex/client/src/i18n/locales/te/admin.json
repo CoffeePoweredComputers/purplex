@@ -1,6 +1,13 @@
 {
   "admin": {
     "editors": {
+      "probeSettings": {
+        "defaultProbe": "Default question",
+        "defaultProbeHint": "Student question box ఈ call తో మొదలవుతుంది. దీన్ని అడిగితే question ఖర్చు కాదు. ఖాళీగా ఉంటే మొదటి sample test case తో మొదలవుతుంది. Statement ని ఎలా అర్థం చేసుకున్నా సరిపోయే జవాబు వచ్చే call ఎంచుకోండి.",
+        "validation": {
+          "defaultProbeMissing": "Default question కి {names} value కావాలి"
+        }
+      },
       "refute": {
         "predicateLanguageNote": "Java, C problems లో కూడా claim predicate ఒక Python expression. Function result, arguments దానికి Python values గా అందుతాయి: true అంటే True, array అంటే list."
       }

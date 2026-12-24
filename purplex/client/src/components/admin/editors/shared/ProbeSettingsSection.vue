@@ -103,6 +103,27 @@
       </div>
     </div>
 
+    <div class="default-probe-setting">
+      <label for="default_probe">{{ $t('admin.editors.probeSettings.defaultProbe') }}</label>
+      <div class="default-probe-call">
+        <span>{{ config.functionName.value }}(</span>
+        <input
+          id="default_probe"
+          :value="config.defaultProbeText.value"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          aria-describedby="default-probe-hint"
+          :aria-invalid="config.defaultProbeError.value ? 'true' : undefined"
+          @input="config.setDefaultProbeText(($event.target as HTMLInputElement).value)"
+        >
+        <span>)</span>
+      </div>
+      <p id="default-probe-hint">
+        {{ $t('admin.editors.probeSettings.defaultProbeHint') }}
+      </p>
+    </div>
+
     <div class="reminder-setting">
       <label for="probe_first_reminder">
         <input
@@ -279,6 +300,15 @@ const selectedModeDescription = computed(() => {
 
 .limit-field input[type="number"] {
   width: 80px;
+}
+
+.default-probe-call input {
+  flex: 1;
+  min-width: 0;
+}
+
+.limit-field input[type="number"],
+.default-probe-call input {
   padding: var(--spacing-sm);
   background: var(--color-bg-input);
   border: 2px solid var(--color-border);
@@ -289,10 +319,34 @@ const selectedModeDescription = computed(() => {
   transition: var(--transition-base);
 }
 
-.limit-field input:focus {
+.limit-field input:focus,
+.default-probe-call input:focus {
   outline: none;
   border-color: var(--color-focus-ring);
   background: var(--color-bg-panel);
+}
+
+.default-probe-setting {
+  margin-top: var(--spacing-lg);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  text-align: left;
+}
+
+.default-probe-setting label {
+  font-weight: 500;
+}
+
+.default-probe-setting p {
+  margin: var(--spacing-xs) 0 0;
+}
+
+.default-probe-call {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-xs);
+  font-family: monospace;
 }
 
 .reminder-setting {

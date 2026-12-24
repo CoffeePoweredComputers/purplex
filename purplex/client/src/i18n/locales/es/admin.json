@@ -485,6 +485,8 @@
         "refillSeconds": "Segundos hasta que vuelve una",
         "submissionsToRefill": "Entregas para recargar",
         "probesPerRefill": "Preguntas por recarga",
+        "defaultProbe": "Pregunta predeterminada",
+        "defaultProbeHint": "El cuadro de preguntas del estudiante empieza con esta llamada. Hacerla no gasta una pregunta. Si está vacío, empieza con el primer caso de prueba de muestra. Elige una llamada cuya respuesta encaje con cualquier lectura del enunciado.",
         "reminder": "Recordar a los estudiantes que pregunten antes de enviar",
         "reminderHint": "Enviar sin una pregunta nueva desde la última entrega pide una confirmación, salvo que no queden preguntas. El estudiante siempre puede enviar.",
         "modes": {
@@ -505,7 +507,8 @@
           "maxProbesMin": "Las preguntas deben ser al menos 1",
           "refillSecondsRange": "Los segundos hasta que vuelve una deben estar entre {min} y {max}",
           "cooldownAttemptsMin": "Las entregas para recargar deben ser al menos 1",
-          "cooldownRefillMin": "Las preguntas por recarga deben ser al menos 1"
+          "cooldownRefillMin": "Las preguntas por recarga deben ser al menos 1",
+          "defaultProbeMissing": "La pregunta predeterminada necesita un valor para {names}"
         }
       },
       "eipl": {

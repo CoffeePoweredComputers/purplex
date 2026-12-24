@@ -75,6 +75,31 @@ class TestCaseRepository(BaseRepository):
         )
 
     @classmethod
+    def get_first_visible_sample(cls, problem: Problem) -> TestCase | None:
+        """
+        Get the first test case marked as a sample that students may see.
+
+        Reads ``problem.test_cases.all()`` so a prefetched list is reused.
+
+        Args:
+            problem: The problem to get the test case for
+
+        Returns:
+            The test case, or None. Never a hidden one, even if it is also
+            marked as a sample.
+        """
+        if problem.pk is None:
+            return None  # not saved yet, so it has no test cases
+        return next(
+            (
+                tc
+                for tc in problem.test_cases.all()
+                if tc.is_sample and not tc.is_hidden
+            ),
+            None,
+        )
+
+    @classmethod
     def get_test_case_by_id(cls, test_case_id: int) -> TestCase | None:
         """Get a specific test case by ID."""
         return TestCase.objects.filter(id=test_case_id).first()

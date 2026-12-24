@@ -74,6 +74,7 @@
       "exhaustedRefill": "提问次数已用完。再提交 {count} 次即可继续提问。",
       "exhaustedRefillOne": "提问次数已用完。再提交 1 次即可继续提问。",
       "noProbesYet": "还没有提问。输入参数值，问问客户想要什么。",
+      "defaultFree": "这个初始问题不计入提问次数。",
       "tooltipDuplicate": "你已经问过这个问题——答案显示在上方",
       "tooltipUnlimited": "提问次数不限",
       "tooltipExhausted": "提问次数已用完",

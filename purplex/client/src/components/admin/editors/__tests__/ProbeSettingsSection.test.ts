@@ -49,4 +49,18 @@ describe('ProbeSettingsSection', () => {
     await wrapper.find('#probe_first_reminder').setValue(true)
     expect(config.getConfigForApi().probe_first_reminder).toBe(true)
   })
+
+  it('takes a default question as the arguments of a call, and says what is wrong', async () => {
+    const config = withSetup(() => useProbeConfig({ signature: () => 'def area(w: int, h: int) -> int' }))
+    const wrapper = mount(ProbeSettingsSection, { props: { config } })
+    expect(wrapper.find('.default-probe-call').text()).toContain('area(')
+
+    await wrapper.find('#default_probe').setValue('2, "x"')
+    expect(wrapper.find('#default_probe').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.find('.validation-warning').text()).toContain('h: ')
+
+    await wrapper.find('#default_probe').setValue('2, 3')
+    expect(wrapper.find('.validation-warning').exists()).toBe(false)
+    expect(config.getConfigForApi().default_probe).toEqual({ w: 2, h: 3 })
+  })
 })

@@ -242,7 +242,7 @@ test.describe('Demo embed on a foreign host', () => {
     const line = frame.locator('#probe-args');
     await expect(rule).toHaveText('1 question; it comes back after 10 s');
 
-    await probeWith(frame, '1, 2', '3');
+    await probeWith(frame, '1, 4', '5');
     await expect(rule).toHaveText(/\(next in 0:(10|0\d)\)$/);
     await expect(line).toHaveAttribute('contenteditable', 'false');
 

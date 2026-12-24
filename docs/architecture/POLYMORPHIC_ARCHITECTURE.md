@@ -122,8 +122,8 @@ purplex/problems_app/models/
 | **EiplProblem** | (inherits all SpecProblem fields) |
 | **PromptProblem** | image_url, image_alt_text |
 | **DebugFixProblem** | buggy_code, bug_hints |
-| **ProbeableCodeProblem** | probe_mode, max_probes, refill_seconds, cooldown_attempts, cooldown_refill, probe_first_reminder |
-| **ProbeableSpecProblem** | probe_mode, max_probes, refill_seconds, cooldown_attempts, cooldown_refill, probe_first_reminder |
+| **ProbeableCodeProblem** | probe_mode, max_probes, refill_seconds, cooldown_attempts, cooldown_refill, probe_first_reminder, default_probe |
+| **ProbeableSpecProblem** | probe_mode, max_probes, refill_seconds, cooldown_attempts, cooldown_refill, probe_first_reminder, default_probe |
 
 ### Polymorphic Query Behavior
 
