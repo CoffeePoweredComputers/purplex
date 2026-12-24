@@ -521,7 +521,7 @@ watch(() => props.probeHistory.length, () => {
   background: var(--color-bg-hover);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   font-weight: 500;
   cursor: pointer;
@@ -545,7 +545,7 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .fn-paren {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-weight: 400;
 }
 
@@ -607,17 +607,18 @@ watch(() => props.probeHistory.length, () => {
 
 .call-args:empty::before {
   content: attr(data-placeholder);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
+  font-style: italic;
   pointer-events: none;
 }
 
 .fn-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   margin: 0 var(--spacing-sm);
 }
 
 .fn-result {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-style: italic;
   min-width: 24px;
   overflow-wrap: anywhere;
@@ -822,7 +823,7 @@ watch(() => props.probeHistory.length, () => {
   background: var(--color-bg-hover);
   border: none;
   border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   cursor: pointer;
   font-size: var(--font-size-sm);
   transition: all 0.2s ease;
@@ -858,10 +859,9 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .modal-index {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   min-width: 32px;
-  opacity: 0.7;
 }
 
 .modal-call {
@@ -871,7 +871,7 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .modal-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .modal-result {
@@ -884,7 +884,7 @@ watch(() => props.probeHistory.length, () => {
 .empty-state {
   text-align: center;
   padding: var(--spacing-xl);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
 }
 </style>

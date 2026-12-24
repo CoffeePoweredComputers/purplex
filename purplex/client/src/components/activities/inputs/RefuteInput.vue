@@ -436,7 +436,7 @@ function formatOutput(value: unknown): string {
 
 .fn-paren,
 .fn-comma {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .param-name {
@@ -444,7 +444,7 @@ function formatOutput(value: unknown): string {
 }
 
 .param-eq {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   margin: 0 2px;
 }
 
@@ -463,8 +463,8 @@ function formatOutput(value: unknown): string {
 }
 
 .param-input::placeholder {
-  color: var(--color-text-muted);
-  opacity: 0.5;
+  color: var(--color-text-primary);
+  font-style: italic;
   font-size: var(--font-size-xs);
 }
 
@@ -480,12 +480,12 @@ function formatOutput(value: unknown): string {
 }
 
 .fn-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   margin: 0 var(--spacing-sm);
 }
 
 .fn-result {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-style: italic;
   min-width: 40px;
   overflow-wrap: anywhere;
@@ -621,7 +621,7 @@ function formatOutput(value: unknown): string {
 }
 
 .attempt-arrow {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   flex-shrink: 0;
 }
 
@@ -642,7 +642,7 @@ function formatOutput(value: unknown): string {
 }
 
 .badge-muted {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   flex-shrink: 0;
 }
@@ -714,7 +714,7 @@ function formatOutput(value: unknown): string {
   padding: var(--spacing-sm) var(--spacing-md);
   background: var(--color-bg-section);
   border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-sm);
   text-align: center;
 }

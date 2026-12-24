@@ -525,7 +525,7 @@ export default defineComponent({
   display: inline-block;
   width: 40px;
   text-align: right;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: var(--font-size-xs);
   user-select: none;
   flex-shrink: 0;
