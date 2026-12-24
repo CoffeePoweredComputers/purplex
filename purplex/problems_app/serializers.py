@@ -149,6 +149,16 @@ class TestCasesMixin:
         return value
 
 
+class SegmentationConfigMixin:
+    """Checks the comprehension-level settings of a problem's payload."""
+
+    def validate_segmentation_config(self, value):
+        """Grading reads the settings by name, so they must be an object."""
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("Must be an object")
+        return value
+
+
 class ProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSerializer):
     """
     Base serializer for SpecProblem types (EiPL, Prompt).
@@ -1035,6 +1045,7 @@ class AdminDebugFixProblemSerializer(
 
 class AdminProbeableSpecProblemSerializer(
     TestCasesMixin,
+    SegmentationConfigMixin,
     ProbeSettingsMixin,
     ProgrammingLanguageMixin,
     serializers.ModelSerializer,
@@ -1071,6 +1082,11 @@ class AdminProbeableSpecProblemSerializer(
             "reference_solution",
             "function_signature",
             "function_name",
+            # Comprehension levels: grading reads them for this type
+            "segmentation_enabled",
+            "segmentation_config",
+            "requires_highlevel_comprehension",
+            "segmentation_threshold",
             # ProbeableSpec-specific fields
             "probe_mode",
             "max_probes",
@@ -1357,7 +1373,9 @@ class AdminProblemSetSerializer(serializers.ModelSerializer):
 
 
 # Admin-specific serializers with more control
-class AdminProblemSerializer(TestCasesMixin, ProblemSerializer):
+class AdminProblemSerializer(
+    TestCasesMixin, SegmentationConfigMixin, ProblemSerializer
+):
     """Enhanced serializer for admin problem operations with test case handling"""
 
     # Read-only fields
@@ -1547,17 +1565,16 @@ class AdminProblemSerializer(TestCasesMixin, ProblemSerializer):
                 if function_name is not None:
                     validated_data["function_name"] = function_name
 
-        # Automatically set requires_highlevel_comprehension for EiPL problems with segmentation
-        problem_type = validated_data.get("problem_type", instance.problem_type)
-        if problem_type == "eipl":
-            segmentation_config = validated_data.get(
-                "segmentation_config", instance.segmentation_config
+        # A new segmentation config decides requires_highlevel_comprehension, unless
+        # the request does. If segmentation is enabled (or not explicitly disabled),
+        # require high-level comprehension.
+        if (
+            "segmentation_config" in validated_data
+            and "requires_highlevel_comprehension" not in validated_data
+        ):
+            validated_data["requires_highlevel_comprehension"] = bool(
+                validated_data["segmentation_config"].get("enabled", True)
             )
-            # If segmentation is enabled (or not explicitly disabled), require high-level comprehension
-            if segmentation_config.get("enabled", True):
-                validated_data["requires_highlevel_comprehension"] = True
-            else:
-                validated_data["requires_highlevel_comprehension"] = False
 
         with transaction.atomic():
             # Update problem fields

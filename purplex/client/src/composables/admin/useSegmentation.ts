@@ -1,5 +1,6 @@
 /**
- * useSegmentation - Manages segmentation configuration for EiPL problems.
+ * useSegmentation - Manages segmentation configuration for EiPL and Probeable
+ * Spec problems.
  *
  * This composable handles the segmentation analysis configuration including:
  * - Enable/disable segmentation
@@ -8,6 +9,7 @@
  */
 
 import { computed, type ComputedRef, type DeepReadonly, reactive, readonly } from 'vue';
+import type { ProblemDetailed } from '@/types';
 
 // ===== TYPES =====
 
@@ -41,6 +43,13 @@ export interface SegmentationConfigApi {
     relational: SegmentationExample;
     multi_structural: SegmentationExample;
   };
+}
+
+/** The problem fields that hold the comprehension levels (EiPL, Probeable Spec). */
+export interface SegmentationFields {
+  segmentation_config: SegmentationConfigApi;
+  segmentation_threshold: number;
+  requires_highlevel_comprehension: boolean;
 }
 
 export interface UseSegmentationReturn {
@@ -97,6 +106,10 @@ export interface UseSegmentationReturn {
   loadConfig: (config: SegmentationConfig | null | undefined) => void;
   /** Format config for API (threshold excluded - saved via separate DB field) */
   formatForApi: () => SegmentationConfigApi;
+  /** Load the comprehension levels of a stored problem */
+  loadFromProblem: (problem: ProblemDetailed) => void;
+  /** The problem fields to save: as stored until the author changes something */
+  getFieldsForApi: () => SegmentationFields;
   /** Reset to initial state */
   reset: () => void;
 }
@@ -124,6 +137,8 @@ const createInitialState = (): SegmentationConfig => ({
 
 export const useSegmentation = (): UseSegmentationReturn => {
   const state = reactive<SegmentationConfig>(createInitialState());
+  // The fields as the server sent them, and the state they were loaded into
+  let stored: { fields: SegmentationFields; loadedAs: string } | null = null;
 
   // ===== Computed =====
 
@@ -263,8 +278,8 @@ export const useSegmentation = (): UseSegmentationReturn => {
   // ===== Persistence =====
 
   const loadConfig = (config: SegmentationConfig | null | undefined): void => {
+    reset();
     if (!config) {
-      reset();
       return;
     }
 
@@ -331,9 +346,42 @@ export const useSegmentation = (): UseSegmentationReturn => {
     };
   };
 
+  const loadFromProblem = (problem: ProblemDetailed): void => {
+    loadConfig(problem.segmentation_config as SegmentationConfig | undefined);
+    // The server decides whether the levels are on: a config without "enabled"
+    // uses the default of the problem type.
+    state.enabled = problem.segmentation_enabled ?? state.enabled;
+    // 0 is graded as 2 (SpecProblem.get_segmentation_threshold)
+    state.threshold = (problem.segmentation_threshold ?? state.threshold) || 2;
+    if (problem.segmentation_config) {
+      stored = {
+        fields: {
+          segmentation_config: problem.segmentation_config as SegmentationConfigApi,
+          segmentation_threshold: problem.segmentation_threshold ?? state.threshold,
+          requires_highlevel_comprehension:
+            problem.requires_highlevel_comprehension ?? state.enabled,
+        },
+        loadedAs: JSON.stringify(state),
+      };
+    }
+  };
+
+  const getFieldsForApi = (): SegmentationFields => {
+    if (stored && JSON.stringify(state) === stored.loadedAs) {
+      return stored.fields;
+    }
+    return {
+      // Settings the editor does not show (feedback_messages) are kept
+      segmentation_config: { ...stored?.fields.segmentation_config, ...formatForApi() },
+      segmentation_threshold: state.threshold,
+      requires_highlevel_comprehension: state.enabled,
+    };
+  };
+
   const reset = (): void => {
     const initial = createInitialState();
     Object.assign(state, initial);
+    stored = null;
   };
 
   return {
@@ -361,6 +409,8 @@ export const useSegmentation = (): UseSegmentationReturn => {
     formatLineRange,
     loadConfig,
     formatForApi,
+    loadFromProblem,
+    getFieldsForApi,
     reset,
   };
 };
