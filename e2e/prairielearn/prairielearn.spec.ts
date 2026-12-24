@@ -301,6 +301,8 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
   test('after an auto-grade the page shows the answer, its result and that it is saved', async ({
     browser,
   }) => {
+    // Two gradings and three page loads.
+    test.slow();
     const { context, page } = await openQuestion(browser, AUTO, ONE_VARIANT);
     await launched(page);
     await submitInFrame(page, HALF_SUM_TO_N);
