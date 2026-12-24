@@ -27,6 +27,7 @@ from .. import register_handler
 from ..authoring import (
     BASICS_WITH_DESCRIPTION,
     COMPLETION_FIELDS,
+    LEVELS,
     PROBES,
     SYSTEM_FIELDS,
     TESTS,
@@ -66,7 +67,7 @@ class ProbeableSpecHandler(ActivityHandler):
 
     AUTHORING = Authoring(
         pane=function_pane(width=480, foot="try_question"),
-        tabs=(BASICS_WITH_DESCRIPTION, TESTS, PROBES),
+        tabs=(BASICS_WITH_DESCRIPTION, TESTS, PROBES, LEVELS),
         not_authored={**SYSTEM_FIELDS, **COMPLETION_FIELDS},
     )
 

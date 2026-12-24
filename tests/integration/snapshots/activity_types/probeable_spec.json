@@ -110,6 +110,18 @@
           "default_probe"
         ],
         "required": []
+      },
+      {
+        "section": "levels",
+        "needs": [
+          "reference"
+        ],
+        "fields": [
+          "segmentation_config",
+          "segmentation_threshold",
+          "requires_highlevel_comprehension"
+        ],
+        "required": []
       }
     ],
     "checks": [],
