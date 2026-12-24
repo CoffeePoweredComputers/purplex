@@ -49,7 +49,7 @@ export interface UseCategoryManagerReturn {
   /** Color picker direction */
   popupDirection: Ref<'above' | 'below'>;
 
-  /** Load available categories */
+  /** Load available categories; a failure is logged and leaves the list as it was */
   loadCategories: () => Promise<void>;
   /** Toggle a category selection */
   toggleCategory: (id: number) => void;
@@ -126,8 +126,8 @@ export const useCategoryManager = (): UseCategoryManagerReturn => {
     try {
       categories.value = await problemService.loadCategories();
     } catch (err) {
+      // The editor works without the list: a problem keeps its own categories.
       log.error('Failed to load categories', err);
-      throw err;
     }
   };
 
