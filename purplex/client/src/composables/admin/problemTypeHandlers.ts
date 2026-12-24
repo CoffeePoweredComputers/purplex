@@ -65,16 +65,8 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
   },
 
   eipl: {
-    load: (data, c) => {
-      if (data.segmentation_config) {
-        c.segmentation.loadConfig(data.segmentation_config);
-      }
-    },
-    save: (c) => ({
-      segmentation_config: c.segmentation.formatForApi(),
-      segmentation_threshold: c.segmentation.threshold.value,
-      requires_highlevel_comprehension: c.segmentation.isEnabled.value,
-    }),
+    load: (data, c) => c.segmentation.loadFromProblem(data),
+    save: (c) => ({ ...c.segmentation.getFieldsForApi() }),
   },
 
   prompt: {
@@ -139,15 +131,11 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
         });
       }
       // Segmentation config (probeable_spec also supports segmentation)
-      if (data.segmentation_config) {
-        c.segmentation.loadConfig(data.segmentation_config);
-      }
+      c.segmentation.loadFromProblem(data);
     },
     save: (c) => ({
       ...c.probeableSpecConfig.getConfigForApi(),
-      segmentation_config: c.segmentation.formatForApi(),
-      segmentation_threshold: c.segmentation.threshold.value,
-      requires_highlevel_comprehension: c.segmentation.isEnabled.value,
+      ...c.segmentation.getFieldsForApi(),
     }),
   },
 
