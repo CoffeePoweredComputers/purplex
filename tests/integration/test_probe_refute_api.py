@@ -292,8 +292,9 @@ class TestProbeOracle:
             format="json",
         )
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert set(resp.data.keys()) == PROBE_RESULT_FIELDS
-        assert resp.data["code"] == ErrorCode.INVALID_INPUT
+        assert set(resp.data.keys()) == PROBE_RESULT_FIELDS | {"error_params"}
+        assert resp.data["code"] == ErrorCode.WRONG_TYPE
+        assert resp.data["error_params"] == {"name": "a", "type": "int"}
         assert "must be an int" in resp.data["error"]
 
     def test_probe_type_mismatch_not_recorded(
@@ -316,7 +317,7 @@ class TestProbeOracle:
             format="json",
         )
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert resp.data["code"] == ErrorCode.INVALID_INPUT
+        assert resp.data["code"] == ErrorCode.WRONG_TYPE
         assert "must be an int" in resp.data["error"]
 
 
@@ -382,6 +383,7 @@ class TestRefuteTest:
             format="json",
         )
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert set(resp.data.keys()) == REFUTE_RESULT_FIELDS
-        assert resp.data["code"] == ErrorCode.INVALID_INPUT
+        assert set(resp.data.keys()) == REFUTE_RESULT_FIELDS | {"error_params"}
+        assert resp.data["code"] == ErrorCode.WRONG_TYPE
+        assert resp.data["error_params"] == {"name": "n", "type": "int"}
         assert "must be an int" in resp.data["error"]

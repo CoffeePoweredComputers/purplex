@@ -5,7 +5,7 @@ import axios from 'axios'
 import { useProbeState } from '../useProbeState'
 import ProbePanel from '../ProbePanel.vue'
 import type { ActivityProblem } from '../../../types'
-import { withSetup } from '@/test/setup'
+import { testI18n, withSetup } from '@/test/setup'
 
 vi.mock('axios')
 
@@ -33,6 +33,27 @@ describe('useProbeState budget guards', () => {
     expect(state.isDuplicate.value).toBe(true)
     await state.executeProbe()
     expect(axios.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows a refused question by its code, not the server text', async () => {
+    vi.mocked(axios.get).mockResolvedValue({ data: { can_probe: true, mode: 'explore', remaining: null } })
+    const state = withSetup(() => useProbeState(problem))
+    await flushPromises()
+    state.setArgsLine('5')
+
+    // The function failed: a 200 with a code
+    vi.mocked(axios.post).mockResolvedValueOnce({
+      data: { success: false, error: 'Server text', code: 'client_error', error_params: { detail: 'KeyError' } },
+    })
+    await state.executeProbe()
+    expect(state.probeError.value).toBe(testI18n.global.t('errors.api.client_error', { detail: 'KeyError' }))
+
+    // The request was refused
+    vi.mocked(axios.post).mockRejectedValueOnce({
+      response: { status: 429, data: { error: 'Server text', code: 'rate_limited' } },
+    })
+    await state.executeProbe()
+    expect(state.probeError.value).toBe(testI18n.global.t('errors.api.rate_limited'))
   })
 
   it('re-fetches probe status when a submission finishes', async () => {

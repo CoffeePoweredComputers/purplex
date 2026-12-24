@@ -21,6 +21,7 @@ from ...languages import (
 )
 from ...languages.literals import check_value
 from ...languages.signature import parse_function_signature, value_type
+from ...oracle_errors import FUNCTION, oracle_error_fields
 from .. import register_handler
 from ..base import (
     ActivityHandler,
@@ -714,6 +715,15 @@ class RefuteHandler(ActivityHandler):
     ) -> dict[str, Any]:
         """What the student is told about one counterexample they submitted."""
         ran = exec_result["success"]
+        failure = {}
+        if not ran:
+            fields = oracle_error_fields(
+                FUNCTION, exec_result.get("error_type"), exec_result["error"]
+            )
+            failure = {
+                "execution_error_code": fields["code"],
+                "execution_error_params": fields["error_params"],
+            }
         return {
             "input_args": args,
             "result_value": (
@@ -722,6 +732,7 @@ class RefuteHandler(ActivityHandler):
             "claim_disproven": claim_disproven,
             "execution_success": ran,
             "execution_error": None if ran else exec_result["error"],
+            **failure,
             "claim_text": refute.claim_text,
             "function_signature": refute.function_signature,
         }
@@ -788,6 +799,9 @@ class RefuteHandler(ActivityHandler):
                 "result": None,
                 "claim_disproven": False,
                 "error": exec_result["error"],
+                **oracle_error_fields(
+                    FUNCTION, exec_result.get("error_type"), exec_result["error"]
+                ),
             }
 
         result_value = exec_result["result"]

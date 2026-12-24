@@ -536,6 +536,23 @@ class ProgressService:
         return handler.extract_test_results(submission, problem)
 
     @staticmethod
+    def get_refute_result(submission, *, may_run: bool = True) -> dict | None:
+        """What a Refute submission told the student, to show it again.
+
+        None for other types, for a submission that was not graded, and when
+        the outcome cannot be rebuilt (``RefuteHandler.rebuild_result_fields``).
+        """
+        if (
+            submission.submission_type != "refute"
+            or submission.execution_status != "completed"
+        ):
+            return None
+        fields = get_handler("refute").rebuild_result_fields(
+            submission, may_run=may_run
+        )
+        return fields and {**fields, "score": submission.score}
+
+    @staticmethod
     def _extract_segmentation(submission):
         """Extract segmentation data only if segmentation is enabled for the problem."""
         if (

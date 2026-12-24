@@ -351,6 +351,7 @@
           :user-prompt="feedback.userPrompt"
           :segmentation="feedback.segmentationData"
           :mcq-result="feedback.mcqResult"
+          :refute-result="feedback.refuteResult"
           :programming-language="currentProgrammingLanguage"
           :reference-code="feedback.segmentationData?.reference_code || ''"
           :segmentation-enabled="getCurrentProblem()?.feedback_config?.show_segmentation === true"
@@ -400,6 +401,7 @@ import {
     supportsSuggestedTrace
 } from '../../composables/useProgrammingLanguages'
 import { submitErrorNotice } from './submitError'
+import { refuteResultOf } from '@/embed/embedResults'
 import { sseService } from '@/services/sseService'
 import { submissionService } from '@/services/submissionService'
 import { ref } from 'vue'
@@ -808,7 +810,8 @@ export default {
                         comprehensionResults: submissionData.feedback || '',
                         userPrompt: submissionData.user_prompt || '',
                         segmentationData: segData,
-                        mcqResult: submissionData.mcq_result || null
+                        mcqResult: submissionData.mcq_result || null,
+                        refuteResult: refuteResultOf(submissionData.refute_result)
                     });
 
                     // Update problem status with segmentation_passed if available
@@ -951,7 +954,8 @@ export default {
                     promptCorrectness: submissionData.passing_variations || 0,
                     comprehensionResults: submissionData.feedback || '',
                     userPrompt: submissionData.user_prompt || '',
-                    segmentationData: submissionData.segmentation || null
+                    segmentationData: submissionData.segmentation || null,
+                    refuteResult: refuteResultOf(submissionData.refute_result)
                 });
 
                 // Update problem status with segmentation_passed if available
@@ -1694,16 +1698,29 @@ export default {
 
         handleSyncSubmissionResult(response, problemSlug, rawInput) {
             /**
-             * Handle synchronous submission result (e.g., MCQ).
-             * MCQ submissions return immediately with complete results.
+             * Handle synchronous submission result (MCQ and Refute).
+             * These submissions return immediately with complete results.
              */
             const problemType = response.problem_type || 'mcq';
             const problemIndex = this.problems.findIndex(p => p.slug === problemSlug);
             const problemIdentifier = problemIndex >= 0 ? this.$t('problems.problemSet.notify.problemIdentifier', { number: problemIndex + 1 }) : this.$t('problems.problemSet.notify.submission');
 
+            const isRefute = problemType === 'refute';
+            const refuteResult = isRefute ? refuteResultOf(response) : null;
+            if (isRefute && !refuteResult) {
+                // The checker could not run: nothing was graded
+                this.notify.error(this.$t('problems.problemSet.notify.failedToGetResults'));
+                this.clearOptimistic(problemSlug);
+                this.submissionTracking.removeSubmission(problemSlug);
+                this.loading = this.submissionTracking.isSubmitting(this.getCurrentProblem().slug);
+                this.currentAttemptHints = new Set();
+                return;
+            }
+
             // Build MCQ result from response
-            const mcqResult = {
-                is_correct: response.is_correct ?? false,
+            const isCorrect = response.is_correct ?? false;
+            const mcqResult = isRefute ? null : {
+                is_correct: isCorrect,
                 score: response.score ?? 0,
                 submission_id: response.submission_id,
                 selected_option: response.selected_option || { id: '', text: '' },
@@ -1717,6 +1734,7 @@ export default {
             if (problemSlug === this.getCurrentProblem().slug) {
                 this.setFeedback({
                     mcqResult: mcqResult,
+                    refuteResult: refuteResult,
                     promptCorrectness: response.score ?? 0,
                     userPrompt: response.user_input ?? rawInput,
                     // Clear EiPL-specific fields
@@ -1729,7 +1747,7 @@ export default {
             }
 
             // Update problem status
-            const finalStatus = mcqResult.is_correct ? 'completed' : 'in_progress';
+            const finalStatus = isCorrect ? 'completed' : 'in_progress';
             this.problemStatuses = {
                 ...this.problemStatuses,
                 [problemSlug]: {
@@ -1748,12 +1766,13 @@ export default {
             this.submissionCache.set(cacheKey, {
                 has_submission: true,
                 mcq_result: mcqResult,
+                refute_result: refuteResult,
                 user_prompt: response.user_input
             });
 
             // Show notification
-            const message = mcqResult.is_correct ? this.$t('problems.problemSet.notify.mcqCorrect', { problem: problemIdentifier }) : this.$t('problems.problemSet.notify.mcqIncorrect', { problem: problemIdentifier });
-            if (mcqResult.is_correct) {
+            const message = isCorrect ? this.$t('problems.problemSet.notify.mcqCorrect', { problem: problemIdentifier }) : this.$t('problems.problemSet.notify.mcqIncorrect', { problem: problemIdentifier });
+            if (isCorrect) {
                 this.notify.success(message);
             } else {
                 this.notify.warning(message);
@@ -1777,7 +1796,7 @@ export default {
             this.logger.info('Sync submission processed', {
                 problemSlug,
                 problemType,
-                isCorrect: mcqResult.is_correct,
+                isCorrect,
                 score: response.score
             });
         },

@@ -74,7 +74,9 @@ describe.each(['java', 'c'])('parseInputValue: %s', (language) => {
     ['"1.5"', 'float', 'float'],
     ['True', 'bool', 'bool'],
     ['1', 'bool', 'bool'],
-    ["'hi'", 'str', 'literal'],
+    ["'hi'", 'str', 'singleQuotes'],
+    ["'open", 'str', 'singleQuotes'],
+    ["'hi'", '', 'singleQuotes'],
     ['"open', 'str', 'literal'],
     ['null', 'str', 'literal'],
     ['5', 'list[int]', 'list'],
@@ -140,7 +142,7 @@ describe('useProbeState by language', () => {
     state.setArgsLine(`5, 'x', True`)
     expect(state.inputErrors.value).toEqual({
       xs: 'Must be an array, e.g. {1, 2, 3}',
-      label: 'Not a valid Java value',
+      label: 'Use double quotes for a Java string, e.g. "abc"',
       on: 'Must be true or false',
     })
     state.setArgsLine('{1.5}, x, true')

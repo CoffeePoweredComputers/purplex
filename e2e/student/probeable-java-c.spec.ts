@@ -143,7 +143,7 @@ test.describe('Probeable Code in Java', () => {
     await expect(page.locator(probe.button)).toBeDisabled();
     // Python's spelling of a string is not Java's.
     await fillProbeArgs(page, "'ab', 2");
-    await expect(page.locator(probe.fieldError('word'))).toBeVisible();
+    await expectArgError(page, 'word', /Use double quotes for a Java string, e\.g\. "abc"/);
     await expect(page.locator(probe.button)).toBeDisabled();
   });
 });

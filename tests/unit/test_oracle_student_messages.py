@@ -104,6 +104,30 @@ OUTCOMES = [
 ]
 OUTCOME_IDS = [row[0] for row in OUTCOMES]
 
+# End of the code after "client_" (probe) or "function_" (Refute).
+CODES = {
+    "FunctionNotFound": "broken",
+    "Timeout": "timeout",
+    "MemoryError": "memory",
+    "Busy": "busy",
+    "SandboxError": "unavailable",
+    "CompileError": "broken",
+}
+SHARED_CODES = {
+    "InputTooLarge": "input_too_large",
+    "SerializationError": "result_unusable",
+    "InvalidInput": "invalid_input",
+}
+
+
+def expected_code(subject, error_type, error):
+    """The code and params a client translates; the exception's text is a param."""
+    if error_type in SHARED_CODES:
+        return {"code": SHARED_CODES[error_type], "error_params": {}}
+    if error_type in CODES:
+        return {"code": f"{subject}_{CODES[error_type]}", "error_params": {}}
+    return {"code": f"{subject}_error", "error_params": {"detail": error}}
+
 
 class TestOracleOutcomes:
     @pytest.mark.parametrize("language", ["python", "java", "c"])
@@ -119,7 +143,12 @@ class TestOracleOutcomes:
                 language=language,
                 signature="def f(x: int) -> int",
             )
-        assert result == {"success": False, "result": None, "error": message}
+        assert result == {
+            "success": False,
+            "result": None,
+            "error": message,
+            **expected_code("client", error_type, error),
+        }
 
     @pytest.mark.parametrize("language", ["python", "java", "c"])
     @pytest.mark.parametrize("row", OUTCOMES, ids=OUTCOME_IDS)
@@ -134,6 +163,28 @@ class TestOracleOutcomes:
             "error": expected,
             "error_type": error_type,
         }
+
+    @pytest.mark.parametrize("row", OUTCOMES, ids=OUTCOME_IDS)
+    def test_refute_test_endpoint(self, row):
+        error_type, error, _, expected = row
+        outcome = {"ok": False, "error_type": error_type, "error": error}
+        with patch(ORACLE_CALL, return_value=outcome):
+            result = get_handler("refute").test_counterexample(
+                refute_problem(), {"x": 1, "s": ""}
+            )
+        assert result == {
+            "success": False,
+            "result": None,
+            "claim_disproven": False,
+            "error": expected,
+            **expected_code("function", error_type, error),
+        }
+
+    def test_an_exception_without_text_is_named(self):
+        outcome = {"ok": False, "error_type": "AssertionError", "error": ""}
+        with patch(ORACLE_CALL, return_value=outcome):
+            result = ProbeService._execute_oracle("code", "f", {"x": 1})
+        assert result["error_params"] == {"detail": "AssertionError"}
 
 
 def limit_problem(mode, **settings):

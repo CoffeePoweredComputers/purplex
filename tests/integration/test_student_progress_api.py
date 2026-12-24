@@ -99,6 +99,7 @@ LAST_SUB_WITH_FIELDS = {
     "feedback",
     "segmentation",
     "segmentation_passed",
+    "refute_result",
     "score",
     "submitted_at",
     "grade",
