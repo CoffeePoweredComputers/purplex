@@ -119,6 +119,8 @@ export interface UseTestCasesReturn {
     expected_output: unknown;
     description: string;
     order: number;
+    /** The stored test case this one is; a new one has none */
+    id?: number;
   }>;
   /** Convert backend test cases for editing */
   convertFromBackend: (backendCases: TestCaseDisplay[]) => TestCaseDisplay[];
@@ -602,6 +604,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     expected_output: unknown;
     description: string;
     order: number;
+    id?: number;
   }> => {
     return testCases.value.map(tc => {
       const convertedInputs = (tc.inputs || []).map((rawValue, i) => {
@@ -641,6 +644,9 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
         expected_output: convertedOutput,
         description: tc.description || '',
         order: Number(tc.order) || 0,
+        // The server updates the test case with this id in place, so results
+        // of past submissions keep their test (#327).
+        ...(tc.id === undefined ? {} : { id: tc.id }),
       };
     });
   };

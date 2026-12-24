@@ -148,11 +148,9 @@ EXCEPTIONS = {
     "course_service.py": {
         "UserProblemSetProgress.objects",
     },
-    # Serializers — admin create/update methods handle test cases in
-    # atomic transactions as part of problem creation. These are tightly
-    # coupled to the serializer save flow.
+    # Serializers — admin create methods. These are tightly coupled to the
+    # serializer save flow.
     "serializers.py": {
-        "TestCase.objects",
         "PromptProblem.objects",
         "EiplProblem.objects",
     },
@@ -291,6 +289,7 @@ def is_service_file(file_path: Path) -> bool:
 
     Excludes:
     - Repository files
+    - Migration files
     - __init__.py files
     - Test files
     """
@@ -298,6 +297,10 @@ def is_service_file(file_path: Path) -> bool:
 
     # Skip repositories and init files
     if "repositories" in path_str or file_path.name == "__init__.py":
+        return False
+
+    # Skip migrations (see ALLOWED_PATHS)
+    if "migrations" in file_path.parts:
         return False
 
     # Skip test files

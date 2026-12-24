@@ -360,7 +360,7 @@ class ResearchExportService:
                 "passed": te.passed,
                 "error_type": te.error_type,
                 "execution_time_ms": te.execution_time_ms,
-                "is_hidden": te.test_case.is_hidden,
+                "is_hidden": te.hidden_from_students,
             }
             for te in test_executions
         ]

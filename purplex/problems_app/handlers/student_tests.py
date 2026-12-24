@@ -1,8 +1,9 @@
 """The one place that turns stored test executions into what a viewer is sent.
 
-A test case marked ``TestCase.is_hidden`` must not reach students: no inputs,
-no expected or actual output, no error text, and no sign of which hidden test
-failed. They get counts only (``hidden_tests``: ``{"passed", "total"}``).
+The result of a hidden test (``TestExecution.hidden_from_students``: hidden when
+it ran, hidden now, or hidden when the author deleted it) must not reach
+students: no inputs, no expected or actual output, no error text, and no sign of
+which hidden test failed. They get counts only (``hidden_tests``: ``{"passed", "total"}``).
 Course staff see every row (``CourseService.sees_hidden_tests``).
 
 Storage stays complete; rows are left out here, when they are read. Every
@@ -54,11 +55,11 @@ def split_hidden(
     executions = list(executions)
     if show_hidden:
         return executions, None
-    hidden = [e for e in executions if e.test_case.is_hidden]
+    hidden = [e for e in executions if e.hidden_from_students]
     if not hidden:
         return executions, None
     return (
-        [e for e in executions if not e.test_case.is_hidden],
+        [e for e in executions if not e.hidden_from_students],
         {"passed": sum(1 for e in hidden if e.passed), "total": len(hidden)},
     )
 

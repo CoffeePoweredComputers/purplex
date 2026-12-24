@@ -2,6 +2,7 @@
 Repository for TestCase model data access.
 """
 
+from collections.abc import Iterable
 from typing import Any
 
 from purplex.problems_app.models import Problem, TestCase
@@ -123,6 +124,52 @@ class TestCaseRepository(BaseRepository):
             for tc in test_cases
         ]
         return list(TestCase.objects.bulk_create(test_case_objects))
+
+    @classmethod
+    def save_problem_test_cases(
+        cls, problem: Problem, test_cases: list[dict[str, Any]]
+    ) -> None:
+        """
+        Make the given test cases, in this order, the problem's test cases.
+
+        A stored test case named by ``id`` is updated in place and keeps the
+        fields left out; an entry without a known ``id`` is created; stored test
+        cases that are not named are deleted.
+
+        Args:
+            problem: The problem whose test cases to save
+            test_cases: Dicts with test case fields and, for a stored one, ``id``
+        """
+        stored = {tc.id: tc for tc in TestCase.objects.filter(problem=problem)}
+        kept, new, sent_fields = [], [], {"order"}
+        for order, data in enumerate(test_cases):
+            fields = {**data, "order": order}
+            test_case = stored.pop(fields.pop("id", None), None)
+            if test_case is None:
+                new.append(TestCase(problem=problem, **fields))
+                continue
+            for field, value in fields.items():
+                setattr(test_case, field, value)
+            sent_fields.update(fields)
+            kept.append(test_case)
+        TestCase.objects.filter(id__in=list(stored)).delete()
+        TestCase.objects.bulk_update(kept, sent_fields)
+        TestCase.objects.bulk_create(new)
+        # Loaded with the problem before the save.
+        getattr(problem, "_prefetched_objects_cache", {}).pop("test_cases", None)
+
+    @classmethod
+    def get_test_cases_by_ids(cls, ids: Iterable[int]) -> dict[int, TestCase]:
+        """
+        Get test cases by ID; IDs that do not exist are left out.
+
+        Args:
+            ids: The test case IDs
+
+        Returns:
+            Test cases by ID
+        """
+        return TestCase.objects.in_bulk(set(ids))
 
     @classmethod
     def update_test_case(cls, test_case_id: int, **kwargs) -> bool:
