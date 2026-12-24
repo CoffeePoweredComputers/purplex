@@ -303,7 +303,6 @@ class Command(BaseCommand):
                 "function_signature": "def mystery(lst: list[int]) -> list[int]",
                 "function_name": "mystery",
                 "reference_solution": ("def mystery(lst):\n    return sorted(lst)"),
-                "show_function_signature": True,
                 "probe_mode": "explore",
                 "max_probes": 10,
                 "cooldown_attempts": 3,
@@ -326,7 +325,6 @@ class Command(BaseCommand):
                 "function_signature": "def double(n: int) -> int",
                 "function_name": "double",
                 "reference_solution": "def double(n):\n    return n * 2",
-                "show_function_signature": True,
                 "probe_mode": "explore",
                 "max_probes": 10,
                 "cooldown_attempts": 3,
@@ -347,7 +345,6 @@ class Command(BaseCommand):
                 "function_signature": "def discover(x: int) -> int",
                 "function_name": "discover",
                 "reference_solution": "def discover(x):\n    return x ** 2",
-                "show_function_signature": True,
                 "probe_mode": "cooldown",
                 "max_probes": 10,
                 "cooldown_attempts": 3,
@@ -752,10 +749,11 @@ class Command(BaseCommand):
         #   p=1  e2e-probeable-cooldown   code, cooldown 2 probes, +2 per submit
         #   p=2  e2e-probeable-locked     code, explore, 4 tests (truncation)
         #   p=3  e2e-probeable-errors     code, block 3, recip(0) raises
-        #   p=4  e2e-probeable-hidden     code, explore, hidden signature
+        #   p=4  e2e-probeable-hidden     code, explore, stored hidden setting (ignored)
         #   p=5  e2e-probeable-spec-open  spec, explore, no segmentation
         #   p=6  e2e-probeable-cooldown-2 code, cooldown 1 probe, +1 per 2 submits
         #   p=7  e2e-probeable-list       code, explore, tag(items: list[str], prefix)
+        #   p=8  e2e-probeable-spec-segmented  spec, explore, segment analysis
         #
         # These slugs are separate from the older probeable problems so their
         # defaults can be relied on (get_or_create ignores changed defaults).
@@ -771,6 +769,13 @@ class Command(BaseCommand):
         #   p=2  e2e-java-prompt-1    maxOf, function table
         #   p=3  e2e-c-debugfix-1     sumArray, loop starts at 1
         #   p=4  e2e-c-eipl-1         countZeros
+        #   p=5  e2e-java-probeable-code-1  repeatWord, probe then code
+        #   p=6  e2e-c-probeable-code-1     countAbove, probe then code
+        #   p=7  e2e-java-probeable-spec-1  isMultiple, probe then explain
+        #   p=8  e2e-c-probeable-spec-1     largestOf, probe then explain
+        #   p=9  e2e-java-refute-1          doubled, claim result > n
+        #   p=10 e2e-c-refute-1             lastOf, claim result is the largest
+        #   p=11 e2e-python-refute-1        halve, the same flow in Python
         # ------------------------------------------------------------------
         self._seed_compiled_languages(course, admin, now)
 
@@ -924,7 +929,7 @@ class Command(BaseCommand):
                 "\nE2E seed data ready!\n"
                 f"  Categories: 2\n"
                 f"  Problems: {len(all_problems)} (7 by instructor + 4 by admin)"
-                " + 7 probeable workflow problems\n"
+                " + 8 probeable workflow problems + 12 language problems\n"
                 f"  Problem Sets: 6 (4 assigned to CS101-2024, 2 unassigned)\n"
                 f"  CourseProblemSet linkages: 4\n"
                 f"  Hints: 3 (variable_fade, subgoal_highlight, suggested_trace)\n"
@@ -975,7 +980,6 @@ class Command(BaseCommand):
                     "function_signature": add_signature,
                     "function_name": "add",
                     "reference_solution": add_reference,
-                    "show_function_signature": True,
                     "probe_mode": "block",
                     "max_probes": 3,
                     "cooldown_attempts": 3,
@@ -992,7 +996,6 @@ class Command(BaseCommand):
                     "function_signature": add_signature,
                     "function_name": "add",
                     "reference_solution": add_reference,
-                    "show_function_signature": True,
                     "probe_mode": "cooldown",
                     "max_probes": 2,
                     "cooldown_attempts": 1,
@@ -1009,7 +1012,6 @@ class Command(BaseCommand):
                     "function_signature": "def clamp(n: int) -> int",
                     "function_name": "clamp",
                     "reference_solution": "def clamp(n):\n    return max(0, min(n, 10))",
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                 },
                 [([5], 5, True), ([0], 0, False), ([-3], 0, False), ([20], 10, False)],
@@ -1023,7 +1025,6 @@ class Command(BaseCommand):
                     "function_signature": recip_signature,
                     "function_name": "recip",
                     "reference_solution": recip_reference,
-                    "show_function_signature": True,
                     "probe_mode": "block",
                     "max_probes": 3,
                 },
@@ -1033,11 +1034,12 @@ class Command(BaseCommand):
                 ProbeableCodeProblem,
                 "e2e-probeable-hidden",
                 {
-                    "title": "E2E Probeable: Hidden Signature",
+                    "title": "E2E Probeable: Stored Hidden Setting",
                     "description": "Probe the function, then write it.",
                     "function_signature": recip_signature,
                     "function_name": "recip",
                     "reference_solution": recip_reference,
+                    # The retired option, as old problems stored it: ignored.
                     "show_function_signature": False,
                     "probe_mode": "explore",
                 },
@@ -1052,7 +1054,6 @@ class Command(BaseCommand):
                     "function_signature": "def square(x: int) -> int",
                     "function_name": "square",
                     "reference_solution": "def square(x):\n    return x * x",
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                     # Plain pass/fail grade: no comprehension analysis.
                     "segmentation_config": {"enabled": False},
@@ -1071,7 +1072,6 @@ class Command(BaseCommand):
                     "function_signature": add_signature,
                     "function_name": "add",
                     "reference_solution": add_reference,
-                    "show_function_signature": True,
                     "probe_mode": "cooldown",
                     "max_probes": 1,
                     "cooldown_attempts": 2,
@@ -1094,10 +1094,25 @@ class Command(BaseCommand):
                         "def tag(items, prefix):\n"
                         "    return [prefix + item for item in items]"
                     ),
-                    "show_function_signature": True,
                     "probe_mode": "explore",
                 },
                 [([["a", "b"], "x"], ["xa", "xb"], True)],
+            ),
+            (
+                # Segment analysis shows the code only with a passed result.
+                ProbeableSpecProblem,
+                "e2e-probeable-spec-segmented",
+                {
+                    "title": "E2E Probeable: Explain It in Few Words",
+                    "description": "Probe the function, then explain it.",
+                    "function_signature": "def cube(x: int) -> int",
+                    "function_name": "cube",
+                    "reference_solution": "def cube(x):\n    return x * x * x",
+                    "probe_mode": "explore",
+                    "segmentation_config": {"enabled": True},
+                    "requires_highlevel_comprehension": True,
+                },
+                [([3], 27, True), ([-2], -8, False)],
             ),
         ]
 
@@ -1161,7 +1176,8 @@ class Command(BaseCommand):
         self._report("CourseProblemSet", "e2e-probeable -> CS101-2024", created)
 
     def _seed_compiled_languages(self, course, owner, now):
-        """Seed the e2e-languages problem set: Java and C problems.
+        """Seed the e2e-languages problem set: Java and C problems, and one
+        Python Refute problem (the other Python types have open sets already).
 
         Owned by ``admin``, not ``instructor``: the instructor's problem list
         is paginated (25 per page, newest first) and specs expect the oldest
@@ -1177,9 +1193,12 @@ class Command(BaseCommand):
             CourseProblemSet,
             DebugFixProblem,
             EiplProblem,
+            ProbeableCodeProblem,
+            ProbeableSpecProblem,
             ProblemSet,
             ProblemSetMembership,
             PromptProblem,
+            RefuteProblem,
             TestCase,
         )
 
@@ -1337,6 +1356,157 @@ class Command(BaseCommand):
                     ([[4, 5]], 0, True),
                     ([[]], 0, False),
                 ],
+            ),
+            (
+                ProbeableCodeProblem,
+                "e2e-java-probeable-code-1",
+                {
+                    "title": "E2E Java: Probe repeatWord",
+                    "description": "Discover what this method does, then write it.",
+                    "programming_language": "java",
+                    "function_signature": (
+                        "def repeatWord(word: str, times: int) -> str"
+                    ),
+                    "function_name": "repeatWord",
+                    "reference_solution": (
+                        "public static String repeatWord(String word, int times) {\n"
+                        "    return word.repeat(Math.max(0, times));\n"
+                        "}"
+                    ),
+                    "probe_mode": "explore",
+                },
+                [
+                    (["ab", 2], "abab", True),
+                    (["x", 0], "", True),
+                    (["x", -1], "", False),
+                ],
+            ),
+            (
+                ProbeableCodeProblem,
+                "e2e-c-probeable-code-1",
+                {
+                    "title": "E2E C: Probe countAbove",
+                    "description": "Discover what this function does, then write it.",
+                    "programming_language": "c",
+                    "function_signature": (
+                        "def countAbove(nums: list[int], limit: int) -> int"
+                    ),
+                    "function_name": "countAbove",
+                    "reference_solution": (
+                        "int countAbove(const int* nums, int nums_len, int limit) {\n"
+                        "    int count = 0;\n"
+                        "    for (int i = 0; i < nums_len; i++) {\n"
+                        "        if (nums[i] > limit) {\n"
+                        "            count++;\n"
+                        "        }\n"
+                        "    }\n"
+                        "    return count;\n"
+                        "}"
+                    ),
+                    "probe_mode": "explore",
+                },
+                [
+                    ([[1, 5, 9], 4], 2, True),
+                    ([[4, 4], 4], 0, True),
+                    ([[], 0], 0, False),
+                ],
+            ),
+            (
+                ProbeableSpecProblem,
+                "e2e-java-probeable-spec-1",
+                {
+                    "title": "E2E Java: Explain isMultiple",
+                    "description": "Discover what this method does, then explain it.",
+                    "programming_language": "java",
+                    "function_signature": "def isMultiple(n: int, of: int) -> bool",
+                    "function_name": "isMultiple",
+                    "reference_solution": (
+                        "public static boolean isMultiple(int n, int of) {\n"
+                        "    return of != 0 && n % of == 0;\n"
+                        "}"
+                    ),
+                    "probe_mode": "explore",
+                    "segmentation_config": {"enabled": False},
+                },
+                [([6, 3], True, True), ([7, 3], False, True), ([7, 0], False, False)],
+            ),
+            (
+                ProbeableSpecProblem,
+                "e2e-c-probeable-spec-1",
+                {
+                    "title": "E2E C: Explain largestOf",
+                    "description": "Discover what this function does, then explain it.",
+                    "programming_language": "c",
+                    "function_signature": "def largestOf(nums: list[int]) -> int",
+                    "function_name": "largestOf",
+                    "reference_solution": (
+                        "int largestOf(const int* nums, int nums_len) {\n"
+                        "    int best = nums_len > 0 ? nums[0] : 0;\n"
+                        "    for (int i = 1; i < nums_len; i++) {\n"
+                        "        if (nums[i] > best) {\n"
+                        "            best = nums[i];\n"
+                        "        }\n"
+                        "    }\n"
+                        "    return best;\n"
+                        "}"
+                    ),
+                    "probe_mode": "explore",
+                    "segmentation_config": {"enabled": False},
+                },
+                [([[3, 8, 5]], 8, True), ([[-2, -7]], -2, True), ([[]], 0, False)],
+            ),
+            (
+                RefuteProblem,
+                "e2e-java-refute-1",
+                {
+                    "title": "E2E Java: Refute doubled",
+                    "question_text": "Find an input that disproves the claim below.",
+                    "claim_text": "doubled always returns a larger number",
+                    "claim_predicate": "result > n",
+                    "programming_language": "java",
+                    "function_signature": "def doubled(n: int) -> int",
+                    "reference_solution": (
+                        "public static int doubled(int n) {\n    return n * 2;\n}"
+                    ),
+                    "expected_counterexample": {"n": -1},
+                    "grading_mode": "deterministic",
+                },
+                [],
+            ),
+            (
+                RefuteProblem,
+                "e2e-c-refute-1",
+                {
+                    "title": "E2E C: Refute lastOf",
+                    "question_text": "Find an input that disproves the claim below.",
+                    "claim_text": "lastOf always returns the largest number",
+                    "claim_predicate": "len(nums) == 0 or result == max(nums)",
+                    "programming_language": "c",
+                    "function_signature": "def lastOf(nums: list[int]) -> int",
+                    "reference_solution": (
+                        "int lastOf(const int* nums, int nums_len) {\n"
+                        "    return nums_len > 0 ? nums[nums_len - 1] : 0;\n"
+                        "}"
+                    ),
+                    "expected_counterexample": {"nums": [2, 1]},
+                    "grading_mode": "deterministic",
+                },
+                [],
+            ),
+            (
+                RefuteProblem,
+                "e2e-python-refute-1",
+                {
+                    "title": "E2E Python: Refute halve",
+                    "question_text": "Find an input that disproves the claim below.",
+                    "claim_text": "halve always returns a smaller number",
+                    "claim_predicate": "result < n",
+                    "function_signature": "def halve(n: int) -> int",
+                    "reference_solution": "def halve(n):\n    return n // 2",
+                    "expected_counterexample": {"n": 0},
+                    "grading_mode": "deterministic",
+                },
+                [],
             ),
         ]
 

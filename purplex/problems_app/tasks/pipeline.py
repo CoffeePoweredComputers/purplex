@@ -233,6 +233,7 @@ def _build_cached_eipl_result(submission: "Submission") -> dict[str, Any]:
             "segment_count": seg.segment_count,
             "comprehension_level": seg.comprehension_level,
             "segments": seg.segments,
+            "reference_code": seg.reference_code,
             "passed": seg.segment_count <= threshold,
             "threshold": threshold,
             "feedback": seg.feedback_message,
@@ -388,6 +389,19 @@ def run_code_submission(
                 signature=signature,
             )
         )
+
+
+def displayed_output(row: dict[str, Any]) -> Any:
+    """What a result row's call returned, for storage and display.
+
+    ``None`` is a value here (a function that returned null or None) and is
+    kept, so it is not shown as an empty string. A test that failed with an
+    error returned nothing: ``""``.
+    """
+    output = row.get("actual_output")
+    if output is None and row.get("error"):
+        return ""
+    return output
 
 
 def test_variation_helper(
@@ -734,11 +748,7 @@ def save_submission_helper(
                 test_case_id = test_result.get("test_case_id")
                 if test_case_id:
                     # Get actual output - handle False and other falsy values correctly
-                    actual_output = test_result.get("actual_output")
-                    if actual_output is None:
-                        actual_output = test_result.get("output")
-                    if actual_output is None:
-                        actual_output = ""
+                    actual_output = displayed_output(test_result)
 
                     test_execution_data.append(
                         {
@@ -1245,11 +1255,18 @@ def execute_eipl_pipeline(
         # Spec/prompt submissions share this pipeline; serialize with their own handler.
         handler = get_handler(submission.submission_type)
 
+        # The code the segments map to; the recorded analysis decides whether
+        # the student may have it.
+        segmentation = submission_result.get("segmentation")
+        if segmentation:
+            recorded = getattr(submission, "segmentation", None)
+            segmentation["reference_code"] = recorded and recorded.reference_code
+
         # Legacy fields for backward compatibility during migration
         legacy_fields = {
             "variations": submission_result.get("variations", []),
             "test_results": submission_result.get("test_results", []),
-            "segmentation": submission_result.get("segmentation"),
+            "segmentation": segmentation,
             "successful_variations": submission_result.get("successful_variations", 0),
             "total_variations": submission_result.get("total_variations", 0),
             "passing_variations": submission_result.get("passing_variations", 0),
@@ -1550,9 +1567,7 @@ def execute_debug_fix_pipeline(
             for test_result in test_results_list:
                 test_case_id = test_result.get("test_case_id")
                 if test_case_id:
-                    actual_output = test_result.get("actual_output")
-                    if actual_output is None:
-                        actual_output = test_result.get("output", "")
+                    actual_output = displayed_output(test_result)
 
                     test_execution_data.append(
                         {
@@ -1903,9 +1918,7 @@ def execute_probeable_code_pipeline(
             for test_result in test_results_list:
                 test_case_id = test_result.get("test_case_id")
                 if test_case_id:
-                    actual_output = test_result.get("actual_output")
-                    if actual_output is None:
-                        actual_output = test_result.get("output", "")
+                    actual_output = displayed_output(test_result)
 
                     test_execution_data.append(
                         {

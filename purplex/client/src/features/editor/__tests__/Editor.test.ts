@@ -5,12 +5,15 @@ import { useTheme } from '@/composables/useTheme'
 
 // Hoisted so vi.mock factories can reference them
 const { mockRange } = vi.hoisted(() => {
-  const mockRange = vi.fn().mockImplementation((startLine: number, startCol: number, endLine: number, endCol: number) => ({
-    startLine,
-    startColumn: startCol,
-    endLine,
-    endColumn: endCol
-  }))
+  // A regular function: the component calls this with `new`
+  const mockRange = vi.fn().mockImplementation(function (startLine: number, startCol: number, endLine: number, endCol: number) {
+    return {
+      startLine,
+      startColumn: startCol,
+      endLine,
+      endColumn: endCol
+    }
+  })
   return { mockRange }
 })
 

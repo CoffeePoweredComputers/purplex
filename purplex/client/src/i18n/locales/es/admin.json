@@ -474,9 +474,6 @@
       "probeSettings": {
         "title": "Configuración de Sondeos",
         "sectionDescription": "Configura cómo los estudiantes pueden consultar la función oráculo para descubrir su comportamiento.",
-        "showFunctionSignature": "Mostrar Firma de la Función",
-        "studentsSeeTypes": "Los estudiantes ven los tipos",
-        "typesHidden": "Tipos ocultos",
         "probeMode": "Modo de Sondeo",
         "probeLimits": "Límites de Sondeo",
         "budget": "Presupuesto",
@@ -671,6 +668,7 @@
         "claimPredicateLabel": "Predicado de la Afirmación (Evaluación) *",
         "claimPredicatePlaceholder": "ej., result > 0",
         "predicateHint": "Expresión Python que es {true} cuando la afirmación se cumple. Variables disponibles: {result} (salida de la función) y todos los nombres de argumentos de entrada.",
+        "predicateLanguageNote": "El predicado de la afirmación es una expresión de Python también en los problemas de Java y C. El resultado y los argumentos de la función le llegan como valores de Python: true es True y un arreglo es una lista.",
         "predicateExamples": "Ejemplos de Predicados",
         "claim": "Afirmación",
         "predicate": "Predicado",

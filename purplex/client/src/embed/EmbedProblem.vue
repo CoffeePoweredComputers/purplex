@@ -154,7 +154,7 @@
         :activity-type="problem.problem_type"
         v-bind="{ ...feedbackProps, ...embedFeedbackOptions }"
         :notches="6"
-        :reference-code="problem.reference_solution || ''"
+        :reference-code="feedbackProps.segmentation?.reference_code || ''"
         :segmentation-enabled="problem.feedback_config?.show_segmentation === true"
         :programming-language="problem.programming_language ?? null"
         :is-loading="submitting"
@@ -189,6 +189,7 @@
  * two tabs, and the Results tab opens when grading finishes.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import FunctionCallTable from '@/components/ui/FunctionCallTable.vue'
@@ -202,6 +203,7 @@ import type {
   SegmentationData,
   TestResultDisplay,
 } from '@/components/activities/types'
+import { starterCode } from '../components/activities/inputs/shared/starterCode'
 import type { EmbedBridge } from '@/composables/useEmbedBridge'
 import type { FunctionTableDisplayData, TerminalDisplayData } from '@/types'
 import EmbedCodePanel from './EmbedCodePanel.vue'
@@ -278,6 +280,8 @@ const embedFeedbackOptions = computed<Record<string, boolean>>(() => {
   }
 })
 
+const { t } = useI18n()
+
 const answer = ref('')
 const attempts = ref(0)
 // Hints opened since the last submission, sent with the next one.
@@ -324,11 +328,12 @@ const feedbackProps = computed(() => ({
 /**
  * Put back the answer a SPLICE host kept for this visitor (embedState.ts),
  * whenever the host's reply arrives: the page never waits for it. Only an
- * untouched input takes it (empty, or the starting code of Debug-fix), and
+ * untouched input takes it (empty, or the starting code of Debug-fix
+ * and of Probeable Code in Java and C), and
  * only before the first submission, so it never overwrites the visitor.
  */
 function untouched(): boolean {
-  const start = props.problem.input_config?.initial_code ?? ''
+  const start = props.problem.input_config?.initial_code || starterCode(props.problem, t)
   return answer.value === '' || answer.value === start
 }
 

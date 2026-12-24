@@ -1616,15 +1616,6 @@ class TestDebugFixProblemPolymorphicType:
 class TestProbeableCodeProblemFieldDefaults:
     """Tests for ProbeableCodeProblem field defaults."""
 
-    def test_show_function_signature_defaults_to_true(self, db):
-        """Default show_function_signature should be True."""
-        problem = ProbeableCodeProblem.objects.create(
-            title="Test Probeable",
-            reference_solution="def x(): pass",
-            function_signature="def x() -> None",
-        )
-        assert problem.show_function_signature is True
-
     def test_probe_mode_defaults_to_explore(self, db):
         """Default probe_mode should be 'explore'."""
         problem = ProbeableCodeProblem.objects.create(
@@ -1798,7 +1789,6 @@ class TestProbeableSpecProblemFieldDefaults:
             reference_solution="def x(): pass",
             function_signature="def x() -> None",
         )
-        assert hasattr(problem, "show_function_signature")
         assert hasattr(problem, "probe_mode")
         assert hasattr(problem, "max_probes")
         assert hasattr(problem, "cooldown_attempts")

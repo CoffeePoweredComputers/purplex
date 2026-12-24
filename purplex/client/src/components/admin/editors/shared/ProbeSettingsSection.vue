@@ -5,22 +5,6 @@
       {{ sectionDescription || $t('admin.editors.probeSettings.sectionDescription') }}
     </p>
 
-    <!-- Show Function Signature Toggle - Compact -->
-    <div class="toggle-setting-compact">
-      <label class="toggle-label-compact">
-        <input
-          :checked="config.showFunctionSignature.value"
-          type="checkbox"
-          class="toggle-checkbox"
-          @change="config.setShowFunctionSignature(($event.target as HTMLInputElement).checked)"
-        >
-        <span class="toggle-text">{{ $t('admin.editors.probeSettings.showFunctionSignature') }}</span>
-        <span class="toggle-hint">
-          {{ config.showFunctionSignature.value ? $t('admin.editors.probeSettings.studentsSeeTypes') : $t('admin.editors.probeSettings.typesHidden') }}
-        </span>
-      </label>
-    </div>
-
     <!-- Probe Mode Selection - Segmented Control -->
     <div class="probe-mode-section">
       <div class="probe-mode-header">
@@ -173,38 +157,6 @@ const selectedModeDescription = computed(() => {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   margin-bottom: var(--spacing-lg);
-}
-
-/* Compact Toggle Setting */
-.toggle-setting-compact {
-  margin-bottom: var(--spacing-lg);
-}
-
-.toggle-label-compact {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  cursor: pointer;
-}
-
-.toggle-checkbox {
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.toggle-text {
-  font-weight: 500;
-  color: var(--color-text-primary);
-  font-size: var(--font-size-sm);
-}
-
-.toggle-hint {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  padding-left: var(--spacing-sm);
-  border-left: 1px solid var(--color-border);
 }
 
 /* Probe Mode Section */

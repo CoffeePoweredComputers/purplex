@@ -25,7 +25,10 @@ export const LANGUAGE_METADATA: ProgrammingLanguagesResponse = {
   problem_types: {
     eipl: ['python', 'java', 'c'],
     debug_fix: ['python', 'java', 'c'],
-    refute: ['python'],
+    refute: ['python', 'java', 'c'],
+    probeable_code: ['python', 'java', 'c'],
+    probeable_spec: ['python', 'java', 'c'],
+    mcq: ['python'],
   },
   default: 'python',
 }

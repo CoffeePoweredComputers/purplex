@@ -319,6 +319,40 @@ class TestRefuteProcessSubmission:
 class TestRefuteEvaluateClaim:
     """Tests for _evaluate_claim method."""
 
+    @pytest.mark.parametrize(("result", "disproven"), [([1, 2], False), ([2, 1], True)])
+    def test_sorted_example_of_the_editor(self, result, disproven):
+        """examplePredicateSorted in the client's admin.json."""
+        assert (
+            get_handler("refute")._evaluate_claim(
+                claim_predicate="result == sorted(result)",
+                claim_text="f returns a sorted list",
+                result=result,
+                input_args={"a": [2, 1]},
+            )
+            is disproven
+        )
+
+    @pytest.mark.parametrize(
+        "predicate",
+        [
+            "all(v <= result for v in a)",
+            "[v for v in a if v > result] == []",
+            "max(a, key=lambda v: v - result) == result",
+        ],
+    )
+    @pytest.mark.parametrize(("result", "disproven"), [(5, False), (1, True)])
+    def test_names_are_visible_inside_nested_scopes(self, predicate, result, disproven):
+        """A generator in the predicate used to raise NameError on result."""
+        assert (
+            get_handler("refute")._evaluate_claim(
+                claim_predicate=predicate,
+                claim_text="f returns the largest element",
+                result=result,
+                input_args={"a": [1, 5]},
+            )
+            is disproven
+        )
+
     @pytest.fixture
     def handler(self):
         return get_handler("refute")

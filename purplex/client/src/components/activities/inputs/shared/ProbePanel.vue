@@ -36,13 +36,13 @@
           <span
             class="fn-result"
             :class="{
-              'has-result': displayResult !== null,
+              'has-result': shownResult,
               'result-flash': showResultFlash,
               'is-cached': isDuplicate
             }"
             :aria-label="isDuplicate ? $t('problems.probe.cachedResultAriaLabel', { result: formatOutput(cachedResult) }) : undefined"
           >
-            {{ displayResult !== null ? formatOutput(displayResult) : '?' }}
+            {{ shownResult ? formatOutput(shownResult.output) : '?' }}
           </span>
         </div>
 
@@ -192,6 +192,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ProbeHistoryEntry, ProbeParameter } from '../../types'
 import { useFocusTrap } from '@/composables/useFocusTrap'
+import { parameterForDisplay } from '../../../../utils/signatureForm'
 import { stableStringify } from './probeArgs'
 
 const { t } = useI18n()
@@ -214,9 +215,14 @@ interface Props {
   cachedResult: unknown
   formatFunctionCall: (input: Record<string, unknown>) => string
   formatOutput: (output: unknown) => string
+  /** Programming language of the problem (Python when absent) */
+  language?: string | null
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  probeStatusText: '',
+  language: null,
+})
 
 const emit = defineEmits<{
   (e: 'execute-probe'): void
@@ -240,10 +246,8 @@ const argsRef = ref<HTMLElement | null>(null)
 
 const editable = computed(() => props.canProbe && !props.isExecuting)
 const hasErrors = computed(() => !!props.lineError || Object.keys(props.inputErrors).length > 0)
-// Parameter names are not secret, so they show even when the signature is hidden
-// Types show only when the signature is visible: the backend sends '' otherwise
 const argsPlaceholder = computed(() =>
-  props.probeParams.map(p => (p.type ? `${p.name}: ${p.type}` : p.name)).join(', ')
+  props.probeParams.map(p => parameterForDisplay(p, props.language)).join(', ')
 )
 
 // Keep the DOM in step when the line changes from outside (e.g. reset on a new
@@ -388,20 +392,13 @@ const uniqueHistory = computed(() => {
   })
 })
 
-// Get the last result to display inline
-const lastResult = computed(() => {
-  if (props.probeHistory.length === 0) {
-    return null
-  }
-  return props.probeHistory[0].output
-})
-
-// Display result: show cached result when duplicate, otherwise last result
-const displayResult = computed(() => {
+// Result beside the call line: that of the call in it, or the latest one while
+// the line is empty. An edited call has none yet. Wrapped, as a result may be null.
+const shownResult = computed((): { output: unknown } | null => {
   if (props.isDuplicate) {
-    return props.cachedResult
+    return { output: props.cachedResult }
   }
-  return lastResult.value
+  return props.argsLine.trim() === '' ? props.probeHistory[0] ?? null : null
 })
 
 // Tooltip for button - changes based on state
@@ -592,6 +589,7 @@ watch(() => props.probeHistory.length, () => {
   color: var(--color-text-muted);
   font-style: italic;
   min-width: 24px;
+  overflow-wrap: anywhere;
   text-align: center;
   transition: all 0.3s ease;
 }
@@ -837,6 +835,8 @@ watch(() => props.probeHistory.length, () => {
 
 .modal-call {
   color: var(--color-text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .modal-arrow {
@@ -844,6 +844,8 @@ watch(() => props.probeHistory.length, () => {
 }
 
 .modal-result {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--color-success);
   font-weight: 600;
 }

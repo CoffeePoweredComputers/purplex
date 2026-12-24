@@ -3,6 +3,7 @@
 ``base`` holds the ``Language`` type, the registry and the neutral
 ``ValueType`` enum; ``signature`` parses the canonical (Python ``def``)
 signature string; ``literals`` writes test inputs as typed source literals;
+``oracle_wire`` writes one oracle call's arguments as run-time input;
 each language has its own module that registers it. Importing this package
 registers every language, in the order below.
 """

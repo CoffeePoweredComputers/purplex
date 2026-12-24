@@ -61,7 +61,14 @@ class TestRegistryEntry:
             for problem_type in get_registered_types()
             if "java" in get_handler(problem_type).SUPPORTED_LANGUAGES
         }
-        assert supported == {"debug_fix", "eipl", "prompt"}
+        assert supported == {
+            "debug_fix",
+            "eipl",
+            "prompt",
+            "probeable_code",
+            "probeable_spec",
+            "refute",
+        }
 
 
 class TestIdentifiers:
@@ -458,6 +465,19 @@ class TestExplainCompileError:
         )
         assert str(HIDDEN_INPUT) not in explained
         assert "Main.java" not in explained
+
+    def test_a_method_that_is_not_static(self):
+        diagnostic = (
+            "error: non-static method add(int,int) cannot be referenced from a "
+            "static context"
+        )
+        message = javac_output(f"Main.java:9: {diagnostic}", "1 error")
+        assert self.explain(message) == (
+            "Your function must have the signature "
+            "public static int add(int a, int b)\n"
+            "The method must be static: add the static keyword to it\n"
+            f"{diagnostic}\n1 error"
+        )
 
     def test_details_kept_and_repeats_shown_once(self):
         explained = self.explain(

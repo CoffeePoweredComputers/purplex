@@ -385,7 +385,6 @@ class ProbeableCodeProblemSerializer(
             "updated_at",
             "version",
             # ProbeableCode-specific fields
-            "show_function_signature",
             "probe_mode",
             "max_probes",
             "cooldown_attempts",
@@ -617,6 +616,16 @@ class RefuteProblemSerializer(ProgrammingLanguageMixin, serializers.ModelSeriali
             "expected_counterexample",
         ]
         read_only_fields = ["slug", "created_by", "created_at", "updated_at", "version"]
+        extra_kwargs = {
+            "claim_predicate": {
+                "help_text": (
+                    "Python expression that is True when the claim holds, whatever "
+                    "language the problem is written in (e.g. 'result > 0 and "
+                    "x < 5'). Evaluated on the server over the function's return "
+                    "value (result) and its arguments. Java and C arrays are lists."
+                )
+            }
+        }
 
     def validate_claim_text(self, value):
         """Validate claim text is provided."""
@@ -1021,7 +1030,6 @@ class AdminProbeableSpecProblemSerializer(
             "function_signature",
             "function_name",
             # ProbeableSpec-specific fields
-            "show_function_signature",
             "probe_mode",
             "max_probes",
             "cooldown_attempts",
