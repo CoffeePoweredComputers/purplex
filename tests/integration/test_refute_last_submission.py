@@ -15,6 +15,8 @@ from tests.factories import (
 pytestmark = [pytest.mark.integration, pytest.mark.django_db]
 
 ORACLE_CALL = "purplex.problems_app.services.oracle_service.OracleService.call"
+# Too long to turn up in the submission's random id; still a 32-bit int.
+COUNTEREXAMPLE = -1987654321
 LANGUAGES = pytest.mark.parametrize("language", ["python", "java", "c"])
 
 
@@ -54,7 +56,7 @@ def refute(language):
         function_signature="def f(x: int) -> int:",
         claim_text="f is always positive",
         claim_predicate="result > 0",
-        expected_counterexample={"x": -5},
+        expected_counterexample={"x": COUNTEREXAMPLE},
         **flags,
     )
 
@@ -111,7 +113,7 @@ def test_a_reload_shows_what_the_submission_said(
     ):
         assert shown[field] == sent.data[field]
     # The author's stored counterexample is never shown.
-    assert "-5" not in json.dumps(shown)
+    assert str(COUNTEREXAMPLE) not in json.dumps(shown)
 
 
 def test_without_the_cache_the_function_runs_once(authenticated_client, user, oracle):
