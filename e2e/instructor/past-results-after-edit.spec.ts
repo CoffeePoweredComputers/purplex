@@ -6,12 +6,15 @@
  * the author edits a test and deletes others; a deleted hidden test's result
  * must stay hidden.
  *
+ * A problem with submissions cannot be deleted, so the author is the admin: the
+ * problem left behind does not show up in the instructor's list.
+ *
  * Run: npx playwright test e2e/instructor/past-results-after-edit.spec.ts
  */
 
 import { test, expect, Page } from '@playwright/test';
 import { apiAs } from '../helpers/api';
-import { cleanupCourse, goToEditProblem, uniqueTitle } from '../helpers/instructor';
+import { cleanupCourse, uniqueTitle } from '../helpers/instructor';
 import { navigateAs } from '../helpers/navigation';
 import { codeFeedback } from '../helpers/selectors';
 import { submitDebugFixAndWait } from '../helpers/submission';
@@ -19,8 +22,8 @@ import { enrollUser, freshStudent, injectUser } from '../helpers/users';
 
 const plain = { description: '', is_hidden: false, is_sample: false };
 
-async function create(page: Page, path: string, body: object) {
-  const { status, data } = await apiAs(page, 'instructor', 'POST', path, body);
+async function create(page: Page, role: 'admin' | 'instructor', path: string, body: object) {
+  const { status, data } = await apiAs(page, role, 'POST', path, body);
   expect(status, JSON.stringify(data)).toBe(201);
   return data;
 }
@@ -42,11 +45,11 @@ test('earlier results survive an edited and two deleted tests', async ({ page })
   test.setTimeout(120_000);
   const courseId = `E2E-327-${Date.now()}`;
   await navigateAs(page, 'instructor', '/instructor/problems');
-  const problemSet = await create(page, '/api/instructor/problem-sets/', {
+  const problemSet = await create(page, 'instructor', '/api/instructor/problem-sets/', {
     title: uniqueTitle('Past results set'),
     is_public: true,
   });
-  const problem = await create(page, '/api/instructor/problems/', {
+  const problem = await create(page, 'admin', '/api/admin/problems/', {
     problem_sets: [problemSet.slug],
     problem_type: 'debug_fix',
     title: uniqueTitle('Past results'),
@@ -60,7 +63,7 @@ test('earlier results survive an edited and two deleted tests', async ({ page })
       { ...plain, inputs: [777], expected_output: 1554, is_hidden: true, order: 2 },
     ],
   });
-  await create(page, '/api/instructor/courses/create/', {
+  await create(page, 'instructor', '/api/instructor/courses/create/', {
     course_id: courseId,
     name: 'Past results',
     is_active: true,
@@ -68,7 +71,7 @@ test('earlier results survive an edited and two deleted tests', async ({ page })
   });
 
   try {
-    await create(page, `/api/instructor/courses/${courseId}/problem-sets/manage/`, {
+    await create(page, 'instructor', `/api/instructor/courses/${courseId}/problem-sets/manage/`, {
       problem_set_slug: problemSet.slug,
     });
     const workPage = `/courses/${courseId}/problem-set/${problemSet.slug}?p=0`;
@@ -80,21 +83,20 @@ test('earlier results survive an edited and two deleted tests', async ({ page })
     await expectOriginalResults(page);
 
     // The author changes the first test and deletes the other two.
-    await navigateAs(page, 'instructor', '/instructor/problems');
-    await goToEditProblem(page, problem.slug);
+    await navigateAs(page, 'admin', `/admin/problems/${problem.slug}/edit`);
     const rows = page.locator('.test-case');
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(3, { timeout: 15000 });
     await rows.nth(0).locator('.smart-parameters .param-input').fill('50');
     await rows.nth(0).locator('.output-field-container .param-input').fill('100');
     await rows.nth(2).locator('.remove-btn').click();
     await rows.nth(1).locator('.remove-btn').click();
     const saved = page.waitForResponse(
       (response) => response.request().method() === 'PUT'
-        && response.url().endsWith(`/api/instructor/problems/${problem.slug}/`),
+        && response.url().endsWith(`/api/admin/problems/${problem.slug}/`),
     );
     await page.getByRole('button', { name: /save/i }).click();
     expect((await saved).status()).toBe(200);
-    const stored = await apiAs(page, 'instructor', 'GET', `/api/instructor/problems/${problem.slug}/`);
+    const stored = await apiAs(page, 'admin', 'GET', `/api/admin/problems/${problem.slug}/`);
     expect(stored.data.test_cases).toEqual([
       { ...plain, id: problem.test_cases[0].id, inputs: [50], expected_output: 100, order: 0 },
     ]);
