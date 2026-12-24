@@ -184,7 +184,7 @@ describe('useRefuteConfig', () => {
   })
 
   describe('getConfigForApi', () => {
-    it('should return trimmed values', () => {
+    it('should return trimmed values and the counterexample as an object', () => {
       refute.setClaimText('  Claim with spaces  ')
       refute.setClaimPredicate('  result > 0  ')
       refute.setExpectedCounterexample('  {"x": 1}  ')
@@ -193,7 +193,7 @@ describe('useRefuteConfig', () => {
 
       expect(config.claim_text).toBe('Claim with spaces')
       expect(config.claim_predicate).toBe('result > 0')
-      expect(config.expected_counterexample).toBe('{"x": 1}')
+      expect(config.expected_counterexample).toEqual({ x: 1 })
     })
 
     it('should return empty strings for unset values', () => {
@@ -201,7 +201,14 @@ describe('useRefuteConfig', () => {
 
       expect(config.claim_text).toBe('')
       expect(config.claim_predicate).toBe('')
-      expect(config.expected_counterexample).toBe('')
+      expect(config).not.toHaveProperty('expected_counterexample')
+    })
+
+    it('should send an empty object when the counterexample is cleared', () => {
+      refute.loadConfig({ expected_counterexample: '{"x": 1}' })
+      refute.setExpectedCounterexample('')
+
+      expect(refute.getConfigForApi().expected_counterexample).toEqual({})
     })
   })
 

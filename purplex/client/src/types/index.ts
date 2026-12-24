@@ -56,9 +56,21 @@ export interface TestCaseInput {
   order: number;
 }
 
+/** A stored value and the declared type and language it was loaded under */
+export interface StoredTestValue {
+  value: unknown;
+  type: string;
+  language: string | null;
+}
+
 export interface TestCaseDisplay extends TestCaseInput {
   readonly id?: number;
   error?: string | null;
+  /** The stored values behind the editor's texts; null once the author edits one */
+  stored?: {
+    inputs: (StoredTestValue | null)[];
+    expected_output: StoredTestValue | null;
+  };
 }
 
 // ===== HANDLER CONFIG TYPES =====

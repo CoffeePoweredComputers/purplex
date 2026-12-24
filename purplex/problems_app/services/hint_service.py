@@ -348,6 +348,24 @@ class AdminHintService:
                 )
                 temp_hint.clean()  # Raises ValidationError if content is invalid
 
+                # The editor sends all types. One that is off and empty is the
+                # default (get_problem_hints_config), so it needs no row.
+                if (
+                    not hint_data.get("is_enabled", False)
+                    and not any(content.values())
+                    and not HintRepository.hint_exists_for_problem(problem, hint_type)
+                ):
+                    updated_hints.append(
+                        {
+                            "type": hint_type,
+                            "is_enabled": False,
+                            "min_attempts": hint_data.get("min_attempts", 3),
+                            "content": content,
+                            "created": False,
+                        }
+                    )
+                    continue
+
                 # Get or create the hint
                 hint, created = HintRepository.get_or_create_hint(
                     problem=problem,
