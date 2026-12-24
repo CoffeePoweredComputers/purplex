@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import EmbedCodePanel from '../EmbedCodePanel.vue'
 
@@ -17,7 +17,7 @@ const EditorStub = {
 /** Opens and toggles Variable Fade, as the real hint menu does. */
 const HintButtonStub = {
   name: 'HintButton',
-  props: { problemSlug: { type: String, required: true }, currentAttempts: { type: Number, default: 0 } },
+  props: { problemSlug: { type: String, required: true }, currentAttempts: { type: Number, default: 0 }, activeHintTypes: { type: Array, default: () => [] } },
   emits: ['hint-used', 'hint-toggled', 'remove-all-hints'],
   render(this: {
     problemSlug: string
@@ -33,6 +33,10 @@ const HintButtonStub = {
       h('button', {
         class: 'on',
         onClick: () => this.$emit('hint-toggled', { hintType: 'variable_fade', isActive: true, hintData: { content } }),
+      }),
+      h('button', {
+        class: 'on-malformed',
+        onClick: () => this.$emit('hint-toggled', { hintType: 'variable_fade', isActive: true, hintData: { content: {} } }),
       }),
       h('button', { class: 'clear', onClick: () => this.$emit('remove-all-hints') }),
     ])
@@ -52,6 +56,10 @@ function mountPanel(language?: string) {
 }
 
 describe('EmbedCodePanel', () => {
+  afterEach(() => {
+    delete window.$notify
+  })
+
   it('shows the code and offers the hints of the embed problem', () => {
     const wrapper = mountPanel()
     expect(wrapper.find('.editor-stub').text()).toBe(CODE)
@@ -74,6 +82,31 @@ describe('EmbedCodePanel', () => {
 
     await wrapper.find('.clear').trigger('click')
     await flushPromises()
+    expect(wrapper.find('.editor-stub').text()).toBe(CODE)
+  })
+  it('tells the hint menu which hints are on', async () => {
+    const wrapper = mountPanel()
+    const menu = wrapper.findComponent(HintButtonStub)
+    expect(menu.props('activeHintTypes')).toEqual([])
+
+    await wrapper.find('.on').trigger('click')
+    await flushPromises()
+    expect(menu.props('activeHintTypes')).toEqual(['variable_fade'])
+  })
+
+  it('tells the visitor when a hint cannot be applied, and leaves the code as it was', async () => {
+    window.$notify = vi.fn()
+    const wrapper = mountPanel()
+    await wrapper.find('.on-malformed').trigger('click')
+    await flushPromises()
+
+    expect(window.$notify).toHaveBeenCalledTimes(1)
+    expect(window.$notify).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      message: 'Hint not applied',
+      details: 'This hint could not be shown in the code. Please try again.',
+    }))
+    expect(wrapper.findComponent(HintButtonStub).props('activeHintTypes')).toEqual([])
     expect(wrapper.find('.editor-stub').text()).toBe(CODE)
   })
 })
