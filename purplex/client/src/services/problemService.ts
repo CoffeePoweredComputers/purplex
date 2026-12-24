@@ -108,14 +108,14 @@ class ProblemServiceImpl {
 
 
   /**
-   * Load all problem categories
+   * Load all problem categories, from the endpoint every role may read
    * @returns Promise resolving to array of categories
    * @throws APIError on load failure
    */
   async loadCategories(): Promise<ProblemCategory[]> {
     try {
       const response: AxiosResponse<ProblemCategory[]> = await axios.get(
-        '/api/admin/categories/'
+        '/api/categories/'
       );
       return response.data;
     } catch (error) {
