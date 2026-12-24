@@ -219,13 +219,43 @@ class TestCRuns:
         code = (
             "int mystery(int n) {\n"
             "    if (n > 0) {\n"
-            "        return isdigit(n);\n"
+            "        return (int) clock();\n"
             "    }\n"
             "}\n"
         )
         result = run_c(service, code, label="implicit declaration")
         assert "implicit declaration of function" in result["error"]
         assert "control reaches end of non-void function" in result["error"]
+
+    def test_common_headers_need_no_include(self, service):
+        """LLM code uses these without including their headers."""
+        code = (
+            "char* letters(const char* text) {\n"
+            "    char* out = malloc(strlen(text) + 1);\n"
+            "    int32_t n = 0;\n"
+            "    double smallest = DBL_MAX;\n"
+            "    for (int i = 0; text[i] != '\\0'; i++) {\n"
+            "        smallest = fmin(smallest, text[i]);\n"
+            "        if (isalpha((unsigned char) text[i])) {\n"
+            "            out[n++] = (char) tolower((unsigned char) text[i]);\n"
+            "        }\n"
+            "    }\n"
+            "    out[n] = '\\0';\n"
+            "    return smallest > INT_MAX ? out : out;\n"
+            "}\n"
+        )
+        result = run_c(
+            service,
+            code,
+            tests=[
+                {"inputs": ["A1b C"], "expected_output": "abc"},
+                {"inputs": ["123"], "expected_output": ""},
+            ],
+            signature="def letters(text: str) -> str",
+            name="letters",
+        )
+        assert result.get("error") is None, result["error"]
+        assert passed(result) == [True, True]
 
     def test_segfault_costs_one_test(self, service):
         result = run_c(
