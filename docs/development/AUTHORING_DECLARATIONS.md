@@ -77,8 +77,7 @@ problem serializer. Adding a name means adding its component.
   message prints the new entry to paste.
 
 `get_admin_config()` is separate and still hand-written: the current editor
-uses its `supports.test_cases`. It goes when the old
-editors go.
+uses its `supports.test_cases`. It goes when the old editors go.
 
 ## Declaring a language
 
