@@ -345,7 +345,7 @@ defineExpose({
   .editor-escape-hint {
     margin: var(--spacing-xs) 0 0;
     font-size: var(--font-size-xs);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     text-align: left;
   }
 
@@ -401,12 +401,12 @@ defineExpose({
   /* Gutter styling */
   :deep(.ace_gutter) {
     background: var(--color-bg-section);
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     border-right: 1px solid var(--color-bg-input);
   }
 
   :deep(.ace_gutter-cell) {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
     padding-right: var(--spacing-md);
     padding-left: var(--spacing-sm);
   }
@@ -476,7 +476,7 @@ defineExpose({
 
   /* Fold widgets */
   :deep(.ace_fold-widget) {
-    color: var(--color-text-muted);
+    color: var(--color-text-primary);
   }
 
   :deep(.ace_fold-widget:hover) {
@@ -497,6 +497,17 @@ defineExpose({
      so fullLine marker backgrounds show through consistently across all themes */
   :deep(.ace_comment) {
     background-color: transparent !important;
+  }
+
+  /* Ace's own themes gray out comments and fade the placeholder */
+  :deep(.ace_content .ace_comment) {
+    color: var(--color-syntax-comment);
+  }
+
+  :deep(.ace_content .ace_placeholder) {
+    color: var(--color-text-primary);
+    font-style: italic;
+    opacity: 1;
   }
 
   /* Hide cursor only for read-only editors */
