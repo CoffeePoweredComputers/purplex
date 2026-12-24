@@ -403,6 +403,8 @@
       "columnActions": "Actions",
       "moveUp": "Move up",
       "moveDown": "Move down",
+      "orderSaved": "Order saved",
+      "orderNotSaved": "The order could not be saved",
       "clearDueDate": "Clear due date",
       "setDueDateFirst": "Set a due date first",
       "none": "None",

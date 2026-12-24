@@ -9,6 +9,10 @@
       "revealMcqAnswers": "हर multiple-choice submission के बाद सही उत्तर दिखाएँ",
       "answersShownElsewhere": "Students इनमें से कुछ multiple-choice उत्तर यहाँ अब भी देख सकते हैं: {sets}",
       "anotherPublicSet": "एक और public problem set"
+    },
+    "courseProblemSets": {
+      "orderSaved": "क्रम save हो गया",
+      "orderNotSaved": "क्रम save नहीं हो सका"
     }
   }
 }

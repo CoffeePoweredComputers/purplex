@@ -134,7 +134,16 @@
                 class="problem-item selected"
               >
                 <span class="problem-order">{{ index + 1 }}</span>
-                <span class="problem-title">{{ getProblemTitle(slug) }}</span>
+                <span class="problem-title">
+                  <!-- A new tab, so that unsaved changes here are kept -->
+                  <router-link
+                    v-if="canEditProblem(slug)"
+                    :to="ctx.paths.editProblem(slug)"
+                    target="_blank"
+                    class="problem-link"
+                  >{{ getProblemTitle(slug) }}</router-link>
+                  <template v-else>{{ getProblemTitle(slug) }}</template>
+                </span>
                 <span class="problem-type">{{ getProblemType(slug) }}</span>
                 <div class="problem-actions">
                   <button
@@ -305,6 +314,11 @@ const canSave = computed(() => {
 function getProblemTitle(slug: string): string {
   const problem = availableProblems.value.find(p => p.slug === slug);
   return problem?.title || slug;
+}
+
+// The list holds only the problems that this user can edit
+function canEditProblem(slug: string): boolean {
+  return availableProblems.value.some(p => p.slug === slug);
 }
 
 function getProblemType(slug: string): string {
@@ -784,6 +798,10 @@ onMounted(async () => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.problem-link {
+  color: var(--color-accent);
 }
 
 .problem-type {
