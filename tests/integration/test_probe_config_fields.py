@@ -2,7 +2,7 @@
 Regression tests for probe configuration fields (Change 2, P1).
 
 Verifies that ProbeableCodeProblem and ProbeableSpecProblem share the same
-6 probe-config fields with identical names and defaults. The
+7 probe-config fields with identical names and defaults. The
 ``ProbeSettings`` base model defines them.
 """
 
@@ -20,6 +20,7 @@ PROBE_FIELDS = [
     "cooldown_attempts",
     "cooldown_refill",
     "probe_first_reminder",
+    "default_probe",
 ]
 
 PROBE_DEFAULTS = {
@@ -29,6 +30,7 @@ PROBE_DEFAULTS = {
     "cooldown_attempts": 3,
     "cooldown_refill": 5,
     "probe_first_reminder": False,
+    "default_probe": None,
 }
 
 

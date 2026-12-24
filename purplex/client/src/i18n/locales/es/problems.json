@@ -181,6 +181,7 @@
       "exhaustedRefill": "No quedan preguntas. Envía {count} veces más para poder preguntar más.",
       "exhaustedRefillOne": "No quedan preguntas. Envía 1 vez más para poder preguntar más.",
       "noProbesYet": "Aún no hay preguntas. Ingresa valores y pregunta al cliente qué quiere.",
+      "defaultFree": "Esta pregunta inicial es gratis.",
       "tooltipDuplicate": "Ya preguntaste esto — la respuesta se muestra arriba",
       "tooltipUnlimited": "Preguntas ilimitadas",
       "tooltipExhausted": "No quedan preguntas",

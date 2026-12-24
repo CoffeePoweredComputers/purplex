@@ -89,7 +89,7 @@
       <button
         class="probe-btn"
         :class="{ 'is-duplicate': isDuplicate && canProbe }"
-        :disabled="!canProbe || isExecuting || !hasValidInputs || isDuplicate"
+        :disabled="!mayAsk || isExecuting || !hasValidInputs || isDuplicate"
         :aria-busy="isExecuting"
         :aria-disabled="isDuplicate && canProbe"
         :title="buttonTooltip"
@@ -216,6 +216,8 @@ interface Props {
   argsLine: string
   lineError: string | null
   canProbe: boolean
+  /** Whether the call in the line may be asked: the free one may with none left */
+  canAsk?: boolean
   isExecuting: boolean
   hasValidInputs: boolean
   inputErrors: Record<string, string>
@@ -231,6 +233,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   probeStatusText: '',
+  canAsk: false,
   language: null,
 })
 
@@ -254,6 +257,7 @@ const EDITABLE_MODE = detectEditableMode()
 
 const argsRef = ref<HTMLElement | null>(null)
 
+const mayAsk = computed(() => props.canProbe || props.canAsk)
 const editable = computed(() => props.canProbe && !props.isExecuting)
 const hasErrors = computed(() => !!props.lineError || Object.keys(props.inputErrors).length > 0)
 const argsPlaceholder = computed(() =>
@@ -350,7 +354,7 @@ function onArgsKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter') {
     // One logical line: Enter probes, Shift+Enter does nothing
     event.preventDefault()
-    if (!event.shiftKey && !props.isExecuting && props.canProbe && props.hasValidInputs && !props.isDuplicate) {
+    if (!event.shiftKey && !props.isExecuting && mayAsk.value && props.hasValidInputs && !props.isDuplicate) {
       emit('execute-probe')
     }
     return
@@ -419,7 +423,7 @@ const buttonTooltip = computed(() => {
   if (props.probeStatusClass === 'status-explore') {
     return t('problems.probe.tooltipUnlimited')
   }
-  if (props.probeStatusClass === 'status-exhausted') {
+  if (props.probeStatusClass === 'status-exhausted' && (!props.canAsk || props.isDuplicate)) {
     return t('problems.probe.tooltipExhausted')
   }
   return t('problems.probe.tooltipDefault')

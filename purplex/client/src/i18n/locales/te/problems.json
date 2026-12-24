@@ -74,6 +74,7 @@
       "exhaustedRefill": "Questions ఏవీ మిగల్లేదు. ఇంకా అడగడానికి మరో {count} సార్లు submit చేయండి.",
       "exhaustedRefillOne": "Questions ఏవీ మిగల్లేదు. ఇంకా అడగడానికి మరో 1 సారి submit చేయండి.",
       "noProbesYet": "ఇంకా questions లేవు. Values enter చేసి ఏం కావాలో client ని అడగండి.",
+      "defaultFree": "ఈ మొదటి question free.",
       "tooltipDuplicate": "మీరు దీన్ని ఇప్పటికే అడిగారు - జవాబు పైన ఉంది",
       "tooltipUnlimited": "Unlimited questions",
       "tooltipExhausted": "Questions ఏవీ మిగల్లేదు",

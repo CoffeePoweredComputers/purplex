@@ -950,6 +950,15 @@ def _last(token):
     return response.data["submission"]
 
 
+def _leaves(value):
+    """The scalars in a JSON value, at any depth."""
+    if isinstance(value, dict):
+        value = value.values()
+    elif not isinstance(value, list):
+        return [value]
+    return [leaf for item in value for leaf in _leaves(item)]
+
+
 class TestLastSubmission:
     """PrairieLearn reloads its page to record a score: a new launch, which
     shows what the student submitted in the one before."""
@@ -1219,7 +1228,11 @@ class TestLastRefuteSubmission:
         assert first["claim_disproven"] is True
         assert (first["input_args"], first["result_value"]) == ({"x": -3}, -6)
         # The author's stored counterexample is never shown.
-        assert "-5" not in json.dumps(first)
+        assert "expected_counterexample" not in first
+        assert -5 not in _leaves(first)
+        # In text too; the submission's random id may contain anything.
+        texts = [v for k, v in first.items() if k != "submission_id"]
+        assert not [t for t in _leaves(texts) if isinstance(t, str) and "-5" in t]
 
     def test_redis_down_runs_the_function(self, student, run, redis):
         redis.side_effect = RedisConnectionError("down")

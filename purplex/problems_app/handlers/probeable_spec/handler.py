@@ -199,6 +199,8 @@ class ProbeableSpecHandler(ActivityHandler):
 
     def get_problem_config(self, problem: "Problem") -> dict[str, Any]:
         """Return configuration for frontend rendering of Probeable Spec problems."""
+        from purplex.problems_app.services.probe_service import ProbeService
+
         # Get probe config from the problem model
         probe_mode = probe_mode_of(problem)
         max_probes = getattr(problem, "max_probes", 10)
@@ -238,6 +240,8 @@ class ProbeableSpecHandler(ActivityHandler):
                 "function_signature": problem.function_signature,
                 "function_name": problem.function_name,
                 "parameters": parameters,
+                # Inputs only: the student has to ask to see the answer
+                "default_input": ProbeService.default_question(problem),
             },
             "hints": {
                 "available": [],  # No traditional hints - probing is the discovery mechanism
@@ -308,6 +312,7 @@ class ProbeableSpecHandler(ActivityHandler):
                 "cooldown_attempts",
                 "cooldown_refill",
                 "probe_first_reminder",
+                "default_probe",
             ],
             "type_specific_section": "probeable_spec_config",
             "supports": {

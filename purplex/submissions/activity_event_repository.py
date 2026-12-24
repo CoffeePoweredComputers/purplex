@@ -33,9 +33,17 @@ class ActivityEventRepository:
 
     @classmethod
     def count_answered_probes(
-        cls, user_id: int, problem_id: int, since: datetime | None
+        cls,
+        user_id: int,
+        problem_id: int,
+        since: datetime | None,
+        *,
+        count_default: bool = True,
     ) -> int:
-        """Count a user's answered probes of a problem after ``since`` (None: ever)."""
+        """Count a user's answered probes of a problem after ``since`` (None: ever).
+
+        ``count_default=False`` leaves out the problem's default question.
+        """
         events = ActivityEvent.objects.filter(
             user_id=user_id,
             problem_id=problem_id,
@@ -44,6 +52,10 @@ class ActivityEventRepository:
         )
         if since is not None:
             events = events.filter(timestamp__gt=since)
+        if not count_default:
+            # contains, not a key lookup: older events have no is_default key,
+            # and excluding on a missing key would drop them too.
+            events = events.exclude(payload__contains={"is_default": True})
         return events.count()
 
     @classmethod

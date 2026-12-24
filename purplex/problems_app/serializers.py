@@ -420,6 +420,7 @@ class ProbeableCodeProblemSerializer(
             "cooldown_attempts",
             "cooldown_refill",
             "probe_first_reminder",
+            "default_probe",
         ]
         read_only_fields = [
             "slug",
@@ -1067,6 +1068,7 @@ class AdminProbeableSpecProblemSerializer(
             "cooldown_attempts",
             "cooldown_refill",
             "probe_first_reminder",
+            "default_probe",
             # Admin fields
             "test_cases",
             "completion_threshold",

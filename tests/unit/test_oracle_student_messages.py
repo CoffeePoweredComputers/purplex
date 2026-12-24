@@ -191,6 +191,7 @@ def limit_problem(mode, **settings):
     return SimpleNamespace(
         **{
             "id": 1,
+            "function_signature": "",
             "probe_mode": mode,
             "max_probes": 3,
             "refill_seconds": 60,

@@ -57,6 +57,7 @@ class ProbeOracleView(APIView):
         "result": <oracle output>,
         "error": null or "error message",
         "code", "error_params": without an answer only (ErrorCode),
+        "is_default": bool (the default question, which is not charged),
         "probe_status": {
             "mode": "explore"|"timed"|"cooldown",
             "remaining": int or null,
@@ -209,6 +210,7 @@ class ProbeOracleView(APIView):
                 "input": probe_input,
                 "output": result.get("result"),
                 "success": result["success"],
+                "is_default": result.get("is_default", False),
                 "probe_mode": result.get("probe_status", {}).get("mode"),
                 "probes_remaining": result.get("probe_status", {}).get("remaining"),
                 "course_id": course_id,

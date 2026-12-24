@@ -17,6 +17,8 @@
  *     the current inputs are not a previous probe. After a probe the inputs
  *     keep their values, so the button switches to "Already asked"; the spec
  *     enters new values before it reads the badge.
+ *   - The box of a fresh student holds the default question, add(1, 2): asking it
+ *     spends nothing, so the specs ask other questions.
  *   - A duplicate input is answered from the client-side history: no request.
  *   - The arguments are typed into one call line (#probe-args) as `a=1, b=2`;
  *     once probes are exhausted it is contenteditable="false" + aria-disabled.
@@ -35,6 +37,8 @@ const COOLDOWN_2_URL = `${SET_URL}?p=6`;
 const RULE = '.probe-panel .probe-rule';
 const COUNTING_RULE =
   /^3 questions; one comes back every 10 min \(next in (10:00|9:\d\d)\)$/;
+// Fresh students start with the sample test case add(1, 2) in the box, which is free
+const FREE_HINT = 'This starting question is free.';
 const ADD_SOLUTION = 'def add(a, b):\n    return a + b';
 
 function isProbePost(resp: Response, slug: string): boolean {
@@ -107,15 +111,15 @@ test.describe('Probe budget: timed refill', () => {
       }
     });
 
-    // Fresh user: full budget, the rule, no hint, no history.
+    // Fresh user: full budget, the rule, no history; the box holds the free add(1, 2).
     await expect(page.locator(RULE)).toHaveText('3 questions; one comes back every 10 min');
     await expectBadge(page, 3, 'status-available');
-    await expect(page.locator(probe.hint)).toHaveCount(0);
+    await expect(page.locator(probe.hint)).toHaveText(FREE_HINT);
     await expect(page.locator(probe.historyButton)).toHaveCount(0);
     await expect(page.locator(probe.result)).toHaveText('?');
 
-    // Probe 1: add(1, 2) -> 3
-    const first = await probeAdd(page, slug, '1', '2', '3');
+    // Probe 1: add(1, 4) -> 5
+    const first = await probeAdd(page, slug, '1', '4', '5');
     expect(first.probe_status.remaining).toBe(2);
     expect(first.probe_status.can_probe).toBe(true);
 
@@ -125,14 +129,14 @@ test.describe('Probe budget: timed refill', () => {
     const second = await probeAdd(page, slug, '2', '2', '4');
     expect(second.probe_status.remaining).toBe(1);
 
-    // A duplicate of (1, 2) shows the cached result and sends nothing.
+    // A duplicate of (1, 4) shows the cached result and sends nothing.
     const postsBeforeDuplicate = probePosts.length;
-    await fillArgs(page, '1', '2');
+    await fillArgs(page, '1', '4');
     const button = page.locator(probe.button);
     await expect(button).toHaveText(/Already asked/);
     await expect(button).toHaveClass(/is-duplicate/);
     await expect(button).toBeDisabled();
-    await expect(page.locator(probe.result)).toHaveText('3');
+    await expect(page.locator(probe.result)).toHaveText('5');
     await expect(page.locator(probe.result)).toHaveClass(/is-cached/);
 
     // Confirming the duplicate from the keyboard must not probe either.
@@ -172,8 +176,8 @@ test.describe('Probe budget: timed refill', () => {
       await expect(freshTab.locator(probe.historyModal)).toBeVisible();
       const rows = freshTab.locator(probe.historyRow);
       await expect(rows).toHaveCount(3);
-      await expect(rows.locator('.modal-call')).toHaveText(['add(3, 3)', 'add(2, 2)', 'add(1, 2)']);
-      await expect(rows.locator('.modal-result')).toHaveText(['6', '4', '3']);
+      await expect(rows.locator('.modal-call')).toHaveText(['add(3, 3)', 'add(2, 2)', 'add(1, 4)']);
+      await expect(rows.locator('.modal-result')).toHaveText(['6', '4', '5']);
       await freshTab.locator(probe.close).click();
       await expect(freshTab.locator(probe.historyModal)).toHaveCount(0);
     } finally {
@@ -201,16 +205,16 @@ test.describe('Probe budget: timed refill', () => {
       }
     });
 
-    const first = await probeAdd(page, slug, '1', '2', '3');
+    const first = await probeAdd(page, slug, '1', '4', '5');
     expect(first.probe_status.remaining).toBe(2);
     expect(probePosts.length).toBe(1);
 
-    // The inputs still hold (1, 2): the panel shows the cached result.
+    // The inputs still hold (1, 4): the panel shows the cached result.
     const button = page.locator(probe.button);
     await expect(button).toHaveText(/Already asked/);
     await expect(button).toBeDisabled();
     await expect(page.locator(probe.result)).toHaveClass(/is-cached/);
-    await expect(page.locator(probe.result)).toHaveText('3');
+    await expect(page.locator(probe.result)).toHaveText('5');
 
     // Enter in the call line is the keyboard path to "Probe". On a
     // duplicate it must do nothing, like the disabled button.
@@ -247,7 +251,7 @@ test.describe('Probe budget: timed refill', () => {
       await otherPage.goto(TIMED_URL, { waitUntil: 'networkidle' });
       await waitForProbePanel(otherPage);
       await expectBadge(otherPage, 3, 'status-available');
-      await expect(otherPage.locator(probe.hint)).toHaveCount(0);
+      await expect(otherPage.locator(probe.hint)).toHaveText(FREE_HINT);
       await expect(otherPage.locator(probe.historyButton)).toHaveCount(0);
       await expect(otherPage.locator(probe.result)).toHaveText('?');
     } finally {
@@ -275,9 +279,9 @@ test.describe('Probe budget: cooldown mode', () => {
 
     await expect(page.locator(RULE)).toHaveText('2 questions; submitting gives 2 back');
     await expectBadge(page, 2, 'status-available');
-    await expect(page.locator(probe.hint)).toHaveCount(0);
+    await expect(page.locator(probe.hint)).toHaveText(FREE_HINT);
 
-    const first = await probeAdd(page, slug, '1', '2', '3');
+    const first = await probeAdd(page, slug, '1', '4', '5');
     expect(first.probe_status.remaining).toBe(1);
 
     await fillArgs(page, '2', '2');
@@ -332,9 +336,9 @@ test.describe('Probe budget: cooldown mode', () => {
     await waitForProbePanel(page);
 
     await expectBadge(page, 1, 'status-available');
-    await expect(page.locator(probe.hint)).toHaveCount(0);
+    await expect(page.locator(probe.hint)).toHaveText(FREE_HINT);
 
-    const only = await probeAdd(page, slug, '1', '2', '3');
+    const only = await probeAdd(page, slug, '1', '4', '5');
     expect(only.probe_status.can_probe).toBe(false);
     expect(only.probe_status.remaining).toBe(0);
     expect(only.probe_status.submissions_to_next_refill).toBe(2);

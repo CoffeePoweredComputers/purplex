@@ -75,6 +75,29 @@ class TestCaseRepository(BaseRepository):
         )
 
     @classmethod
+    def get_first_visible_sample_inputs(cls, problem: Problem) -> list[Any] | None:
+        """
+        Get the inputs of the first sample test case that students may see.
+
+        Reads ``problem.test_cases.all()`` so a prefetched list is reused.
+
+        Args:
+            problem: The problem to get the inputs for
+
+        Returns:
+            The inputs, or None without such a test case or when its inputs
+            are not a list. Never those of a hidden test case, even if it is
+            also marked as a sample.
+        """
+        if problem.pk is None:
+            return None  # not saved yet, so it has no test cases
+        for test_case in problem.test_cases.all():
+            if test_case.is_sample and not test_case.is_hidden:
+                inputs = test_case.inputs
+                return inputs if isinstance(inputs, list) else None
+        return None
+
+    @classmethod
     def get_test_case_by_id(cls, test_case_id: int) -> TestCase | None:
         """Get a specific test case by ID."""
         return TestCase.objects.filter(id=test_case_id).first()
