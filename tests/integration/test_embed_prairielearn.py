@@ -950,15 +950,6 @@ def _last(token):
     return response.data["submission"]
 
 
-def _leaves(value):
-    """The scalars in a JSON value, at any depth."""
-    if isinstance(value, dict):
-        value = value.values()
-    elif not isinstance(value, list):
-        return [value]
-    return [leaf for item in value for leaf in _leaves(item)]
-
-
 class TestLastSubmission:
     """PrairieLearn reloads its page to record a score: a new launch, which
     shows what the student submitted in the one before."""
@@ -1173,6 +1164,8 @@ class TestLastRefuteSubmission:
 
     RUN = "purplex.problems_app.handlers.refute.handler._safe_execute"
     CACHE = "purplex.problems_app.handlers.refute.outcome_cache.get_rate_limit_client"
+    # Too long to turn up in the submission's random id.
+    COUNTEREXAMPLE = -1987654321
 
     @pytest.fixture(autouse=True)
     def redis(self):
@@ -1188,7 +1181,10 @@ class TestLastRefuteSubmission:
 
     @pytest.fixture
     def student(self, enabled):
-        embed = PrairieLearnEmbedFactory(problem=RefuteProblemFactory())
+        problem = RefuteProblemFactory(
+            expected_counterexample={"x": self.COUNTEREXAMPLE}
+        )
+        embed = PrairieLearnEmbedFactory(problem=problem)
         user, token = pl_visitor(embed)
         return user, embed, token
 
@@ -1229,10 +1225,7 @@ class TestLastRefuteSubmission:
         assert (first["input_args"], first["result_value"]) == ({"x": -3}, -6)
         # The author's stored counterexample is never shown.
         assert "expected_counterexample" not in first
-        assert -5 not in _leaves(first)
-        # In text too; the submission's random id may contain anything.
-        texts = [v for k, v in first.items() if k != "submission_id"]
-        assert not [t for t in _leaves(texts) if isinstance(t, str) and "-5" in t]
+        assert str(self.COUNTEREXAMPLE) not in json.dumps(first)
 
     def test_redis_down_runs_the_function(self, student, run, redis):
         redis.side_effect = RedisConnectionError("down")

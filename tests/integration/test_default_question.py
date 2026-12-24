@@ -28,6 +28,8 @@ ORACLE_CALL = "purplex.problems_app.services.oracle_service.OracleService.call"
 SIGNATURE = "def f(xs: list[int], label: str) -> int"
 QUESTION = {"xs": [1, 2], "label": "a"}
 SECRET = 987654321
+# Too long to turn up in an id or a timestamp, and still a 32-bit int.
+HIDDEN_INPUT = 1987654321
 
 FACTORIES = {
     "probeable_code": ProbeableCodeProblemFactory,
@@ -235,7 +237,7 @@ class TestStudentPayload:
             default_probe=QUESTION if authored else None,
         )
         sample(problem, [[7], "s"])
-        sample(problem, [[5555], "h"], order=1, is_hidden=True)
+        sample(problem, [[HIDDEN_INPUT], "h"], order=1, is_hidden=True)
         problem_set = ProblemSetMembershipFactory(
             problem=problem, problem_set__is_public=True
         ).problem_set
@@ -248,7 +250,7 @@ class TestStudentPayload:
             QUESTION if authored else {"xs": [7], "label": "s"}
         )
         assert str(SECRET) not in json.dumps(config)
-        assert "5555" not in json.dumps(response.data, default=str)
+        assert str(HIDDEN_INPUT) not in json.dumps(response.data, default=str)
         oracle.assert_not_called()
 
     @both_types

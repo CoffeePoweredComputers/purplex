@@ -50,7 +50,8 @@ test.describe('Instructor: Course Overview', () => {
     await navigateAs(page, 'instructor', '/instructor');
 
     // Should see course list or "no courses" message
-    await expect(page.locator('body')).not.toContainText('500');
+    // On its own: the course ids listed here can hold a timestamp.
+    await expect(page.locator('body')).not.toContainText(/(?<!\d)500(?!\d)/);
     await expect(page.locator('body')).not.toContainText('Internal Server Error');
   });
 

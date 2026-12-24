@@ -14,6 +14,7 @@ TestMcqAnswerNotRevealed sweeps them after submissions too.
 
 import base64
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 from unittest import mock
@@ -904,7 +905,7 @@ class TestMcqPartialScoreNotRevealed:
             "problem_set": world.problem_set,
             "course": world.course,
         }
-        SubmissionFactory(
+        submission = SubmissionFactory(
             **fields,
             submission_type="mcq",
             raw_input='["a", "b", "c", "d"]',
@@ -913,9 +914,24 @@ class TestMcqPartialScoreNotRevealed:
             is_correct=False,
             completion_status="partial",
         )
-        UserProgressFactory(**fields, status="in_progress", best_score=100)
-        for url, payload in self._score_payloads(world).items():
-            assert "100" not in json.dumps(without_ids_and_times(payload)), url
+        progress = UserProgressFactory(**fields, status="in_progress", best_score=100)
+        shown = self._score_payloads(world)
+
+        # The same attempt stored as a wrong one. Compared, not searched for
+        # "100": slugs, titles, orders and times can contain that too.
+        submission.score, submission.completion_status = 0, "incomplete"
+        submission.save()
+        progress.best_score = 0
+        progress.save()
+        wrong = self._score_payloads(world)
+        for url, payload in shown.items():
+            assert without_ids_and_times(payload) == without_ids_and_times(
+                wrong[url]
+            ), url
+            # Nor is it 100 for both.
+            assert not re.search(
+                r'(score|percentage|grade)": "?100\b', json.dumps(payload)
+            ), url
 
     def test_completion_event(self, world):
         submit_mcq(world, ["b"], True)
