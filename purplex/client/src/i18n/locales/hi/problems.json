@@ -108,7 +108,7 @@
     "refute": {
       "disprove": "गलत साबित करें:",
       "testing": "Test हो रहा है",
-      "test": "Test",
+      "test": "Test करें",
       "disproves": "✓ गलत साबित करता है",
       "claimHolds": "claim सही है",
       "submitCounterexample": "{call} को counterexample के रूप में submit करें",

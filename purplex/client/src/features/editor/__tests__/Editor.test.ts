@@ -235,6 +235,25 @@ describe('Editor Component', () => {
       })
     })
 
+    it.each([
+      [3, 4],
+      [4, 5],
+      [6, 7],
+    ])('leaves the extra line under %i lines of code (minLines 4)', async (lines, minLines) => {
+      const Editor = (await import('../Editor.vue')).default
+      const code = Array.from({ length: lines }, (_, i) => `line ${i}`).join('\n')
+      wrapper = mount(Editor, { props: { value: '', minLines: 4, maxLines: 30, extraLines: 1 } })
+      const mockEditor = createMockEditor('')
+      await wrapper.findComponent({ name: 'VAceEditor' }).vm.$emit('init', mockEditor)
+
+      await wrapper.setProps({ value: code })
+      expect(mockEditor.setOption).toHaveBeenCalledWith('minLines', minLines)
+
+      const loaded = createMockEditor(code)
+      await wrapper.findComponent({ name: 'VAceEditor' }).vm.$emit('init', loaded)
+      expect(loaded.setOptions).toHaveBeenCalledWith(expect.objectContaining({ minLines }))
+    })
+
     it('should configure read-only mode correctly', async () => {
       const Editor = (await import('../Editor.vue')).default
       wrapper = mount(Editor, {
