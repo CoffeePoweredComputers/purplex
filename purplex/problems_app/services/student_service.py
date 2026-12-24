@@ -114,16 +114,13 @@ class StudentService:
             config: The problem's handler config (get_handler_config)
         """
         display = config.get("display", {})
-        feedback = config.get("feedback", {})
         if display.get("show_function_signature") is not True:
             problem_data["function_signature"] = None
         # The student UI shows the reference solution as the code to explain
-        # or refute, or mapped to the student's words in segment analysis.
-        # Otherwise it is the answer (a probeable oracle, a debug-fix fix).
-        if (
-            display.get("show_reference_code") is not True
-            and feedback.get("show_segmentation") is not True
-        ):
+        # or refute. Otherwise it is the answer (a probeable oracle, a debug-fix
+        # fix): segment analysis gets it with the result of a passed submission
+        # (SegmentationAnalysis.reference_code).
+        if display.get("show_reference_code") is not True:
             problem_data["reference_solution"] = None
         # The stored options flag and explain the correct answer; the input's
         # options are the same ones with only what the student chooses from.

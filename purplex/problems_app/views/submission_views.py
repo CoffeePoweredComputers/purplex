@@ -451,6 +451,7 @@ class SubmissionHistoryView(APIView):
                     "suggested_improvements": seg.suggested_improvements,
                     "segments": seg.segments,
                     "code_mappings": seg.code_mappings,
+                    "reference_code": seg.reference_code,
                     "threshold": threshold,
                     "passed": seg.segment_count <= threshold,
                 }

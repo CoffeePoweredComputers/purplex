@@ -121,6 +121,7 @@ The problem set decides what a student sees after each submission, for every MCQ
 
 **Key Fields**:
 - All `SpecProblem` fields (reference_solution, function_signature, etc.)
+- `reference_solution` is hidden until the student solves the problem (see Probeable Spec)
 - `image_url` - URL of the problem image
 - `image_alt_text` - Alt text for accessibility
 - `SEGMENTATION_DEFAULT_ENABLED = False` - Segmentation off by default
@@ -234,7 +235,7 @@ The problem set decides what a student sees after each submission, for every MCQ
 **Purpose**: Students discover function behavior by querying an oracle, then write a natural language specification.
 
 **Key Fields**:
-- `reference_solution` - Hidden oracle implementation
+- `reference_solution` - Hidden oracle implementation. Never in the problem payload, segmentation on or off: segment analysis gets it as `segmentation.reference_code`, with the result of a submission that passed every test (`SegmentationAnalysis.reference_code`). Only EiPL (the code to explain) and Refute (the code whose claim is disproved) send it up front
 - `function_signature` - Function signature with type hints; always shown to students (see the note below)
 - `probe_mode` - How probe limits are enforced: `block`, `cooldown`, or `explore`
 - `max_probes` - Initial probe budget (ignored for 'explore' mode)

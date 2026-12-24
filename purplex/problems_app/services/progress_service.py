@@ -547,6 +547,7 @@ class ProgressService:
             threshold = submission.problem.get_segmentation_threshold
             return {
                 "segments": seg.segments,
+                "reference_code": seg.reference_code,
                 "segment_count": seg.segment_count,
                 "comprehension_level": seg.comprehension_level,
                 "feedback": seg.feedback_message,

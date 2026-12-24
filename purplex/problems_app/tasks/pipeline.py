@@ -238,6 +238,7 @@ def _build_cached_eipl_result(submission: "Submission") -> dict[str, Any]:
             "segment_count": seg.segment_count,
             "comprehension_level": seg.comprehension_level,
             "segments": seg.segments,
+            "reference_code": seg.reference_code,
             "passed": seg.segment_count <= threshold,
             "threshold": threshold,
             "feedback": seg.feedback_message,
@@ -1259,11 +1260,18 @@ def execute_eipl_pipeline(
         # Spec/prompt submissions share this pipeline; serialize with their own handler.
         handler = get_handler(submission.submission_type)
 
+        # The code the segments map to; the recorded analysis decides whether
+        # the student may have it.
+        segmentation = submission_result.get("segmentation")
+        if segmentation:
+            recorded = getattr(submission, "segmentation", None)
+            segmentation["reference_code"] = recorded and recorded.reference_code
+
         # Legacy fields for backward compatibility during migration
         legacy_fields = {
             "variations": submission_result.get("variations", []),
             "test_results": submission_result.get("test_results", []),
-            "segmentation": submission_result.get("segmentation"),
+            "segmentation": segmentation,
             "successful_variations": submission_result.get("successful_variations", 0),
             "total_variations": submission_result.get("total_variations", 0),
             "passing_variations": submission_result.get("passing_variations", 0),
