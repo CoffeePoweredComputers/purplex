@@ -76,7 +76,7 @@ def compiled_languages(settings):
 
 @pytest.fixture(autouse=True)
 def redis_entries(monkeypatch):
-    """Removes this test's probe history and compiled files from Redis."""
+    """Removes this test's compiled files from Redis."""
     client = get_rate_limit_client()
     kept = []
     store = oracle_service._store_archive
@@ -92,12 +92,8 @@ def redis_entries(monkeypatch):
 
 
 @pytest.fixture
-def student(authenticated_client, user):
-    yield authenticated_client
-    client = get_rate_limit_client()
-    keys = list(client.scan_iter(f"probe:*:{user.id}"))
-    if keys:
-        client.delete(*keys)
+def student(authenticated_client):
+    return authenticated_client
 
 
 def probe(client, problem, args):
@@ -200,19 +196,6 @@ class TestProbe:
         assert reason in response.data["error"]
         assert history(student, problem) == []
         assert probe(student, problem, {"x": 7}).data["result"] == 14
-
-    def test_hidden_signature_hides_the_crash(self, student, factory, language):
-        problem = probeable(
-            factory,
-            language,
-            "f",
-            "def f(x: int) -> int",
-            DIVIDES,
-            show_function_signature=False,
-        )
-        assert probe(student, problem, {"x": 0}).data["error"] == (
-            "These inputs could not be evaluated. Try different values."
-        )
 
     def test_broken_reference_shows_no_source(self, student, factory, language):
         broken = {key: "SECRET_HELPER " + code for key, code in DIVIDES.items()}

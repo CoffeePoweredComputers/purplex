@@ -79,6 +79,7 @@
       "tooltip": {
         "notAttempted": "{name} - Sin intentar",
         "inProgress": "{name} - En Progreso (Puntuación: {score}%)",
+        "inProgressNoScore": "{name} - En Progreso",
         "completed": "{name} - Completado (Puntuación: {score}%)"
       },
       "notify": {
@@ -159,8 +160,6 @@
     "probeableCode": {
       "sectionLabel": "Descubre el Comportamiento de la Función y Replica la Implementación",
       "instructions": "Prueba entradas de tu elección para descubrir qué hace la función, luego escribe código que lo reproduzca.",
-      "typesHidden": "Los tipos están ocultos: averigua con tus pruebas el tipo de cada parámetro y del resultado, porque tu código debe declararlos.",
-      "typesHiddenC": "Tu función recibe la longitud de un arreglo como un int justo después del arreglo, y un arreglo devuelto guarda su longitud en un último parámetro, int* out_len.",
       "starterComment": "escribe tu código aquí"
     },
     "probeableSpec": {

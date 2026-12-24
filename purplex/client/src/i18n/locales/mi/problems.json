@@ -1,6 +1,9 @@
 {
   "problems": {
     "problemSet": {
+      "tooltip": {
+        "inProgressNoScore": "{name} - Kei te haere"
+      },
       "problemImage": "Whakaahua Rapanga",
       "problemImageAlt": "Whakaahua rapanga",
       "noImageConfigured": "Kāore he whakaahua i whakaritea mō tēnei rapanga",
@@ -50,8 +53,6 @@
     "probeableCode": {
       "sectionLabel": "Tūhuratia te Whanonga o te Function, ka Tuhi Anō i Tōna Code",
       "instructions": "Whakamātauria ētahi input e pai ana ki a koe kia kitea te mahi a te function, kātahi ka tuhi code e mahi ana i taua mahi anō.",
-      "typesHidden": "Kei te huna ngā type: whakamahia te probe kia kitea te type o ia parameter me te type o te hua, nā te mea me declare e tō code.",
-      "typesHiddenC": "Ka tango tō function i te roa o te array hei int i muri tonu i te array, ā, ka rongoa te array ka whakahokia i tōna roa ki te parameter whakamutunga, int* out_len.",
       "starterComment": "tuhia tō code ki konei"
     },
     "probeableSpec": {

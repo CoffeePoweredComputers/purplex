@@ -246,8 +246,6 @@ const argsRef = ref<HTMLElement | null>(null)
 
 const editable = computed(() => props.canProbe && !props.isExecuting)
 const hasErrors = computed(() => !!props.lineError || Object.keys(props.inputErrors).length > 0)
-// Parameter names are not secret, so they show even when the signature is hidden
-// Types show only when the signature is visible: the backend sends '' otherwise
 const argsPlaceholder = computed(() =>
   props.probeParams.map(p => parameterForDisplay(p, props.language)).join(', ')
 )

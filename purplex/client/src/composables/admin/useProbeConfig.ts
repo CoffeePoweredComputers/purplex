@@ -3,7 +3,6 @@
  * Probeable Code and Probeable Spec problem types.
  *
  * This composable handles the common probe settings:
- * - showFunctionSignature: Whether to show function params/types to student
  * - probeMode: 'block' | 'cooldown' | 'explore' - how probes are limited
  * - maxProbes: Initial probe budget (default 10)
  * - cooldownAttempts: Number of submissions before probe refill
@@ -21,7 +20,6 @@ import { useI18n } from 'vue-i18n';
 export type ProbeMode = 'block' | 'cooldown' | 'explore';
 
 export interface ProbeConfig {
-  show_function_signature: boolean;
   probe_mode: ProbeMode;
   max_probes: number;
   cooldown_attempts: number;
@@ -32,8 +30,6 @@ export interface UseProbeConfigReturn {
   /** Readonly probe config */
   config: DeepReadonly<ProbeConfig>;
 
-  /** Whether to show function signature to student */
-  showFunctionSignature: ComputedRef<boolean>;
   /** Probe mode: block, cooldown, or explore */
   probeMode: ComputedRef<ProbeMode>;
   /** Initial probe budget */
@@ -50,8 +46,6 @@ export interface UseProbeConfigReturn {
   /** Validation error message (if any) */
   validationError: ComputedRef<string | null>;
 
-  /** Set show function signature */
-  setShowFunctionSignature: (show: boolean) => void;
   /** Set probe mode */
   setProbeMode: (mode: ProbeMode) => void;
   /** Set max probes */
@@ -100,7 +94,6 @@ export const PROBE_MODES: { value: ProbeMode; labelKey: string; descriptionKey: 
 export const useProbeConfig = (): UseProbeConfigReturn => {
   const { t } = useI18n();
   const state = reactive<ProbeConfig>({
-    show_function_signature: true,
     probe_mode: 'block',
     max_probes: DEFAULT_MAX_PROBES,
     cooldown_attempts: DEFAULT_COOLDOWN_ATTEMPTS,
@@ -109,7 +102,6 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
 
   // ===== Computed =====
 
-  const showFunctionSignature = computed(() => state.show_function_signature);
   const probeMode = computed(() => state.probe_mode);
   const maxProbes = computed(() => state.max_probes);
   const cooldownAttempts = computed(() => state.cooldown_attempts);
@@ -135,10 +127,6 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
 
   // ===== Methods =====
 
-  const setShowFunctionSignature = (show: boolean): void => {
-    state.show_function_signature = show;
-  };
-
   const setProbeMode = (mode: ProbeMode): void => {
     state.probe_mode = mode;
   };
@@ -161,7 +149,6 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
       return;
     }
 
-    state.show_function_signature = config.show_function_signature ?? true;
     state.probe_mode = config.probe_mode || 'block';
     state.max_probes = config.max_probes ?? DEFAULT_MAX_PROBES;
     state.cooldown_attempts = config.cooldown_attempts ?? DEFAULT_COOLDOWN_ATTEMPTS;
@@ -170,7 +157,6 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
 
   const getConfigForApi = (): ProbeConfig => {
     return {
-      show_function_signature: state.show_function_signature,
       probe_mode: state.probe_mode,
       max_probes: state.max_probes,
       cooldown_attempts: state.cooldown_attempts,
@@ -203,7 +189,6 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
   };
 
   const reset = (): void => {
-    state.show_function_signature = true;
     state.probe_mode = 'block';
     state.max_probes = DEFAULT_MAX_PROBES;
     state.cooldown_attempts = DEFAULT_COOLDOWN_ATTEMPTS;
@@ -212,7 +197,6 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
 
   return {
     config: readonly(state),
-    showFunctionSignature,
     probeMode,
     maxProbes,
     cooldownAttempts,
@@ -220,7 +204,6 @@ export const useProbeConfig = (): UseProbeConfigReturn => {
     showCooldownFields,
     showMaxProbesField,
     validationError,
-    setShowFunctionSignature,
     setProbeMode,
     setMaxProbes,
     setCooldownAttempts,

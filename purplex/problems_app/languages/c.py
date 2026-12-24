@@ -49,7 +49,6 @@ import re
 from typing import Any
 
 from .base import (
-    HIDDEN_SIGNATURE_MISMATCH,
     ORACLE_RESULT_TOO_LARGE,
     Language,
     RunMode,
@@ -154,10 +153,13 @@ C_RESERVED = frozenset(
 # Headers included in front of the student's code, as the prompt tells the
 # LLM. Code may include them again, or include other standard headers.
 PRELUDE_HEADERS: tuple[str, ...] = (
+    "ctype.h",
+    "float.h",
     "limits.h",
     "math.h",
     "stdbool.h",
     "stddef.h",
+    "stdint.h",
     "stdio.h",
     "stdlib.h",
     "string.h",
@@ -175,6 +177,8 @@ PROMPT_RULES: tuple[str, ...] = (
     "An array parameter is followed by its length; a returned string or array "
     "must be allocated with malloc, and a returned array's length is stored "
     "in *out_len",
+    'Never return NULL for an empty result: return an empty string ("" in '
+    "memory from malloc), or an array with *out_len set to 0",
 )
 
 _IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -1144,16 +1148,7 @@ def _build_sandbox_job(
     )
 
 
-# How arrays are passed cannot be found out by probing.
-_C_ARRAY_CONVENTION = (
-    "In C, each array parameter is followed by its length (an int), and a "
-    f"returned array stores its length in a last parameter, int* {OUT_LEN}"
-)
-
-
-def _explain_compile_error(
-    message: str, signature: str, *, reveal_signature: bool = True
-) -> str:
+def _explain_compile_error(message: str, signature: str) -> str:
     """Make gcc's and the linker's messages readable.
 
     Messages about ``solution.c`` are the student's own and are kept as they
@@ -1163,8 +1158,6 @@ def _explain_compile_error(
     definition is compared with) keeps only its text. Headers say what to
     change: the expected signature when the definition conflicts with it,
     the function to define when there is none, and that ``main`` must go.
-    Without ``reveal_signature`` no header states the signature and nothing
-    located in ``main.c`` is kept: it names the declared types.
     """
     try:
         expected = _render_signature(signature)
@@ -1205,14 +1198,9 @@ def _explain_compile_error(
             f"Remove the main function from your code: the tests call {name} directly"
         )
     if undefined:
-        headers.append(
-            f"Your code must define the function {expected if reveal_signature else name}"
-        )
-    if wrong_signature and reveal_signature:
+        headers.append(f"Your code must define the function {expected}")
+    if wrong_signature:
         headers.append(f"Your function must have the signature {expected}")
-    elif wrong_signature:
-        headers += [HIDDEN_SIGNATURE_MISMATCH, _C_ARRAY_CONVENTION]
-        harness_texts = []
     return "\n".join(headers + kept + harness_texts).strip() or message
 
 

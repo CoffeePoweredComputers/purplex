@@ -237,7 +237,6 @@ class Command(BaseCommand):
                     "        return 0\n"
                     "    return a // b"
                 ),
-                "show_function_signature": True,
                 "probe_mode": "explore",
                 "max_probes": 10,
                 "cooldown_attempts": 3,

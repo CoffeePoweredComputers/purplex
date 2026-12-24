@@ -53,7 +53,7 @@ describe.each(['java', 'c'])('parseInputValue: %s', (language) => {
     ['{true}', 'list[bool]', [true]],
     ['{"a", "b"}', 'list[str]', ['a', 'b']],
     ['{}', 'list[str]', []],
-    // Types hidden: any literal, else the text
+    // No declared type: any literal, else the text
     ['{1, 2}', '', [1, 2]],
     ['true', '', true],
     ['3000000000', '', 3000000000],
@@ -180,12 +180,12 @@ describe('useProbeState by language', () => {
 })
 
 describe('ProbePanel placeholder by language', () => {
-  const params = [{ name: 'xs', type: 'list[int]' }, { name: 's', type: 'str' }, { name: 'hidden', type: '' }]
+  const params = [{ name: 'xs', type: 'list[int]' }, { name: 's', type: 'str' }, { name: 'untyped', type: '' }]
   it.each([
-    ['java', 'int[] xs, String s, hidden'],
-    ['c', 'int xs[], char* s, hidden'],
-    ['python', 'xs: list[int], s: str, hidden'],
-    [undefined, 'xs: list[int], s: str, hidden'],
+    ['java', 'int[] xs, String s, untyped'],
+    ['c', 'int xs[], char* s, untyped'],
+    ['python', 'xs: list[int], s: str, untyped'],
+    [undefined, 'xs: list[int], s: str, untyped'],
   ])('%s', (language, expected) => {
     const wrapper = mount(ProbePanel, {
       props: {
@@ -274,25 +274,9 @@ describe('ProbeableCodeInput by language', () => {
   })
 
   it.each([
-    ['java', false],
-    ['c', true],
-  ])('says that hidden %s types must be found by probing', (language, lengths) => {
-    const hidden = mountInput(probeProblem(language, null as unknown as string))
-    const note = hidden.find('.hidden-types-note').text()
-    expect(note).toContain('The types are hidden')
-    expect(note.includes('int* out_len')).toBe(lengths)
-    expect(mountInput(probeProblem(language, SIGNATURE)).find('.hidden-types-note').exists()).toBe(false)
-  })
-
-  it('says nothing about hidden types in Python, which declares none', () => {
-    const wrapper = mountInput(probeProblem('python', null as unknown as string))
-    expect(wrapper.find('.hidden-types-note').exists()).toBe(false)
-  })
-
-  it.each([
     ['Python', probeProblem('python', SIGNATURE)],
     ['no language', probeProblem(undefined, SIGNATURE)],
-    ['a hidden signature', probeProblem('java', null as unknown as string)],
+    ['no signature', probeProblem('java', null as unknown as string)],
   ])('starts empty for %s', (_label, problem) => {
     expect(mountInput(problem).emitted('update:modelValue')).toBeUndefined()
   })

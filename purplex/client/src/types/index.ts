@@ -35,6 +35,8 @@ export interface ProblemSet {
   description?: string;
   icon?: string;
   is_public?: boolean;
+  /** Show students an MCQ's correct answer after each submission */
+  reveal_mcq_answers?: boolean;
   readonly problems_count?: number;
   readonly problems?: ProblemSetProblem[];
   readonly problems_detail?: ProblemSetProblem[];
@@ -245,6 +247,11 @@ export interface ProblemDetailed extends BaseProblem {
   grading_mode?: 'deterministic' | 'llm' | 'manual';
   allow_multiple?: boolean;
   shuffle_options?: boolean;
+  /**
+   * Public sets that show students this MCQ's correct answer (authoring list
+   * only). Both fields are null for a set the viewer does not own.
+   */
+  answer_shown_in?: Array<{ slug: string | null; title: string | null }>;
   // Prompt-specific fields (present when problem_type is 'prompt')
   image_url?: string;
   image_alt_text?: string;
@@ -655,7 +662,8 @@ export interface EiplResultData {
  */
 export interface McqResultData {
   selected_option: { id: string; text: string };
-  correct_option: { id: string; text: string; explanation?: string };
+  /** The correct_* fields are absent when the problem set does not reveal answers */
+  correct_option?: { id: string; text: string; explanation?: string };
   selected_options?: Array<{ id: string; text: string }>;
   correct_options?: Array<{ id: string; text: string; explanation?: string }>;
   is_correct: boolean;
@@ -712,6 +720,8 @@ export interface SubmissionHistoryItem {
     suggested_improvements: string[];
     segments: unknown;
     code_mappings: unknown;
+    /** The reference solution the segments map to; null until every test passed */
+    reference_code: string | null;
   };
   data: {
     raw_input: string;

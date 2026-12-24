@@ -78,13 +78,33 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 - `shuffle_options` - Randomize option order per attempt
 
 **Pipeline**:
-1. Student selects an option
+1. Student selects an option (or several, with `allow_multiple`)
 2. Compare to correct answer(s)
-3. Score: 100 (correct) or 0 (incorrect)
+3. Score: right minus wrong, `max(0, correct selected - wrong selected) / correct options`, as a whole percentage. 100 means exactly the correct options and nothing else, and only that passes. With one correct option the score is 100 or 0. With two correct options: one of them scores 50, both plus one wrong option 50, one plus one wrong option 0
+
+This is a scoring formula, not a penalty for attempts: resubmitting is free. Submissions made before this formula keep the score they were stored with; a selection of every option then scored 100 without passing.
 
 **Grading Logic**:
-- **Complete**: Correct answer selected
-- **Incomplete**: Wrong answer selected
+- **Complete**: Exactly the correct options selected
+- **Partial**: Not an exact match, but more correct than wrong options selected
+- **Incomplete**: No more correct than wrong options selected
+
+**Showing the correct answer** (`ProblemSet.reveal_mcq_answers`, default on):
+
+The problem set decides what a student sees after each submission, for every MCQ in it, so one MCQ can behave differently in two sets. Instructors change it in the problem-set editor.
+
+| Setting | After a submission the student gets |
+|---------|-------------------------------------|
+| On | whether they are right, their score, the correct option(s) and the explanations |
+| Off | whether they are right (correct or not yet correct), for the options they chose |
+
+- It changes only what is shown. Grading, progress and attempts are the same: resubmitting is free and can earn full credit.
+- It applies to earlier attempts too, as soon as it is changed.
+- When off, the server leaves the answer out of the payload (`correct_option`, `correct_options`, `correct_answer` and `explanation` are absent). `correct_answer_revealed()` in `handlers/result_visibility.py` is the only reader of the setting; `MCQHandler` builds every result with it (submit response, completion event, submission history, last submission), in embeds as well.
+- When off, a partial score is not sent either, because it says how much of the selection is right: every student payload has score 100 / `complete` for a passing answer and 0 / `incomplete` for any other (`submission_outcome_shown()` and `progress_shown()` in the same module). That covers the submit response, completion event, history, last submission, best score, the set's average score, and the score token of a PrairieLearn embed. The exact score is still stored, and staff see it. A person's own data export also contains it, because that is a copy of the stored data.
+- An attempt follows the set it was made in, also when the history is requested without naming a set. A problem requested with no set (`GET /api/problems/<slug>/`) never carries the answer. An embed follows its own problem set, and an embed without one accepts no visitors.
+- If the same MCQ is also in another public set with the setting on, students can see the answer there. The problem-set editor notes this and names the other set if the author owns it (admins see every name).
+- Submission details for instructors and admins always include the answer.
 
 **Handler**: `MCQHandler` in `handlers/mcq/handler.py`
 
@@ -101,6 +121,7 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 
 **Key Fields**:
 - All `SpecProblem` fields (reference_solution, function_signature, etc.)
+- `reference_solution` is hidden until the student solves the problem (see Probeable Spec)
 - `image_url` - URL of the problem image
 - `image_alt_text` - Alt text for accessibility
 - `SEGMENTATION_DEFAULT_ENABLED = False` - Segmentation off by default
@@ -183,8 +204,7 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 
 **Key Fields**:
 - `reference_solution` - Hidden oracle implementation
-- `function_signature` - Function signature with type hints
-- `show_function_signature` - Whether to show signature to student
+- `function_signature` - Function signature with type hints; always shown to students (see the note below)
 - `probe_mode` - How probe limits are enforced: `block`, `cooldown`, or `explore`
 - `max_probes` - Initial probe budget (ignored for 'explore' mode)
 - `cooldown_attempts` - Submission attempts before probe refill (cooldown mode)
@@ -215,9 +235,8 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 **Purpose**: Students discover function behavior by querying an oracle, then write a natural language specification.
 
 **Key Fields**:
-- `reference_solution` - Hidden oracle implementation
-- `function_signature` - Function signature with type hints
-- `show_function_signature` - Whether to show signature to student
+- `reference_solution` - Hidden oracle implementation. Never in the problem payload, segmentation on or off: segment analysis gets it as `segmentation.reference_code`, with the result of a submission that passed every test (`SegmentationAnalysis.reference_code`). Only EiPL (the code to explain) and Refute (the code whose claim is disproved) send it up front
+- `function_signature` - Function signature with type hints; always shown to students (see the note below)
 - `probe_mode` - How probe limits are enforced: `block`, `cooldown`, or `explore`
 - `max_probes` - Initial probe budget (ignored for 'explore' mode)
 - `cooldown_attempts` - Submission attempts before probe refill (cooldown mode)
@@ -238,6 +257,19 @@ Each problem type has a corresponding handler in `purplex/problems_app/handlers/
 - **Incomplete**: Tests fail
 
 **Handler**: `ProbeableSpecHandler` in `handlers/probeable_spec/handler.py`
+
+### Probeable problems always show the signature
+
+Students see the full signature, types included, in Probeable Code and Probeable
+Spec, in every language (decision of 2026-12-23). The papers these types follow
+always give the argument types (Pawagi & Kumar, ICER 2024; Denny et al., ITiCSE
+2025; Kumar et al., ACE 2026; Tang et al., ACE 2026), and the C studies show the
+full header. In Java and C nobody can write code that compiles, or a valid probe,
+without the types.
+
+The former instructor option `show_function_signature` is retired: problems that
+stored it as off show the signature, and the API ignores the key. The database
+column is kept but nothing reads it.
 
 ---
 

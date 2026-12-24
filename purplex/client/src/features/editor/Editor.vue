@@ -195,20 +195,25 @@ function syncEscapeHintDescription(): void {
   }
 }
 
+/**
+ * Ace's minLines for this content: the prop, or the content plus the
+ * extraLines buffer when that is more. The buffer keeps the last line off the
+ * bottom edge, also when the content has exactly minLines lines.
+ */
+function minLinesFor(value: string, minLines: number): number {
+  return props.extraLines > 0
+    ? Math.max(minLines, value.split('\n').length + props.extraLines)
+    : minLines
+}
+
 /* Simple editor initialization */
 function editorInit(editorInstance: AceEditor): void {
   editor.value = editorInstance
   const baseMaxLines = props.maxLines ?? props.characterLimit ?? undefined
 
-  // Calculate minLines: use prop value, but if extraLines is set and content
-  // exceeds minLines, add buffer lines
-  let effectiveMinLines = props.minLines ?? undefined
-  if (props.extraLines > 0 && effectiveMinLines !== undefined) {
-    const contentLines = (props.value?.split('\n').length ?? 0)
-    if (contentLines > effectiveMinLines) {
-      effectiveMinLines = contentLines + props.extraLines
-    }
-  }
+  const effectiveMinLines = props.minLines === null
+    ? undefined
+    : minLinesFor(props.value, props.minLines)
 
   editorInstance.setOptions({
     showGutter: props.showGutter,
@@ -298,10 +303,7 @@ watch(() => props.value, (newValue) => {
     // Update minLines if extraLines is set - only when value actually changes
     // Placed before resize so it's included in the same synchronous render pass
     if (props.extraLines > 0 && props.minLines !== null) {
-      const contentLines = newValue.split('\n').length
-      const effectiveMinLines = contentLines > props.minLines
-        ? contentLines + props.extraLines
-        : props.minLines
+      const effectiveMinLines = minLinesFor(newValue, props.minLines)
       if (effectiveMinLines !== lastMinLines) {
         lastMinLines = effectiveMinLines
         editor.value.setOption('minLines', effectiveMinLines)

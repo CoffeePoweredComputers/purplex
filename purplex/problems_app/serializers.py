@@ -385,7 +385,6 @@ class ProbeableCodeProblemSerializer(
             "updated_at",
             "version",
             # ProbeableCode-specific fields
-            "show_function_signature",
             "probe_mode",
             "max_probes",
             "cooldown_attempts",
@@ -1031,7 +1030,6 @@ class AdminProbeableSpecProblemSerializer(
             "function_signature",
             "function_name",
             # ProbeableSpec-specific fields
-            "show_function_signature",
             "probe_mode",
             "max_probes",
             "cooldown_attempts",
@@ -1219,6 +1217,7 @@ class ProblemSetSerializer(serializers.ModelSerializer):
             "problems_count",
             "icon",
             "is_public",
+            "reveal_mcq_answers",
             "created_by",
             "created_by_name",
             "created_at",
@@ -1267,6 +1266,7 @@ class AdminProblemSetSerializer(serializers.ModelSerializer):
             "problems_count",
             "icon",
             "is_public",
+            "reveal_mcq_answers",
             "created_by",
             "created_by_name",
             "created_at",
