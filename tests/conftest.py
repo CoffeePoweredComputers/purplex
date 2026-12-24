@@ -528,7 +528,7 @@ def _clear_demo_counters() -> None:
 
 @pytest.fixture
 def demo_counters():
-    """The real Redis (db 2) client; this test's demo cap counters
+    """The real Redis (rate-limit) client; this test's demo cap counters
     (``demo_limits._key(...)``) are deleted afterwards."""
     from purplex.utils.redis_client import get_rate_limit_client
 

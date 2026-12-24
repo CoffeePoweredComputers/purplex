@@ -76,7 +76,7 @@ def compiled_languages(settings):
 
 @pytest.fixture(autouse=True)
 def redis_entries(monkeypatch):
-    """Removes this test's probe history and compiled files from Redis."""
+    """Removes this test's compiled files from Redis."""
     client = get_rate_limit_client()
     kept = []
     store = oracle_service._store_archive
@@ -92,12 +92,8 @@ def redis_entries(monkeypatch):
 
 
 @pytest.fixture
-def student(authenticated_client, user):
-    yield authenticated_client
-    client = get_rate_limit_client()
-    keys = list(client.scan_iter(f"probe:*:{user.id}"))
-    if keys:
-        client.delete(*keys)
+def student(authenticated_client):
+    return authenticated_client
 
 
 def probe(client, problem, args):
