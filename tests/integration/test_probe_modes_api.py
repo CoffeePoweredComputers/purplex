@@ -304,7 +304,7 @@ class TestRecord:
         problem.max_probes = 99
         problem.save()
         event = ActivityEvent.objects.get(event_type="probe.execute")
-        assert event.schema_version == 2
+        assert event.schema_version == 3
         assert event.payload["probe_mode"] == mode
         assert event.payload["rules"] == {**RULES[mode], "probe_first_reminder": False}
 

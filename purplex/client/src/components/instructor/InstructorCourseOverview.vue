@@ -67,6 +67,16 @@
             <div class="header-identity">
               <h1>{{ overview.course_name }}</h1>
               <span class="course-code">{{ $t('admin.courseOverview.courseIdLabel') }} {{ overview.course_id }}</span>
+              <button
+                v-if="canExportResearch"
+                type="button"
+                class="clear-filter-btn research-export-btn"
+                :title="$t('admin.courseOverview.researchExportHint')"
+                :disabled="exportingResearch"
+                @click="downloadResearchExport"
+              >
+                {{ $t('admin.courseOverview.researchExport') }}
+              </button>
             </div>
             <div class="header-stats">
               <div class="header-stat">
@@ -428,9 +438,11 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { useStore } from 'vuex';
 import axios from 'axios';
 import InstructorNavBar from './InstructorNavBar.vue';
 import CourseTeamManager from './CourseTeamManager.vue';
+import { useNotification } from '../../composables/useNotification';
 import { log } from '../../utils/logger';
 import type { CourseInstructorRole } from '@/types';
 
@@ -471,13 +483,18 @@ interface CourseOverview {
 }
 
 const route = useRoute();
+const store = useStore();
 const { t } = useI18n();
+const { notify } = useNotification();
 const courseId = computed(() => route.params.courseId as string);
 
 const overview = ref<CourseOverview | null>(null);
 const loading = ref(true);
 const error = ref<string | null>(null);
 const myRole = ref<CourseInstructorRole>('ta');
+const exportingResearch = ref(false);
+// The server refuses anyone else
+const canExportResearch = computed(() => myRole.value === 'primary' || store.getters['auth/isAdmin']);
 
 // Problem set selection state
 const selectedProblemSetSlug = ref<string | null>(null);
@@ -673,6 +690,36 @@ function clearSelection() {
   selectedProblemSetSlug.value = null;
 }
 
+function saveFile(data: Blob, filename: string) {
+  const url = window.URL.createObjectURL(new Blob([data]));
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', filename);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+// Download the zip of events.csv and summaries.csv (consenting students only)
+async function downloadResearchExport() {
+  exportingResearch.value = true;
+  try {
+    const response = await axios.get(
+      `/api/instructor/courses/${courseId.value}/research-export/`,
+      { responseType: 'blob' }
+    );
+    const today = new Date().toISOString().split('T')[0];
+    saveFile(response.data, `${courseId.value}_probe_research_${today}.zip`);
+    log.info('Downloaded research export', { courseId: courseId.value });
+  } catch (err) {
+    log.error('Failed to download research export', err);
+    notify.error(t('admin.courseOverview.researchExportFailed'));
+  } finally {
+    exportingResearch.value = false;
+  }
+}
+
 // Download problem set scores as CSV
 async function downloadProblemSetScores(slug: string, _title: string) {
   try {
@@ -681,16 +728,8 @@ async function downloadProblemSetScores(slug: string, _title: string) {
       { responseType: 'blob' }
     );
 
-    // Create download link
-    const url = window.URL.createObjectURL(new Blob([response.data]));
-    const link = document.createElement('a');
-    link.href = url;
-    const filename = `${courseId.value}_${slug}_scores_${new Date().toISOString().split('T')[0]}.csv`;
-    link.setAttribute('download', filename);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
+    const today = new Date().toISOString().split('T')[0];
+    saveFile(response.data, `${courseId.value}_${slug}_scores_${today}.csv`);
 
     log.info('Downloaded problem set scores', { slug, courseId: courseId.value });
   } catch (err) {
@@ -1250,6 +1289,15 @@ onMounted(() => {
 .clear-filter-btn:hover {
   background: var(--color-admin);
   color: var(--color-text-on-filled);
+}
+
+.research-export-btn {
+  width: fit-content;
+  margin-top: var(--spacing-sm);
+}
+
+.research-export-btn:disabled {
+  cursor: wait;
 }
 
 /* Activity Loading/Empty States */

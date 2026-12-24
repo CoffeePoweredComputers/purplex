@@ -2,6 +2,7 @@
 Repository for CourseEnrollment model data access.
 """
 
+from collections import defaultdict
 from datetime import timedelta
 from typing import Any
 
@@ -10,7 +11,11 @@ from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
-from purplex.problems_app.models import Course, CourseEnrollment
+from purplex.problems_app.models import (
+    Course,
+    CourseEnrollment,
+    CourseProblemSet,
+)
 from purplex.users_app.models import AccountKind
 
 from .base_repository import BaseRepository
@@ -456,3 +461,26 @@ class CourseEnrollmentRepository(BaseRepository):
                 ),
             )
         )
+
+    @classmethod
+    def get_problems_by_enrollment(cls, user_ids: list[int]) -> dict[int, dict]:
+        """The problems each user can reach through each course.
+
+        Every enrollment counts, active or not, and so does a course that was
+        deleted since.
+
+        Returns:
+            User id to {course id: set of the ids of the problems in it}
+        """
+        enrollments = CourseEnrollment.objects.filter(user_id__in=user_ids)
+        problems: dict[int, set[int]] = defaultdict(set)
+        for course_id, problem_id in CourseProblemSet.objects.filter(
+            course_id__in=enrollments.values("course_id"),
+            problem_set__problems__isnull=False,
+        ).values_list("course_id", "problem_set__problems"):
+            problems[course_id].add(problem_id)
+
+        by_user: dict[int, dict] = defaultdict(dict)
+        for user_id, course_id in enrollments.values_list("user_id", "course_id"):
+            by_user[user_id][course_id] = problems[course_id]
+        return by_user

@@ -13,6 +13,11 @@
     "courseProblemSets": {
       "orderSaved": "顺序已保存",
       "orderNotSaved": "无法保存顺序"
+    },
+    "courseOverview": {
+      "researchExport": "下载研究数据",
+      "researchExportHint": "本课程 probeable 题目中的提问和提交记录，共两个 CSV 文件。仅包含同意跟踪和研究的学生，并使用假名。",
+      "researchExportFailed": "无法下载研究数据"
     }
   }
 }

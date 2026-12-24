@@ -26,6 +26,9 @@ from purplex.problems_app.services.probe_service import (
     parse_function_signature,
     validate_probe_input,
 )
+from purplex.submissions.activity_event_repository import (
+    PROBE_COURSE_SCHEMA_VERSION,
+)
 from purplex.users_app.utils.request_helpers import get_client_ip
 from purplex.utils.error_codes import ErrorCode, error_response
 
@@ -111,6 +114,7 @@ class ProbeOracleView(APIView):
             )
 
         # Optional course validation
+        course = None
         course_id = request.data.get("course_id")
         if course_id:
             enrollment_result = CourseService.validate_course_enrollment(
@@ -127,6 +131,7 @@ class ProbeOracleView(APIView):
                     },
                     status=enrollment_result["status_code"],
                 )
+            course = enrollment_result["course"]
 
         # Validate probe input
         probe_input = request.data.get("input", {})
@@ -207,7 +212,8 @@ class ProbeOracleView(APIView):
                 "rules": probe_rules_snapshot(problem),
             },
             problem=problem,
-            schema_version=2,
+            course=course,
+            schema_version=PROBE_COURSE_SCHEMA_VERSION,
         )
         result["probe_status"]["reminder_due"] = ProbeService.reminder_due(
             problem, request.user.id

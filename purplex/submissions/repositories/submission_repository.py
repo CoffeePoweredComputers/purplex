@@ -3,12 +3,14 @@ Repository for Submission model operations.
 Handles all database queries related to submissions.
 """
 
+from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 
 from django.core.paginator import Paginator
-from django.db.models import Prefetch, Q
+from django.db.models import Count, Prefetch, Q
 
+from purplex.problems_app.probe_modes import PROBEABLE_TYPES
 from purplex.problems_app.repositories.base_repository import BaseRepository
 
 from ..models import CodeVariation, HintActivation, Submission, SubmissionFeedback
@@ -409,6 +411,58 @@ class SubmissionRepository(BaseRepository[Submission]):
             queryset = queryset.filter(submitted_at__lte=end_date)
 
         return queryset
+
+    @classmethod
+    def count_probeable_by_course(
+        cls, user_ids: list[int], until: datetime
+    ) -> list[dict[str, Any]]:
+        """Count submissions to probeable problems made in any course.
+
+        Returns:
+            One dict per ``user_id``, ``problem_id`` and ``course_id``, with
+            ``submissions`` (how many).
+        """
+        return list(
+            Submission.objects.filter(
+                user_id__in=user_ids,
+                submission_type__in=PROBEABLE_TYPES,
+                course__isnull=False,
+                submitted_at__lte=until,
+            )
+            .order_by()
+            .values("user_id", "problem_id", "course_id")
+            .annotate(submissions=Count("id"))
+        )
+
+    @classmethod
+    def iter_probeable_for_course(
+        cls, course, user_ids: list[int], until: datetime
+    ) -> Iterator[dict[str, Any]]:
+        """Stream a course's submissions to probeable problems in time order."""
+        return (
+            Submission.objects.filter(
+                course=course,
+                user_id__in=user_ids,
+                submission_type__in=PROBEABLE_TYPES,
+                submitted_at__lte=until,
+            )
+            .order_by("submitted_at", "id")
+            .values(
+                "submission_id",
+                "user_id",
+                "problem_id",
+                "problem_set__slug",
+                "programming_language",
+                "submitted_at",
+                "raw_input",
+                "score",
+                "passed_all_tests",
+                "completion_status",
+                "execution_status",
+                "probe_context",
+            )
+            .iterator(chunk_size=1000)
+        )
 
     @classmethod
     def get_latest_per_problem_in_set(cls, user, problem_set, course=None):

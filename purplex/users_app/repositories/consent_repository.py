@@ -9,9 +9,15 @@ the same rule to every user at once, as subqueries, so exports can filter on
 them without a per-user loop.
 """
 
-from django.db.models import QuerySet
+from typing import TYPE_CHECKING
+
+from django.contrib.auth.models import User
+from django.db.models import Q, QuerySet
 
 from purplex.users_app.models import AccountKind, ConsentType, UserConsent
+
+if TYPE_CHECKING:
+    from purplex.problems_app.models import Course
 
 
 class ConsentRepository:
@@ -45,4 +51,28 @@ class ConsentRepository:
         """
         return cls.user_ids_with_active_consent(ConsentType.RESEARCH_USE).exclude(
             user__profile__account_kind=AccountKind.DEMO
+        )
+
+    @classmethod
+    def get_probe_export_students(cls, course: "Course") -> list[User]:
+        """Who may appear in the probe research export of ``course``.
+
+        Users with something in the course (an enrollment, a submission or an
+        activity event) whose latest BEHAVIORAL_TRACKING record is a grant and
+        who qualify for research exports at all (``research_exportable_user_ids``).
+        """
+        in_course = (
+            Q(id__in=course.enrollments.values("user_id"))
+            | Q(id__in=course.submissions.values("user_id"))
+            | Q(id__in=course.activity_events.values("user_id"))
+        )
+        return list(
+            User.objects.filter(
+                in_course,
+                id__in=cls.user_ids_with_active_consent(
+                    ConsentType.BEHAVIORAL_TRACKING
+                ),
+            )
+            .filter(id__in=cls.research_exportable_user_ids())
+            .order_by("id")
         )

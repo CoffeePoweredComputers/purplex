@@ -13,6 +13,11 @@
     "courseProblemSets": {
       "orderSaved": "क्रम save हो गया",
       "orderNotSaved": "क्रम save नहीं हो सका"
+    },
+    "courseOverview": {
+      "researchExport": "Research data डाउनलोड करें",
+      "researchExportHint": "इस course के probeable problems में पूछे गए सवाल और submissions, दो CSV files में। केवल वे छात्र जिन्होंने tracking और research के लिए सहमति दी है, pseudonyms के साथ।",
+      "researchExportFailed": "Research data डाउनलोड नहीं हो सका"
     }
   }
 }
