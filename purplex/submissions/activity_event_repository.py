@@ -4,10 +4,12 @@ Repository for ActivityEvent data access.
 All ORM operations on ActivityEvent are centralized here.
 """
 
+from collections.abc import Iterator
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from django.db.models import QuerySet
+from django.db.models import Count, Q, QuerySet
+from django.db.models.fields.json import KT
 
 from .models import ActivityEvent
 
@@ -15,6 +17,12 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import User
 
     from purplex.problems_app.models import Course
+
+
+# probe.execute events record the course they were asked in since this
+# schema_version: without one, the probe was asked outside any course. Older
+# events never recorded it.
+PROBE_COURSE_SCHEMA_VERSION = 3
 
 
 class ActivityEventRepository:
@@ -107,3 +115,60 @@ class ActivityEventRepository:
             queryset = queryset.filter(event_type__in=event_types)
 
         return queryset.order_by("timestamp")
+
+    @classmethod
+    def _probes_for_course(
+        cls, course: "Course", user_ids: list[int], until: datetime
+    ) -> QuerySet:
+        """Probes of ``course``, and old ones that do not say which course.
+
+        Probes of a deleted problem are left out: nothing says what was asked.
+        """
+        return ActivityEvent.objects.filter(
+            Q(course=course)
+            | Q(course__isnull=True, schema_version__lt=PROBE_COURSE_SCHEMA_VERSION),
+            event_type="probe.execute",
+            user_id__in=user_ids,
+            problem__isnull=False,
+            timestamp__lte=until,
+        )
+
+    @classmethod
+    def count_probes_for_course(
+        cls, course: "Course", user_ids: list[int], until: datetime
+    ) -> list[dict[str, Any]]:
+        """Count the probes ``iter_probes_for_course`` yields, in groups.
+
+        Each group has ``user_id``, ``problem_id``, ``course_id``,
+        ``claimed_course`` (the course id text in the payload, or None) and
+        ``probes`` (how many).
+        """
+        return list(
+            cls._probes_for_course(course, user_ids, until)
+            .annotate(claimed_course=KT("payload__course_id"))
+            .order_by()
+            .values("user_id", "problem_id", "course_id", "claimed_course")
+            .annotate(probes=Count("id"))
+        )
+
+    @classmethod
+    def iter_probes_for_course(
+        cls, course: "Course", user_ids: list[int], until: datetime
+    ) -> Iterator[dict[str, Any]]:
+        """Stream probes in time order, with the keys the groups above have."""
+        return (
+            cls._probes_for_course(course, user_ids, until)
+            .annotate(claimed_course=KT("payload__course_id"))
+            .order_by("timestamp", "id")
+            .values(
+                "id",
+                "user_id",
+                "problem_id",
+                "course_id",
+                "claimed_course",
+                "timestamp",
+                "payload",
+                "schema_version",
+            )
+            .iterator(chunk_size=1000)
+        )

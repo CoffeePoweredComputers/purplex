@@ -14,7 +14,7 @@ Start here to get productive quickly:
 
 For specific tasks, see the relevant category below.
 
-## Documentation Index (25 files)
+## Documentation Index (26 files)
 
 ### Architecture (3 files)
 
@@ -66,11 +66,12 @@ For specific tasks, see the relevant category below.
 |----------|-------------|
 | [LTI_CANVAS_INTEGRATION.md](./integrations/LTI_CANVAS_INTEGRATION.md) | Canvas LMS integration (LTI 1.3) |
 
-### Reference (2 files)
+### Reference (3 files)
 
 | Document | Description |
 |----------|-------------|
 | [TESTING.md](./reference/TESTING.md) | Testing strategy and guidelines |
+| [PROBE_RESEARCH_EXPORT.md](./reference/PROBE_RESEARCH_EXPORT.md) | Per-course research export of probes and submissions: columns, consent, rules |
 | [TECH_DEBT.md](./reference/TECH_DEBT.md) | Technical debt registry |
 
 ### Plans & Roadmap (3 files)

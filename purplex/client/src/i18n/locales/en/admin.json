@@ -767,7 +767,10 @@
       "avgScoreLabel": "Avg Score",
       "completed": "Completed",
       "inProgress": "In progress",
-      "notStarted": "Not started"
+      "notStarted": "Not started",
+      "researchExport": "Download research data",
+      "researchExportHint": "Questions asked and submissions in this course's probeable problems, as two CSV files. Only students who consented to tracking and research, under pseudonyms.",
+      "researchExportFailed": "The research data could not be downloaded"
     },
     "instructorNav": {
       "skipToContent": "Skip to main content",

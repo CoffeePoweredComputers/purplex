@@ -324,8 +324,11 @@ one). It is, in this order:
 | `Submission.probe_context`: `probes_since_last_submission`, `reminder` | what the student did; the count leaves out the default question | only with `BEHAVIORAL_TRACKING` |
 
 `probe.execute` events are stored for every student because the feature needs
-them. A research export must include only students with `BEHAVIORAL_TRACKING`
-consent (decision of 2026-12-23).
+them. The per-course research export includes only students with
+`BEHAVIORAL_TRACKING` consent: see
+[PROBE_RESEARCH_EXPORT.md](../reference/PROBE_RESEARCH_EXPORT.md). Since
+schema_version 3 the event's `course` is the course the question was asked in,
+and empty when it was asked outside any course.
 
 ### Writing a client's request
 

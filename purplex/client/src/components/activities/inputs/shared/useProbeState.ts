@@ -4,7 +4,7 @@
  * Manages probe state, API calls, and utility functions for probeable activities.
  * Used by both ProbeableCodeInput and ProbeableSpecInput.
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import axios from 'axios'
 import type { ActivityProblem, ProbeHistoryEntry, ProbeParameter, ProbeStatus } from '../../types'
@@ -17,6 +17,7 @@ import {
   parseSignatureParams,
   stableStringify,
 } from './probeArgs'
+import { PROBE_COURSE_ID } from './probeCourse'
 import { balanceAfter, describeRule } from './probeRule'
 import { formatCall, formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
 import { embedProblemKind } from '../../../../embed/embedErrors'
@@ -33,6 +34,7 @@ export function useProbeState(
   options: UseProbeStateOptions = {},
 ) {
   const { t } = useI18n()
+  const courseId = inject(PROBE_COURSE_ID, null)
   // Probe state
   const probing = ref(false)
   const probeError = ref<string | null>(null)
@@ -330,7 +332,8 @@ export function useProbeState(
 
       const p = getProblem()
       const response = await axios.post(`/api/problems/${p.slug}/probe/`, {
-        input
+        input,
+        course_id: courseId?.value || undefined
       })
 
       if (response.data.success) {
