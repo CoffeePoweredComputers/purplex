@@ -499,6 +499,6 @@ class SubmissionRepository(BaseRepository[Submission]):
         return list(
             Submission.objects.filter(**filters)
             .select_related("problem_set", "course", "segmentation")
-            .prefetch_related("code_variations", "test_executions")
+            .prefetch_related("code_variations", "test_executions__test_case")
             .order_by("-submitted_at")[:limit]
         )

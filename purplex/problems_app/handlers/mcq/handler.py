@@ -228,7 +228,11 @@ class MCQHandler(ActivityHandler):
         return [submission.raw_input] if submission.raw_input else []
 
     def extract_test_results(
-        self, submission: "Submission", problem: "McqProblem"
+        self,
+        submission: "Submission",
+        problem: "McqProblem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
         """Extract test results for MCQ (single correct/incorrect result).
 
@@ -317,7 +321,9 @@ class MCQHandler(ActivityHandler):
             },
         }
 
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """Serialize MCQ submission result for API response.
 
         The correct options (with their explanations) are included only when

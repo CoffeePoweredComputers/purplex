@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from functools import partial
 
 from django.conf import settings
 from django.utils import timezone
@@ -19,11 +20,8 @@ from purplex.users_app.utils.request_helpers import get_client_ip
 from purplex.utils.error_codes import ErrorCode, error_response
 
 from ..handlers import get_handler, get_registered_types, is_registered
-from ..handlers.result_visibility import (
-    progress_shown,
-    submission_outcome_shown,
-    truncate_to_first_failure,
-)
+from ..handlers.result_visibility import progress_shown, submission_outcome_shown
+from ..handlers.student_tests import build_history_tests
 from ..repositories import ProblemRepository
 from ..services.course_service import CourseService
 from ..services.progress_service import ProgressService
@@ -114,6 +112,14 @@ class ActivitySubmissionView(APIView):
                     enrollment_result["error"],
                     ErrorCode.NOT_ENROLLED,
                     enrollment_result["status_code"],
+                )
+            # The course decides the deadline and who is staff, so the client
+            # cannot name one that does not have the problem set.
+            if not CourseService.course_has_problem_set(course, problem_set):
+                return error_response(
+                    "Problem set does not belong to this course",
+                    ErrorCode.VALIDATION_ERROR,
+                    400,
                 )
 
         # Get handler for this problem type
@@ -303,29 +309,6 @@ class ActivityTypesView(APIView):
         return Response({"types": types_data, "default": "eipl"})
 
 
-def _lock_after_first_failure(submission_data: dict) -> None:
-    """Hide probeable test rows after the first failure (papers' rule).
-
-    Counts (``tests_passed``/``total_tests``) keep reflecting every test; only
-    the visible rows are truncated and the hidden remainder is reported as
-    ``locked_count`` per variation and per attempt.
-    """
-    data = submission_data["data"]
-    attempt_locked = 0
-    for variation in data["variations"]:
-        visible, locked = truncate_to_first_failure(
-            variation["test_results"], passed_key="passed"
-        )
-        variation["test_results"] = visible
-        variation["locked_count"] = locked
-        attempt_locked += locked
-    visible, locked = truncate_to_first_failure(
-        data["test_results"], passed_key="passed"
-    )
-    data["test_results"] = visible
-    submission_data["locked_count"] = attempt_locked + locked
-
-
 class SubmissionHistoryView(APIView):
     """Get submission history for a specific problem and user."""
 
@@ -420,6 +403,7 @@ class SubmissionHistoryView(APIView):
 
         # Format submission data for frontend
         submission_history = []
+        staff_view: dict[tuple, bool] = {}  # by course and problem set
         for index, submission in enumerate(submissions):
             # Get test execution summary (use prefetched data, avoid extra queries)
             test_executions = list(submission.test_executions.all())
@@ -428,6 +412,17 @@ class SubmissionHistoryView(APIView):
 
             # Get code variations
             variations = submission.code_variations.all()
+
+            # Hidden tests are counts unless the student is staff here, and
+            # probeable tests lock after the first failure.
+            context = (submission.course_id, submission.problem_set_id)
+            if context not in staff_view:
+                staff_view[context] = CourseService.sees_hidden_tests(submission)
+            show_hidden = staff_view[context]
+            ladder = submission.submission_type in ("probeable_code", "probeable_spec")
+            tests_of = partial(
+                build_history_tests, show_hidden=show_hidden, ladder=ladder
+            )
 
             # Track best score
             outcome = submission_outcome_shown(submission)
@@ -490,92 +485,35 @@ class SubmissionHistoryView(APIView):
                             "passed_all_tests": var.score >= 100,
                             "tests_passed": var.tests_passed,
                             "total_tests": var.tests_total,
-                            # Include test results for this specific variation
-                            # FALLBACK: Create placeholder results if TestExecution records missing
-                            "test_results": (
-                                lambda var_tests: (
-                                    var_tests
-                                    if var_tests
-                                    else (
-                                        [
-                                            {
-                                                "test_case_id": None,
-                                                "passed": i < var.tests_passed,
-                                                "expected": "Test details not available",
-                                                "actual": (
-                                                    "Passed"
-                                                    if i < var.tests_passed
-                                                    else "Failed"
-                                                ),
-                                                "error_message": (
-                                                    ""
-                                                    if i < var.tests_passed
-                                                    else "Test failed (details not available)"
-                                                ),
-                                                "inputs": {},
-                                            }
-                                            for i in range(var.tests_total)
-                                        ]
-                                        if var.tests_total > 0
-                                        else []
-                                    )
-                                )
-                            )(
+                            **tests_of(
                                 [
-                                    {
-                                        "test_case_id": te.test_case_id,
-                                        "passed": te.passed,
-                                        "expected": te.expected_output,
-                                        "actual": te.actual_output,
-                                        "error_message": (
-                                            te.error_message
-                                            if hasattr(te, "error_message")
-                                            else ""
-                                        ),
-                                        "inputs": te.input_values,
-                                    }
-                                    for te in [
-                                        t
-                                        for t in test_executions
-                                        if t.code_variation_id == var.id
-                                    ]
-                                ]
+                                    te
+                                    for te in test_executions
+                                    if te.code_variation_id == var.id
+                                ],
+                                placeholders_for=var,
                             ),
                         }
                         for var in variations
                     ],
-                    # Keep test_results at top level for non-variation submissions
-                    "test_results": (
-                        [
-                            {
-                                "test_case_id": te.test_case_id,
-                                "passed": te.passed,
-                                "expected": te.expected_output,
-                                "actual": te.actual_output,
-                                "error_message": (
-                                    te.error_message
-                                    if hasattr(te, "error_message")
-                                    else ""
-                                ),
-                                "inputs": te.input_values,
-                            }
-                            for te in test_executions
-                            if not variations.exists()
-                        ]
-                        if not variations.exists()
-                        else []
-                    ),
+                    # Rows at top level only for submissions without variations
+                    **tests_of([] if variations.exists() else test_executions),
                 },
                 # Handler-provided type-specific serialization
                 "type_specific": (
-                    get_handler(submission.submission_type).serialize_result(submission)
+                    get_handler(submission.submission_type).serialize_result(
+                        submission, show_hidden=show_hidden
+                    )
                     if is_registered(submission.submission_type)
                     else {}
                 ),
             }
 
-            if submission.submission_type in ("probeable_code", "probeable_spec"):
-                _lock_after_first_failure(submission_data)
+            if ladder:
+                data = submission_data["data"]
+                submission_data["locked_count"] = data.pop("locked_count") + sum(
+                    version["locked_count"] for version in data["variations"]
+                )
 
             submission_history.append(submission_data)
 

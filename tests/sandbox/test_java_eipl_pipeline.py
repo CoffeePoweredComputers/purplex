@@ -14,6 +14,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.test import override_settings
 
+from purplex.problems_app.handlers import get_handler
 from purplex.problems_app.services.ai_generation_service import (
     AITestGenerationService,
 )
@@ -232,8 +233,16 @@ class TestJavaEiplPipeline:
         for execution in no_static:
             assert "The method must be static" in execution.error_message
 
-        rows = result["result"]["test_results"][0]["results"]
-        assert [row["function_call"] for row in rows] == [
+        # The student gets the visible test's row and the hidden one's count.
+        first = result["result"]["test_results"][0]
+        assert [row["function_call"] for row in first["results"]] == [
+            "countEvens({1, 2, 3, 4})",
+        ]
+        assert first["hidden_tests"] == {"passed": 1, "total": 1}
+        staff = get_handler("eipl").serialize_result(submission, show_hidden=True)
+        assert [
+            row["function_call"] for row in staff["test_results"][0]["results"]
+        ] == [
             "countEvens({1, 2, 3, 4})",
             "countEvens({-2, 0, 7})",
         ]

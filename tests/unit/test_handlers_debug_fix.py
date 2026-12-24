@@ -169,6 +169,7 @@ class TestDebugFixExtractTestResults:
         """Should extract test results from code variations."""
         # Mock test execution
         test_exec = MagicMock()
+        test_exec.test_case.is_hidden = False
         test_exec.passed = True
         test_exec.input_values = [1, 2]
         test_exec.expected_output = "3"
@@ -178,6 +179,7 @@ class TestDebugFixExtractTestResults:
         # Mock test_executions queryset
         mock_test_execs = MagicMock()
         mock_test_execs.order_by.return_value = mock_test_execs
+        mock_test_execs.select_related.return_value = mock_test_execs
         mock_test_execs.exists.return_value = True
         mock_test_execs.__iter__ = lambda self: iter([test_exec])
 
@@ -227,6 +229,7 @@ class TestDebugFixExtractTestResults:
     def test_extract_test_results_duplicate_keys(self, handler):
         """Should include both 'test_results' and 'results' keys for frontend compat."""
         test_exec = MagicMock()
+        test_exec.test_case.is_hidden = False
         test_exec.passed = True
         test_exec.input_values = [1]
         test_exec.expected_output = "1"
@@ -235,6 +238,7 @@ class TestDebugFixExtractTestResults:
 
         mock_test_execs = MagicMock()
         mock_test_execs.order_by.return_value = mock_test_execs
+        mock_test_execs.select_related.return_value = mock_test_execs
         mock_test_execs.exists.return_value = True
         mock_test_execs.__iter__ = lambda self: iter([test_exec])
 

@@ -258,6 +258,7 @@
 <script lang="ts">
 import { defineComponent, nextTick, PropType } from 'vue'
 import CorrectnessModal from '../modals/CorrectnessModal.vue'
+import type { HiddenTests } from './activities/types'
 import PyTutorModal from '../modals/PyTutorModal.vue'
 import AbstractionCard from './activities/feedback/AbstractionCard.vue'
 import ExplanationQuote from './activities/feedback/ExplanationQuote.vue'
@@ -279,6 +280,7 @@ interface TestResult {
   totalTests?: number
   results?: TestCase[]
   test_results?: TestCase[]
+  hidden_tests?: HiddenTests | null
 }
 
 interface Variant {
@@ -292,6 +294,7 @@ interface Variant {
     actual?: string
     passed: boolean
   }>
+  hiddenTests: HiddenTests | null
 }
 
 interface SubmissionHistoryItem {
@@ -460,7 +463,8 @@ export default defineComponent({
           passing: testsPassed === testsTotal && testsTotal > 0,
           testsPassed,
           testsTotal,
-          tests
+          tests,
+          hiddenTests: testResult?.hidden_tests ?? null
         }
       })
     },

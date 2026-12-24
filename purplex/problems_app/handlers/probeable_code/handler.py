@@ -115,15 +115,20 @@ class ProbeableCodeHandler(ActivityHandler):
         return []
 
     def extract_test_results(
-        self, submission: "Submission", problem: "Problem"
+        self,
+        submission: "Submission",
+        problem: "Problem",
+        *,
+        show_hidden: bool = False,
     ) -> list[dict[str, Any]]:
         """Transform test execution to the student-facing frontend format.
 
         Pass counts reflect every test, but only the rows up to and including
-        the first failure are returned; the rest are reported as
-        ``lockedCount`` (see ``truncate_to_first_failure``).
+        the first visible failure are returned; the rest are reported as
+        ``lockedCount`` (see ``truncate_to_first_failure``) and hidden tests
+        as ``hidden_tests`` counts.
         """
-        return build_test_ladder(submission, problem)
+        return build_test_ladder(submission, problem, show_hidden=show_hidden)
 
     def count_variations(self, submission: "Submission") -> int:
         """Count total variations (always 1 for Probeable Code)."""
@@ -189,7 +194,9 @@ class ProbeableCodeHandler(ActivityHandler):
             },
         }
 
-    def serialize_result(self, submission: "Submission") -> dict[str, Any]:
+    def serialize_result(
+        self, submission: "Submission", *, show_hidden: bool = False
+    ) -> dict[str, Any]:
         """Serialize submission result for API response."""
         result = {
             "student_code": submission.processed_code or "",
@@ -199,7 +206,7 @@ class ProbeableCodeHandler(ActivityHandler):
         # Serialize test results using extract_test_results
         if hasattr(submission, "problem") and submission.problem:
             result["test_results"] = self.extract_test_results(
-                submission, submission.problem
+                submission, submission.problem, show_hidden=show_hidden
             )
 
         return result

@@ -336,7 +336,9 @@ class TestSpecLadder:
         payload = handler.serialize_result(submission)
 
         assert "102" not in str(payload["test_results"])
-        assert payload["test_results"][0]["lockedCount"] == 2
+        # One visible test is locked; the hidden one is a count, not a rung.
+        assert payload["test_results"][0]["lockedCount"] == 1
+        assert payload["test_results"][0]["hidden_tests"] == {"passed": 0, "total": 1}
 
     def test_all_pass_locks_nothing(self, handler):
         submission = _submission_with_ladder(

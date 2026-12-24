@@ -62,7 +62,9 @@
       "gotInline": "实际",
       "expectedInline": "预期",
       "lockedRow": "还有 {count} 个测试 · 测试 {n} 通过后解锁",
-      "lockedRowOne": "还有 1 个测试 · 测试 {n} 通过后解锁"
+      "lockedRowOne": "还有 1 个测试 · 测试 {n} 通过后解锁",
+      "hiddenPassed": "{total} 个隐藏测试中通过了 {passed} 个",
+      "hiddenPassedOne": "1 个隐藏测试中通过了 {passed} 个"
     },
     "attempts": {
       "label": "之前的提交：",

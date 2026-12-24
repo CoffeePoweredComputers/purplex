@@ -62,7 +62,9 @@
       "gotInline": "obtenido",
       "expectedInline": "esperado",
       "lockedRow": "{count} pruebas más · se desbloquean cuando la prueba {n} pase",
-      "lockedRowOne": "1 prueba más · se desbloquea cuando la prueba {n} pase"
+      "lockedRowOne": "1 prueba más · se desbloquea cuando la prueba {n} pase",
+      "hiddenPassed": "{passed} de {total} pruebas ocultas aprobadas",
+      "hiddenPassedOne": "{passed} de 1 prueba oculta aprobada"
     },
     "attempts": {
       "label": "Entregas Anteriores:",

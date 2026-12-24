@@ -62,7 +62,9 @@
       "gotInline": "got",
       "expectedInline": "expected",
       "lockedRow": "{count} more tests · unlock when test {n} passes",
-      "lockedRowOne": "1 more test · unlock when test {n} passes"
+      "lockedRowOne": "1 more test · unlock when test {n} passes",
+      "hiddenPassed": "{passed} of {total} hidden tests passed",
+      "hiddenPassedOne": "{passed} of 1 hidden test passed"
     },
     "attempts": {
       "label": "Previous Submissions:",

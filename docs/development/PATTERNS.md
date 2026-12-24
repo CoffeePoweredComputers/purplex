@@ -180,7 +180,6 @@ from ..repositories import (
     ProblemCategoryRepository,
     ProblemRepository,
     ProblemSetMembershipRepository,
-    TestCaseRepository,
 )
 
 if TYPE_CHECKING:
@@ -211,11 +210,6 @@ class StudentService:
         if not problem or not problem.is_active:
             raise Http404("Problem not found")
         return problem
-
-    @staticmethod
-    def get_visible_test_cases(problem: "Problem") -> "QuerySet":
-        """Get only non-hidden test cases for a problem."""
-        return TestCaseRepository.get_visible_test_cases(problem)
 
     @staticmethod
     def get_problem_set_problems(problem_set: "ProblemSet", user=None) -> list[dict]:
