@@ -23,6 +23,7 @@
 
 import { test, expect, Frame, Page } from '@playwright/test';
 import { setAceEditorValue } from '../helpers/ace-editor';
+import { holdProbeHistory } from '../helpers/probe';
 import { codeFeedback } from '../helpers/selectors';
 import {
   APP_ORIGIN,
@@ -249,6 +250,20 @@ test.describe('Demo embed on a foreign host', () => {
     await page.clock.fastForward(10_000);
     await expect(rule).toHaveText('1 question; it comes back after 10 s');
     await expect(line).not.toHaveAttribute('contenteditable', 'false');
+  });
+
+  test('Probeable Code: a late default question stays out of a box in use (#330)', async ({
+    page,
+  }) => {
+    const release = await holdProbeHistory(page);
+    const frame = await openHost(page, 'demo', EMBEDS.probeableRefill);
+    await startEmbed(frame);
+    const line = frame.locator('#probe-args');
+    await line.click();
+
+    await release();
+    await page.keyboard.type('1, 4');
+    await expect(line).toHaveJSProperty('textContent', '1, 4');
   });
 
   test('Probeable Code: the ask-first reminder asks once, then submits', async ({ page }) => {
