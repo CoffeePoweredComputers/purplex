@@ -148,6 +148,41 @@ class TestCaseRepository(BaseRepository):
         ]
         return list(TestCase.objects.bulk_create(test_case_objects))
 
+    @staticmethod
+    def with_kept_values(
+        problem: Problem | None, test_cases: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Put the stored values where the author did not edit them.
+
+        Args:
+            problem: The problem being updated, or None for a new one.
+            test_cases: Its test cases as sent, with valid ids. ``kept_inputs``
+                (positions) and ``kept_expected_output`` name the unedited values.
+
+        Returns:
+            The test cases without those two keys.
+        """
+        rows = TestCase.objects.filter(problem=problem) if problem else []
+        stored = {tc.id: tc for tc in rows}
+        result = []
+        for sent in test_cases:
+            fields = dict(sent)
+            positions = fields.pop("kept_inputs", [])
+            keeps_output = fields.pop("kept_expected_output", False)
+            test_case = stored.get(fields.get("id"))
+            if test_case is not None:
+                if "inputs" in fields:
+                    fields["inputs"] = [
+                        test_case.inputs[i]
+                        if i in positions and i < len(test_case.inputs)
+                        else value
+                        for i, value in enumerate(fields["inputs"])
+                    ]
+                if keeps_output:
+                    fields["expected_output"] = test_case.expected_output
+            result.append(fields)
+        return result
+
     @classmethod
     def save_problem_test_cases(
         cls, problem: Problem, test_cases: list[dict[str, Any]]
