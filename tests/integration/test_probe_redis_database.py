@@ -38,6 +38,7 @@ def test_probe_data_is_kept_in_the_configured_database(configured_db, user):
     history_key = f"{probe_service.PROBE_HISTORY_PREFIX}{suffix}"
     count_key = f"{probe_service.PROBE_COUNT_PREFIX}{suffix}"
 
+    assert ProbeService._take_probe(problem, user.id)
     ProbeService._record_probe(problem, user.id, {"x": 5}, 10)
 
     try:
