@@ -220,13 +220,13 @@ class TestMCQMultiSelectProcessSubmission:
     def test_all_correct_plus_wrong(
         self, handler, mock_submission, multi_select_problem
     ):
-        """Selecting all correct + one wrong: score 100% of correct selected, but not exact match."""
+        """Selecting all correct + one wrong: the wrong one subtracts."""
         result = handler.process_submission(
             mock_submission, json.dumps(["1", "2", "3"]), multi_select_problem
         )
         assert result.success is True
         assert result.type_specific_data["is_correct"] is False
-        assert result.type_specific_data["partial_score"] == 1.0
+        assert result.type_specific_data["partial_score"] == 0.5
 
     def test_none_correct_only_wrong(
         self, handler, mock_submission, multi_select_problem
