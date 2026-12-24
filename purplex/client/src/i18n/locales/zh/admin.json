@@ -3,7 +3,8 @@
     "editors": {
       "probeSettings": {
         "defaultProbe": "默认问题",
-        "defaultProbeHint": "学生的提问框以此调用开始。提出它不消耗提问次数。留空则使用第一个示例测试用例。请选择一个其答案符合题目各种理解的调用。",
+        "defaultProbeHint": "学生的提问框以此调用开始。提出它不消耗提问次数。留空则使用第一个未隐藏的示例测试用例；若没有，则提问框为空。请选择一个其答案符合题目各种理解的调用。",
+        "defaultProbeKept": "此题已保存的默认问题无法在此显示。在您输入新的问题之前，它会一直保留。",
         "validation": {
           "defaultProbeMissing": "默认问题缺少 {names} 的值"
         }

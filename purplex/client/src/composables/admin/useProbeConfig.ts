@@ -75,6 +75,8 @@ export interface UseProbeConfigReturn {
   probeFirstReminder: ComputedRef<boolean>;
   /** Arguments of the default question, as typed */
   defaultProbeText: ComputedRef<string>;
+  /** Whether a saved default question cannot be shown as text; kept until the author types */
+  keepsSavedDefault: ComputedRef<boolean>;
   /** Why the default question cannot be asked, or null */
   defaultProbeError: ComputedRef<string | null>;
   /** Function name of the signature, to show around the arguments */
@@ -106,8 +108,8 @@ export interface UseProbeConfigReturn {
 
   /** Load config from problem data */
   loadConfig: (config: StoredProbeConfig | null | undefined) => void;
-  /** Get config for API */
-  getConfigForApi: () => ProbeConfig;
+  /** Get config for API; without default_probe, the saved one is kept */
+  getConfigForApi: () => ProbeRules & Partial<Pick<ProbeConfig, 'default_probe'>>;
   /** Validate the configuration */
   validate: () => { valid: boolean; errors: string[] };
   /** Reset to initial state */
@@ -147,6 +149,7 @@ export const useProbeConfig = (options: ProbeConfigOptions = {}): UseProbeConfig
   const { t } = useI18n();
   const state = reactive<ProbeRules>({ ...DEFAULTS });
   const defaultProbeText = ref('');
+  const keepsSavedDefault = ref(false);
 
   // ===== Computed =====
 
@@ -216,9 +219,9 @@ export const useProbeConfig = (options: ProbeConfigOptions = {}): UseProbeConfig
     state.cooldown_attempts = config?.cooldown_attempts ?? DEFAULTS.cooldown_attempts;
     state.cooldown_refill = config?.cooldown_refill ?? DEFAULTS.cooldown_refill;
     state.probe_first_reminder = config?.probe_first_reminder ?? DEFAULTS.probe_first_reminder;
-    defaultProbeText.value = config?.default_probe
-      ? formatArgsLine(config.default_probe, parameters.value, language.value)
-      : '';
+    const saved = config?.default_probe;
+    defaultProbeText.value = saved ? formatArgsLine(saved, parameters.value, language.value) : '';
+    keepsSavedDefault.value = !!saved && defaultProbeText.value === '';
   };
 
   return {
@@ -230,6 +233,7 @@ export const useProbeConfig = (options: ProbeConfigOptions = {}): UseProbeConfig
     cooldownRefill: computed(() => state.cooldown_refill),
     probeFirstReminder: computed(() => state.probe_first_reminder),
     defaultProbeText: computed(() => defaultProbeText.value),
+    keepsSavedDefault: computed(() => keepsSavedDefault.value),
     defaultProbeError: computed(() => defaultProbe.value.error),
     functionName,
     showRefillSecondsField: computed(() => state.probe_mode === 'timed'),
@@ -242,9 +246,14 @@ export const useProbeConfig = (options: ProbeConfigOptions = {}): UseProbeConfig
     setCooldownAttempts: (count) => { state.cooldown_attempts = Math.max(1, Math.floor(count)); },
     setCooldownRefill: (count) => { state.cooldown_refill = Math.max(1, Math.floor(count)); },
     setProbeFirstReminder: (on) => { state.probe_first_reminder = on; },
-    setDefaultProbeText: (text) => { defaultProbeText.value = text; },
+    setDefaultProbeText: (text) => {
+      defaultProbeText.value = text;
+      keepsSavedDefault.value = false;
+    },
     loadConfig,
-    getConfigForApi: () => ({ ...state, default_probe: defaultProbe.value.value }),
+    getConfigForApi: () => (keepsSavedDefault.value
+      ? { ...state }
+      : { ...state, default_probe: defaultProbe.value.value }),
     validate: () => ({ valid: errors.value.length === 0, errors: [...errors.value] }),
     reset: () => loadConfig(null),
   };

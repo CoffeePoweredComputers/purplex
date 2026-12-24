@@ -57,6 +57,10 @@ describe('formatArgsLine', () => {
     ['dict[str, int]', { a: 1 }, null, "{'a': 1}"],
     ['dict[int, str]', { 1: 'a' }, null, '{1: "a"}'],
     ['Optional[int]', null, null, 'None'],
+    ['list[float]', [1e16, 0.5, 2], null, '[1e+16, 0.5, 2]'],
+    ['list[float]', [1e16, 0.5], 'java', '{10000000000000000, 0.5}'],
+    ['dict[str, float]', { a: -1e16 }, null, "{'a': -1e+16}"],
+    ['dict[bool, int]', { true: 1, false: 0 }, null, '{True: 1, False: 0}'],
   ])('%s %j in %s', (type, value, language, text) => {
     expect(formatArgsLine({ v: value }, params(type), language)).toBe(text)
   })
@@ -64,6 +68,8 @@ describe('formatArgsLine', () => {
   it('gives nothing for a value that does not read back the same', () => {
     expect(formatArgsLine({ v: 2 ** 60 }, params('int'))).toBe('')
     expect(formatArgsLine({ v: 'a' }, params('int'))).toBe('')
+    expect(formatArgsLine({ v: [2 ** 60] }, params('list[int]'))).toBe('')
+    expect(formatArgsLine({ v: { yes: 1 } }, params('dict[bool, int]'))).toBe('')
     expect(formatArgsLine({}, params('int'))).toBe('')
   })
 })
@@ -133,6 +139,72 @@ describe('the default question', () => {
     const unlimited = withSetup(() => useProbeState(makeProblem()))
     await flushPromises()
     expect(unlimited.probeStatusHint.value).toBe('')
+  })
+
+  it('is not called free next to the demo limit', async () => {
+    serve(TIMED)
+    vi.mocked(axios.post).mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 429, data: { code: 'demo_limit_reached' } },
+    })
+    const state = withSetup(() => useProbeState(makeProblem()))
+    await flushPromises()
+    await state.executeProbe()
+    expect(state.probeError.value).toBeTruthy()
+    expect(state.probeRule.value).toBe('')
+    expect(state.probeStatusHint.value).toBe('')
+  })
+
+  it.each([
+    ['ProbeableCodeInput', ProbeableCodeInput],
+    ['ProbeableSpecInput', ProbeableSpecInput],
+  ])('can be asked in %s with no question left; another cannot', async (_name, component) => {
+    const used = { mode: 'cooldown', remaining: 0, used: 2, can_probe: false, submissions_to_next_refill: 1 }
+    serve(used)
+    vi.mocked(axios.post).mockResolvedValue({
+      data: { success: true, result: 'r', is_default: true, probe_status: used },
+    })
+    const wrapper = mount(component, {
+      props: { problem: makeProblem(), modelValue: '' } as never,
+      global: { stubs: { Editor: true } },
+    })
+    await flushPromises()
+    const button = wrapper.find('.probe-btn')
+    expect(button.attributes('disabled')).toBeUndefined()
+    expect(button.attributes('title')).not.toBe(wrapper.vm.$t('problems.probe.tooltipExhausted'))
+    expect(wrapper.find('.probe-status-hint').text()).toBe('This starting question is free.')
+    // The line stays locked: any other question would be refused
+    expect(wrapper.find('#probe-args').attributes('contenteditable')).toBe('false')
+
+    await button.trigger('click')
+    await flushPromises()
+    expect(axios.post).toHaveBeenCalledWith('/api/problems/p/probe/', { input: DEFAULT })
+    expect(wrapper.find('.fn-result').text()).toBe('"r"')
+    expect(button.attributes('disabled')).toBeDefined()
+    expect(wrapper.find('.probe-status-hint').text()).toContain('No questions left')
+  })
+
+  it('does not let another question through with none left', async () => {
+    serve({ mode: 'timed', remaining: 0, used: 3, can_probe: false, seconds_to_next_probe: 60 })
+    const state = withSetup(() => useProbeState(makeProblem()))
+    await flushPromises()
+    expect(state.canAsk.value).toBe(true)
+    state.setArgsLine('[3], "b"')
+    expect(state.canAsk.value).toBe(false)
+    await state.executeProbe()
+    expect(axios.post).not.toHaveBeenCalled()
+  })
+
+  it('says why it failed, also with no question left', async () => {
+    const none = { mode: 'timed', remaining: 0, used: 3, can_probe: false, seconds_to_next_probe: 60 }
+    serve(none)
+    vi.mocked(axios.post).mockResolvedValue({
+      data: { success: false, error: 'Too slow', is_default: true, probe_status: none },
+    })
+    const state = withSetup(() => useProbeState(makeProblem()))
+    await flushPromises()
+    await state.executeProbe()
+    expect(state.probeError.value).toBe('Too slow')
   })
 
   it.each([

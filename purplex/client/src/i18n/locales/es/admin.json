@@ -486,7 +486,8 @@
         "submissionsToRefill": "Entregas para recargar",
         "probesPerRefill": "Preguntas por recarga",
         "defaultProbe": "Pregunta predeterminada",
-        "defaultProbeHint": "El cuadro de preguntas del estudiante empieza con esta llamada. Hacerla no gasta una pregunta. Si está vacío, empieza con el primer caso de prueba de muestra. Elige una llamada cuya respuesta encaje con cualquier lectura del enunciado.",
+        "defaultProbeHint": "El cuadro de preguntas del estudiante empieza con esta llamada. Hacerla no gasta una pregunta. Si está vacío, empieza con el primer caso de prueba de muestra que no esté oculto, o queda vacío si no hay ninguno. Elige una llamada cuya respuesta encaje con cualquier lectura del enunciado.",
+        "defaultProbeKept": "Este problema tiene guardada una pregunta predeterminada que no se puede mostrar aquí. Se conserva hasta que escribas otra.",
         "reminder": "Recordar a los estudiantes que pregunten antes de enviar",
         "reminderHint": "Enviar sin una pregunta nueva desde la última entrega pide una confirmación, salvo que no queden preguntas. El estudiante siempre puede enviar.",
         "modes": {

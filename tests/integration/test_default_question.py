@@ -150,6 +150,18 @@ class TestAuthoring:
         assert response.status_code == 400
         assert "is not valid" in str(response.data)
 
+    def test_a_save_without_the_field_keeps_it(self, admin_client):
+        """The editor leaves it out when it cannot show the saved value."""
+        problem = make(default_probe=QUESTION)
+        response = admin_client.put(
+            f"/api/admin/problems/{problem.slug}/",
+            {"problem_type": "probeable_code", "title": "Renamed"},
+            format="json",
+        )
+        assert response.status_code == 200, response.data
+        problem.refresh_from_db()
+        assert (problem.title, problem.default_probe) == ("Renamed", QUESTION)
+
     def test_a_new_signature_must_still_fit_it(self, admin_client):
         problem = make(default_probe=QUESTION)
         response = admin_client.put(
@@ -198,6 +210,13 @@ class TestWhichQuestion:
         sample(problem, inputs)
         assert ProbeService.default_question(problem) is None
 
+    @pytest.mark.parametrize("inputs", [5, "ab", {"xs": [1], "label": "a"}])
+    def test_inputs_that_are_not_a_list_leave_the_box_empty(self, inputs):
+        problem = make()
+        # Never stored by the API, but nothing in the database refuses it
+        sample(problem, inputs)
+        assert ProbeService.default_question(problem) is None
+
     def test_none_without_either(self):
         assert ProbeService.default_question(make()) is None
 
@@ -231,6 +250,20 @@ class TestStudentPayload:
         assert str(SECRET) not in json.dumps(config)
         assert "5555" not in json.dumps(response.data, default=str)
         oracle.assert_not_called()
+
+    @both_types
+    def test_a_malformed_sample_does_not_break_the_page(
+        self, authenticated_client, problem_type
+    ):
+        problem = make(problem_type)
+        sample(problem, 5)
+        problem_set = ProblemSetMembershipFactory(
+            problem=problem, problem_set__is_public=True
+        ).problem_set
+        response = authenticated_client.get(f"/api/problem-sets/{problem_set.slug}/")
+        assert response.status_code == 200
+        [payload] = response.data["problems"]
+        assert payload["probe_config"]["default_input"] is None
 
     def test_the_fallback_adds_no_query_per_problem(self):
         from django.db import connection
@@ -293,6 +326,13 @@ class TestAsking:
         third = self.ask(authenticated_client, problem, {"xs": [4], "label": "b"})
         assert third["success"] is False
         assert self.ask(authenticated_client, problem, QUESTION)["success"] is True
+
+    def test_a_malformed_sample_does_not_stop_a_question(self, authenticated_client):
+        problem = make(probe_mode="timed", max_probes=2)
+        sample(problem, 5)
+        answer = self.ask(authenticated_client, problem, QUESTION)
+        assert (answer["success"], answer["is_default"]) == (True, False)
+        assert answer["probe_status"]["remaining"] == 1
 
     def test_a_failed_default_question_gives_nothing_back(
         self, authenticated_client, oracle

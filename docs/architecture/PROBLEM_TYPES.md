@@ -297,13 +297,18 @@ one). It is, in this order:
    editor as the arguments of a call. It is checked against the signature and
    the language on every save.
 2. The inputs of the first test case marked `is_sample` that is not hidden, if
-   they fit the signature.
+   they fit the signature. (Saving in the editor clears `is_sample`, issue #322,
+   so until that is fixed a problem saved there has no such test case.)
 3. Nothing: the box is empty.
 
-- Nothing is asked until the student asks it. Only the inputs are sent
-  (`probe_config.default_input`), never an expected value.
-- Asking it is free: it is not charged in any mode, and works with no question
-  left. The page says so when there is a limit.
+- Nothing is asked until the student asks it. `probe_config.default_input` holds
+  only the inputs. That does not make the answer secret: the student payload has
+  every test case that is not hidden, expected output included (`test_cases`),
+  so the answer to a question taken from a sample test case is in it.
+- Asking it is free: it is not charged in any mode, and the page says so when
+  there is a limit. The server answers it with no question left. So does the
+  page while it is in the box, but once the limit is used up the box is locked,
+  so a student who replaced it cannot type it again until a question comes back.
 - It is filled in only while the student has no questions in their history
   (kept 7 days).
 - Choose a call whose answer fits every reading of the statement, so that it

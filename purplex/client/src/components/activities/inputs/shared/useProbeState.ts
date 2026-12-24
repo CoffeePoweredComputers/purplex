@@ -127,12 +127,18 @@ export function useProbeState(
       && stableStringify(parsedInputs.value.values) === stableStringify(input)
   })
 
+  // Whether the call in the box may be asked: the default question is free, so
+  // it still may be when no questions are left
+  const canAsk = computed(
+    () => canProbe.value || (isDefaultQuestion.value && !demoLimitReached.value)
+  )
+
   // Hint shown when a cooldown budget is used up: how many submissions bring
   // questions back (the rule line counts down a timed refill). Under a limit,
   // also says that the default question does not count towards it.
   const probeStatusHint = computed(() => {
     const status = probeStatus.value
-    if (status && status.mode !== 'explore' && canProbe.value
+    if (status && status.mode !== 'explore' && !demoLimitReached.value
       && isDefaultQuestion.value && !isDuplicate.value) {
       return t('problems.probe.defaultFree')
     }
@@ -295,7 +301,7 @@ export function useProbeState(
 
   async function executeProbe() {
     // A duplicate already has its cached result; probing again would spend budget
-    if (!canProbe.value || probing.value || isDuplicate.value) {
+    if (!canAsk.value || probing.value || isDuplicate.value) {
       return
     }
     if (!hasValidInputs.value) {
@@ -325,7 +331,7 @@ export function useProbeState(
         if (probeHistory.value.length > 20) {
           probeHistory.value = probeHistory.value.slice(0, 20)
         }
-      } else if (response.data.probe_status?.can_probe !== false) {
+      } else if (response.data.is_default || response.data.probe_status?.can_probe !== false) {
         probeError.value = response.data.error || t('problems.probe.askFailed')
       }
       // else: no question left (asked in another tab); the status below says so
@@ -393,6 +399,7 @@ export function useProbeState(
     probeCountDisplay,
     parameters,
     canProbe,
+    canAsk,
     probeRule,
     probeStatusHint,
     reminderDue,

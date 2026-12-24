@@ -3,7 +3,8 @@
     "editors": {
       "probeSettings": {
         "defaultProbe": "Pātai taunoa",
-        "defaultProbeHint": "Ka tīmata te pouaka pātai a te ākonga ki tēnei call. Kāore e pau he pātai i te pātai i tēnei. Ki te noho piako, ka tīmata ki te sample test case tuatahi. Kōwhiria he call e hāngai ana tana whakautu ki ngā whakamārama katoa o te kōrero.",
+        "defaultProbeHint": "Ka tīmata te pouaka pātai a te ākonga ki tēnei call. Kāore e pau he pātai i te pātai i tēnei. Ki te noho piako, ka tīmata ki te sample test case tuatahi kāore i te huna; ki te kore, ka noho piako te pouaka. Kōwhiria he call e hāngai ana tana whakautu ki ngā whakamārama katoa o te kōrero.",
+        "defaultProbeKept": "He pātai taunoa kua tiakina mō tēnei problem, engari kāore e taea te whakaatu i konei. Ka mau tonu kia patohia rā anō e koe tētahi atu.",
         "validation": {
           "defaultProbeMissing": "Me whai uara te pātai taunoa mō {names}"
         }

@@ -119,6 +119,9 @@
         >
         <span>)</span>
       </div>
+      <p v-if="config.keepsSavedDefault.value">
+        {{ $t('admin.editors.probeSettings.defaultProbeKept') }}
+      </p>
       <p id="default-probe-hint">
         {{ $t('admin.editors.probeSettings.defaultProbeHint') }}
       </p>

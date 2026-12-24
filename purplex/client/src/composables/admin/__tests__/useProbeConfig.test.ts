@@ -254,6 +254,36 @@ describe('useProbeConfig', () => {
       expect(config.getConfigForApi().default_probe).toBeNull()
     })
 
+    it.each<[string, Record<string, unknown>, string]>([
+      ['def f(v: list[float]) -> int', { v: [1e16, 0.5] }, '[1e+16, 0.5]'],
+      ['def f(v: dict[bool, int]) -> int', { v: { true: 1 } }, '{True: 1}'],
+    ])('shows and saves back a stored value of %s', (signature, value, text) => {
+      const config = make(null, signature)
+      config.loadConfig({ probe_mode: 'explore', default_probe: value })
+      expect(config.defaultProbeText.value).toBe(text)
+      expect(config.keepsSavedDefault.value).toBe(false)
+      expect(config.getConfigForApi().default_probe).toEqual(value)
+    })
+
+    it('leaves out a stored value it cannot show, until the author types', () => {
+      const config = make(null, 'def f(x: int) -> int')
+      // JavaScript has already rounded it, so sending it back would change it
+      config.loadConfig({ probe_mode: 'explore', default_probe: { x: 2 ** 60 } })
+      expect(config.keepsSavedDefault.value).toBe(true)
+      expect(config.validate().valid).toBe(true)
+      expect(config.getConfigForApi()).not.toHaveProperty('default_probe')
+
+      config.setDefaultProbeText('5')
+      expect(config.keepsSavedDefault.value).toBe(false)
+      expect(config.getConfigForApi().default_probe).toEqual({ x: 5 })
+      config.setDefaultProbeText('')
+      expect(config.getConfigForApi().default_probe).toBeNull()
+
+      config.loadConfig({ probe_mode: 'explore', default_probe: { x: 2 ** 60 } })
+      config.reset()
+      expect(config.keepsSavedDefault.value).toBe(false)
+    })
+
     it.each<[string, string | null, string, string]>([
       ['a missing argument', null, '[1, 2], "a"', 'on'],
       ['too many arguments', null, '[1], "a", True, 4', 'Too many arguments for f'],

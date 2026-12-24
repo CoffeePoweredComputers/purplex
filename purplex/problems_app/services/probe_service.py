@@ -214,16 +214,23 @@ class ProbeService:
             return None
         question = problem.default_probe
         if question is None:
-            sample = TestCaseRepository.get_first_visible_sample(problem)
-            if sample is None or len(sample.inputs) != len(names):
-                return None
-            question = dict(zip(names, sample.inputs, strict=True))
+            question = cls._sample_question(problem, names)
         if (
             not isinstance(question, dict)
             or not cls.validate_input(problem, question)[0]
         ):
             return None
         return {name: question[name] for name in names}
+
+    @staticmethod
+    def _sample_question(
+        problem: "ProbeableCodeProblem", names: list[str]
+    ) -> dict[str, Any] | None:
+        """The question when the author set none: the first visible sample test."""
+        inputs = TestCaseRepository.get_first_visible_sample_inputs(problem)
+        if inputs is None or len(inputs) != len(names):
+            return None
+        return dict(zip(names, inputs, strict=True))
 
     @classmethod
     def validate_input(

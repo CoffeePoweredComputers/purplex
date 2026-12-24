@@ -63,4 +63,13 @@ describe('ProbeSettingsSection', () => {
     expect(wrapper.find('.validation-warning').exists()).toBe(false)
     expect(config.getConfigForApi().default_probe).toEqual({ w: 2, h: 3 })
   })
+
+  it('says that a saved default question it cannot show is kept', async () => {
+    const config = withSetup(() => useProbeConfig({ signature: () => 'def f(x: int) -> int' }))
+    config.loadConfig({ probe_mode: 'explore', default_probe: { x: 2 ** 60 } })
+    const wrapper = mount(ProbeSettingsSection, { props: { config } })
+    expect(wrapper.find('.default-probe-setting').text()).toContain('It is kept until you type another one')
+    await wrapper.find('#default_probe').setValue('5')
+    expect(wrapper.find('.default-probe-setting').text()).not.toContain('It is kept')
+  })
 })

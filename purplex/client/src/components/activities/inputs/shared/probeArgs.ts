@@ -473,6 +473,29 @@ export function parseArgsLine(
   return { raw, lineError }
 }
 
+/**
+ * A Python literal of declared type `kind`. A float too large to read back as an
+ * int is written with an exponent: String(1e16) has no point, so it would be one.
+ */
+function pythonText(value: unknown, kind: PrimitiveType | null): string {
+  return kind === 'float' && Number.isInteger(value) && !Number.isSafeInteger(value)
+    ? (value as number).toExponential()
+    : formatValue(value, null, 'call')
+}
+
+/** A dict key as a Python literal; JSON object keys are always strings. */
+function pythonKeyText(key: string, kind: PrimitiveType | null): string {
+  switch (kind) {
+    case 'int':
+    case 'float':
+      return key
+    case 'bool':
+      return key === 'true' ? 'True' : 'False'
+    default:
+      return formatValue(key)
+  }
+}
+
 /** One argument as the student would type it; the inverse of parseInputValue. */
 function argumentText(value: unknown, type: string, language?: string | null): string {
   if (!isPythonLanguage(language)) {
@@ -483,10 +506,12 @@ function argumentText(value: unknown, type: string, language?: string | null): s
     return JSON.stringify(value)
   }
   const container = normalizeContainerType(type)
-  if (container?.container === 'dict' && (container.key === 'int' || container.key === 'float')
-    && value !== null && typeof value === 'object') {
-    // JSON object keys are always strings; write these back as numbers
-    const entries = Object.entries(value).map(([k, v]) => `${k}: ${formatValue(v, language, 'call')}`)
+  if (container?.container === 'list' && container.item === 'float' && Array.isArray(value)) {
+    return `[${value.map(v => pythonText(v, 'float')).join(', ')}]`
+  }
+  if (container?.container === 'dict' && container.key && value !== null && typeof value === 'object') {
+    const entries = Object.entries(value)
+      .map(([k, v]) => `${pythonKeyText(k, container.key)}: ${pythonText(v, container.value)}`)
     return `{${entries.join(', ')}}`
   }
   return formatValue(value, language, 'call')
