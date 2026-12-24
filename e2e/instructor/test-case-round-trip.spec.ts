@@ -4,53 +4,96 @@
  * The editor has no control for a test case's hidden and sample flags. They
  * must come through a save (#322): a hidden test that loses its flag is shown to
  * students. The rows keep their ids, so past results keep their test (#327).
+ * Values the browser cannot send back as they are, the order numbers and a final
+ * newline stay as stored (#328).
  *
  * Run: npx playwright test e2e/instructor/test-case-round-trip.spec.ts
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { apiAs } from '../helpers/api';
 import { uniqueTitle } from '../helpers/instructor';
 import { navigateAs } from '../helpers/navigation';
 
 const TESTS = [
-  { inputs: [1], expected_output: 2, description: 'plain', is_hidden: false, is_sample: false, order: 0 },
-  { inputs: [2], expected_output: 4, description: 'hidden', is_hidden: true, is_sample: false, order: 1 },
-  { inputs: [3], expected_output: 6, description: 'sample', is_hidden: false, is_sample: true, order: 2 },
+  { inputs: [1, 'a'], expected_output: 'a', description: 'plain', is_hidden: false, is_sample: false },
+  { inputs: [2, 'None'], expected_output: 'None', description: ' hidden ', is_hidden: true, is_sample: false },
+  // Not what the types say: a number and None in a str
+  { inputs: [3, 4], expected_output: 4, description: 'sample', is_hidden: false, is_sample: true },
+  { inputs: [5, null], expected_output: '', description: '', is_hidden: false, is_sample: false },
 ];
+const SOLUTION = 'def pick(x, s):\n    return s\n';
 
 for (const role of ['admin', 'instructor'] as const) {
+  /** Open the problem in the editor, press Save, and return what is stored. */
+  const saveUnchanged = async (page: Page, slug: string) => {
+    const url = `/api/${role}/problems/${slug}/`;
+    const before = await apiAs(page, role, 'GET', url);
+
+    await page.goto(`/${role}/problems/${slug}/edit`);
+    const saveButton = page.getByRole('button', { name: /save/i });
+    await expect(saveButton).toBeEnabled({ timeout: 15000 });
+    await expect(page.locator('.test-case')).toHaveCount(before.data.test_cases?.length ?? 0);
+    const saved = page.waitForResponse(
+      (response) => response.request().method() === 'PUT' && response.url().endsWith(url),
+      { timeout: 15000 },
+    );
+    await saveButton.click();
+    expect((await saved).status()).toBe(200);
+
+    const after = await apiAs(page, role, 'GET', url);
+    expect(after.data.version).toBe(before.data.version + 1);
+    return after.data;
+  };
+
   test(`${role}: saving a problem unchanged keeps its test cases`, async ({ page }) => {
     await navigateAs(page, role, `/${role}/problems`);
     const created = await apiAs(page, role, 'POST', `/api/${role}/problems/`, {
       problem_type: 'probeable_code',
       title: uniqueTitle(`Round trip ${role}`),
-      description: 'Doubles a number.',
-      function_name: 'double',
-      function_signature: 'def double(x: int) -> int',
-      reference_solution: 'def double(x):\n    return x * 2',
+      description: 'Returns the text.',
+      function_name: 'pick',
+      function_signature: 'def pick(x: int, s: str) -> str',
+      reference_solution: SOLUTION,
       test_cases: TESTS,
     });
     expect(created.status).toBe(201);
-    const url = `/api/${role}/problems/${created.data.slug}/`;
 
     try {
-      await page.goto(`/${role}/problems/${created.data.slug}/edit`);
-      await expect(page.locator('.test-case')).toHaveCount(TESTS.length, { timeout: 15000 });
-
-      const saved = page.waitForResponse(
-        (response) => response.request().method() === 'PUT' && response.url().endsWith(url),
+      const after = await saveUnchanged(page, created.data.slug);
+      expect(after.test_cases).toEqual(
+        TESTS.map((fields, order) => ({
+          ...fields, order, id: created.data.test_cases[order].id,
+        })),
       );
-      await page.getByRole('button', { name: /save/i }).click();
-      expect((await saved).status()).toBe(200);
-
-      const stored = await apiAs(page, role, 'GET', url);
-      expect(stored.data.version).toBe(created.data.version + 1);
-      expect(stored.data.test_cases).toEqual(
-        TESTS.map((fields, i) => ({ ...fields, id: created.data.test_cases[i].id })),
-      );
+      expect(after.reference_solution).toBe(SOLUTION);
     } finally {
-      await apiAs(page, role, 'DELETE', url);
+      await apiAs(page, role, 'DELETE', `/api/${role}/problems/${created.data.slug}/`);
+    }
+  });
+
+  test(`${role}: saving a Refute problem unchanged keeps its question and counterexample`, async ({ page }) => {
+    await navigateAs(page, role, `/${role}/problems`);
+    const refute = {
+      question_text: 'Find an input that disproves the claim.',
+      claim_text: 'The result is always positive',
+      expected_counterexample: { x: -1 },
+      reference_solution: 'def f(x):\n    return x\n',
+    };
+    const created = await apiAs(page, role, 'POST', `/api/${role}/problems/`, {
+      ...refute,
+      problem_type: 'refute',
+      title: uniqueTitle(`Refute round trip ${role}`),
+      claim_predicate: 'result > 0',
+      function_signature: 'def f(x: int) -> int',
+    });
+    expect(created.status).toBe(201);
+
+    try {
+      const after = await saveUnchanged(page, created.data.slug);
+      expect(after).toMatchObject(refute);
+    } finally {
+      await apiAs(page, role, 'DELETE', `/api/${role}/problems/${created.data.slug}/`);
     }
   });
 }

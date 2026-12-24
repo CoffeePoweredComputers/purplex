@@ -343,7 +343,7 @@ describe('problemTypeHandlers', () => {
 
       expect(saved.claim_text).toBe('Test claim')
       expect(saved.claim_predicate).toBe('x < 0')
-      expect(saved.expected_counterexample).toBe('{"value": 0}')
+      expect(saved.expected_counterexample).toEqual({ value: 0 })
     })
 
     it('should round-trip refute: load -> edit -> save', () => {
@@ -366,8 +366,8 @@ describe('problemTypeHandlers', () => {
 
       expect(saved.claim_text).toBe('Modified claim that always fails')
       expect(saved.claim_predicate).toBe('modified > 0')
-      // expected_counterexample was not edited — verify it survived the round-trip
-      expect(saved.expected_counterexample).toBe('{}')
+      // expected_counterexample was not edited — not sent, so the server keeps it
+      expect(saved).not.toHaveProperty('expected_counterexample')
     })
 
     it('should handle missing refute fields gracefully', () => {

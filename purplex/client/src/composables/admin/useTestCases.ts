@@ -10,7 +10,7 @@
 
 import { computed, type ComputedRef, type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { TestCaseDisplay, TestExecutionResult } from '@/types';
+import type { StoredTestValue, TestCaseDisplay, TestExecutionResult } from '@/types';
 import {
   autoDetectTypeFromInput,
   convertWithDeclaredType,
@@ -52,8 +52,15 @@ export interface UseTestCasesReturn {
   removeTestCase: (index: number) => void;
   /** Set all test cases (direct assignment) */
   setTestCases: (cases: TestCaseDisplay[]) => void;
-  /** Load test cases from backend format (converts and sets) */
-  loadFromBackend: (backendCases: TestCaseDisplay[]) => void;
+  /**
+   * Load test cases from backend format (converts and sets), with the declared
+   * types they are stored under
+   */
+  loadFromBackend: (
+    cases: TestCaseDisplay[],
+    functionParameters?: FunctionParameter[],
+    returnType?: string,
+  ) => void;
 
   // Parameter methods
   /** Get parameter value for display */
@@ -123,9 +130,17 @@ export interface UseTestCasesReturn {
     order: number;
     /** The stored test case this one is; a new one has none */
     id?: number;
+    /** Positions of the inputs the author did not edit: the stored ones stay */
+    kept_inputs?: number[];
+    /** Whether the stored expected output stays */
+    kept_expected_output?: boolean;
   }>;
   /** Convert backend test cases for editing */
-  convertFromBackend: (backendCases: TestCaseDisplay[]) => TestCaseDisplay[];
+  convertFromBackend: (
+    backendCases: TestCaseDisplay[],
+    functionParameters?: FunctionParameter[],
+    returnType?: string,
+  ) => TestCaseDisplay[];
 
   // Utility
   /** Get CSS class for type badge */
@@ -297,9 +312,13 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
    * Load test cases from backend format.
    * Converts backend format to display format and sets the state.
    */
-  const loadFromBackend = (backendCases: TestCaseDisplay[]): void => {
+  const loadFromBackend = (
+    backendCases: TestCaseDisplay[],
+    functionParameters: FunctionParameter[] = [],
+    returnType = 'Any',
+  ): void => {
     serverErrors.value = {};
-    testCases.value = convertFromBackend(backendCases);
+    testCases.value = convertFromBackend(backendCases, functionParameters, returnType);
   };
 
   // ===== Parameter Methods =====
@@ -329,6 +348,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
       testCase.inputs.push('');
     }
     testCase.inputs[paramIndex] = value;
+    if (testCase.stored) {testCase.stored.inputs[paramIndex] = null;}
     forgetServerErrors(testCase);
   };
 
@@ -471,6 +491,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
    */
   const updateExpected = (testCase: TestCaseDisplay, value: string): void => {
     testCase.expected_output = value;
+    if (testCase.stored) {testCase.stored.expected_output = null;}
     forgetServerErrors(testCase);
   };
 
@@ -596,63 +617,69 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
   // ===== Conversion Methods =====
 
   /**
+   * Whether the stored value stays: the author did not edit it, and it is still
+   * read as the same type. The text in the field cannot tell every value (None
+   * and "None" in a str, 2 and 2.0), so an unedited one is not read from it.
+   */
+  const isKept = (
+    stored: StoredTestValue | null | undefined,
+    declaredType: string,
+  ): stored is StoredTestValue =>
+    !!stored && stored.type === declaredType && stored.language === typedLanguage();
+
+  /** The value of a field, by its declared type; an empty field is null. */
+  const fieldValue = (rawValue: unknown, declaredType: string): unknown => {
+    if (rawValue === null || rawValue === undefined || !String(rawValue).trim()) {
+      return null;
+    }
+    if (typeof rawValue !== 'string') {
+      return rawValue;
+    }
+    try {
+      // Use the declared type as the authority so a str-typed argument that
+      // looks numeric isn't coerced (see #136).
+      return convertValue(rawValue, declaredType);
+    } catch {
+      return rawValue;
+    }
+  };
+
+  /**
    * Convert test cases for backend API. The server updates the test case each
    * id names in place and deletes the ones not sent (#327). Every stored field
    * is sent, also the ones the editor does not show (is_hidden, is_sample; #322).
+   * The values the author did not edit are named, and the server keeps its own:
+   * JavaScript has no 2.0 and rounds integers above 2^53 (#328).
    */
-  const convertForBackend = (
-    functionParameters: FunctionParameter[] = [],
+  const convertForBackend: UseTestCasesReturn['convertForBackend'] = (
+    functionParameters = [],
     returnType = 'Any',
-  ): Array<{
-    inputs: unknown[];
-    expected_output: unknown;
-    description: string;
-    is_hidden: boolean;
-    is_sample: boolean;
-    order: number;
-    id?: number;
-  }> => {
+  ) => {
     return testCases.value.map(tc => {
-      const convertedInputs = (tc.inputs || []).map((rawValue, i) => {
-        if (rawValue === null || rawValue === undefined || !String(rawValue).trim()) {
-          return null;
-        }
-        try {
-          if (typeof rawValue === 'string') {
-            // Use the declared param type as the authority so a str-typed
-            // argument that looks numeric isn't coerced (see #136).
-            return convertValue(rawValue, functionParameters[i]?.type ?? 'Any');
-          }
-          return rawValue;
-        } catch {
-          return rawValue;
-        }
-      });
-
-      let convertedOutput: unknown;
-      const rawOutput = tc.expected_output;
-      if (rawOutput === null || rawOutput === undefined || !String(rawOutput).trim()) {
-        convertedOutput = null;
-      } else {
-        try {
-          if (typeof rawOutput === 'string') {
-            convertedOutput = convertValue(rawOutput, returnType);
-          } else {
-            convertedOutput = rawOutput;
-          }
-        } catch {
-          convertedOutput = rawOutput;
-        }
-      }
+      const inputs = tc.inputs || [];
+      const typeOf = (i: number): string => functionParameters[i]?.type ?? 'Any';
+      const keptInputs = inputs
+        .map((_, i) => i)
+        .filter(i => isKept(tc.stored?.inputs[i], typeOf(i)));
+      const storedOutput = tc.stored?.expected_output;
+      const keepsOutput = isKept(storedOutput, returnType);
 
       return {
-        inputs: convertedInputs,
-        expected_output: convertedOutput,
+        inputs: inputs.map((rawValue, i) => (
+          keptInputs.includes(i) ? tc.stored?.inputs[i]?.value : fieldValue(rawValue, typeOf(i))
+        )),
+        expected_output: keepsOutput
+          ? storedOutput.value
+          : fieldValue(tc.expected_output, returnType),
         description: tc.description || '',
         is_hidden: tc.is_hidden,
         is_sample: tc.is_sample,
         order: Number(tc.order) || 0,
-        ...(tc.id === undefined ? {} : { id: tc.id }),
+        ...(tc.id === undefined ? {} : {
+          id: tc.id,
+          kept_inputs: keptInputs,
+          kept_expected_output: keepsOutput,
+        }),
       };
     });
   };
@@ -660,15 +687,26 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
   /**
    * Convert backend test cases for editing
    */
-  const convertFromBackend = (backendCases: TestCaseDisplay[]): TestCaseDisplay[] => {
+  const convertFromBackend = (
+    backendCases: TestCaseDisplay[],
+    functionParameters: FunctionParameter[] = [],
+    returnType = 'Any',
+  ): TestCaseDisplay[] => {
     if (!Array.isArray(backendCases)) {
       return [];
     }
+    const language = typedLanguage();
     return backendCases.map(tc => ({
       ...tc,
       inputs: (tc.inputs || []).map(value => formatForInput(value)),
       expected_output: formatForInput(tc.expected_output),
       error: null,
+      stored: {
+        inputs: (tc.inputs || []).map((value, i) => ({
+          value, type: functionParameters[i]?.type ?? 'Any', language,
+        })),
+        expected_output: { value: tc.expected_output, type: returnType, language },
+      },
     }));
   };
 

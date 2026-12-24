@@ -157,7 +157,8 @@ class TestCaseRepository(BaseRepository):
 
         A stored test case named by ``id`` is updated in place and keeps the
         fields left out; an entry without a known ``id`` is created; stored test
-        cases that are not named are deleted. Call it in a transaction.
+        cases that are not named are deleted. The ``order`` numbers change only
+        when the sequence does. Call it in a transaction.
 
         Args:
             problem: The problem whose test cases to save
@@ -167,6 +168,8 @@ class TestCaseRepository(BaseRepository):
         # keep_test_cases_by_ids), so that its results are seen by the delete.
         locked = TestCase.objects.filter(problem=problem).order_by("id")
         stored = {tc.id: tc for tc in locked.select_for_update()}
+        sequence = sorted(stored.values(), key=lambda tc: (tc.order, tc.id))
+        same_sequence = [tc.id for tc in sequence] == [d.get("id") for d in test_cases]
         kept, new, sent_fields = [], [], {"order"}
         for order, data in enumerate(test_cases):
             fields = {**data, "order": order}
@@ -174,6 +177,8 @@ class TestCaseRepository(BaseRepository):
             if test_case is None:
                 new.append(TestCase(problem=problem, **fields))
                 continue
+            if same_sequence:
+                fields["order"] = test_case.order
             for field, value in fields.items():
                 setattr(test_case, field, value)
             sent_fields.update(fields)
