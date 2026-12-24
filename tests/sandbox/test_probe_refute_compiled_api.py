@@ -207,7 +207,7 @@ class TestProbe:
         response = probe(student, problem, {"x": 1})
         assert response.data["success"] is False
         assert response.data["error"] == (
-            "The oracle for this problem is not working. Please tell your instructor."
+            "The client for this problem is not working. Please tell your instructor."
         )
         assert history(student, problem) == []
 
