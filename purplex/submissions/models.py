@@ -366,6 +366,22 @@ class SegmentationAnalysis(models.Model):
             models.Index(fields=["comprehension_level", "segment_count"]),
         ]
 
+    @property
+    def reference_code(self) -> str | None:
+        """The reference solution the segments map to, once it is no secret.
+
+        For Prompt and Probeable Spec it is the hidden answer, so it is given
+        only for a submission that passed every test, and only while the problem
+        shows the analysis. ``passed_all_tests`` is also true when there was
+        nothing to test (no code could be generated): the score is 0 then.
+        """
+        submission = self.submission
+        problem = submission.problem
+        solved = submission.passed_all_tests and submission.score > 0
+        if not solved or not problem.segmentation_enabled:
+            return None
+        return problem.reference_solution
+
     def __str__(self):
         return f"Segmentation for {self.submission.submission_id}: {self.segment_count} segments ({self.comprehension_level})"
 
