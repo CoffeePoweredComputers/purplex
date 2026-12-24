@@ -1,6 +1,9 @@
 {
   "problems": {
     "problemSet": {
+      "tooltip": {
+        "inProgressNoScore": "{name} - Kei te haere"
+      },
       "problemImage": "Whakaahua Rapanga",
       "problemImageAlt": "Whakaahua rapanga",
       "noImageConfigured": "Kāore he whakaahua i whakaritea mō tēnei rapanga",

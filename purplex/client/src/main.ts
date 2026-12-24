@@ -6,6 +6,7 @@ import router from "./router";
 import store from "./store";
 import { getStoredLocale, i18n, setLocale } from './i18n';
 import { log } from './utils/logger';
+import { installVueErrorHandler } from './utils/vueErrorHandler';
 import { environment } from './services/environment';
 import { ensureFirebaseInitialized, firebaseAuth } from './firebaseConfig';
 import { handleConsentRequired, isConsentRequiredError } from './utils/consentInterceptor';
@@ -33,6 +34,7 @@ const app = createApp(App)
     .use(router)
     .use(store)
     .use(i18n)
+installVueErrorHandler(app);
 
 // Initialize locale from stored preference
 const initializeLocale = async () => {

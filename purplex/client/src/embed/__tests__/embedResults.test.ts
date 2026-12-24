@@ -109,6 +109,22 @@ describe('embedResults', () => {
     expect(mapped?.codeResults).toEqual([])
   })
 
+  it('invents no correct answer when the MCQ response has none', () => {
+    const verdict = {
+      selected_option: { id: 'a', text: 'A' },
+      selected_options: [{ id: 'a', text: 'A' }],
+      is_correct: false,
+    }
+    const mapped = feedbackFor(
+      problem('mcq'),
+      result({ status: 'complete', score: 0, ...verdict, result: verdict }),
+      'a'
+    )
+    expect(mapped?.mcqResult?.is_correct).toBe(false)
+    expect(mapped?.mcqResult?.correct_option).toBeUndefined()
+    expect(mapped?.mcqResult?.correct_options).toBeUndefined()
+  })
+
   it('maps a Refute submit response to refuteResult', () => {
     const mapped = feedbackFor(
       problem('refute'),

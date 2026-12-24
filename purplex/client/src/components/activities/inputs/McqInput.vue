@@ -13,6 +13,8 @@
     </div>
   </div>
 
+  <!-- A label click also clicks its input: only that second click may reach
+       the option, or it would be toggled twice. -->
   <div class="mcq-options-container">
     <div
       v-for="option in options"
@@ -37,6 +39,7 @@
       <label
         :for="`option-${option.id}`"
         class="mcq-label"
+        @click.stop
       >
         <span class="option-marker">{{ getOptionMarker(option.id) }}</span>
         <span class="option-text">{{ option.text }}</span>

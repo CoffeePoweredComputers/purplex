@@ -242,6 +242,7 @@ class ProblemSetRepository(BaseRepository):
             description=f"Copy of {original_set.title}",
             created_by=user,
             is_public=False,  # Start as unpublished
+            reveal_mcq_answers=original_set.reveal_mcq_answers,
         )
 
         # Copy problem memberships

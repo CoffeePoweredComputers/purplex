@@ -83,6 +83,23 @@
             :placeholder="$t('admin.problemSets.descriptionPlaceholder')"
           />
         </div>
+
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input
+              v-model="formData.reveal_mcq_answers"
+              type="checkbox"
+            >
+            <span>{{ $t('admin.problemSets.revealMcqAnswers') }}</span>
+          </label>
+          <div
+            v-if="answerShownIn"
+            class="validation-warning"
+          >
+            <span class="warning-icon">!</span>
+            {{ $t('admin.problemSets.answersShownElsewhere', { sets: answerShownIn }) }}
+          </div>
+        </div>
       </div>
 
       <!-- Problems Section -->
@@ -251,6 +268,7 @@ const formData = reactive({
   title: '',
   description: '',
   is_public: false,
+  reveal_mcq_answers: true,
 });
 
 // Computed: filter available problems (not already selected and matching search)
@@ -263,6 +281,18 @@ const filteredAvailableProblems = computed(() => {
       p.problem_type.toLowerCase().includes(search);
     return notSelected && matchesSearch;
   });
+});
+
+// Other public sets that show students the answer of an MCQ in this set, as
+// text for the note; empty while this set shows the answers itself.
+const answerShownIn = computed(() => {
+  if (formData.reveal_mcq_answers) {return '';}
+  const names = availableProblems.value
+    .filter(p => selectedProblemSlugs.value.includes(p.slug))
+    .flatMap(p => p.answer_shown_in ?? [])
+    .filter(set => set.slug === null || set.slug !== slugFromRoute.value)
+    .map(set => set.title ?? t('admin.problemSets.anotherPublicSet'));
+  return [...new Set(names)].join(', ');
 });
 
 // Validation
@@ -306,6 +336,7 @@ async function loadProblemSet(slug: string): Promise<void> {
     formData.title = problemSet.title;
     formData.description = problemSet.description || '';
     formData.is_public = problemSet.is_public ?? false;
+    formData.reveal_mcq_answers = problemSet.reveal_mcq_answers ?? true;
 
     // Extract problem slugs in order (slug is nested under problem object)
     if (problemSet.problems_detail) {
@@ -328,6 +359,7 @@ function resetForm(): void {
   formData.title = '';
   formData.description = '';
   formData.is_public = false;
+  formData.reveal_mcq_answers = true;
   selectedProblemSlugs.value = [];
   problemSearch.value = '';
   error.value = null;
@@ -366,6 +398,7 @@ async function handleSave(): Promise<void> {
       title: formData.title.trim(),
       description: formData.description.trim(),
       is_public: formData.is_public,
+      reveal_mcq_answers: formData.reveal_mcq_answers,
       problem_slugs: selectedProblemSlugs.value,
     };
 
@@ -606,6 +639,32 @@ onMounted(async () => {
   width: 18px;
   height: 18px;
   accent-color: var(--color-accent);
+}
+
+.validation-warning {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-warning-overlay);
+  border: 1px solid var(--color-warning-accent);
+  border-radius: var(--radius-base);
+  color: var(--color-warning);
+  font-size: var(--font-size-sm);
+}
+
+.warning-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  background: var(--color-warning);
+  color: var(--color-text-on-filled);
+  border-radius: 50%;
+  font-weight: bold;
+  font-size: var(--font-size-xs);
+  flex-shrink: 0;
 }
 
 /* Problems Section */

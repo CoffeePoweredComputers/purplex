@@ -164,7 +164,9 @@ problem, made **in this launch**: the submit view records the launch each
 PrairieLearn submission is made in (`PrairieLearnSubmission`), so work done
 in another embed (another problem set or assessment showing the same
 problem), in another variant, or in an earlier page view earns no token for
-this one; signed with the launch's key.
+this one; signed with the launch's key. The score is the one the student is
+shown: for an MCQ in a problem set with `reveal_mcq_answers` off it is 100 or
+0, never partial, because the token passes through the student's browser.
 
 ## The element
 
