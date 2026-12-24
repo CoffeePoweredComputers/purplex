@@ -78,6 +78,7 @@
       "correct": "సరైనది!",
       "partiallyCorrect": "పాక్షికంగా సరైనది",
       "incorrect": "తప్పు",
+      "notYetCorrect": "ఇంకా సరైనది కాదు",
       "score": "Score: {score}%",
       "yourAnswer": "మీ సమాధానం",
       "correctAnswer": "సరైన సమాధానం",

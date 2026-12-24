@@ -78,6 +78,7 @@
       "correct": "Correct!",
       "partiallyCorrect": "Partially Correct",
       "incorrect": "Incorrect",
+      "notYetCorrect": "Not yet correct",
       "score": "Score: {score}%",
       "yourAnswer": "Your Answer",
       "correctAnswer": "Correct Answer",

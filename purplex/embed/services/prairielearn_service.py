@@ -26,6 +26,7 @@ from purplex.embed import pl_protocol
 from purplex.embed.models import EmbedMode
 from purplex.embed.repositories import NonceAlreadyUsed, PrairieLearnRepository
 from purplex.problems_app.handlers import get_handler, is_registered
+from purplex.problems_app.handlers.result_visibility import submission_outcome_shown
 from purplex.problems_app.repositories import ProblemRepository
 from purplex.users_app.models import ConsentMethod, ConsentType
 from purplex.users_app.services.consent_service import ConsentService
@@ -268,7 +269,10 @@ def issue_score_token(user, scope, submission_id: Any) -> dict[str, Any]:
     )
     if submission is None or submission.submitted_at < launch.created_at:
         raise PLNotFound("Submission not found")
-    score = max(0, min(100, int(submission.score)))
+    # The token passes through the student's browser and PrairieLearn shows its
+    # score, so it is the score the student is shown here.
+    shown = submission_outcome_shown(submission)["score"]
+    score = max(0, min(100, int(shown)))
     token = pl_protocol.sign_score(
         launch.key.secret,
         launch.claims(),

@@ -32,6 +32,15 @@ LANGUAGE_NAMES = {
 }
 
 
+def _quote(text: str) -> str:
+    """Quote instructor text for the prompt as a JSON string.
+
+    Quotes, backslashes and newlines are escaped, so the text stays on one line
+    and cannot end its own quotes. Non-ASCII text is kept readable.
+    """
+    return json.dumps(text, ensure_ascii=False)
+
+
 class SegmentationService:
     """
     Service for prompt segmentation analysis using AI.
@@ -290,7 +299,7 @@ Segment the student's explanation and map each segment to corresponding code lin
             ):
                 example = custom_examples["relational"]
                 prompt_parts.append("\nRELATIONAL (High-level understanding):")
-                prompt_parts.append(f'Student prompt: "{example["prompt"]}"')
+                prompt_parts.append(f"Student prompt: {_quote(example['prompt'])}")
                 prompt_parts.append("Segments:")
                 prompt_parts.append(
                     self._format_example_segments(
@@ -304,7 +313,7 @@ Segment the student's explanation and map each segment to corresponding code lin
             ):
                 example = custom_examples["multi_structural"]
                 prompt_parts.append("\nMULTI-STRUCTURAL (Line-by-line description):")
-                prompt_parts.append(f'Student prompt: "{example["prompt"]}"')
+                prompt_parts.append(f"Student prompt: {_quote(example['prompt'])}")
                 prompt_parts.append("Segments:")
                 prompt_parts.append(
                     self._format_example_segments(
@@ -359,7 +368,7 @@ CRITICAL: Each line number must appear in at most ONE segment. Overlapping line 
         """Format example segments for the prompt"""
         formatted = []
         for i, (segment, lines) in enumerate(zip(segments, code_lines, strict=False)):
-            formatted.append(f'  {i + 1}. "{segment}" -> lines {lines}')
+            formatted.append(f"  {i + 1}. {_quote(segment)} -> lines {lines}")
         return "\n".join(formatted)
 
     def _validate_segment_is_verbatim(

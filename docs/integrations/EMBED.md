@@ -73,7 +73,7 @@ Django admin, `https://purplex.org/django-admin/embed/embed/` → **Add**:
 |---|---|
 | Mode | `Anonymous demo`, or `SPLICE` for a SPLICE consumer ([SPLICE.md](SPLICE.md)), or `PrairieLearn` (with a PrairieLearn integration, [PRAIRIELEARN.md](PRAIRIELEARN.md)); `LTI 1.3` is not implemented (its visitors are refused) |
 | Problem | the problem to show (raw id field) |
-| Problem set | a set that **contains** that problem. Required for a demo: every submission row needs a problem set. Use a dedicated set linked to no course (for example "Demo embeds"), so demo rows never sit in a course's problem set |
+| Problem set | a set that **contains** that problem. Required for a demo: every submission row needs a problem set. Use a dedicated set linked to no course (for example "Demo embeds"), so demo rows never sit in a course's problem set. Its `reveal_mcq_answers` setting (default on) decides whether an MCQ embed shows the correct answer after a submission |
 | Active | on |
 | Label | where it is used (notes) |
 
