@@ -166,7 +166,7 @@ export default defineComponent({
 .notification-close {
   background: none;
   border: none;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: 24px;
   line-height: 1;
   cursor: pointer;

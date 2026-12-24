@@ -570,13 +570,6 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 
-/* A locked feedback card fades to 60% opacity, which grays its text: keep
-   it at full strength (it still says "Locked" and keeps its disabled
-   border). */
-.embed-pane--results :deep(.metric-card.status-locked) {
-  opacity: 1;
-}
-
 .embed-results-empty {
   flex: 1 0 auto;
 }

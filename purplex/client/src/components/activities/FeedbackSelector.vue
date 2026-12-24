@@ -113,7 +113,7 @@ const FeedbackComponent = computed(() => {
   padding: var(--spacing-lg);
   background: var(--color-bg-panel);
   border-radius: var(--radius-base);
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   text-align: center;
 }
 </style>

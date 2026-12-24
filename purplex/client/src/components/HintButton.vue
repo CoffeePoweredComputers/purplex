@@ -745,7 +745,7 @@ export default {
   background: none;
   border: none;
   font-size: 24px;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   cursor: pointer;
   width: 32px;
   height: 32px;
@@ -819,7 +819,7 @@ export default {
 .hint-description {
   margin: 0;
   font-size: 12px;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .hint-requirement {
@@ -838,7 +838,7 @@ export default {
 }
 
 .status-icon.locked {
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .status-icon.available {
@@ -869,7 +869,7 @@ export default {
   margin: 0 0 8px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   text-transform: uppercase;
 }
 
@@ -895,7 +895,7 @@ export default {
 .hint-stats p {
   margin: 0;
   font-size: 12px;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
 }
 
 .hint-actions {
@@ -1030,7 +1030,7 @@ export default {
 .no-hints-message {
   padding: 24px;
   text-align: center;
-  color: var(--color-text-muted);
+  color: var(--color-text-primary);
   font-size: 14px;
 }
 
