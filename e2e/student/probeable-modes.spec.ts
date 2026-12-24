@@ -33,13 +33,14 @@ const GRADE_TIMEOUT = 90_000;
 const CODE = {
   editor: '#codeEditor',
   answer: 'def add(a, b):\n    return a + b',
-  first: { args: '1, 2', result: '3' },
+  // Not the default question (the sample test case), which is free
+  first: { args: '1, 4', result: '5' },
   second: { args: '2, 2', result: '4' },
 };
 const SPEC = {
   editor: '#promptEditor',
   answer: 'Returns the given whole number multiplied by itself squared.',
-  first: { args: '3', result: '9' },
+  first: { args: '5', result: '25' },
   second: { args: '4', result: '16' },
 };
 

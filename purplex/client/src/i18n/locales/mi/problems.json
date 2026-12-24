@@ -74,6 +74,7 @@
       "exhaustedRefill": "Kua pau ngā pātai. Me submit kia {count} atu anō ngā wā, kātahi ka āhei te pātai anō.",
       "exhaustedRefillOne": "Kua pau ngā pātai. Me submit kia 1 atu anō te wā, kātahi ka āhei te pātai anō.",
       "noProbesYet": "Kāore anō he pātai. Whakauruhia he uara, ka pātai ki te client he aha tāna e hiahia ai.",
+      "defaultFree": "He kore utu tēnei pātai tīmatanga.",
       "tooltipDuplicate": "Kua pātaihia kētia tēnei e koe - kei runga ake te whakautu",
       "tooltipUnlimited": "He mutunga kore ngā pātai",
       "tooltipExhausted": "Kua pau ngā pātai",

@@ -326,6 +326,17 @@ class ProbeSettings(models.Model):
             "since their last submission. Never refuses the submission."
         ),
     )
+    # Null, not {}: workers of the previous release insert without the column.
+    default_probe = models.JSONField(
+        null=True,
+        blank=True,
+        default=None,
+        help_text=(
+            "The question the student's box starts with: parameter name to "
+            "value. Empty: the inputs of the first sample test case that is "
+            "not hidden."
+        ),
+    )
 
     class Meta:
         abstract = True

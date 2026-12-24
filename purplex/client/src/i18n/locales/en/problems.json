@@ -181,6 +181,7 @@
       "exhaustedRefill": "No questions left. Submit {count} more times to ask more.",
       "exhaustedRefillOne": "No questions left. Submit 1 more time to ask more.",
       "noProbesYet": "No questions yet. Enter values and ask the client what they want.",
+      "defaultFree": "This starting question is free.",
       "tooltipDuplicate": "You already asked this - the answer is shown above",
       "tooltipUnlimited": "Unlimited questions",
       "tooltipExhausted": "No questions left",

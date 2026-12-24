@@ -72,9 +72,14 @@ test.describe('A Probing the oracle', () => {
     const result = page.locator(probe.result);
     const button = page.locator(probe.button);
 
-    // Fresh state: empty call line showing the parameter name and its declared
-    // type (the signature is visible here; A10 covers names only), no result,
-    // no history, unlimited badge
+    // Fresh state: the sample test case's input, no result
+    await expect(line).toHaveJSProperty('textContent', '5');
+    await expect(result).toHaveText('?');
+
+    // Emptied: the call line shows the parameter name and its declared type
+    // (the signature is visible here; A10 covers names only), no result, no
+    // history, unlimited badge
+    await fillProbeArgs(page, '');
     await expect(line).toHaveJSProperty('textContent', '');
     await expect(line).toHaveAttribute('role', 'textbox');
     await expect(line).toHaveAttribute('aria-label', 'Arguments for clamp');
@@ -302,6 +307,7 @@ test.describe('A Probing the oracle', () => {
     const user = await openAsFreshStudent(page, 'a10-hidden', 4, 'recip');
 
     const line = page.locator(probe.argsLine);
+    await fillProbeArgs(page, ''); // the box starts with the sample test case
     expect(await readArgsPlaceholder(page)).toBe('x: int');
     await expect(line).toHaveAttribute('aria-label', 'Arguments for recip');
 
