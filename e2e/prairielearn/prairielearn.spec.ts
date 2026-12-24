@@ -25,7 +25,7 @@
  */
 
 import { createHmac } from 'node:crypto';
-import { test, expect, Browser, Frame, Page } from '@playwright/test';
+import { test, expect, Browser, Frame, Page, Route } from '@playwright/test';
 import { setAceEditorValue } from '../helpers/ace-editor';
 
 const PL = 'http://localhost:3000';
@@ -348,6 +348,50 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     await context.close();
   });
 
+  test('a page left before the score was saved says that the result is not recorded', async ({
+    browser,
+  }) => {
+    test.slow();
+    const { context, page } = await openQuestion(browser, ONE_VARIANT);
+    // The student leaves while "Saving…" shows: the submit never goes out.
+    let posts = 0;
+    const block = async (route: Route) => {
+      if (route.request().method() === 'POST') {
+        posts += 1;
+        await route.abort();
+        return;
+      }
+      await route.continue();
+    };
+    await page.route('**/instance_question/**', block);
+    await launched(page);
+    await submitInFrame(page, HALF_SUM_TO_N);
+    await expect(page.locator('.pl-purplex-saving')).toBeVisible({ timeout: GRADING_TIMEOUT });
+    // PrairieLearn asks about leaving with unsaved changes: they leave.
+    page.once('dialog', (dialog) => void dialog.accept());
+    await page.reload();
+    expect(posts).toBe(0);
+    await page.unroute('**/instance_question/**', block);
+
+    await expect(page.locator('.pl-purplex-notice')).toHaveText(
+      'This result is not recorded in PrairieLearn. Submit again in the frame to record it.',
+      { timeout: 20_000 },
+    );
+    const frame = await purplexFrame(page);
+    await expect(frame.locator('#embed-pane-results')).toContainText('Failing Tests (1)');
+    await expect(submissions(page)).toHaveCount(0);
+
+    // Submitting again records it.
+    const problemTab = frame.locator('#embed-tab-problem');
+    if (await problemTab.isVisible()) {
+      await problemTab.click();
+    }
+    await submitInFrame(page, FIXED_SUM_TO_N);
+    await expect(submissions(page)).toHaveCount(1, { timeout: GRADING_TIMEOUT });
+    await expect(page.locator('.pl-purplex-notice')).toHaveText('Saved to PrairieLearn: 100%.');
+    await context.close();
+  });
+
   test('auto-grade-on="full": a lower score shows the buttons, a full score auto-grades', async ({
     browser,
   }) => {
@@ -410,7 +454,7 @@ test.describe('pl-purplex in a real PrairieLearn', () => {
     await expect(page.locator('.pl-purplex-notice')).toContainText(
       'Your score was not saved to PrairieLearn.',
     );
-    await expect(page.locator('.pl-purplex-retry')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     await context.close();
   });
 

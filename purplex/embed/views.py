@@ -27,8 +27,10 @@ from csp.constants import HEADER
 from csp.utils import build_policy
 from django.conf import settings
 from django.http import Http404, HttpResponse
+from django.utils.decorators import method_decorator
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.http import require_safe
+from django_ratelimit.decorators import ratelimit
 from rest_framework import status
 from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
@@ -297,13 +299,17 @@ class EmbedConsentView(APIView):
         )
 
 
+@method_decorator(
+    ratelimit(key="user", rate="60/m", method="GET", block=False), name="get"
+)
 class EmbedLastSubmissionView(APIView):
     """GET /api/embed/last-submission/: what the student last submitted here.
 
     ``{"submission": ...}``: their newest graded submission to the question
     of their launch, as it was reported when it was graded, or null.
     PrairieLearn visitors only (403 for any other embed token); 404 while
-    DEMO_EMBED_ENABLED is off.
+    DEMO_EMBED_ENABLED is off. Over the rate limit (the one of the Refute
+    test endpoint) it still answers, but never runs a problem's code.
     """
 
     permission_classes = [IsAuthenticated]
@@ -315,7 +321,9 @@ class EmbedLastSubmissionView(APIView):
         if scope is None:
             return error_response("Only for embed visitors", ErrorCode.FORBIDDEN, 403)
         try:
-            submission = prairielearn_service.last_submission(request.user, scope)
+            submission = prairielearn_service.last_submission(
+                request.user, scope, may_run=not getattr(request, "limited", False)
+            )
         except EmbedRefusal as refusal:
             return _refusal_response(refusal)
         return Response({"submission": submission})

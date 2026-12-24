@@ -230,14 +230,16 @@ def record_consent(user, scope, data: Any, client_ip: str) -> dict[str, Any]:
 # ─── The student's last submission ─────────────────────────────────────────
 
 
-def last_submission(user, scope) -> dict[str, Any] | None:
+def last_submission(user, scope, *, may_run: bool = True) -> dict[str, Any] | None:
     """The student's newest graded submission to this question, with its result.
 
     PrairieLearn reloads its page to record a score, so the embed starts over
     right after grading; it shows this again. The payload is the one the
     student got when the submission was graded, built by the same code, so it
     holds nothing they were not shown then (locked rows and a withheld
-    reference solution stay so). It carries no score token.
+    reference solution stay so). It carries no score token. Only a Refute
+    outcome that is no longer cached runs the problem's code, and not when
+    ``may_run`` is false: the answer then comes without its outcome.
 
     Raises:
         PLForbidden: Not a PrairieLearn visitor, or the launch is gone.
@@ -257,7 +259,7 @@ def last_submission(user, scope) -> dict[str, Any] | None:
         submission=submission,
         handler=handler,
         user_input=submission.raw_input,
-        legacy_fields=handler.rebuild_result_fields(submission),
+        legacy_fields=handler.rebuild_result_fields(submission, may_run=may_run),
     )
 
 

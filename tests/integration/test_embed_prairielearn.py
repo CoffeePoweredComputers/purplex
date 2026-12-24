@@ -10,6 +10,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.contrib.sessions.models import Session
 from django.utils import timezone
+from redis.exceptions import ConnectionError as RedisConnectionError
 from rest_framework.test import APIClient
 
 from purplex.embed import pl_protocol
@@ -1095,44 +1096,45 @@ class TestLastSubmission:
         assert shown["user_input"] == "a"
         assert "Option B" not in json.dumps(shown)
 
-    def _refute(self, outcome, **fields):
-        embed = PrairieLearnEmbedFactory(problem=RefuteProblemFactory())
-        user, token = pl_visitor(embed)
-        _graded(
-            user,
-            embed,
-            token,
-            submission_type="refute",
-            raw_input='{"x": -3}',
-            **fields,
-        )
-        with patch(
-            "purplex.problems_app.handlers.refute.handler._safe_execute",
-            return_value=outcome,
-        ):
-            return _last(token)
+    # Each filter of get_latest_completed_submission on its own: rows only one
+    # of them can keep out.
 
-    def test_refute_outcome_is_rebuilt(self, enabled):
-        shown = self._refute(
-            {"success": True, "result": -6, "error": None}, is_correct=True, score=100
-        )
-        assert shown["claim_disproven"] is True
-        assert (shown["input_args"], shown["result_value"]) == ({"x": -3}, -6)
-        # The author's stored counterexample is never shown.
-        assert "-5" not in json.dumps(shown)
+    def test_a_launch_of_another_account_is_not_searched(self, embed):
+        """Same user on the submission, another account on its launch."""
+        ada, ada_token = pl_visitor(embed, uid="ada@example.edu")
+        _, bob_token = pl_visitor(embed, uid="bob@example.edu")
+        _graded(ada, embed, bob_token)
+        assert _last(ada_token) is None
 
-    def test_refute_without_the_checker_still_restores_the_answer(self, enabled):
-        shown = self._refute(
-            {
-                "success": False,
-                "result": None,
-                "error": "busy",
-                "error_type": "Busy",
-            },
-            is_correct=True,
+    def test_a_submission_of_another_user_is_not_shown(self, embed):
+        """Own launch, another user on the submission."""
+        bob, _ = pl_visitor(embed, uid="bob@example.edu")
+        _, ada_token = pl_visitor(embed, uid="ada@example.edu")
+        _graded(bob, embed, ada_token)
+        assert _last(ada_token) is None
+
+    def test_work_on_the_embeds_former_problem_is_not_shown(self, embed):
+        user, before = pl_visitor(embed)
+        _graded(user, embed, before)
+        embed.problem = DebugFixProblemFactory()
+        embed.save()
+        _, after = pl_visitor(embed)
+        assert _last(after) is None
+
+    def test_same_uid_in_another_integration_is_another_student(self, embed):
+        user, token = pl_visitor(embed, uid="ada@example.edu")
+        _graded(user, embed, token)
+        elsewhere = PrairieLearnEmbedFactory(
+            problem=embed.problem, problem_set=ProblemSetFactory()
         )
-        assert shown["user_input"] == '{"x": -3}'
-        assert "claim_disproven" not in shown
+        assert elsewhere.pl_integration_id != embed.pl_integration_id
+        _, other_token = pl_visitor(elsewhere, uid="ada@example.edu")
+        assert _last(other_token) is None
+
+    def test_expired_token_is_401(self, embed, settings):
+        settings.EMBED_TOKEN_TTL_SECONDS = -1
+        token = _start(embed, pl_launch(embed)).data["token"]
+        assert embed_client(token).get(LAST_URL).status_code == 401
 
     def test_demo_visitors_are_refused(self, enabled):
         _, token = visitor(EmbedFactory())
@@ -1147,6 +1149,113 @@ class TestLastSubmission:
         _, token = pl_visitor(embed)
         settings.PRAIRIELEARN_EMBED_ENABLED = False
         assert embed_client(token).get(LAST_URL).status_code in (401, 403)
+
+
+class _FakeRedis(dict):
+    """The two commands the Refute outcome cache uses."""
+
+    def set(self, key, value, ex):
+        self[key] = value
+
+
+class TestLastRefuteSubmission:
+    """The value the function returned is not stored: it comes from a cache,
+    and only without it from running the function again."""
+
+    RUN = "purplex.problems_app.handlers.refute.handler._safe_execute"
+    CACHE = "purplex.problems_app.handlers.refute.outcome_cache.get_rate_limit_client"
+
+    @pytest.fixture(autouse=True)
+    def redis(self):
+        with patch(self.CACHE, return_value=_FakeRedis()) as client:
+            yield client
+
+    @pytest.fixture
+    def run(self):
+        with patch(
+            self.RUN, return_value={"success": True, "result": -6, "error": None}
+        ) as run:
+            yield run
+
+    @pytest.fixture
+    def student(self, enabled):
+        embed = PrairieLearnEmbedFactory(problem=RefuteProblemFactory())
+        user, token = pl_visitor(embed)
+        return user, embed, token
+
+    def _stored(self, student, is_correct=True):
+        user, embed, token = student
+        _graded(
+            user,
+            embed,
+            token,
+            submission_type="refute",
+            raw_input='{"x": -3}',
+            is_correct=is_correct,
+            score=100 if is_correct else 0,
+        )
+        return token
+
+    def test_a_reload_after_submitting_never_runs_the_function(self, student, run):
+        _, embed, token = student
+        response = embed_client(token).post(
+            SUBMIT_URL,
+            {"problem_slug": embed.problem.slug, "raw_input": '{"x": -3}'},
+            format="json",
+        )
+        assert response.data["claim_disproven"] is True, response.data
+        assert run.call_count == 1
+
+        shown = _last(token)
+        assert run.call_count == 1
+        for field in ("claim_disproven", "input_args", "result_value", "claim_text"):
+            assert shown[field] == response.data[field]
+
+    def test_without_the_cache_the_function_runs_once(self, student, run):
+        token = self._stored(student)
+        first, second = _last(token), _last(token)
+        assert run.call_count == 1
+        assert first == second
+        assert first["claim_disproven"] is True
+        assert (first["input_args"], first["result_value"]) == ({"x": -3}, -6)
+        # The author's stored counterexample is never shown.
+        assert "-5" not in json.dumps(first)
+
+    def test_redis_down_runs_the_function(self, student, run, redis):
+        redis.side_effect = RedisConnectionError("down")
+        assert _last(self._stored(student))["claim_disproven"] is True
+
+    def test_over_the_rate_limit_only_the_answer_comes_back(self, student, run):
+        token = self._stored(student)
+        with patch(
+            "django_ratelimit.decorators.is_ratelimited", return_value=True
+        ) as limited:
+            shown = _last(token)
+        assert limited.call_args.kwargs["rate"] == "60/m"
+        assert limited.call_args.kwargs["key"] == "user"
+        assert shown["user_input"] == '{"x": -3}'
+        assert "claim_disproven" not in shown
+        run.assert_not_called()
+
+    @pytest.mark.parametrize("error_type", ["Busy", "Timeout", "MemoryError"])
+    def test_a_failed_run_gives_the_answer_only(self, student, run, error_type):
+        run.return_value = {
+            "success": False,
+            "result": None,
+            "error": "failed",
+            "error_type": error_type,
+        }
+        shown = _last(self._stored(student))
+        assert shown["user_input"] == '{"x": -3}'
+        assert "claim_disproven" not in shown
+        assert "execution_error" not in shown
+
+    def test_a_run_that_disagrees_with_the_verdict_gives_the_answer_only(
+        self, student, run
+    ):
+        shown = _last(self._stored(student, is_correct=False))
+        assert shown["user_input"] == '{"x": -3}'
+        assert "claim_disproven" not in shown
 
 
 # ─── Account deletion ──────────────────────────────────────────────

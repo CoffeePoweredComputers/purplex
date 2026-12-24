@@ -315,8 +315,11 @@ On by default. What `pl-purplex.js` does with `auto-grade` on:
   come back (with PrairieLearn's "submitting" state undone if the page did
   not leave) and the element says "Purplex result received: N%. Press Save &
   Grade to record your score." From then on that page is the manual flow.
-  A submit that did not start, or that PrairieLearn has not answered within
-  30 s (`ANSWER_MS`), also shows an error above the frame with **Try again**.
+  A submit that did not leave the page also shows an error above the frame
+  with **Try again**. One that left but that PrairieLearn has not answered
+  within 30 s (`ANSWER_MS`) may have been recorded, so it is never sent again:
+  the error offers **Reload to check**, and the reloaded page says whether the
+  score is there.
 - **Staff**: the instructor's question preview auto-grades like a student
   page (it has Save & Grade). Staff viewing a student's open variant get no
   Save buttons, no launch and nothing hidden.
@@ -356,15 +359,27 @@ with a new launch. So that the student still sees what they did:
   and assessment, made through the embed, or null. It is built by the code
   that built the result the first time, so locked probeable tests, a withheld
   reference solution and withheld MCQ answers stay withheld. It carries no
-  score token and reports nothing to PrairieLearn. Refute runs the reference
-  function again on the stored input to show what it returned; the verdict is
-  the stored one.
+  score token and reports nothing to PrairieLearn. The problem shows first;
+  the submission is put in when it arrives, unless the student has started.
+- What a Refute function returned is not stored with the submission. It is
+  kept in Redis for 7 days (`refute:outcome:<submission id>`); only without
+  that entry does the reference function run again. The endpoint allows a
+  student 60 requests a minute; over that it still answers but runs nothing.
+  When there is no outcome to show (limit, busy or failed run, or a run that
+  disagrees with the stored verdict) the student gets their answer back
+  without it.
 - The page is scrolled to the frame. When PrairieLearn itself rendered the
   page with that submission's accepted score, "Saved to PrairieLearn: N%."
   shows above the frame and the frame's outline pulses once (no motion with
   `prefers-reduced-motion`). A page opened any other way does neither: a note
   in `sessionStorage`, read once, tells them apart. It decides only the
   scrolling and that line, never a score.
+- When the frame shows a submission PrairieLearn has no score for (the page
+  was left while saving, or Save & Grade was not pressed), the element says
+  "This result is not recorded in PrairieLearn. Submit again in the frame to
+  record it." The embed names the submission it shows in `submission_id` of
+  its `loaded` event, and the element compares it with the one PrairieLearn
+  rendered the page with. No token is issued for the old submission.
 
 ## What a student sees
 
@@ -637,7 +652,8 @@ it, and record the result on #227 / #228:
   `pl_protocol.verify_score`, other students, ungraded, earlier, another
   embed or launch, not submitted through the embed, other problem, demo
   visitors), the last submission (per type, other students, variants,
-  questions and embeds, ungraded, hidden data), admin key shown once,
+  questions, embeds and integrations, ungraded, hidden data, the Refute
+  cache and rate limit), admin key shown once,
   account deletion.
 - `tests/integration/test_embed_url_denial.py` walks every URL with a
   PrairieLearn token too.
@@ -657,6 +673,9 @@ it, and record the result on #227 / #228:
   another student, variant, question or embed, tampered, guessed-secret,
   launch-as-score, junk and stale tokens score 0; values in the submitted
   answers are ignored.
+- `purplex/client/src/embed/__tests__/plPurplexElement.test.ts`: the
+  element's script after a score arrives: saving, no answer, retry, recorded
+  and not recorded results.
 - `tests/integration/test_pl_purplex_element_roundtrip.py`: the element's
   `render()` launch opens a Purplex session through the API, Purplex's score
   endpoint issues a token, the element's `grade()` scores it, and refuses it
@@ -679,6 +698,7 @@ it, and record the result on #227 / #228:
   the instructor preview auto-grades. After an auto-grade on the
   one-variant question: the saving message, the restored answer and result,
   "Saved to PrairieLearn", a frame that fits, no scroll on a plain visit.
+  A page left while saving says that the result is not recorded.
   EiPL asks for AI consent. Negative: a
   score message posted from the page console is ignored; one posted from
   the Purplex frame's console with a token signed with a guessed secret is

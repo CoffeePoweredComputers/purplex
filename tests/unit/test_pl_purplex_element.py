@@ -203,7 +203,9 @@ class TestRender:
         # The launch is page data, never part of the iframe address.
         src = re.search(r"<iframe[^>]*src='([^']*)'", html).group(1)
         assert launch.split(".")[1] not in src
-        assert "<input type='hidden' name='purplex' value=''>" in html
+        assert (
+            "<input type='hidden' name='purplex' value='' autocomplete='off'>" in html
+        )
 
     @pytest.mark.parametrize(
         ("extra", "flag"),

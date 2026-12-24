@@ -327,7 +327,8 @@ def _question_panel(attrs: Attributes, data: dict[str, Any]) -> str:
         f" title='Purplex problem' referrerpolicy='origin'"
         f" style='height: {attrs.height}px'></iframe>"
         f"<input type='hidden' name='{html.escape(attrs.answers_name)}'"
-        f" value='{html.escape(previous)}'>"
+        # A reload must not put an unsaved token back (Firefox restores fields).
+        f" value='{html.escape(previous)}' autocomplete='off'>"
         "<p class='pl-purplex-status mt-2 mb-0' role='status' aria-live='polite'>"
         "Work on the problem in the frame. When Purplex shows your result, "
         "press <strong>Save &amp; Grade</strong> to record it here.</p>"

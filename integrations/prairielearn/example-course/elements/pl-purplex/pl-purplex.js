@@ -34,12 +34,16 @@
  * - Never stranded: if the grade button is missing or disabled, the submit
  *   is cancelled, does not start within FALLBACK_MS, or anything throws,
  *   the buttons come back with "Press Save & Grade to record your score.";
- *   a submit that failed or got no answer in ANSWER_MS also shows an error
- *   with "Try again".
+ *   a submit that did not leave the page also shows an error with "Try
+ *   again". One that left but got no answer in ANSWER_MS is never sent again
+ *   (it may have been recorded): the error offers a reload.
  * - "Saving your score to PrairieLearn…" covers the frame for at least
  *   SAVING_MIN_MS before the submit, until the page is replaced.
  * - The page PrairieLearn answers with is scrolled to the frame, once, and
  *   says "Saved to PrairieLearn" when it was rendered with that score.
+ * - When the frame shows an earlier submission again (submission_id in its
+ *   "loaded" event) that this page was not rendered with a score for, the
+ *   element says that the result is not recorded.
  *
  * PrairieLearn shows its "Correct answer" panel on a full score even when no
  * element has anything to put in it; such an empty panel is hidden.
@@ -68,6 +72,8 @@
   var SAVING = 'Saving your score to PrairieLearn…';
   var NOT_SAVED = 'Your score was not saved to PrairieLearn.';
   var NO_ANSWER = 'PrairieLearn has not answered. Your score may not be saved.';
+  var NOT_RECORDED =
+    'This result is not recorded in PrairieLearn. Submit again in the frame to record it.';
   var MANUAL = 'Press Save & Grade to record your score.';
 
   function elementFor(source) {
@@ -367,19 +373,37 @@
     root.appendChild(cover);
   }
 
-  /** The submit did not get through: say so, and offer it again. */
-  function saveFailed(root, received, reason) {
+  /** An error above the frame with one button. */
+  function addError(root, text, label, onClick) {
+    var notice = addNotice(root, 'danger', text + ' ');
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-danger btn-sm ms-2';
+    button.textContent = label;
+    button.addEventListener('click', onClick);
+    notice.appendChild(button);
+    notice.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+
+  /** The submit did not leave this page: say so, and offer it again. */
+  function notSaved(root, received) {
     fallBack(root, received);
-    var notice = addNotice(root, 'danger', reason + ' ');
-    var retry = document.createElement('button');
-    retry.type = 'button';
-    retry.className = 'pl-purplex-retry btn btn-danger btn-sm ms-2';
-    retry.textContent = 'Try again';
-    retry.addEventListener('click', function () {
+    addError(root, NOT_SAVED, 'Try again', function () {
       save(root, received);
     });
-    notice.appendChild(retry);
-    notice.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+
+  /*
+   * The submit left but nothing came back. It may have been recorded, so it
+   * is not sent again: the reloaded page shows whether it was. Until then
+   * this page submits nothing (data-auto-graded stays).
+   */
+  function noAnswer(root, received) {
+    clearNotices(root);
+    setStatus(root, received + ' Reload the page to check that it was saved.');
+    addError(root, NO_ANSWER, 'Reload to check', function () {
+      window.location.reload();
+    });
   }
 
   /** Say the score is being saved, then submit the question form. */
@@ -389,23 +413,21 @@
     setStatus(root, received + ' ' + SAVING);
     showSaving(root);
     setTimeout(function () {
-      try {
-        submitForm(root, received);
-      } catch (error) {
-        saveFailed(root, received, NOT_SAVED);
-      }
+      submitForm(root, received);
     }, SAVING_MIN_MS);
   }
 
+  /** Ends once: the page is replaced, notSaved or noAnswer. */
   function submitForm(root, received) {
     var form = root.closest('form');
-    var button = form.querySelector(GRADE);
+    var button = form && form.querySelector(GRADE);
     if (!button || button.disabled) {
       fallBack(root, received);
       return;
     }
     var started = false;
     var leaving = false;
+    var timer = null;
     function onSubmit(event) {
       // Seen after every listener ran (requestSubmit dispatches in order).
       setTimeout(function () {
@@ -415,32 +437,44 @@
     function onLeave() {
       leaving = true;
     }
-    function giveUp(reason) {
+    function end(outcome) {
+      clearTimeout(timer);
       form.removeEventListener('submit', onSubmit);
       window.removeEventListener('beforeunload', onLeave);
       window.removeEventListener('pagehide', onLeave);
-      saveFailed(root, received, reason);
+      outcome(root, received);
     }
     form.addEventListener('submit', onSubmit, { once: true });
     window.addEventListener('beforeunload', onLeave);
     window.addEventListener('pagehide', onLeave);
-    var input = root.querySelector('input[type="hidden"]');
-    rememberReturn(submissionOf(input.value));
-    setTimeout(function () {
+    timer = setTimeout(function () {
       if (!started || !leaving) {
-        giveUp(NOT_SAVED);
+        end(notSaved);
         return;
       }
       // On its way. This page is gone once PrairieLearn answers.
-      setTimeout(function () {
-        giveUp(NO_ANSWER);
+      timer = setTimeout(function () {
+        end(noAnswer);
       }, ANSWER_MS - FALLBACK_MS);
     }, FALLBACK_MS);
-    if (typeof form.requestSubmit === 'function') {
-      form.requestSubmit(button);
-    } else {
-      button.click();
+    try {
+      rememberReturn(submissionOf(root.querySelector('input[type="hidden"]').value));
+      if (typeof form.requestSubmit === 'function') {
+        form.requestSubmit(button);
+      } else {
+        button.click();
+      }
+    } catch (error) {
+      end(notSaved);
     }
+  }
+
+  /** Whether PrairieLearn rendered this page with that submission's score. */
+  function isRecorded(root, submission) {
+    return (
+      submission === root.getAttribute('data-rendered-submission') &&
+      root.hasAttribute('data-recorded-percent')
+    );
   }
 
   /*
@@ -448,19 +482,36 @@
    * PrairieLearn's own record holds that submission's score, say it is saved.
    */
   function welcomeBack(root, submission) {
-    var percentSaved = root.getAttribute('data-recorded-percent');
-    if (
-      percentSaved !== null &&
-      submission &&
-      submission === root.getAttribute('data-rendered-submission')
-    ) {
-      addNotice(root, 'success', 'Saved to PrairieLearn: ' + percentSaved + '%.');
+    if (submission && isRecorded(root, submission)) {
+      addNotice(
+        root,
+        'success',
+        'Saved to PrairieLearn: ' + root.getAttribute('data-recorded-percent') + '%.',
+      );
       // Highlighted once the frame has the result back (its "loaded" event).
       root.setAttribute('data-highlight', '');
     }
     // Not animated (Bootstrap makes scrolling smooth): the frame loading would
     // cut the animation short.
     root.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+
+  /*
+   * The frame shows the student's last submission again. A page left before
+   * its score was saved comes back with a result PrairieLearn does not have.
+   */
+  function onLoaded(root, frame, submission) {
+    if (root.hasAttribute('data-auto-graded')) {
+      return;
+    }
+    var highlight = root.hasAttribute('data-highlight');
+    root.removeAttribute('data-highlight');
+    if (typeof submission === 'string' && !isRecorded(root, submission)) {
+      clearNotices(root);
+      addNotice(root, 'warning', NOT_RECORDED);
+    } else if (highlight) {
+      frame.classList.add('pl-purplex-highlight');
+    }
   }
 
   function setUpAll() {
@@ -526,9 +577,12 @@
     }
 
     if (message.subject === 'SPLICE.sendEvent') {
-      if (message.name === 'loaded' && root.hasAttribute('data-highlight')) {
-        root.removeAttribute('data-highlight');
-        found.frame.classList.add('pl-purplex-highlight');
+      if (message.name === 'loaded') {
+        onLoaded(root, found.frame, message.data && message.data.submission_id);
+      } else if (message.name === 'submitted' && !root.hasAttribute('data-auto-graded')) {
+        // What the notice said was about an earlier result.
+        clearNotices(root);
+        found.frame.classList.remove('pl-purplex-highlight');
       }
       return;
     }
@@ -547,6 +601,7 @@
         // This page is already submitting: the form data is taken.
         return;
       }
+      clearNotices(root);
       var input = root.querySelector('input[type="hidden"]');
       if (input) {
         input.value = token;

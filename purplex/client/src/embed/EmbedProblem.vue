@@ -228,8 +228,6 @@ const props = defineProps<{
   bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent' | 'hostState' | 'growFrame'>
   /** PrairieLearn embeds: fetches the signed score of a graded submission. */
   scoreToken?: (submissionId: string) => Promise<string | null>
-  /** PrairieLearn embeds: what the student last submitted here, graded. */
-  lastSubmission?: UnifiedSubmissionResult | null
   /** Ask the host for a taller frame when the problem does not fit. */
   growFrame?: boolean
 }>()
@@ -249,14 +247,7 @@ const descriptionHtml = computed(() =>
 const TABS = ['problem', 'results'] as const
 type Tab = (typeof TABS)[number]
 
-// The last submission starts the page: its answer in the input, its result in
-// the results pane. Nothing is reported to the host for it.
-const lastAnswer = props.lastSubmission?.user_input ?? ''
-const lastFeedback = props.lastSubmission
-  ? feedbackFor(props.problem, props.lastSubmission, lastAnswer)
-  : null
-
-const activeTab = ref<Tab>(lastFeedback ? 'results' : 'problem')
+const activeTab = ref<Tab>('problem')
 const narrow = ref(false)
 let narrowQuery: MediaQueryList | null = null
 
@@ -309,7 +300,7 @@ const embedFeedbackOptions = computed<Record<string, boolean>>(() => {
 
 const { t } = useI18n()
 
-const answer = ref(lastAnswer)
+const answer = ref('')
 const attempts = ref(0)
 // Hints opened since the last submission, sent with the next one.
 const attemptHints = ref<Set<string>>(new Set())
@@ -323,7 +314,6 @@ const {
 } = useEmbedSubmission({
   bridge: props.bridge,
   scoreToken: props.scoreToken,
-  initialFeedback: lastFeedback,
 })
 
 // A graded attempt may unlock hints; in a narrow frame, show its results.
@@ -378,6 +368,22 @@ watch(
   },
   { immediate: true }
 )
+
+/**
+ * PrairieLearn embeds: show the student's last graded submission again, its
+ * answer in the input and its result in the results pane. Nothing is reported
+ * to the host for it. False when the student has already started: their work
+ * is not overwritten.
+ */
+function restore(last: UnifiedSubmissionResult): boolean {
+  if (attempts.value > 0 || submitting.value || submissionProblem.value || !untouched()) {
+    return false
+  }
+  answer.value = last.user_input ?? ''
+  feedback.value = feedbackFor(props.problem, last, answer.value)
+  return true
+}
+defineExpose({ restore })
 
 function onHintUsed(hintType: string): void {
   attemptHints.value = new Set([...attemptHints.value, hintType])

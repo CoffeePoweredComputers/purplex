@@ -28,6 +28,7 @@ from ..base import (
     SubmissionOutcome,
     ValidationResult,
 )
+from . import outcome_cache
 
 if TYPE_CHECKING:
     from purplex.problems_app.models import RefuteProblem
@@ -725,21 +726,36 @@ class RefuteHandler(ActivityHandler):
             "function_signature": refute.function_signature,
         }
 
-    def rebuild_result_fields(self, submission: "Submission") -> dict[str, Any] | None:
-        """Run the submitted input again to show what the function returned.
+    def rebuild_result_fields(
+        self, submission: "Submission", *, may_run: bool = True
+    ) -> dict[str, Any] | None:
+        """What ``submit`` told the student, kept in a cache since then.
 
-        The returned value is not stored. The verdict is: it is the one the
-        submission was graded with. None when the function could not be run.
+        When it is no longer there, the submitted input is run again (unless
+        ``may_run`` is false) to get the returned value, which is not stored.
+        None when there is nothing consistent to show: the run failed, or it
+        disagrees with the verdict the submission was graded with (the problem
+        was edited since).
         """
+        cached = outcome_cache.load(submission.submission_id)
+        if cached is not None:
+            return cached
+        if not may_run:
+            return None
         refute = _ensure_refute_problem(submission.problem)
         try:
             args = _parse_args(submission.raw_input)
         except ValueError:
             return None
         exec_result = self._run_reference(refute, args)
-        if exec_result.get("error_type") in UNGRADED_ERROR_TYPES:
+        if not exec_result["success"]:
             return None
-        return self._outcome_fields(refute, args, exec_result, submission.is_correct)
+        disproven = self._claim_disproven(refute, args, exec_result["result"])
+        if disproven != submission.is_correct:
+            return None
+        fields = self._outcome_fields(refute, args, exec_result, disproven)
+        outcome_cache.store(submission.submission_id, fields)
+        return fields
 
     def test_counterexample(
         self,
@@ -870,6 +886,11 @@ class RefuteHandler(ActivityHandler):
             f"args={args}, result={exec_result.get('result')}, disproven={claim_disproven}, score={score}"
         )
 
+        outcome_fields = self._outcome_fields(
+            refute, args, exec_result, claim_disproven
+        )
+        outcome_cache.store(submission.submission_id, outcome_fields)
+
         # Build result data
         result_data = {
             "submission_id": str(submission.submission_id),
@@ -879,7 +900,7 @@ class RefuteHandler(ActivityHandler):
             "completion_status": submission.completion_status,
             "problem_slug": problem.slug,
             "user_input": raw_input,
-            **self._outcome_fields(refute, args, exec_result, claim_disproven),
+            **outcome_fields,
             "result": self.serialize_result(submission),
         }
 
