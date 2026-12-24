@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, nextTick, ref, type Ref } from 'vue'
 import { testI18n } from '@/test/setup'
 import embedMessages from '@/i18n/locales/en/embed.json'
+import { starterCode } from '../../components/activities/inputs/shared/starterCode'
+import { loadProgrammingLanguages, resetProgrammingLanguagesCache } from '../../composables/useProgrammingLanguages'
+import { LANGUAGE_METADATA } from '../../test/languageMetadata'
 import EmbedProblem from '../EmbedProblem.vue'
 import { NARROW_FRAME_QUERY } from '../embedLayout'
 
@@ -36,9 +39,10 @@ const FeedbackStub = {
     isLoading: { type: Boolean, default: false },
     codeResults: { type: Array, default: () => [] },
     progress: { type: Number, default: 0 },
+    referenceCode: { type: String, default: '' },
   },
-  render(this: { isLoading: boolean; codeResults: unknown[]; progress: number }) {
-    return h('div', { class: 'feedback-stub' }, `${this.isLoading} ${this.codeResults.length} ${this.progress}`)
+  render(this: { isLoading: boolean; codeResults: unknown[]; progress: number; referenceCode: string }) {
+    return h('div', { class: 'feedback-stub', 'data-reference': this.referenceCode }, `${this.isLoading} ${this.codeResults.length} ${this.progress}`)
   },
 }
 
@@ -124,6 +128,34 @@ describe('EmbedProblem', () => {
     expect(wrapper.find('.feedback-stub').text()).toBe('false 1 1')
     expect(wrapper.find('.embed-results-empty').exists()).toBe(false)
     expect(bridge.reportScore).toHaveBeenCalledWith(100, 100, expect.any(Object))
+  })
+
+  it.each([
+    ['the code of the segment analysis', 'def g(x):\n    return x'],
+    ['no code when the result withholds it', null],
+  ])('passes %s to the feedback, not the problem payload', async (_label, reference_code) => {
+    vi.spyOn(axios, 'post').mockResolvedValue({ data: { status: 'processing', task_id: 't1' } })
+    let deliver: (result: unknown) => void = () => {}
+    connectToSubmission.mockImplementation((_id: string, onSuccess: (r: unknown) => void) => {
+      deliver = onSuccess
+      return Promise.resolve(() => {})
+    })
+    const { wrapper } = mountProblem({
+      ...PROBLEM,
+      problem_type: 'probeable_spec',
+      feedback_config: { show_segmentation: true },
+    })
+    await wrapper.find('.submit-stub').trigger('click')
+    await flushPromises()
+    deliver({
+      submission_id: 's1',
+      score: 100,
+      is_correct: true,
+      completion_status: 'complete',
+      result: { student_code: 'x', test_results: [], segmentation: { segment_count: 1, reference_code } },
+    })
+    await flushPromises()
+    expect(wrapper.find('.feedback-stub').attributes('data-reference')).toBe(reference_code ?? '')
   })
 
   it('shows "Demo limit reached for today." when the submission hits a cap', async () => {
@@ -395,6 +427,29 @@ describe('EmbedProblem', () => {
       hostState.value = stored('fixed', { problem_type: 'debug_fix' })
       await nextTick()
       expect(value(wrapper)).toBe('fixed')
+    })
+
+    it('replaces the untouched starter function of a Java Probeable Code problem', async () => {
+      resetProgrammingLanguagesCache()
+      const get = vi.spyOn(axios, 'get').mockResolvedValue({ data: LANGUAGE_METADATA })
+      await loadProgrammingLanguages()
+      const problem = {
+        ...PROBLEM,
+        problem_type: 'probeable_code',
+        programming_language: 'java',
+        probe_config: { function_signature: 'def f(n: int) -> int:' },
+      }
+      const starter = starterCode(problem, testI18n.global.t)
+      expect(starter).toContain('public static int f(int n)')
+
+      const hostState = ref<unknown>(null)
+      const { wrapper } = mountProblem(problem, FeedbackStub, hostState)
+      await wrapper.findComponent({ name: 'InputSelector' }).vm.$emit('update:modelValue', starter)
+      hostState.value = stored('my java', { problem_type: 'probeable_code' })
+      await nextTick()
+      expect(value(wrapper)).toBe('my java')
+      get.mockRestore()
+      resetProgrammingLanguagesCache()
     })
 
     it('never overwrites what the visitor already typed', async () => {

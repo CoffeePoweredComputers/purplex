@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createStore } from 'vuex'
 import CourseTeamManager from '../CourseTeamManager.vue'
@@ -75,6 +75,10 @@ function mountComponent(myRole: 'primary' | 'ta' = 'primary', isAdmin = false) {
 }
 
 describe('CourseTeamManager', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     mockGetCourseTeam.mockResolvedValue([...mockTeam])
@@ -163,7 +167,8 @@ describe('CourseTeamManager', () => {
 
   it('remove calls removeCourseTeamMember with confirmation', async () => {
     mockRemoveCourseTeamMember.mockResolvedValue(undefined)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    // happy-dom does not implement confirm(), so there is nothing to spy on
+    vi.stubGlobal('confirm', vi.fn(() => true))
 
     const wrapper = mountComponent('primary')
     await flushPromises()
@@ -198,7 +203,8 @@ describe('CourseTeamManager', () => {
       code: 'last_primary',
       status: 400,
     })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    // happy-dom does not implement confirm(), so there is nothing to spy on
+    vi.stubGlobal('confirm', vi.fn(() => true))
 
     const wrapper = mountComponent('primary')
     await flushPromises()

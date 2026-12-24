@@ -4,7 +4,10 @@ import axios from 'axios'
 import BasicInfoSection from '../shared/BasicInfoSection.vue'
 import SignatureForm from '../shared/SignatureForm.vue'
 import DebugFixProblemEditor from '../DebugFixProblemEditor.vue'
+import ProbeableCodeProblemEditor from '../ProbeableCodeProblemEditor.vue'
+import ProbeableSpecProblemEditor from '../ProbeableSpecProblemEditor.vue'
 import PromptProblemEditor from '../PromptProblemEditor.vue'
+import RefuteProblemEditor from '../RefuteProblemEditor.vue'
 import { useProblemEditor } from '../../../../composables/admin/useProblemEditor'
 import {
   loadProgrammingLanguages,
@@ -79,7 +82,7 @@ describe('BasicInfoSection: language selector', () => {
 
   it('is not shown for a Python-only type', async () => {
     const editor = makeEditor()
-    editor.form.updateField('problem_type', 'refute')
+    editor.form.updateField('problem_type', 'mcq')
     const wrapper = mount(BasicInfoSection, { props: { editor } })
     await flushPromises()
     expect(wrapper.find('#programming_language').exists()).toBe(false)
@@ -100,7 +103,7 @@ describe('BasicInfoSection: language selector', () => {
     editor.setProgrammingLanguage('c')
     editor.changeProblemType('eipl')
     expect(editor.programmingLanguage.value).toBe('c')
-    editor.changeProblemType('refute')
+    editor.changeProblemType('mcq')
     expect(editor.programmingLanguage.value).toBeNull()
   })
 })
@@ -192,6 +195,74 @@ describe('DebugFixProblemEditor by language', () => {
     expect(editor.codePlaceholder.value).toBe(
       'public static boolean isEven(int n) {\n    // write the solution here\n}',
     )
+  })
+})
+
+describe.each([
+  ['probeable_code', ProbeableCodeProblemEditor],
+  ['probeable_spec', ProbeableSpecProblemEditor],
+  ['refute', RefuteProblemEditor],
+])('%s editor by language', (problemType, component) => {
+  const stubs = {
+    Editor: true,
+    TestCasesSection: true,
+    EditorToolbar: true,
+    SegmentationConfigSection: true,
+  }
+
+  async function mountEditor(language: string | null) {
+    const editor = makeEditor()
+    editor.form.updateField('problem_type', problemType)
+    editor.form.updateField('function_signature', 'def isEven(n: int) -> bool:')
+    editor.setProgrammingLanguage(language)
+    const wrapper = mount(component as typeof RefuteProblemEditor, {
+      props: { editor, slug: null, isEditing: false },
+      global: { stubs },
+    })
+    await flushPromises()
+    return { editor, wrapper }
+  }
+
+  it('offers the languages and switches to the signature form', async () => {
+    const { editor, wrapper } = await mountEditor(null)
+    expect(wrapper.findAll('#programming_language option').map(o => o.text())).toEqual(['Python', 'Java', 'C'])
+    expect(wrapper.findComponent(SignatureForm).exists()).toBe(false)
+    expect((wrapper.find('input#function_signature').element as HTMLInputElement).value).toBe('def isEven(n: int) -> bool:')
+
+    await wrapper.find('#programming_language').setValue('c')
+    expect(editor.programmingLanguage.value).toBe('c')
+    expect((wrapper.find('#signature_rendered').element as HTMLInputElement).value).toBe('bool isEven(int n)')
+    const code = wrapper.findComponent({ name: 'Editor' })
+    expect(code.props('language')).toBe('c')
+    expect(code.props('placeholder')).toBe('bool isEven(int n) {\n    // write the solution here\n}')
+  })
+
+  it('shows the server\'s language lock message', async () => {
+    const { editor, wrapper } = await mountEditor('java')
+    editor.languageError.value = 'The programming language cannot be changed'
+    await flushPromises()
+    expect(wrapper.find('#programming_language_error').text()).toContain('cannot be changed')
+  })
+})
+
+describe('RefuteProblemEditor: predicate language note', () => {
+  it.each([
+    [null, false],
+    ['java', true],
+    ['c', true],
+  ])('language %s: %s', async (language, shown) => {
+    const editor = makeEditor()
+    editor.setProgrammingLanguage(language)
+    const wrapper = mount(RefuteProblemEditor, {
+      props: { editor, slug: null, isEditing: false },
+      global: { stubs: { Editor: true, BasicInfoSection: true, EditorToolbar: true } },
+    })
+    await flushPromises()
+    const note = wrapper.find('#claim_predicate_language_note')
+    expect(note.exists()).toBe(shown)
+    if (shown) {
+      expect(note.text()).toContain('Python expression')
+    }
   })
 })
 

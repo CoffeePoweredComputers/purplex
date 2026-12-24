@@ -136,13 +136,13 @@ class TestHandlerConfigConsistency:
             mock_problem.allow_multiple = False
             mock_problem.prompt_config = {}
             mock_problem.function_signature = "def example(x: int) -> int:"
+            mock_problem.reference_solution = "def example(x):\n    return x"
             mock_problem.function_name = "example"
             # Probeable handler attributes
             mock_problem.probe_mode = "explore"
             mock_problem.max_probes = 5
             mock_problem.cooldown_attempts = 3
             mock_problem.cooldown_refill = 2
-            mock_problem.show_function_signature = True
             # Debug fix handler attributes
             mock_problem.buggy_code = ""
             mock_problem.bug_hints = []
@@ -187,13 +187,13 @@ class TestHandlerConfigConsistency:
             mock_problem.allow_multiple = False
             mock_problem.prompt_config = {}
             mock_problem.function_signature = "def example(x: int) -> int:"
+            mock_problem.reference_solution = "def example(x):\n    return x"
             mock_problem.function_name = "example"
             # Probeable handler attributes
             mock_problem.probe_mode = "explore"
             mock_problem.max_probes = 5
             mock_problem.cooldown_attempts = 3
             mock_problem.cooldown_refill = 2
-            mock_problem.show_function_signature = True
             # Debug fix handler attributes
             mock_problem.buggy_code = ""
             mock_problem.bug_hints = []

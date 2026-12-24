@@ -10,7 +10,6 @@ import pytest
 
 from purplex.problems_app.handlers.refute.handler import _safe_execute
 from purplex.problems_app.services.probe_service import (
-    HIDDEN_ORACLE_ERROR,
     ORACLE_INPUT_TOO_LARGE_ERROR,
     ORACLE_MEMORY_ERROR,
     ORACLE_TIMEOUT_ERROR,
@@ -19,9 +18,9 @@ from purplex.problems_app.services.probe_service import (
 
 pytestmark = [pytest.mark.unit]
 
-SANDBOX = "purplex.problems_app.services.probe_service.run_oracle_sandboxed"
-# _safe_execute imports the function lazily, so patch it at its source.
+# OracleService, which both callers go through, looks the function up here.
 SANDBOX_SOURCE = "purplex.problems_app.services.oracle_sandbox.run_oracle_sandboxed"
+SANDBOX = SANDBOX_SOURCE
 TIMEOUT = {"ok": False, "error_type": "Timeout", "error": "too slow"}
 # str(MemoryError()) is empty, so the raw error text would be blank.
 MEMORY = {"ok": False, "error_type": "MemoryError", "error": ""}
@@ -30,21 +29,19 @@ TOO_LARGE = {"ok": False, "error_type": "InputTooLarge", "error": "too big"}
 
 
 class TestOracleMapping:
-    @pytest.mark.parametrize("reveal_types", [True, False])
     @pytest.mark.parametrize(
         "outcome, message",
         [(TIMEOUT, ORACLE_TIMEOUT_ERROR), (MEMORY, ORACLE_MEMORY_ERROR)],
         ids=["timeout", "memory"],
     )
-    def test_resource_limit_message_in_both_modes(self, outcome, message, reveal_types):
+    def test_resource_limit_message(self, outcome, message):
         with patch(SANDBOX, return_value=outcome):
             result = ProbeService._execute_oracle(
-                "def f(x):\n    return x", "f", {"x": 1}, reveal_types=reveal_types
+                "def f(x):\n    return x", "f", {"x": 1}
             )
         assert result == {"success": False, "result": None, "error": message}
         assert "Try smaller values." in result["error"]
 
-    @pytest.mark.parametrize("reveal_types", [True, False])
     @pytest.mark.parametrize(
         "outcome, message",
         [
@@ -53,28 +50,20 @@ class TestOracleMapping:
         ],
         ids=["function-not-found", "input-too-large"],
     )
-    def test_fixed_messages_in_both_modes(self, outcome, message, reveal_types):
+    def test_fixed_messages(self, outcome, message):
         with patch(SANDBOX, return_value=outcome):
             result = ProbeService._execute_oracle(
-                "def f(x):\n    return x", "f", {"x": 1}, reveal_types=reveal_types
+                "def f(x):\n    return x", "f", {"x": 1}
             )
         assert result == {"success": False, "result": None, "error": message}
 
-    def test_revealed_type_error_keeps_prefix(self):
+    def test_type_error_keeps_prefix(self):
         outcome = {"ok": False, "error_type": "TypeError", "error": "str + int"}
         with patch(SANDBOX, return_value=outcome):
             result = ProbeService._execute_oracle(
-                "def f(x):\n    return x", "f", {"x": 1}, reveal_types=True
+                "def f(x):\n    return x", "f", {"x": 1}
             )
         assert result["error"].startswith("Invalid arguments:")
-
-    def test_hidden_type_error_sanitised(self):
-        outcome = {"ok": False, "error_type": "TypeError", "error": "str + int"}
-        with patch(SANDBOX, return_value=outcome):
-            result = ProbeService._execute_oracle(
-                "def f(x):\n    return x", "f", {"x": 1}, reveal_types=False
-            )
-        assert result["error"] == HIDDEN_ORACLE_ERROR
 
 
 class TestExecuteProbe:
@@ -83,7 +72,6 @@ class TestExecuteProbe:
             id=1,
             reference_solution="def f(x):\n    return x",
             function_name="f",
-            show_function_signature=True,
         )
         status = {"mode": "block", "remaining": 3, "can_probe": True}
         with (
@@ -138,13 +126,12 @@ SANDBOX_DOWN = {"ok": False, "error_type": "SandboxError", "error": "down"}
 
 
 class TestInfrastructureFailures:
-    @pytest.mark.parametrize("reveal_types", [True, False])
-    def test_busy_message_in_both_modes(self, reveal_types):
+    def test_busy_message(self):
         from purplex.problems_app.services.probe_service import ORACLE_BUSY_ERROR
 
         with patch(SANDBOX, return_value=BUSY):
             result = ProbeService._execute_oracle(
-                "def f(x):\n    return x", "f", {"x": 1}, reveal_types=reveal_types
+                "def f(x):\n    return x", "f", {"x": 1}
             )
         assert result == {"success": False, "result": None, "error": ORACLE_BUSY_ERROR}
 

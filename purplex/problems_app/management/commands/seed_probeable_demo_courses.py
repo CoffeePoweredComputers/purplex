@@ -127,7 +127,6 @@ class Command(BaseCommand):
                 "reference_solution": (
                     "def transform(lst):\n    return [x * 2 for x in lst if x > 0]"
                 ),
-                "show_function_signature": True,
                 "probe_mode": "explore",
                 "max_probes": 10,
                 "cooldown_attempts": 3,
@@ -165,7 +164,6 @@ class Command(BaseCommand):
                     "        return 'buzz'\n"
                     "    return str(n)"
                 ),
-                "show_function_signature": True,
                 "probe_mode": "cooldown",
                 "max_probes": 10,
                 "cooldown_attempts": 3,

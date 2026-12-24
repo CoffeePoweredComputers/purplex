@@ -464,7 +464,17 @@ class TestDisplayedCalls:
 
 
 class TestHandlersSupportJava:
-    @pytest.mark.parametrize("problem_type", ["eipl", "prompt", "debug_fix"])
+    @pytest.mark.parametrize(
+        "problem_type",
+        [
+            "eipl",
+            "prompt",
+            "debug_fix",
+            "probeable_code",
+            "probeable_spec",
+            "refute",
+        ],
+    )
     def test_supported(self, problem_type):
         assert get_handler(problem_type).SUPPORTED_LANGUAGES == (
             "python",
@@ -472,9 +482,7 @@ class TestHandlersSupportJava:
             "c",
         )
 
-    @pytest.mark.parametrize(
-        "problem_type", ["probeable_code", "probeable_spec", "refute", "mcq"]
-    )
+    @pytest.mark.parametrize("problem_type", ["mcq"])
     def test_python_only(self, problem_type):
         assert get_handler(problem_type).SUPPORTED_LANGUAGES == ("python",)
 

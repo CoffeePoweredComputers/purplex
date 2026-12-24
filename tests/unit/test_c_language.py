@@ -68,7 +68,14 @@ class TestRegistryEntry:
             for problem_type in get_registered_types()
             if "c" in get_handler(problem_type).SUPPORTED_LANGUAGES
         }
-        assert supported == {"debug_fix", "eipl", "prompt"}
+        assert supported == {
+            "debug_fix",
+            "eipl",
+            "prompt",
+            "probeable_code",
+            "probeable_spec",
+            "refute",
+        }
 
 
 class TestIdentifiers:
@@ -223,6 +230,8 @@ class TestFormatValue:
             (float("nan"), "NAN"),
             (float("-inf"), "-INFINITY"),
             ('a"b', '"a\\"b"'),
+            ("caf\u00e9 \U0001f600", '"caf\u00e9 \U0001f600"'),
+            ("a\u200b\xa0\x7f\ud800", '"a\\u200b\\u00a0\\u007f\\ud800"'),
             ([1, 2], "{1, 2}"),
             ([], "{}"),
         ],

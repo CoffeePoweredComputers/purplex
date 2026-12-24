@@ -158,7 +158,8 @@
     },
     "probeableCode": {
       "sectionLabel": "Discover Function Behavior and Replicate Implementation",
-      "instructions": "Try inputs of your choice to discover what the function does, then write code that reproduces it."
+      "instructions": "Try inputs of your choice to discover what the function does, then write code that reproduces it.",
+      "starterComment": "write your code here"
     },
     "probeableSpec": {
       "sectionLabel": "Discover and improve the specification",
@@ -198,13 +199,16 @@
       "invalidType": {
         "int": "Must be a whole number (e.g. 5)",
         "intRange": "Whole number is too large (at most 15 digits)",
+        "int32Range": "Must be between -2147483648 and 2147483647",
         "float": "Must be a number (e.g. 1.5)",
         "bool": "Must be true or false",
         "list": "Must be a list, e.g. [1, 2, 3]",
+        "array": "Must be an array, e.g. {example}",
+        "arrayItems": "Every item must be {kind}, e.g. {example}",
         "listItems": "Every item must be {kind}",
         "dict": "Must be a dict, e.g. {'{'}\"a\": 1{'}'}",
         "dictItems": "Keys must be {key} and values {value}",
-        "literal": "Not a valid Python value"
+        "literal": "Not a valid {language} value"
       }
     },
     "refute": {
@@ -214,7 +218,8 @@
       "disproves": "✓ DISPROVES",
       "claimHolds": "claim holds",
       "submitCounterexample": "Submit {call} as counterexample",
-      "keepTrying": "Keep trying! Find an input that makes the claim false."
+      "keepTrying": "Keep trying! Find an input that makes the claim false.",
+      "argAriaLabel": "Enter value for {name} (type: {type})"
     },
     "activity": {
       "unknownType": "Unknown activity type: {type}",

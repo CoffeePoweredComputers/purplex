@@ -158,7 +158,8 @@
     },
     "probeableCode": {
       "sectionLabel": "Descubre el Comportamiento de la Función y Replica la Implementación",
-      "instructions": "Prueba entradas de tu elección para descubrir qué hace la función, luego escribe código que lo reproduzca."
+      "instructions": "Prueba entradas de tu elección para descubrir qué hace la función, luego escribe código que lo reproduzca.",
+      "starterComment": "escribe tu código aquí"
     },
     "probeableSpec": {
       "sectionLabel": "Descubre y mejora la especificación",
@@ -198,13 +199,16 @@
       "invalidType": {
         "int": "Debe ser un número entero (p. ej. 5)",
         "intRange": "El número entero es demasiado grande (máximo 15 dígitos)",
+        "int32Range": "Debe estar entre -2147483648 y 2147483647",
         "float": "Debe ser un número (p. ej. 1.5)",
         "bool": "Debe ser true o false",
         "list": "Debe ser una lista, p. ej. [1, 2, 3]",
+        "array": "Debe ser un arreglo, p. ej. {example}",
+        "arrayItems": "Cada elemento debe ser {kind}, p. ej. {example}",
         "listItems": "Cada elemento debe ser {kind}",
         "dict": "Debe ser un diccionario, p. ej. {'{'}\"a\": 1{'}'}",
         "dictItems": "Las claves deben ser {key} y los valores {value}",
-        "literal": "No es un valor de Python válido"
+        "literal": "No es un valor de {language} válido"
       }
     },
     "refute": {
@@ -214,7 +218,8 @@
       "disproves": "✓ REFUTA",
       "claimHolds": "la afirmación se mantiene",
       "submitCounterexample": "Enviar {call} como contraejemplo",
-      "keepTrying": "¡Sigue intentando! Encuentra una entrada que haga falsa la afirmación."
+      "keepTrying": "¡Sigue intentando! Encuentra una entrada que haga falsa la afirmación.",
+      "argAriaLabel": "Ingresa un valor para {name} (tipo: {type})"
     },
     "activity": {
       "unknownType": "Tipo de actividad desconocido: {type}",

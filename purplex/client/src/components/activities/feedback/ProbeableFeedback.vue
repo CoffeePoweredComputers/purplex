@@ -10,6 +10,7 @@
     :locked-count="lockedCount"
     :total-count="totalCount"
     :can-debug="!isSpec"
+    :language="programmingLanguage"
     :code-title="isSpec ? $t('feedback.codeSubmission.generatedCode') : undefined"
     :show-submitted-code="isSpec || showSubmittedCode"
     @load-attempt="$emit('load-attempt', $event)"
@@ -29,6 +30,7 @@
         :locked="!versionPassed"
         :reference-code="referenceCode"
         :user-prompt="userPrompt"
+        :language="programmingLanguage"
       />
     </template>
   </CodeSubmissionFeedback>
@@ -87,6 +89,8 @@ interface Props {
   title?: string
   /** Show the student's own code (probeable_code); generated code is always shown */
   showSubmittedCode?: boolean
+  /** Programming language of the problem (Python when absent) */
+  programmingLanguage?: string | null
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -102,6 +106,7 @@ const props = withDefaults(defineProps<Props>(), {
   submissionHistory: () => [],
   title: '',
   showSubmittedCode: true,
+  programmingLanguage: null,
 })
 
 defineEmits<{
