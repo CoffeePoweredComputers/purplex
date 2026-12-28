@@ -56,7 +56,7 @@ colorama==0.4.6 ; sys_platform == 'win32'
     #   tqdm
 cron-descriptor==1.4.5
     # via django-celery-beat
-cryptography==50.0.2
+cryptography==51.0.1
     # via
     #   -r requirements.in
     #   firebase-admin
@@ -271,7 +271,7 @@ pytz==2026.5
     # via flower
 pywin32==312 ; sys_platform == 'win32'
     # via docker
-redis==6.4.0
+redis==8.2.1
     # via
     #   -r requirements.in
     #   django-redis
