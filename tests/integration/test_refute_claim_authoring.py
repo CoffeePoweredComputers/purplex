@@ -22,6 +22,20 @@ COMPILE_CHECK = (
     "purplex.problems_app.services.oracle_service.OracleService.compile_error"
 )
 
+JAVA = {
+    "programming_language": "java",
+    "reference_solution": "public static int f(int x) { return Math.abs(x); }",
+}
+
+# Ways out of the restricted builtins of a predicate, which runs on the host
+ESCAPES = [
+    "().__class__.__base__.__subclasses__()",
+    "f'{result.__class__}' == ''",
+    "(i for i in [1]).gi_frame.f_back",
+    "'{0.__class__}'.format(result) == ''",
+    "str.format_map('{a.real}', {'a': result}) == ''",
+]
+
 both_roles = pytest.mark.parametrize("role", ["admin", "instructor"])
 
 
@@ -154,6 +168,39 @@ class TestPythonPredicate:
             assert response.status_code == 400
             assert message in str(response.data["claim_predicate"])
 
+    @pytest.mark.parametrize("language", ["python", "java"])
+    @pytest.mark.parametrize("predicate", ESCAPES)
+    def test_one_that_leaves_its_values_is_refused(
+        self, instructor_client, language, predicate
+    ):
+        code = {} if language == "python" else JAVA
+        response = instructor_client.post(
+            "/api/instructor/problems/",
+            new_problem(**code, claim_predicate=predicate),
+            format="json",
+        )
+        assert response.status_code == 400
+        assert "not allowed" in str(response.data["claim_predicate"])
+        assert not RefuteProblem.objects.exists()
+
+    @pytest.mark.parametrize(
+        "predicate",
+        [
+            "str(result).strip().isdigit()",
+            "[result].count(x) == 1",
+            "{'a': result}.get('a') > 0",
+            "{result}.issubset({x})",
+            "float(result).is_integer()",
+        ],
+    )
+    def test_the_methods_of_values_can_be_used(self, admin_client, predicate):
+        response = admin_client.post(
+            "/api/admin/problems/",
+            new_problem(claim_predicate=predicate),
+            format="json",
+        )
+        assert response.status_code == 201, response.data
+
     def test_a_stored_one_never_stops_an_edit(self, admin_client):
         problem = RefuteProblemFactory(claim_predicate="result > zero")
         response = admin_client.put(
@@ -197,12 +244,6 @@ def claim(**overrides):
         "inputs": {"x": 0},
         **overrides,
     }
-
-
-JAVA = {
-    "programming_language": "java",
-    "reference_solution": "public static int f(int x) { return Math.abs(x); }",
-}
 
 
 class TestCheckClaim:
@@ -279,6 +320,28 @@ class TestCheckClaim:
         assert response.status_code == 200
         assert response.data["claim_holds"] is None
         assert message in response.data["predicate_error"]
+
+    @pytest.mark.parametrize("predicate", ESCAPES)
+    def test_a_predicate_that_leaves_its_values_is_never_evaluated(
+        self, admin_client, predicate
+    ):
+        with patch(
+            "purplex.problems_app.handlers.refute.handler.claim_holds"
+        ) as evaluate:
+            response, _ = self.check(
+                admin_client, {"ok": True, "result": 1}, claim_predicate=predicate
+            )
+        assert response.data["claim_holds"] is None
+        assert "not allowed" in response.data["predicate_error"]
+        evaluate.assert_not_called()
+
+    @pytest.mark.parametrize("body", [[1], "text", 5])
+    def test_a_body_that_is_not_an_object(self, admin_client, body):
+        with patch(ORACLE_CALL) as call:
+            response = admin_client.post(self.URL, body, format="json")
+        assert response.status_code == 400
+        assert "JSON object" in response.data["error"]
+        call.assert_not_called()
 
     def test_containers_reach_the_client_as_json(self, admin_client):
         response, _ = self.check(

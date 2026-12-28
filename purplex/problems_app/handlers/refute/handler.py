@@ -235,6 +235,16 @@ PREDICATE_BUILTINS: dict[str, Any] = {
     "None": None,
 }
 
+# Attributes a claim predicate may read: the public methods of the values it is
+# about. Anything else leads out of the restricted builtins: dunders do, and so
+# do a generator's gi_frame and the format methods, whose fields read attributes.
+PREDICATE_ATTRIBUTES: frozenset[str] = frozenset(
+    name
+    for value_class in (bool, int, float, str, list, dict, set, tuple)
+    for name in dir(value_class)
+    if not name.startswith("_")
+) - {"format", "format_map"}
+
 
 def received_args(
     language: Language, signature: str, args: dict[str, Any]

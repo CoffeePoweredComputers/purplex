@@ -45,9 +45,12 @@ describe.each(KINDS)('the Questions tab (%s)', (kind) => {
     await type('authoring-field-max_probes', '')
     expect(at('authoring-section-probes').text()).toContain('At least 1.')
 
-    // A limit that is not used does not matter
+    // A limit that is not used does not matter: the stored one is sent
     await at('probe-mode-explore').trigger('click')
     expect(isSaveBlocked(at)).toBe(false)
+    expect(editor.buildPayload()).toMatchObject({
+      probe_mode: 'explore', max_probes: 4, refill_seconds: 60,
+    })
     await at('probe-mode-timed').trigger('click')
     await type('authoring-field-max_probes', '7')
     await type('authoring-field-refill_seconds', '30')

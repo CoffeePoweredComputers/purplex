@@ -74,7 +74,7 @@
           {{ config.predicateError.value }}
         </p>
         <p
-          v-else-if="isMissing && editor.isEditing.value"
+          v-else-if="isMissing && editor.isEditing.value && !config.hasStoredPredicate.value"
           class="au-message missing"
           data-testid="claim-predicate-needed"
         >

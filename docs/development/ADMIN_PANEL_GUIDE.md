@@ -451,7 +451,9 @@ interface PromptConfig {
 - `claim_predicate`: The claim as a Python expression over `result` and the
   parameters, true when the claim holds. Every save needs one (issue #339). A
   problem stored without it still loads and is graded as before, and must get
-  one the next time it is edited.
+  one the next time it is edited. It can call the functions in
+  `PREDICATE_BUILTINS` and the methods of numbers, text and collections, except
+  `format` and `format_map`.
 - `reference_solution`: The function the claim is about
 - `function_signature`: Function signature
 

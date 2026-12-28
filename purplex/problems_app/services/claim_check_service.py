@@ -49,6 +49,8 @@ class ClaimCheckService:
             received_args,
         )
 
+        if not isinstance(data, dict):
+            raise ClaimCheckError("The request must be a JSON object")
         key, _, error = AdminProblemService.resolve_test_run_language(data)
         if error:
             raise ClaimCheckError(error)

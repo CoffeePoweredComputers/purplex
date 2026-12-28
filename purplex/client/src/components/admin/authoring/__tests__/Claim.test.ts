@@ -89,6 +89,24 @@ describe('the Claim tab', () => {
     expect(wrapper.emitted('save')).toHaveLength(1)
   })
 
+  it('emptying a stored check does not say the problem never had one', async () => {
+    const { at, editor, open, stateOf, type } = await openPanel('refute', stored('refute'))
+    await open('claim')
+    await type('authoring-field-claim_predicate', '')
+    expect(stateOf('claim')).toBe('todo')
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('true')
+    expect(at('claim-predicate-needed').exists()).toBe(false)
+
+    // Nor once the first check of an older problem is saved
+    editor.refuteConfig.loadConfig({ claim_text: 'Always', claim_predicate: '' })
+    await flushPromises()
+    expect(at('claim-predicate-needed').exists()).toBe(true)
+    await type('authoring-field-claim_predicate', 'result > 0')
+    await editor.saveProblem()
+    await type('authoring-field-claim_predicate', '')
+    expect(at('claim-predicate-needed').exists()).toBe(false)
+  })
+
   it('a stored check with an unknown name stops a save only once it is about something new', async () => {
     const { at, open, stateOf, type } = await openPanel(
       'refute', stored('refute', { claim_predicate: 'result > zero' }),

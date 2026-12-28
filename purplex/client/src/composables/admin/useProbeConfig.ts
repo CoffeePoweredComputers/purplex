@@ -65,8 +65,14 @@ export interface UseProbeConfigReturn {
 
   /** Load config from problem data */
   loadConfig: (config: StoredProbeConfig | null | undefined) => void;
-  /** Get config for API; default_probe only once it changed */
+  /**
+   * Get config for API; default_probe only once it changed. A limit the mode
+   * does not use is not on the page, so a bad value there is not sent: the
+   * stored one is.
+   */
   getConfigForApi: () => ProbeRules & Partial<Pick<ProbeConfig, 'default_probe'>>;
+  /** The settings as sent are now the stored ones */
+  markSaved: () => void;
   /** Reset to initial state */
   reset: () => void;
 }
@@ -100,6 +106,8 @@ const LIMITS: Readonly<Record<ProbeMode, readonly ProbeLimit[]>> = {
 export const useProbeConfig = (options: ArgValuesOptions = {}): UseProbeConfigReturn => {
   const { t } = useI18n();
   const state = reactive<ProbeRules>({ ...DEFAULTS });
+  /** The limits as last loaded or saved */
+  const stored = reactive<Pick<ProbeRules, ProbeLimit>>({ ...DEFAULTS });
   const defaultQuestion = useArgValues(options);
 
   const limitError = (field: ProbeLimit, value: number): string | null => {
@@ -111,6 +119,18 @@ export const useProbeConfig = (options: ArgValuesOptions = {}): UseProbeConfigRe
     return value >= 1 ? null : t('admin.authoring.probes.atLeast', { min: 1 });
   };
 
+  const limitToSend = (field: ProbeLimit): number =>
+    !LIMITS[state.probe_mode].includes(field) && limitError(field, state[field])
+      ? stored[field]
+      : state[field];
+
+  const limitsToSend = (): Pick<ProbeRules, ProbeLimit> => ({
+    max_probes: limitToSend('max_probes'),
+    refill_seconds: limitToSend('refill_seconds'),
+    cooldown_attempts: limitToSend('cooldown_attempts'),
+    cooldown_refill: limitToSend('cooldown_refill'),
+  });
+
   const loadConfig = (config: StoredProbeConfig | null | undefined): void => {
     // A mode this editor does not know (the removed "block") is unlimited
     state.probe_mode = PROBE_MODES.find(known => known === config?.probe_mode) ?? DEFAULTS.probe_mode;
@@ -119,6 +139,8 @@ export const useProbeConfig = (options: ArgValuesOptions = {}): UseProbeConfigRe
     state.cooldown_attempts = config?.cooldown_attempts ?? DEFAULTS.cooldown_attempts;
     state.cooldown_refill = config?.cooldown_refill ?? DEFAULTS.cooldown_refill;
     state.probe_first_reminder = config?.probe_first_reminder ?? DEFAULTS.probe_first_reminder;
+    const { max_probes, refill_seconds, cooldown_attempts, cooldown_refill } = state;
+    Object.assign(stored, { max_probes, refill_seconds, cooldown_attempts, cooldown_refill });
     defaultQuestion.load(config?.default_probe);
   };
 
@@ -136,8 +158,10 @@ export const useProbeConfig = (options: ArgValuesOptions = {}): UseProbeConfigRe
     loadConfig,
     getConfigForApi: () => ({
       ...state,
+      ...limitsToSend(),
       ...(defaultQuestion.isChanged.value ? { default_probe: defaultQuestion.value.value } : {}),
     }),
+    markSaved: () => { Object.assign(stored, limitsToSend()); },
     reset: () => loadConfig(null),
   };
 };

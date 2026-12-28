@@ -79,6 +79,34 @@ describe('useProbeConfig', () => {
     expect(probe.limits.value).toEqual([])
   })
 
+  it.each([
+    ['timed', 'max_probes', 'explore'],
+    ['timed', 'refill_seconds', 'cooldown'],
+    ['cooldown', 'cooldown_attempts', 'timed'],
+    ['cooldown', 'cooldown_refill', 'timed'],
+  ] as const)('%s: an emptied %s is not sent once the mode is %s', (mode, field, next) => {
+    const stored = {
+      ...DEFAULTS, probe_mode: mode,
+      max_probes: 4, refill_seconds: 90, cooldown_attempts: 2, cooldown_refill: 6,
+    }
+    probe.loadConfig(stored)
+    probe.setLimit(field, NaN)
+    probe.setProbeMode(next)
+    expect(probe.getConfigForApi()).toEqual({ ...stored, probe_mode: next })
+    // Back in its mode the field is still empty, for the author to fill in
+    probe.setProbeMode(mode)
+    expect(errorOf(field)).not.toBeNull()
+  })
+
+  it('a limit that was saved is the one kept from then on', () => {
+    probe.loadConfig({ probe_mode: 'timed', max_probes: 4 })
+    probe.setLimit('max_probes', 8)
+    probe.markSaved()
+    probe.setLimit('max_probes', NaN)
+    probe.setProbeMode('explore')
+    expect(probe.getConfigForApi().max_probes).toBe(8)
+  })
+
   describe('loadConfig', () => {
     it('loads every setting', () => {
       const config: Omit<ProbeConfig, 'default_probe'> = {

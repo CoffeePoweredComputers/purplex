@@ -546,6 +546,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       };
 
       loadTestCases(savedProblem, normalized.function_signature);
+      [refuteConfig, probeableCodeConfig, probeableSpecConfig].forEach(config => config.markSaved());
 
       // Save hints (for both new and existing problems)
       if (currentSlug.value && authorsHints()) {
