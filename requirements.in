@@ -33,7 +33,7 @@ dj-database-url>=3.2.0
 # ---------------------------------------------------------------------------
 # Redis & Caching
 # ---------------------------------------------------------------------------
-redis>=5.0.0                         # 4.5.4 patched CVE-2023-28858/28859; 7.1.0 is latest
+redis>=8.2.1                         # 4.5.4 patched CVE-2023-28858/28859
 hiredis>=2.3.2                       # C parser for faster redis protocol parsing
 
 # ---------------------------------------------------------------------------
@@ -112,7 +112,7 @@ jaraco.context>=6.1.0
 # Transitive deps with security floors
 # ---------------------------------------------------------------------------
 # SECURITY: 46.0.5 patches CVE-2026-26007 (SECT curve subgroup validation)
-cryptography>=46.0.5
+cryptography>=51.0.1
 # SECURITY: 0.6.5 patches CVE-2026-119194..119197 (decoder DoS); 0.6.3 CVE-2026-30922
 pyasn1>=0.6.5
 # SECURITY: 2026.10.18 patches CVE-2026-144304 (distrusts eMudhra intermediate CA)
