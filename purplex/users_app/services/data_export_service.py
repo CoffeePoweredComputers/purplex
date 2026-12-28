@@ -81,6 +81,16 @@ class DataExportService:
                 }
             )
 
+        # What an LTI platform (Canvas, say) sent about this person.
+        lti_account = getattr(user, "lti_account", None)
+        if lti_account:
+            profile_data["lti_account"] = {
+                "platform": lti_account.registration.name,
+                "id": lti_account.sub,
+                "name": lti_account.name,
+                "email": lti_account.email,
+            }
+
         return profile_data
 
     @staticmethod

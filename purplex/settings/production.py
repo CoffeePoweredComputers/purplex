@@ -210,6 +210,12 @@ if os.environ.get("SENTRY_DSN"):
     from sentry_sdk.integrations.django import DjangoIntegration
     from sentry_sdk.integrations.logging import LoggingIntegration
     from sentry_sdk.integrations.redis import RedisIntegration
+    from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
+
+    from purplex.utils.sentry_privacy import (
+        LAUNCH_SECRET_NAMES,
+        without_launch_secrets,
+    )
 
     def sentry_traces_sampler(sampling_context):
         """
@@ -272,6 +278,7 @@ if os.environ.get("SENTRY_DSN"):
         Filter and enrich events before sending to Sentry.
         Prevents noisy/expected errors from consuming quota.
         """
+        event = without_launch_secrets(event)
         try:
             # Filter out expected exceptions
             if "exc_info" in hint:
@@ -357,6 +364,11 @@ if os.environ.get("SENTRY_DSN"):
         attach_stacktrace=True,  # Include stack traces in messages
         # Custom trace sampling for critical paths
         traces_sampler=sentry_traces_sampler,
+        # Launch tokens of embeds, on top of what Sentry scrubs itself
+        event_scrubber=EventScrubber(
+            denylist=[*DEFAULT_DENYLIST, *LAUNCH_SECRET_NAMES]
+        ),
+        before_send_transaction=lambda event, hint: without_launch_secrets(event),
         # Custom error filtering
         before_send=sentry_before_send,
         # Request body handling
@@ -456,3 +468,12 @@ if DEMO_EMBED_ENABLED and TRUSTED_PROXY_MODE == "x-forwarded-for":
         "under x-forwarded-for any client can forge its IP and evade the "
         "demo's per-IP caps"
     )
+
+# LTI embeds (docs/integrations/LTI.md): refuse a half-configured tool.
+if LTI_EMBED_ENABLED:
+    if not LTI_TOOL_PRIVATE_KEY:
+        raise ValueError("LTI_EMBED_ENABLED requires LTI_TOOL_PRIVATE_KEY")
+    if not LTI_TOOL_BASE_URL.startswith("https://"):
+        raise ValueError("LTI_EMBED_ENABLED requires an https LTI_TOOL_BASE_URL")
+if LTI_ALLOW_HTTP_PLATFORMS:
+    raise ValueError("LTI_ALLOW_HTTP_PLATFORMS is for development only")
