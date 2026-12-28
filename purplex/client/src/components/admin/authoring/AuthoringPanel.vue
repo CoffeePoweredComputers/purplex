@@ -29,6 +29,13 @@
           :editor="editor"
           :authoring="authoring"
         />
+        <!-- The signature form needs the room -->
+        <component
+          :is="FOOT_COMPONENTS[known.pane.foot]"
+          v-if="known.pane.foot && !authoring.signatureOpen.value"
+          :editor="editor"
+          :authoring="authoring"
+        />
       </PaneFrame>
       <div class="work">
         <AuthoringTabs :authoring="authoring" />
@@ -63,7 +70,7 @@ import AuthoringHeader from './AuthoringHeader.vue'
 import AuthoringTabs from './AuthoringTabs.vue'
 import NeedsLine from './NeedsLine.vue'
 import PaneFrame from './PaneFrame.vue'
-import { PANE_COMPONENTS, SECTION_COMPONENTS } from './registry'
+import { FOOT_COMPONENTS, PANE_COMPONENTS, SECTION_COMPONENTS } from './registry'
 import type { AuthoringDeclaration } from './types'
 import './authoring.css'
 

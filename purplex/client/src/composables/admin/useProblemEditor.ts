@@ -19,6 +19,7 @@ import { useI18n } from 'vue-i18n';
 import axios from 'axios';
 import type { AuthoringDeclaration } from '../../components/admin/authoring/types';
 import type {
+  ClaimCheckResult,
   ProblemDetailed,
   ProblemType,
   TestExecutionResult,
@@ -138,6 +139,8 @@ export interface UseProblemEditorReturn {
   testProblem: () => Promise<TestExecutionResult | undefined>;
   /** Run code against test cases: by default the reference solution and all of them */
   runCode: (run?: { code?: string; testCases?: object[] }) => Promise<TestExecutionResult>;
+  /** Call the reference solution with `inputs` and evaluate the claim's predicate */
+  checkClaim: (inputs: Record<string, unknown>) => Promise<ClaimCheckResult>;
   /** What a save sends for the problem */
   buildPayload: () => Record<string, unknown>;
   /**
@@ -196,14 +199,15 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   const categories = useCategoryManager();
   const promptConfig = usePromptConfig();
   const editorSettings = useEditorSettings();
-  const refuteConfig = useRefuteConfig();
   const debugFixConfig = useDebugFixConfig();
-  const probeContext = {
+  // What the values of a call are written in
+  const callContext = {
     signature: () => form.form.function_signature || '',
     language: () => programmingLanguage.value,
   };
-  const probeableCodeConfig = useProbeableCodeConfig(probeContext);
-  const probeableSpecConfig = useProbeableSpecConfig(probeContext);
+  const probeableCodeConfig = useProbeableCodeConfig(callContext);
+  const probeableSpecConfig = useProbeableSpecConfig(callContext);
+  const refuteConfig = useRefuteConfig(callContext);
 
   // Bundle of type-specific composables for registry handlers
   const composables: ComposableBundle = {
@@ -501,6 +505,8 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     typed: [
       testCases.testCases.value.map(tc => [tc.inputs, tc.expected_output]),
       segmentation.invalidCodeLines.value,
+      [probeableCodeConfig.defaultQuestion, probeableSpecConfig.defaultQuestion, refuteConfig.counterexample]
+        .map(call => call.cells.value),
     ],
   });
 
@@ -582,6 +588,17 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     return api ? api.testProblem(testData) : problemService.testProblem(testData as unknown as TestProblemRequest);
   };
 
+  const checkClaim: UseProblemEditorReturn['checkClaim'] = (inputs) => {
+    const data = {
+      programming_language: languageKey.value,
+      function_signature: form.form.function_signature,
+      reference_solution: form.form.reference_solution,
+      claim_predicate: refuteConfig.claimPredicate.value,
+      inputs,
+    };
+    return api ? api.checkClaim(data) : problemService.checkClaim(data);
+  };
+
   const testProblem = (): Promise<TestExecutionResult | undefined> => {
     return ui.executeAction('test problem', async () => {
       const results = await runCode();
@@ -660,6 +677,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     saveProblem,
     testProblem,
     runCode,
+    checkClaim,
     buildPayload,
     snapshot,
     loadActivityTypes,

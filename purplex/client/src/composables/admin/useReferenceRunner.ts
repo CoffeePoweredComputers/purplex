@@ -1,19 +1,21 @@
 /**
  * useReferenceRunner - every run of the author's code from the editor: the
  * tests against the reference solution, expected values from the reference
- * solution, and the tests against the buggy code.
+ * solution, the tests against the buggy code, a question to the reference
+ * solution, and a claim against a counterexample.
  *
  * A result is stored with what produced it, so it is no longer shown once the
  * code, the signature, the language or the test changes.
  */
 
-import { computed, type ComputedRef, type Ref, ref } from 'vue';
+import { computed, type ComputedRef, type Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { TestExecutionResult, TestResult } from '../../types';
+import type { ClaimCheckResult, TestExecutionResult, TestResult } from '../../types';
 import { normalizeSignatureType } from '../../utils/signatureForm';
+import type { UseArgValuesReturn } from './useArgValues';
 import type { UseProblemEditorReturn } from './useProblemEditor';
 
-export type RunKind = 'tests' | 'fill' | 'bug';
+export type RunKind = 'tests' | 'fill' | 'bug' | 'ask' | 'claim';
 
 export interface BugCheckResult {
   failed: number;
@@ -45,6 +47,15 @@ export interface UseReferenceRunnerReturn {
 
   checkBug: () => Promise<void>;
   bugResult: ComputedRef<BugCheckResult | null>;
+
+  /** Ask the reference solution the author's question */
+  ask: () => Promise<void>;
+  /** The answer, or null when this question was not asked of this code */
+  answer: ComputedRef<{ value: unknown } | null>;
+  /** Check the claim against the counterexample the author knows */
+  checkClaim: () => Promise<void>;
+  /** The outcome, or null when it is not about the claim and code as they are now */
+  claimResult: ComputedRef<ClaimCheckResult | null>;
 }
 
 /** A value of the type, for a request that must have an expected output. */
@@ -55,12 +66,16 @@ function emptyValueOf(type: string): unknown {
   return canonical.startsWith('list[') ? [] : EMPTY_VALUES[canonical] ?? null;
 }
 
-export const useReferenceRunner = (editor: UseProblemEditorReturn): UseReferenceRunnerReturn => {
+export const useReferenceRunner = (
+  editor: UseProblemEditorReturn, question: UseArgValuesReturn,
+): UseReferenceRunnerReturn => {
   const { t } = useI18n();
   const running = ref<RunKind | null>(null);
   const errors = ref<Partial<Record<RunKind, string>>>({});
   const results = ref<Record<string, TestResult>>({});
   const pending = ref<Record<string, string>>({});
+  const asked = ref<{ key: string; value: unknown } | null>(null);
+  const claimRun = ref<{ key: string; result: ClaimCheckResult } | null>(null);
   const bugRun = ref<{ key: string; failed: number; total: number } | null>(null);
 
   const rows = editor.testCases.testCases;
@@ -79,6 +94,13 @@ export const useReferenceRunner = (editor: UseProblemEditorReturn): UseReference
     ...setting(), editor.debugFixConfig.buggyCode.value,
     rows.value.map(row => [row.inputs, row.expected_output]),
   ]);
+
+  const callKey = (call: UseArgValuesReturn, ...rest: unknown[]): string => JSON.stringify([
+    ...setting(), editor.form.form.reference_solution, call.cells.value, ...rest,
+  ]);
+  const askKey = (): string => callKey(question);
+  const claimKey = (): string =>
+    callKey(editor.refuteConfig.counterexample, editor.refuteConfig.claimPredicate.value);
 
   /** Run one at a time; a second click while one runs does nothing. */
   const run = async (kind: RunKind, action: () => Promise<void>): Promise<void> => {
@@ -179,6 +201,39 @@ export const useReferenceRunner = (editor: UseProblemEditorReturn): UseReference
     outdated: bugRun.value.key !== bugKey(),
   });
 
+  const ask = async (): Promise<void> => {
+    const inputs = question.inOrder.value;
+    if (!inputs) {return;}
+    await run('ask', async () => {
+      const key = askKey();
+      asked.value = null;
+      const { results: [result] } = await editor.runCode({
+        testCases: [{ inputs, expected_output: emptyValueOf(editor.signature.returnType.value) }],
+      });
+      if (!result || result.error) {
+        throw new Error(result?.error || t('admin.authoring.run.failed'));
+      }
+      asked.value = { key, value: result.actual_output };
+    });
+  };
+
+  const checkClaim = async (): Promise<void> => {
+    const inputs = editor.refuteConfig.counterexample.value.value;
+    if (!inputs) {return;}
+    await run('claim', async () => {
+      const key = claimKey();
+      claimRun.value = null;
+      claimRun.value = { key, result: await editor.checkClaim(inputs) };
+    });
+  };
+
+  // Why a call failed is about that call and that code
+  const forget = (kind: RunKind) => (): void => {
+    errors.value = { ...errors.value, [kind]: undefined };
+  };
+  watch(askKey, forget('ask'));
+  watch(claimKey, forget('claim'));
+
   return {
     running,
     errors,
@@ -194,5 +249,9 @@ export const useReferenceRunner = (editor: UseProblemEditorReturn): UseReference
     },
     checkBug,
     bugResult,
+    ask,
+    answer: computed(() => asked.value?.key === askKey() ? { value: asked.value.value } : null),
+    checkClaim,
+    claimResult: computed(() => claimRun.value?.key === claimKey() ? claimRun.value.result : null),
   };
 };

@@ -14,10 +14,12 @@ import {
   type AuthoringIssue,
   collectIssues,
   isStarted,
+  probeConfigOf,
   READY_TEXT,
   type StepName,
   stepsOf,
 } from './authoringRules';
+import { useArgValues, type UseArgValuesReturn } from './useArgValues';
 import { usePaneLayout, type UsePaneLayoutReturn } from './usePaneLayout';
 import type { UseProblemEditorReturn } from './useProblemEditor';
 import { useReferenceRunner, type UseReferenceRunnerReturn } from './useReferenceRunner';
@@ -70,6 +72,11 @@ export interface UseAuthoringStateReturn {
   litLines: Ref<number[]>;
   lightLines: (lines: number[]) => void;
   runner: UseReferenceRunnerReturn;
+  /** The question the author tries under the function; it is never saved */
+  question: UseArgValuesReturn;
+  /** Every value written per parameter follows the signature */
+  insertParameter: (index: number) => void;
+  removeParameter: (index: number) => void;
 }
 
 /** The pane part a declared need names is a step of its own in the tab bar. */
@@ -84,7 +91,11 @@ export const useAuthoringState = (
 ): UseAuthoringStateReturn => {
   const { t } = useI18n();
   const pane = usePaneLayout();
-  const runner = useReferenceRunner(editor);
+  const question = useArgValues({
+    signature: () => editor.form.form.function_signature,
+    language: () => editor.programmingLanguage.value,
+  });
+  const runner = useReferenceRunner(editor, question);
   const activeTab = ref<SectionName>('basics');
   const signatureOpen = ref(false);
   const litLines = ref<number[]>([]);
@@ -127,6 +138,14 @@ export const useAuthoringState = (
         return JSON.stringify(editor.segmentation.config);
       case 'bug':
         return JSON.stringify(editor.debugFixConfig.config);
+      case 'probes': {
+        const { config, defaultQuestion } = probeConfigOf(editor);
+        return JSON.stringify([config, defaultQuestion.cells.value]);
+      }
+      case 'claim': {
+        const { claimText, claimPredicate, counterexample } = editor.refuteConfig;
+        return JSON.stringify([claimText.value, claimPredicate.value, counterexample.cells.value]);
+      }
       default:
         return '';
     }
@@ -200,6 +219,7 @@ export const useAuthoringState = (
     activeTab.value = next.tabs[0].section;
     litLines.value = [];
     signatureOpen.value = !editor.isEditing.value;
+    question.load(null);
     declared.value.forEach(step => settle(step.name, step.needs));
   }, { immediate: true });
 
@@ -219,6 +239,25 @@ export const useAuthoringState = (
       });
     },
   );
+
+  // ===== THE SIGNATURE =====
+
+  const calls = [
+    editor.probeableCodeConfig.defaultQuestion,
+    editor.probeableSpecConfig.defaultQuestion,
+    editor.refuteConfig.counterexample,
+    question,
+  ];
+
+  const insertParameter = (index: number): void => {
+    editor.testCases.insertInput(index);
+    calls.forEach(call => call.insertParameter(index));
+  };
+
+  const removeParameter = (index: number): void => {
+    editor.testCases.removeInput(index);
+    calls.forEach(call => call.removeParameter(index));
+  };
 
   // ===== GOING THERE =====
 
@@ -297,5 +336,8 @@ export const useAuthoringState = (
       litLines.value = lines;
     },
     runner,
+    question,
+    insertParameter,
+    removeParameter,
   };
 };

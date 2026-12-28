@@ -144,7 +144,7 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
       c.refuteConfig.loadConfig({
         claim_text: data.claim_text || '',
         claim_predicate: data.claim_predicate || '',
-        expected_counterexample: data.expected_counterexample || '',
+        expected_counterexample: data.expected_counterexample,
       });
     },
     save: (c) => ({ ...c.refuteConfig.getConfigForApi() }),

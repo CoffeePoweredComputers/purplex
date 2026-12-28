@@ -388,6 +388,27 @@ export interface TestExecutionResult {
   memory_used?: number;
 }
 
+/** Whether an input disproves the claim of a Refute problem being written. */
+export interface ClaimCheckRequest {
+  programming_language: string;
+  function_signature: string;
+  reference_solution: string;
+  claim_predicate: string;
+  /** Parameter name to value */
+  inputs: Record<string, unknown>;
+}
+
+export type ClaimCheckResult =
+  | {
+      ok: true;
+      result: unknown;
+      /** null without a predicate, or with one that cannot be evaluated */
+      claim_holds: boolean | null;
+      predicate_error: string | null;
+    }
+  /** The function did not return */
+  | { ok: false; error: string };
+
 // ===== LOADING STATES =====
 export interface LoadingStates {
   problem: boolean;

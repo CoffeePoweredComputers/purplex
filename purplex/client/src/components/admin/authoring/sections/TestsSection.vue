@@ -247,6 +247,7 @@ import { useI18n } from 'vue-i18n'
 import type { UseAuthoringStateReturn } from '../../../../composables/admin/useAuthoringState'
 import type { UseProblemEditorReturn } from '../../../../composables/admin/useProblemEditor'
 import type { TestCaseDisplay } from '../../../../types'
+import { weightOf } from '../parts/columnWeight'
 
 const props = defineProps<{
   editor: UseProblemEditorReturn
@@ -358,9 +359,6 @@ const ROW_PADDING = 20
 /** A character of the cells' font, and what a field adds around its text */
 const CHARACTER_WIDTH = 7.9
 const FIELD_PADDING = 24
-
-const weightOf = (type: string): number =>
-  /^(list|dict|set|tuple|str)\b/i.test(type) ? 2 : 1
 
 const weights = computed(() => [
   ...parameters.value.map(parameter => weightOf(parameter.type)),

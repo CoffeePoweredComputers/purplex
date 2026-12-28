@@ -1,6 +1,19 @@
 <template>
   <div class="basics">
     <div class="column">
+      <aside
+        v-if="isClientRequest"
+        class="au-banner info guide"
+        data-testid="basics-client-guide"
+      >
+        <strong>{{ t('admin.authoring.basics.clientGuide.title') }}</strong>
+        <span>{{ t('admin.authoring.basics.clientGuide.intro') }}</span>
+        <ul>
+          <li>{{ t('admin.authoring.basics.clientGuide.leaveOut') }}</li>
+          <li>{{ t('admin.authoring.basics.clientGuide.signature') }}</li>
+          <li>{{ t('admin.authoring.basics.clientGuide.discoverable') }}</li>
+        </ul>
+      </aside>
       <div>
         <label
           class="au-label"
@@ -212,6 +225,10 @@ const DIFFICULTIES: DifficultyLevel[] = ['easy', 'beginner', 'intermediate', 'ad
 const form = computed(() => props.editor.form.form)
 const serverErrors = computed(() => props.editor.serverErrors.value)
 
+// Students ask about what the description leaves open
+const isClientRequest = computed(() =>
+  props.authoring.steps.value.some(step => step.name === 'probes'))
+
 const languageOptions = computed(() => languageOptionsForProblemType(
   form.value.problem_type, props.editor.programmingLanguage.value,
 ))
@@ -256,6 +273,21 @@ function removeTag(index: number) {
 
 .description {
   height: 160px;
+}
+
+.guide {
+  display: block;
+  font-weight: 500;
+}
+
+.guide strong,
+.guide span {
+  display: block;
+}
+
+.guide ul {
+  padding-left: 18px;
+  margin: 2px 0 0;
 }
 
 .tags {

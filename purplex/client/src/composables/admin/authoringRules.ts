@@ -14,7 +14,9 @@ import { log } from '../../utils/logger';
 import { chosenType, parseDefSignature, validateSignatureForm } from '../../utils/signatureForm';
 import { parseSignatureText } from '../../utils/signatureText';
 import { getLanguageInfo, supportsSuggestedTrace } from '../useProgrammingLanguages';
+import type { UseArgValuesReturn } from './useArgValues';
 import type { HintTabType } from './useHintsConfig';
+import type { UseProbeConfigReturn } from './useProbeConfig';
 import type { UseProblemEditorReturn } from './useProblemEditor';
 import type { UseReferenceRunnerReturn } from './useReferenceRunner';
 
@@ -59,7 +61,15 @@ const EMPTY: Record<string, (editor: UseProblemEditorReturn) => boolean> = {
   reference_solution: editor => isBlank(editor.form.form.reference_solution),
   test_cases: editor => editor.testCases.testCases.value.length === 0,
   buggy_code: editor => !editor.debugFixConfig.hasBuggyCode.value,
+  claim_text: editor => isBlank(editor.refuteConfig.claimText.value),
+  claim_predicate: editor => isBlank(editor.refuteConfig.claimPredicate.value),
 };
+
+/** The question settings of the problem's type. */
+export const probeConfigOf = (editor: UseProblemEditorReturn): UseProbeConfigReturn =>
+  editor.form.form.problem_type === 'probeable_code'
+    ? editor.probeableCodeConfig
+    : editor.probeableSpecConfig;
 
 /** The control of a field, where its name is not the control's id. */
 const FOCUS_IDS: Record<string, string> = {
@@ -71,6 +81,8 @@ const FOCUS_IDS: Record<string, string> = {
   segmentation_threshold: 'levels_threshold',
   requires_highlevel_comprehension: 'levels_enabled',
   bug_hints: 'bug_hint_add',
+  default_probe: 'default_probe_0',
+  expected_counterexample: 'counterexample_0',
 };
 
 const focusIdOf = (field: string): string => FOCUS_IDS[field] ?? field;
@@ -291,12 +303,58 @@ function bugIssues({ editor, t }: RuleContext): StepIssue[] {
   return found;
 }
 
+/** Problems of a call the author writes a value per parameter for. */
+function callIssues(field: string, call: UseArgValuesReturn, idPrefix: string, t: Translate): StepIssue[] {
+  return call.issues.value.flatMap((found, index) => found ? [{
+    field,
+    ...found,
+    blocking: true,
+    label: fieldLabel(field, t),
+    focusId: `${idPrefix}_${index}`,
+  }] : []);
+}
+
+function probeIssues({ editor, t }: RuleContext): StepIssue[] {
+  const { limits, defaultQuestion } = probeConfigOf(editor);
+  return [
+    ...limits.value.flatMap(({ field, error }) => error ? [{
+      field,
+      kind: 'error' as const,
+      blocking: true,
+      label: fieldLabel(field, t),
+      message: error,
+      focusId: field,
+    }] : []),
+    ...callIssues('default_probe', defaultQuestion, 'default_probe', t),
+  ];
+}
+
+function claimIssues({ editor, t }: RuleContext): StepIssue[] {
+  const { counterexample, isPredicateEdited, predicateError } = editor.refuteConfig;
+  const found = callIssues('expected_counterexample', counterexample, 'counterexample', t);
+  if (predicateError.value) {
+    found.unshift({
+      field: 'claim_predicate',
+      kind: 'error',
+      // The server reads a stored one again when what it is about changed
+      blocking: isPredicateEdited.value || editor.isSignatureEdited.value ||
+        !editor.isDefaultLanguage.value,
+      label: fieldLabel('claim_predicate', t),
+      message: predicateError.value,
+      focusId: 'claim_predicate',
+    });
+  }
+  return found;
+}
+
 const STEP_RULES: Partial<Record<StepName, (context: RuleContext) => StepIssue[]>> = {
   function: signatureIssues,
   tests: testIssues,
   hints: hintIssues,
   levels: levelIssues,
   bug: bugIssues,
+  probes: probeIssues,
+  claim: claimIssues,
 };
 
 // ===== STEPS =====
@@ -362,6 +420,14 @@ const STARTED: Partial<Record<StepName, (editor: UseProblemEditorReturn) => bool
     !isBlank(hints.suggested_trace.content.suggested_call),
   levels: editor => editor.segmentation.isEnabled.value,
   bug: editor => !EMPTY.buggy_code(editor),
+  // The limits have defaults that build on nothing
+  probes: (editor) => {
+    const { defaultQuestion } = probeConfigOf(editor);
+    return !defaultQuestion.isBlank.value || defaultQuestion.isUnshown.value;
+  },
+  claim: editor =>
+    !EMPTY.claim_text(editor) || !EMPTY.claim_predicate(editor) ||
+    !editor.refuteConfig.counterexample.isBlank.value,
 };
 
 export const isStarted = (step: StepName, editor: UseProblemEditorReturn): boolean =>
@@ -391,4 +457,7 @@ export const READY_TEXT: Partial<Record<
   levels: (editor, _runner, t) =>
     t(`admin.authoring.status.${editor.segmentation.isEnabled.value ? 'on' : 'optionalOff'}`),
   bug: (_editor, _runner, t) => t('admin.authoring.status.differsFromReference'),
+  probes: (editor, _runner, t) =>
+    t(`admin.authoring.probes.modes.${probeConfigOf(editor).probeMode.value}.label`),
+  claim: (_editor, _runner, t) => t('admin.authoring.status.claimSet'),
 };

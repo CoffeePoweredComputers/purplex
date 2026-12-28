@@ -480,6 +480,25 @@ function argumentText(value: unknown, type: string, language?: string | null): s
 }
 
 /**
+ * The text of each argument of `input`, in signature order, as literals of
+ * `language`; null unless the texts read back as exactly the same values.
+ */
+export function formatArgs(
+  input: Record<string, unknown>,
+  parameters: ProbeParameter[],
+  language?: string | null,
+): string[] | null {
+  if (!parameters.every(p => p.name in input)) {
+    return null
+  }
+  const texts = parameters.map(p => argumentText(input[p.name], p.type, language))
+  const raw = Object.fromEntries(parameters.map((p, i) => [p.name, texts[i]]))
+  const { values, errors } = parseInputs(parameters, raw, language)
+  const same = Object.keys(errors).length === 0 && stableStringify(values) === stableStringify(input)
+  return same ? texts : null
+}
+
+/**
  * Argument list text for `input`, in signature order, as literals of `language`.
  *
  * Returns '' unless the text reads back as exactly the same values, so a box
@@ -491,15 +510,10 @@ export function formatArgsLine(
   parameters: ProbeParameter[],
   language?: string | null,
 ): string {
-  if (!parameters.every(p => p.name in input)) {
-    return ''
-  }
-  const line = parameters.map(p => argumentText(input[p.name], p.type, language)).join(', ')
+  const line = formatArgs(input, parameters, language)?.join(', ') ?? ''
   const { raw, lineError } = parseArgsLine(line, parameters.map(p => p.name))
-  const { values, errors } = parseInputs(parameters, raw, language)
-  const same = !lineError && Object.keys(errors).length === 0
-    && stableStringify(values) === stableStringify(input)
-  return same ? line : ''
+  const { values } = parseInputs(parameters, raw, language)
+  return !lineError && stableStringify(values) === stableStringify(input) ? line : ''
 }
 
 /**

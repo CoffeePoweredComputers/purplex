@@ -5,7 +5,7 @@ import {
   loadProgrammingLanguages,
   resetProgrammingLanguagesCache,
 } from '../../../../composables/useProgrammingLanguages'
-import { PANE_COMPONENTS, SECTION_COMPONENTS } from '../registry'
+import { FOOT_COMPONENTS, PANE_COMPONENTS, SECTION_COMPONENTS } from '../registry'
 import { openPanel, respond, stored, TYPES } from './panel'
 
 vi.mock('axios', () => ({ default: { get: vi.fn(), put: vi.fn() } }))
@@ -21,12 +21,16 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-const KINDS = ['eipl', 'debug_fix'] as const
+const WITH_TESTS = ['eipl', 'debug_fix', 'probeable_code', 'probeable_spec'] as const
+const KINDS = [...WITH_TESTS, 'refute'] as const
 
 describe('registry', () => {
   it('has a component for each part the migrated types declare', () => {
     for (const { authoring } of TYPES) {
       expect(PANE_COMPONENTS).toHaveProperty(authoring.pane.slot)
+      if (authoring.pane.foot) {
+        expect(FOOT_COMPONENTS).toHaveProperty(authoring.pane.foot)
+      }
       for (const tab of authoring.tabs) {
         expect(SECTION_COMPONENTS).toHaveProperty(tab.section)
       }
@@ -128,10 +132,11 @@ describe('opening a problem', () => {
 })
 
 describe('a new problem', () => {
-  it.each(KINDS)('is written from the signature to a payload (%s)', async (kind) => {
+  it.each(WITH_TESTS)('is written from the signature to a payload (%s)', async (kind) => {
     const { at, code, editor, open, stateOf, type, wrapper } = await openPanel(kind)
     expect(at('authoring-missing-title').exists()).toBe(true)
     await type('authoring-field-title', 'Sum')
+    await type('authoring-field-description', 'Add them up')
     await type('signature-name', 'total')
     await at('signature-add').trigger('click')
     await flushPromises()

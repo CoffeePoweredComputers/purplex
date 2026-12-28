@@ -1,18 +1,6 @@
 {
   "admin": {
-    "editors": {
-      "probeSettings": {
-        "defaultProbe": "默认问题",
-        "defaultProbeHint": "学生的提问框以此调用开始。提出它不消耗提问次数。留空则使用第一个未隐藏的示例测试用例；若没有，则提问框为空。请选择一个其答案符合题目各种理解的调用。",
-        "defaultProbeKept": "此题已保存的默认问题无法在此显示。在您输入新的问题之前，它会一直保留。",
-        "validation": {
-          "defaultProbeMissing": "默认问题缺少 {names} 的值"
-        }
-      },
-      "refute": {
-        "predicateLanguageNote": "在 Java 和 C 题目中，claim predicate 也是 Python 表达式。函数的结果和参数以 Python 值的形式传给它：true 是 True，array 是 list。"
-      }
-    },
+    "editors": {},
     "problemSets": {
       "revealMcqAnswers": "每次提交 multiple-choice 题目后显示正确答案",
       "answersShownElsewhere": "学生仍可在以下 problem set 中看到部分 multiple-choice 答案：{sets}",
@@ -43,7 +31,17 @@
         "bug_hints": "错误提示",
         "segmentation_config": "层次示例",
         "segmentation_threshold": "层次上限",
-        "requires_highlevel_comprehension": "层次"
+        "requires_highlevel_comprehension": "层次",
+        "probe_mode": "提问限制",
+        "max_probes": "提问次数",
+        "refill_seconds": "恢复一次所需秒数",
+        "cooldown_attempts": "恢复所需提交次数",
+        "cooldown_refill": "每次恢复的提问数",
+        "probe_first_reminder": "提醒学生在提交前先提问",
+        "claim_text": "断言",
+        "claim_predicate": "断言的检查式",
+        "expected_counterexample": "反例",
+        "default_probe": "学生首先看到的问题（可选）"
       },
       "issues": {
         "missing": "缺少{field}。"
@@ -70,7 +68,9 @@
         "tests": "测试",
         "hints": "提示",
         "levels": "层次",
-        "bug": "错误"
+        "bug": "错误",
+        "probes": "提问",
+        "claim": "断言"
       },
       "needs": {
         "buildsOn": "基于",
@@ -93,7 +93,8 @@
         "problems": "{count} 个问题",
         "missing": "缺少 {count} 项",
         "notStarted": "未开始",
-        "check": "检查：{part}"
+        "check": "检查：{part}",
+        "claimSet": "断言已填写"
       },
       "pane": {
         "titles": {
@@ -134,6 +135,13 @@
           "beginner": "入门",
           "intermediate": "中级",
           "advanced": "高级"
+        },
+        "clientGuide": {
+          "title": "撰写客户的需求",
+          "intro": "描述就是客户的需求。请有意让它不完整：",
+          "leaveOut": "省略应由客户决定的内容：边界情况、并列、空输入或无效输入、顺序、舍入。",
+          "signature": "函数签名始终可见，因此不要指望隐藏名称或类型。",
+          "discoverable": "学生必须能通过提问弄清每个未定之处。请确认某个输入能体现差别，并用测试用例覆盖它。"
         }
       },
       "tests": {
@@ -228,7 +236,8 @@
         "addSegment": "+ 添加片段",
         "notLines": "\"{text}\" 不是行号列表：请写 1-3 或 1, 2, 5。",
         "outsideReference": "参考答案只有第 1 到 {count} 行。",
-        "textMissing": "片段 {number} 需要文本。"
+        "textMissing": "片段 {number} 需要文本。",
+        "segmentPlaceholder": "片段文本"
       },
       "bug": {
         "code": "有错误的代码（学生从这里开始）",
@@ -254,6 +263,80 @@
           "2": "2 适中",
           "3": "3 具体"
         }
+      },
+      "claim": {
+        "predicateLanguageNote": "在 Java 和 C 题目中，claim predicate 也是 Python 表达式。函数的结果和参数以 Python 值的形式传给它：true 是 True，array 是 list。",
+        "useAbsoluteTerms": "请考虑使用“总是”“从不”“每个”等绝对措辞，使断言更容易被推翻。",
+        "predicateProblems": {
+          "dangerous": "检查式不能包含 import 或双下划线名称。",
+          "parentheses": "括号不匹配。",
+          "unknownName": "{name} 不是结果、参数或检查式可用的函数。"
+        },
+        "textLabel": "学生要尝试推翻的断言",
+        "textPlaceholder": "关于函数的一个陈述，对某些输入不成立",
+        "predicateLabel": "断言的检查式（Python 表达式，与题目语言无关）",
+        "predicatePlaceholder": "例如 result > 0",
+        "predicateNeeded": "此题目保存时没有检查式，因此按断言的措辞判断答案。请写出检查式后再保存更改。",
+        "names": "可用的名称：",
+        "counterexampleLabel": "你已知的反例（可选）",
+        "counterexampleNote": "学生不会看到它。可在函数下方用断言检查它。",
+        "counterexampleKept": "此题目保存了一个无法在此显示的反例。在你输入新的反例之前会一直保留。",
+        "canBeDisproved": "断言能被推翻吗？",
+        "notWritten": "尚未写断言。",
+        "check": "检查断言",
+        "checking": "正在检查...",
+        "returns": "{call} 返回 {value}",
+        "noParameters": "函数还没有参数。",
+        "noCounterexample": "尚未输入反例。",
+        "counterexampleIncomplete": "反例需要为每个参数提供合适的值。",
+        "needsReference": "需要参考答案才能计算结果。",
+        "notChecked": "尚未用此反例检查。",
+        "noPredicate": "未写检查式，因此无法判断此输入。",
+        "holds": "{predicate} 在此为真，因此此输入不能推翻断言。",
+        "disproved": "{predicate} 在此为假：断言可以被推翻。",
+        "examples": {
+          "title": "断言及其检查式",
+          "positive": "总是返回正数",
+          "larger": "输出总是大于输入",
+          "sorted": "总是返回已排序的列表",
+          "notNone": "从不返回空值"
+        }
+      },
+      "probes": {
+        "firstKept": "此题已保存的默认问题无法在此显示。在您输入新的问题之前，它会一直保留。",
+        "modes": {
+          "explore": {
+            "label": "无限制",
+            "description": "学生可以提出任意多个问题。"
+          },
+          "timed": {
+            "label": "定时恢复",
+            "description": "用掉的提问逐个恢复，最多恢复到下面的次数。"
+          },
+          "cooldown": {
+            "label": "提交后恢复",
+            "description": "提问用完后，提交可以恢复一部分。"
+          }
+        },
+        "reminderNote": "自上次提交后没有提出新问题就提交时，会要求确认一次，除非提问已用完。学生始终可以提交。",
+        "neverStops": "这里的设置不会阻止学生提交，也不会改变分数。",
+        "atLeast": "至少为 {min}。",
+        "between": "介于 {min} 和 {max} 之间。",
+        "firstIs": "学生首先看到 {call}。",
+        "firstIncomplete": "请填写所有值，或全部留空。",
+        "firstFromTest": "留空时，学生首先看到你的第一个示例测试：{call}。",
+        "firstNone": "留空，且没有可代替的示例测试：输入框初始为空。",
+        "firstAdvice": "提出它不会消耗提问次数。请选择一个其答案符合描述各种理解的调用。"
+      },
+      "question": {
+        "title": "试问一个问题",
+        "ask": "提问",
+        "asking": "正在提问...",
+        "noParameters": "函数还没有参数。",
+        "needsReference": "需要参考答案。",
+        "answersFromReference": "客户根据你的参考答案作答。",
+        "addAsTest": "添加为测试",
+        "useAsFirst": "用作首个问题"
       }
     }
   }

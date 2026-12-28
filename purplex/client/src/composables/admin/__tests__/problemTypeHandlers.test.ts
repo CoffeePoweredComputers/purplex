@@ -25,7 +25,7 @@ describe('problemTypeHandlers', () => {
       debugFixConfig: useDebugFixConfig(),
       probeableCodeConfig: useProbeableCodeConfig(),
       probeableSpecConfig: useProbeableSpecConfig(),
-      refuteConfig: useRefuteConfig(),
+      refuteConfig: useRefuteConfig({ signature: () => 'def f(x: int) -> int' }),
       segmentation: useSegmentation(),
     }))
   })
@@ -216,9 +216,9 @@ describe('problemTypeHandlers', () => {
       problemTypeHandlers.probeable_code.load(mockData, composables)
 
       expect(composables.probeableCodeConfig.probeMode.value).toBe('cooldown')
-      expect(composables.probeableCodeConfig.maxProbes.value).toBe(15)
-      expect(composables.probeableCodeConfig.cooldownAttempts.value).toBe(5)
-      expect(composables.probeableCodeConfig.cooldownRefill.value).toBe(8)
+      expect(composables.probeableCodeConfig.config.max_probes).toBe(15)
+      expect(composables.probeableCodeConfig.config.cooldown_attempts).toBe(5)
+      expect(composables.probeableCodeConfig.config.cooldown_refill).toBe(8)
     })
 
     it('should not load when probe_mode is undefined', () => {
@@ -228,12 +228,12 @@ describe('problemTypeHandlers', () => {
       } as unknown as ProblemDetailed
 
       // Set some values first
-      composables.probeableCodeConfig.setMaxProbes(25)
+      composables.probeableCodeConfig.setLimit('max_probes', 25)
 
       problemTypeHandlers.probeable_code.load(mockData, composables)
 
       // Should keep the original value since load was skipped
-      expect(composables.probeableCodeConfig.maxProbes.value).toBe(25)
+      expect(composables.probeableCodeConfig.config.max_probes).toBe(25)
     })
 
     it('should save probeable code config', () => {
@@ -275,11 +275,11 @@ describe('problemTypeHandlers', () => {
 
       // Probe config — all 6 fields
       expect(composables.probeableSpecConfig.probeMode.value).toBe('timed')
-      expect(composables.probeableSpecConfig.refillSeconds.value).toBe(90)
+      expect(composables.probeableSpecConfig.config.refill_seconds).toBe(90)
       expect(composables.probeableSpecConfig.probeFirstReminder.value).toBe(true)
-      expect(composables.probeableSpecConfig.maxProbes.value).toBe(20)
-      expect(composables.probeableSpecConfig.cooldownAttempts.value).toBe(3)
-      expect(composables.probeableSpecConfig.cooldownRefill.value).toBe(5)
+      expect(composables.probeableSpecConfig.config.max_probes).toBe(20)
+      expect(composables.probeableSpecConfig.config.cooldown_attempts).toBe(3)
+      expect(composables.probeableSpecConfig.config.cooldown_refill).toBe(5)
 
       // Segmentation
       expect(composables.segmentation.isEnabled.value).toBe(true)
@@ -314,8 +314,10 @@ describe('problemTypeHandlers', () => {
     })
     const data = { problem_type: type, probe_mode: 'explore', default_probe: { x: 5 } }
     problemTypeHandlers[type].load(data as unknown as ProblemDetailed, bundle)
-    expect(bundle[key].defaultProbeText.value).toBe('5')
-    expect(problemTypeHandlers[type].save(bundle).default_probe).toEqual({ x: 5 })
+    expect(bundle[key].defaultQuestion.cells.value).toEqual(['5'])
+    expect(problemTypeHandlers[type].save(bundle)).not.toHaveProperty('default_probe')
+    bundle[key].defaultQuestion.setCell(0, '6')
+    expect(problemTypeHandlers[type].save(bundle).default_probe).toEqual({ x: 6 })
   })
 
   describe('Refute handler', () => {
@@ -324,26 +326,26 @@ describe('problemTypeHandlers', () => {
         problem_type: 'refute',
         claim_text: 'The function always returns a positive number',
         claim_predicate: 'result > 0',
-        expected_counterexample: '{"x": -1}',
+        expected_counterexample: { x: -1 },
       } as unknown as ProblemDetailed
 
       problemTypeHandlers.refute.load(mockData, composables)
 
       expect(composables.refuteConfig.claimText.value).toBe('The function always returns a positive number')
       expect(composables.refuteConfig.claimPredicate.value).toBe('result > 0')
-      expect(composables.refuteConfig.expectedCounterexample.value).toBe('{"x": -1}')
+      expect(composables.refuteConfig.counterexample.cells.value).toEqual(['-1'])
     })
 
     it('should save refute config', () => {
       composables.refuteConfig.setClaimText('Test claim')
       composables.refuteConfig.setClaimPredicate('x < 0')
-      composables.refuteConfig.setExpectedCounterexample('{"value": 0}')
+      composables.refuteConfig.counterexample.setCell(0, '0')
 
       const saved = problemTypeHandlers.refute.save(composables)
 
       expect(saved.claim_text).toBe('Test claim')
       expect(saved.claim_predicate).toBe('x < 0')
-      expect(saved.expected_counterexample).toEqual({ value: 0 })
+      expect(saved.expected_counterexample).toEqual({ x: 0 })
     })
 
     it('should round-trip refute: load -> edit -> save', () => {
@@ -351,7 +353,7 @@ describe('problemTypeHandlers', () => {
         problem_type: 'refute',
         claim_text: 'Original claim',
         claim_predicate: 'original > 0',
-        expected_counterexample: '{}',
+        expected_counterexample: { x: -1 },
       } as unknown as ProblemDetailed
 
       // Load
@@ -380,7 +382,7 @@ describe('problemTypeHandlers', () => {
 
       expect(composables.refuteConfig.claimText.value).toBe('')
       expect(composables.refuteConfig.claimPredicate.value).toBe('')
-      expect(composables.refuteConfig.expectedCounterexample.value).toBe('')
+      expect(composables.refuteConfig.counterexample.isBlank.value).toBe(true)
     })
   })
 

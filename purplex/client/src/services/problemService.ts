@@ -1,6 +1,8 @@
 import axios, { AxiosResponse } from 'axios';
 import {
   APIError,
+  ClaimCheckRequest,
+  ClaimCheckResult,
   HintConfig,
   ProblemCategory,
   ProblemCreateRequest,
@@ -103,6 +105,24 @@ class ProblemServiceImpl {
       return response.data;
     } catch (error) {
       throw this._handleError(error, 'Failed to test problem solution');
+    }
+  }
+
+  /**
+   * Check whether an input disproves the claim of an unsaved Refute problem
+   * @param data - The function, the claim's predicate and the input
+   * @returns Promise resolving to what the function returned and the verdict
+   * @throws APIError when the request cannot be used
+   */
+  async checkClaim(data: ClaimCheckRequest): Promise<ClaimCheckResult> {
+    try {
+      const response: AxiosResponse<ClaimCheckResult> = await axios.post(
+        '/api/admin/check-claim/',
+        data
+      );
+      return response.data;
+    } catch (error) {
+      throw this._handleError(error, 'Failed to check the claim');
     }
   }
 

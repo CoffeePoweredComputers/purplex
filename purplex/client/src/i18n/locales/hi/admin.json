@@ -1,18 +1,6 @@
 {
   "admin": {
-    "editors": {
-      "probeSettings": {
-        "defaultProbe": "Default question",
-        "defaultProbeHint": "Student का question box इस call से शुरू होता है। इसे पूछने से कोई question खर्च नहीं होता। खाली हो तो पहले sample test case से शुरू होता है जो hidden नहीं है; ऐसा कोई न हो तो खाली रहता है। ऐसी call चुनें जिसका जवाब statement के हर मतलब से मेल खाए।",
-        "defaultProbeKept": "इस problem में एक saved default question है जो यहाँ दिखाया नहीं जा सकता। जब तक आप दूसरा type नहीं करते, वह बना रहेगा।",
-        "validation": {
-          "defaultProbeMissing": "Default question में {names} के लिए value चाहिए"
-        }
-      },
-      "refute": {
-        "predicateLanguageNote": "Java और C problems में भी claim predicate एक Python expression होता है। Function का result और arguments उसे Python values के रूप में मिलते हैं: true, True होता है और array, list होता है।"
-      }
-    },
+    "editors": {},
     "problemSets": {
       "revealMcqAnswers": "हर multiple-choice submission के बाद सही उत्तर दिखाएँ",
       "answersShownElsewhere": "Students इनमें से कुछ multiple-choice उत्तर यहाँ अब भी देख सकते हैं: {sets}",
@@ -43,7 +31,17 @@
         "bug_hints": "त्रुटि के संकेत",
         "segmentation_config": "स्तर के उदाहरण",
         "segmentation_threshold": "स्तर की सीमा",
-        "requires_highlevel_comprehension": "स्तर"
+        "requires_highlevel_comprehension": "स्तर",
+        "probe_mode": "प्रश्नों की सीमा",
+        "max_probes": "प्रश्न",
+        "refill_seconds": "एक प्रश्न लौटने तक के सेकंड",
+        "cooldown_attempts": "फिर से भरने के लिए सबमिशन",
+        "cooldown_refill": "हर बार लौटने वाले प्रश्न",
+        "probe_first_reminder": "छात्रों को जमा करने से पहले पूछने की याद दिलाएँ",
+        "claim_text": "दावा",
+        "claim_predicate": "जाँच के रूप में दावा",
+        "expected_counterexample": "प्रति-उदाहरण",
+        "default_probe": "छात्रों को दिखने वाला पहला प्रश्न (वैकल्पिक)"
       },
       "issues": {
         "missing": "{field} भरना बाकी है।"
@@ -70,7 +68,9 @@
         "tests": "परीक्षण",
         "hints": "संकेत",
         "levels": "स्तर",
-        "bug": "त्रुटि"
+        "bug": "त्रुटि",
+        "probes": "प्रश्न",
+        "claim": "दावा"
       },
       "needs": {
         "buildsOn": "इस पर आधारित:",
@@ -93,7 +93,8 @@
         "problems": "{count} समस्याएँ",
         "missing": "{count} चीज़ें बाकी",
         "notStarted": "शुरू नहीं हुआ",
-        "check": "जाँचें: {part}"
+        "check": "जाँचें: {part}",
+        "claimSet": "दावा तय है"
       },
       "pane": {
         "titles": {
@@ -134,6 +135,13 @@
           "beginner": "शुरुआती",
           "intermediate": "मध्यम",
           "advanced": "उन्नत"
+        },
+        "clientGuide": {
+          "title": "ग्राहक का अनुरोध लिखना",
+          "intro": "विवरण ग्राहक का अनुरोध है। इसे जानबूझकर अधूरा छोड़ें:",
+          "leaveOut": "वे निर्णय छोड़ दें जो ग्राहक को लेने होंगे: सीमांत स्थितियाँ, बराबरी, खाली या अमान्य इनपुट, क्रम, पूर्णांकन।",
+          "signature": "फ़ंक्शन का सिग्नेचर हमेशा दिखता है, इसलिए नाम या प्रकार छिपाने पर भरोसा न करें।",
+          "discoverable": "छात्र हर खुली बात को एक प्रश्न से सुलझा सके। देखें कि किसी इनपुट से अंतर दिखता है, और उसे एक परीक्षण में शामिल करें।"
         }
       },
       "tests": {
@@ -228,7 +236,8 @@
         "addSegment": "+ खंड जोड़ें",
         "notLines": "\"{text}\" पंक्तियों की सूची नहीं है: 1-3 या 1, 2, 5 लिखें।",
         "outsideReference": "संदर्भ में केवल पंक्तियाँ 1 से {count} तक हैं।",
-        "textMissing": "खंड {number} को पाठ चाहिए।"
+        "textMissing": "खंड {number} को पाठ चाहिए।",
+        "segmentPlaceholder": "खंड का पाठ"
       },
       "bug": {
         "code": "त्रुटिपूर्ण कोड (छात्र यहाँ से शुरू करते हैं)",
@@ -254,6 +263,80 @@
           "2": "2 मध्यम",
           "3": "3 विशिष्ट"
         }
+      },
+      "claim": {
+        "predicateLanguageNote": "Java और C problems में भी claim predicate एक Python expression होता है। Function का result और arguments उसे Python values के रूप में मिलते हैं: true, True होता है और array, list होता है।",
+        "useAbsoluteTerms": "\"हमेशा\", \"कभी नहीं\" या \"हर\" जैसे पक्के शब्द लिखें, ताकि दावे को गलत सिद्ध करना आसान हो।",
+        "predicateProblems": {
+          "dangerous": "जाँच में import या दोहरे अंडरस्कोर वाले नाम नहीं हो सकते।",
+          "parentheses": "कोष्ठक मेल नहीं खाते।",
+          "unknownName": "{name} न तो परिणाम है, न पैरामीटर, न ऐसा फ़ंक्शन जिसे जाँच उपयोग कर सके।"
+        },
+        "textLabel": "वह दावा जिसे छात्र गलत सिद्ध करने की कोशिश करते हैं",
+        "textPlaceholder": "फ़ंक्शन के बारे में एक कथन जो किसी इनपुट के लिए गलत है",
+        "predicateLabel": "जाँच के रूप में दावा (Python अभिव्यक्ति, समस्या की भाषा जो भी हो)",
+        "predicatePlaceholder": "जैसे result > 0",
+        "predicateNeeded": "यह समस्या बिना जाँच के सहेजी गई थी, इसलिए उत्तर दावे के शब्दों से आँके जाते हैं। बदलाव सहेजने के लिए जाँच लिखें।",
+        "names": "नाम जो आप उपयोग कर सकते हैं:",
+        "counterexampleLabel": "आपका ज्ञात प्रति-उदाहरण (वैकल्पिक)",
+        "counterexampleNote": "छात्र इसे कभी नहीं देखते। फ़ंक्शन के नीचे इसे दावे से जाँचें।",
+        "counterexampleKept": "इस समस्या में एक सहेजा हुआ प्रति-उदाहरण है जो यहाँ नहीं दिखाया जा सकता। जब तक आप दूसरा नहीं लिखते, वह बना रहता है।",
+        "canBeDisproved": "क्या दावे को गलत सिद्ध किया जा सकता है?",
+        "notWritten": "अभी कोई दावा नहीं लिखा गया।",
+        "check": "दावा जाँचें",
+        "checking": "जाँच रहे हैं...",
+        "returns": "{call} का परिणाम {value} है",
+        "noParameters": "फ़ंक्शन में अभी कोई पैरामीटर नहीं है।",
+        "noCounterexample": "अभी कोई प्रति-उदाहरण नहीं डाला गया।",
+        "counterexampleIncomplete": "प्रति-उदाहरण में हर पैरामीटर के लिए सही मान चाहिए।",
+        "needsReference": "परिणाम निकालने के लिए संदर्भ समाधान चाहिए।",
+        "notChecked": "इस प्रति-उदाहरण के साथ अभी जाँचा नहीं गया।",
+        "noPredicate": "कोई जाँच नहीं लिखी गई, इसलिए इस इनपुट को आँका नहीं जा सकता।",
+        "holds": "{predicate} यहाँ सत्य है, इसलिए यह इनपुट दावे को गलत सिद्ध नहीं करता।",
+        "disproved": "{predicate} यहाँ असत्य है: दावे को गलत सिद्ध किया जा सकता है।",
+        "examples": {
+          "title": "दावे और उनकी जाँचें",
+          "positive": "हमेशा धनात्मक संख्या लौटाता है",
+          "larger": "आउटपुट हमेशा इनपुट से बड़ा होता है",
+          "sorted": "हमेशा क्रमबद्ध सूची लौटाता है",
+          "notNone": "कभी बिना मान के नहीं लौटता"
+        }
+      },
+      "probes": {
+        "firstKept": "इस problem में एक saved default question है जो यहाँ दिखाया नहीं जा सकता। जब तक आप दूसरा type नहीं करते, वह बना रहेगा।",
+        "modes": {
+          "explore": {
+            "label": "असीमित",
+            "description": "छात्र जितने चाहें उतने प्रश्न पूछ सकते हैं।"
+          },
+          "timed": {
+            "label": "समय से वापसी",
+            "description": "इस्तेमाल हुए प्रश्न नीचे दी गई संख्या तक एक-एक करके लौटते हैं।"
+          },
+          "cooldown": {
+            "label": "जमा करने पर वापसी",
+            "description": "प्रश्न खत्म होने पर, जमा करने से कुछ वापस मिलते हैं।"
+          }
+        },
+        "reminderNote": "पिछले सबमिशन के बाद बिना नया प्रश्न पूछे जमा करने पर एक बार पुष्टि माँगी जाती है, जब तक कि कोई प्रश्न बचा ही न हो। छात्र हमेशा जमा कर सकता है।",
+        "neverStops": "यहाँ कुछ भी छात्र को जमा करने से नहीं रोकता और न ही अंक बदलता है।",
+        "atLeast": "कम से कम {min}।",
+        "between": "{min} और {max} के बीच।",
+        "firstIs": "छात्र पहले {call} देखते हैं।",
+        "firstIncomplete": "हर मान भरें, या सभी खाली छोड़ें।",
+        "firstFromTest": "खाली है, इसलिए छात्र पहले आपका पहला उदाहरण परीक्षण देखते हैं: {call}।",
+        "firstNone": "खाली है, और बदले में दिखाने के लिए कोई उदाहरण परीक्षण नहीं है: बॉक्स खाली शुरू होता है।",
+        "firstAdvice": "इसे पूछने से कोई प्रश्न खर्च नहीं होता। ऐसा कॉल चुनें जिसका उत्तर विवरण के हर अर्थ से मेल खाए।"
+      },
+      "question": {
+        "title": "एक प्रश्न आज़माएँ",
+        "ask": "पूछें",
+        "asking": "पूछ रहे हैं...",
+        "noParameters": "फ़ंक्शन में अभी कोई पैरामीटर नहीं है।",
+        "needsReference": "संदर्भ समाधान चाहिए।",
+        "answersFromReference": "ग्राहक आपके संदर्भ से उत्तर देता है।",
+        "addAsTest": "परीक्षण के रूप में जोड़ें",
+        "useAsFirst": "पहले प्रश्न के रूप में लें"
       }
     }
   }

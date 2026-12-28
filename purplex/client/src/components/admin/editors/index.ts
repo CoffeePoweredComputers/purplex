@@ -28,21 +28,6 @@ const PROBLEM_EDITORS: ProblemEditorRegistry = {
     label: 'Prompt Problem',
     description: 'Image-based explanation problems',
   },
-  probeable_code: {
-    editor: () => import('./ProbeableCodeProblemEditor.vue'),
-    label: 'Probeable Problem (Code)',
-    description: 'Student asks the client questions, then writes the code',
-  },
-  probeable_spec: {
-    editor: () => import('./ProbeableSpecProblemEditor.vue'),
-    label: 'Probeable Problem (Explanation)',
-    description: 'Student asks the client questions, then writes the specification',
-  },
-  refute: {
-    editor: () => import('./RefuteProblemEditor.vue'),
-    label: 'Refute: Find Counterexample',
-    description: 'Student finds input that disproves a claim about a function',
-  },
 }
 
 /**

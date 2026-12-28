@@ -4,6 +4,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { vi } from 'vitest'
 import debugFix from '../../../../../../../tests/integration/snapshots/activity_types/debug_fix.json'
 import eipl from '../../../../../../../tests/integration/snapshots/activity_types/eipl.json'
+import probeableCode from '../../../../../../../tests/integration/snapshots/activity_types/probeable_code.json'
+import probeableSpec from '../../../../../../../tests/integration/snapshots/activity_types/probeable_spec.json'
+import refute from '../../../../../../../tests/integration/snapshots/activity_types/refute.json'
 import { useDirtyState } from '../../../../composables/admin/useDirtyState'
 import { useProblemEditor } from '../../../../composables/admin/useProblemEditor'
 import type { ContentApiService } from '../../../../services/contentService'
@@ -13,7 +16,42 @@ import type { ProblemDetailed } from '../../../../types'
 import AuthoringPanel from '../AuthoringPanel.vue'
 import type { AuthoringDeclaration } from '../types'
 
-export const TYPES = [eipl, debugFix]
+export const TYPES = [eipl, debugFix, probeableCode, probeableSpec, refute]
+
+/** The types the panel draws. */
+export type Kind = 'eipl' | 'debug_fix' | 'probeable_code' | 'probeable_spec' | 'refute'
+
+const PROBES = {
+  probe_mode: 'cooldown',
+  max_probes: 4,
+  refill_seconds: 60,
+  cooldown_attempts: 2,
+  cooldown_refill: 1,
+  probe_first_reminder: true,
+  default_probe: { nums: [2], k: 1 },
+}
+
+/** What a stored problem of each type has beside the function and its tests. */
+const OWN_FIELDS: Record<Kind, object> = {
+  eipl: {},
+  debug_fix: { buggy_code: 'def evens(nums, k):\n    return k\n', bug_hints: [{ level: 1, text: ' look ' }] },
+  probeable_code: PROBES,
+  probeable_spec: {
+    ...PROBES,
+    segmentation_enabled: true,
+    segmentation_threshold: 2,
+    segmentation_config: { enabled: true, threshold: 2, examples: {
+      relational: { prompt: 'p', segments: ['all'], code_lines: [[2, 3]] },
+      multi_structural: { prompt: '', segments: [], code_lines: [] },
+    } },
+  },
+  refute: {
+    test_cases: [],
+    claim_text: 'The result is always larger than k',
+    claim_predicate: 'result > k',
+    expected_counterexample: { nums: [], k: 2 },
+  },
+}
 
 export function respond(url: string) {
   return Promise.resolve({
@@ -37,7 +75,7 @@ const CodeEditor = defineComponent({
   }),
 })
 
-export function stored(type: 'eipl' | 'debug_fix', fields: object = {}): ProblemDetailed {
+export function stored(type: Kind, fields: object = {}): ProblemDetailed {
   return {
     slug: 'p',
     title: 'Evens',
@@ -54,9 +92,7 @@ export function stored(type: 'eipl' | 'debug_fix', fields: object = {}): Problem
       { id: 1, inputs: [[1, 2], 3], expected_output: 6, description: '', is_hidden: false, is_sample: true, order: 0 },
       { id: 2, inputs: [[], 0], expected_output: 0, description: '', is_hidden: true, is_sample: true, order: 1 },
     ],
-    ...(type === 'debug_fix'
-      ? { buggy_code: 'def evens(nums, k):\n    return k\n', bug_hints: [{ level: 1, text: ' look ' }] }
-      : {}),
+    ...OWN_FIELDS[type],
     ...fields,
   } as unknown as ProblemDetailed
 }
@@ -69,11 +105,12 @@ export function fakeApi(problem: ProblemDetailed) {
     updateProblem: vi.fn().mockResolvedValue(problem),
     updateHints: vi.fn().mockResolvedValue({}),
     testProblem: vi.fn(),
+    checkClaim: vi.fn(),
   }
 }
 
 /** A panel for a new problem of a type, or for a loaded one. */
-export async function openPanel(type: 'eipl' | 'debug_fix', problem?: ProblemDetailed) {
+export async function openPanel(type: Kind, problem?: ProblemDetailed) {
   const api = fakeApi(problem ?? stored(type))
   const { editor, dirty } = withSetup(() => {
     const created = useProblemEditor({ api: api as unknown as ContentApiService })

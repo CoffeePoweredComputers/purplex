@@ -250,14 +250,14 @@ function setParamName(index: number, input: HTMLInputElement) {
 async function addParam() {
   const index = signature.value.params.length
   write({ ...signature.value, params: [...signature.value.params, emptyParam()] })
-  props.editor.testCases.insertInput(index)
+  props.authoring.insertParameter(index)
   await nextTick()
   document.getElementById(`signature_param_${index}`)?.focus()
 }
 
 function removeParam(index: number) {
   write({ ...signature.value, params: signature.value.params.filter((_, i) => i !== index) })
-  props.editor.testCases.removeInput(index)
+  props.authoring.removeParameter(index)
 }
 </script>
 

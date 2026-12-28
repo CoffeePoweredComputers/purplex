@@ -74,7 +74,7 @@
                 :id="`levels_${name}_${index}_text`"
                 type="text"
                 :aria-label="t('admin.authoring.levels.segmentText', { number: index + 1 })"
-                :placeholder="t('admin.editors.segmentation.segmentPlaceholder')"
+                :placeholder="t('admin.authoring.levels.segmentPlaceholder')"
                 :value="text"
                 :class="{ 'is-missing': authoring.issueAt(`levels_${name}_${index}_text`) }"
                 @input="edit(name).setText(index, ($event.target as HTMLInputElement).value)"
