@@ -9,6 +9,7 @@
 import type { ProbeParameter } from '../../types'
 import { getLanguageInfo } from '../../../../composables/useProgrammingLanguages'
 import { fitsInt32, signatureTypeLabel } from '../../../../utils/signatureForm'
+import { parameterTexts, splitTopLevel } from '../../../../utils/signatureText'
 import { formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
 import { parseCFamilyLiteral } from './cFamilyLiteral'
 import { hasUnsafeInt, type LiteralNode, parsePythonLiteral, toValue } from './pythonLiteral'
@@ -64,47 +65,6 @@ const INT_PATTERN = /^[+-]?\d+$/
 const BOOL_PATTERN = /^(true|false)$/i
 // Python float literal syntax: no hex/binary/octal, which Number() would otherwise accept
 const FLOAT_PATTERN = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
-
-const OPENERS: Record<string, string> = { '(': ')', '[': ']', '{': '}' }
-const CLOSERS = new Set([')', ']', '}'])
-
-/**
- * Split text on a separator (default a comma) that is not nested in (), [], {}
- * or inside a quoted string. Mirrors _split_top_level in languages/signature.py.
- *
- * Parts are returned untrimmed; a backslash escapes the next character inside
- * quotes, and an unbalanced closer never takes the depth below zero.
- */
-export function splitTopLevel(text: string, sep = ','): string[] {
-  const parts: string[] = []
-  let depth = 0
-  let quote: string | null = null
-  let current = ''
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    current += ch
-    if (quote) {
-      if (ch === '\\' && i + 1 < text.length) {
-        current += text[++i]
-      } else if (ch === quote) {
-        quote = null
-      }
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch in OPENERS) {
-      depth++
-    } else if (CLOSERS.has(ch)) {
-      depth = Math.max(depth - 1, 0)
-    } else if (ch === sep && depth === 0) {
-      parts.push(current.slice(0, -1))
-      current = ''
-    }
-  }
-  parts.push(current)
-  return parts
-}
 
 /** Strip a trailing `= default` from a type hint; null when the default is None (implicit Optional). */
 function stripTypeDefault(type: string): string | null {
@@ -550,41 +510,9 @@ export function formatArgsLine(
  * see it; it is stripped from the name for untyped defaults like "x=3".
  */
 export function parseSignatureParams(signature: string): ProbeParameter[] {
-  const open = signature.indexOf('(')
-  if (open === -1) {
-    return []
-  }
-  // Find the matching close paren, skipping nested brackets and quoted defaults
-  // (mirrors _extract_params_str in languages/signature.py)
-  let depth = 0
-  let quote: string | null = null
-  let close = -1
-  for (let i = open; i < signature.length && close === -1; i++) {
-    const ch = signature[i]
-    if (quote) {
-      if (ch === '\\') {
-        i++
-      } else if (ch === quote) {
-        quote = null
-      }
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch in OPENERS) {
-      depth++
-    } else if (CLOSERS.has(ch) && --depth === 0) {
-      close = i
-    }
-  }
-  const inner = signature.slice(open + 1, close === -1 ? undefined : close)
-  return splitTopLevel(inner)
-    .map(part => part.trim())
-    .filter(part => part !== '')
-    .map(part => {
-      const colon = part.indexOf(':')
-      const equals = part.indexOf('=')
-      if (colon === -1 || (equals !== -1 && equals < colon)) {
-        return { name: part.split('=')[0].trim(), type: 'Any' }
-      }
-      return { name: part.slice(0, colon).trim(), type: part.slice(colon + 1).trim() || 'Any' }
-    })
+  return parameterTexts(signature).map(({ name, annotation, tail }) => ({
+    name,
+    // The text after the colon; an untyped default is dropped
+    type: annotation ? tail.trim().slice(1).trim() : 'Any',
+  }))
 }

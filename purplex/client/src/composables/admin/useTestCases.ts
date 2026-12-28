@@ -50,6 +50,10 @@ export interface UseTestCasesReturn {
   addTestCase: (inputCount?: number) => void;
   /** Remove a test case by index */
   removeTestCase: (index: number) => void;
+  /** Add an empty input to every test case, for a parameter added at `index` */
+  insertInput: (index: number) => void;
+  /** Remove the input at `index` from every test case, with its parameter */
+  removeInput: (index: number) => void;
   /** Set all test cases (direct assignment) */
   setTestCases: (cases: TestCaseDisplay[]) => void;
   /**
@@ -299,6 +303,33 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     testCases.value.forEach((tc, i) => {
       tc.order = i;
     });
+  };
+
+  /** The stored values from `index` on are at another position now. */
+  const markMoved = (testCase: TestCaseDisplay, index: number): void => {
+    testCase.stored?.inputs.slice(index).forEach(value => {
+      if (value) {value.moved = true;}
+    });
+  };
+
+  const insertInput = (index: number): void => {
+    testCases.value.forEach(tc => {
+      const inputs = tc.inputs ?? (tc.inputs = []);
+      while (inputs.length < index) {inputs.push('');}
+      inputs.splice(index, 0, '');
+      markMoved(tc, index);
+      tc.stored?.inputs.splice(index, 0, null);
+    });
+    serverErrors.value = {};
+  };
+
+  const removeInput = (index: number): void => {
+    testCases.value.forEach(tc => {
+      markMoved(tc, index);
+      tc.inputs?.splice(index, 1);
+      tc.stored?.inputs.splice(index, 1);
+    });
+    serverErrors.value = {};
   };
 
   /**
@@ -658,16 +689,24 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     return testCases.value.map(tc => {
       const inputs = tc.inputs || [];
       const typeOf = (i: number): string => functionParameters[i]?.type ?? 'Any';
+      const storedInput = (i: number): StoredTestValue | null => {
+        const stored = tc.stored?.inputs[i];
+        return isKept(stored, typeOf(i)) ? stored : null;
+      };
       const keptInputs = inputs
         .map((_, i) => i)
-        .filter(i => isKept(tc.stored?.inputs[i], typeOf(i)));
+        .filter(i => {
+          const stored = storedInput(i);
+          return stored !== null && !stored.moved;
+        });
       const storedOutput = tc.stored?.expected_output;
       const keepsOutput = isKept(storedOutput, returnType);
 
       return {
-        inputs: inputs.map((rawValue, i) => (
-          keptInputs.includes(i) ? tc.stored?.inputs[i]?.value : fieldValue(rawValue, typeOf(i))
-        )),
+        inputs: inputs.map((rawValue, i) => {
+          const stored = storedInput(i);
+          return stored ? stored.value : fieldValue(rawValue, typeOf(i));
+        }),
         expected_output: keepsOutput
           ? storedOutput.value
           : fieldValue(tc.expected_output, returnType),
@@ -716,6 +755,8 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     canTestReason,
     addTestCase,
     removeTestCase,
+    insertInput,
+    removeInput,
     setTestCases,
     loadFromBackend,
     getParameterDisplayValue,

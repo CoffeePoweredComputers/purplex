@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import axios from 'axios'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   buildDefSignature,
   groupTestCaseMessages,
+  headerFor,
+  headerMatches,
   isLanguageIdentifier,
   languageValueIssue,
   normalizeSignatureType,
@@ -10,8 +13,25 @@ import {
   returnTypesFor,
   type SignatureFormState,
   signatureTypeLabel,
+  stubFor,
+  updateHeader,
   validateSignatureForm,
 } from '../signatureForm'
+import {
+  loadProgrammingLanguages,
+  resetProgrammingLanguagesCache,
+} from '../../composables/useProgrammingLanguages'
+import { LANGUAGE_METADATA } from '../../test/languageMetadata'
+
+beforeAll(async () => {
+  vi.spyOn(axios, 'get').mockResolvedValue({ data: LANGUAGE_METADATA })
+  await loadProgrammingLanguages()
+})
+
+afterAll(() => {
+  resetProgrammingLanguagesCache()
+  vi.restoreAllMocks()
+})
 
 const PORTABLE = [
   'int', 'float', 'bool', 'str',
@@ -135,6 +155,11 @@ describe('signature form: types', () => {
     ])
   })
 
+  it('takes a type Python already declares, but not a missing one', () => {
+    expect(issueKeys(form('f', [['d', 'dict[str, int]']], 'Optional[int]'), 'python')).toEqual([])
+    expect(issueKeys(form('f', [['d', '']], ''), 'python')).toEqual(['typeRequired', 'returnRequired'])
+  })
+
   it('does not let C return a list of strings', () => {
     expect(returnTypesFor('c', PORTABLE)).not.toContain('list[str]')
     expect(returnTypesFor('java', PORTABLE)).toEqual(PORTABLE)
@@ -180,9 +205,61 @@ describe('signature form: rendering', () => {
     expect(renderSignature(form('h', [['x', 'float']], 'float'), 'c', PORTABLE)).toBe('double h(double x)')
   })
 
+  it('renders a Python signature as a def line', () => {
+    expect(renderSignature(form('f', [['xs', 'list[int]'], ['t', 'tuple']], 'dict'), 'python', PORTABLE))
+      .toBe('def f(xs: list[int], t: tuple) -> dict:')
+  })
+
   it('renders nothing for an invalid form or an unknown language', () => {
     expect(renderSignature(form('class', [], 'int'), 'java', PORTABLE)).toBeNull()
-    expect(renderSignature(form('f', [], 'int'), 'python', PORTABLE)).toBeNull()
+    expect(renderSignature(form('class', [], 'int'), 'python', PORTABLE)).toBeNull()
+    expect(renderSignature(form('f', [], 'int'), 'rust', PORTABLE)).toBeNull()
+  })
+})
+
+describe("the reference's first line", () => {
+  const SIGNATURE = 'def f(xs: List[int], n: int = 3) -> int'
+
+  it('starts a Python stub with the types as stored', () => {
+    expect(headerFor(SIGNATURE, 'python')).toBe('def f(xs: List[int], n: int = 3) -> int:')
+    expect(stubFor('f(x) -> int', 'python', 'here')).toBe('def f(x) -> int:\n    # here\n    pass')
+    expect(stubFor('', 'python', 'here')).toBe('')
+  })
+
+  it('starts a Java or C stub with the rendered signature', () => {
+    expect(stubFor('def f(xs: list[int]) -> int:', 'java', 'here'))
+      .toBe('public static int f(int[] xs) {\n    // here\n}')
+    expect(stubFor('def f(xs: list[int]) -> int:', 'c', 'here'))
+      .toBe('int f(const int* xs, int xs_len) {\n    // here\n}')
+  })
+
+  it.each([
+    ['python', 'def f(xs, n):\n    return n', true],
+    ['python', 'import re\n\ndef f(xs: list, n=3) -> int:\n    return n', true],
+    ['python', 'def f(xs):\n    return 1', false],
+    ['python', 'def g(xs, n):\n    return f(xs, n)', false],
+    ['python', '', false],
+    ['java', 'public static int f(int[] xs, int n) {\n}', true],
+    ['java', 'static int f(final int[] xs,\n    int n) {\n}', true],
+    ['java', 'public static int f(int[] ys, int n) {\n}', false],
+    ['java', '// f(xs, n)\nint g() { return 1; }', false],
+    ['c', 'int f(const int xs[], int xs_len, int n) {\n}', true],
+    ['c', 'int f(const int *xs, int n) {\n}', false],
+  ])('compares the names in %s: %j', (language, code, expected) => {
+    expect(headerMatches(code, SIGNATURE, language)).toBe(expected)
+  })
+
+  it('has nothing to compare without a signature', () => {
+    expect(headerMatches('def f(): pass', '', 'python')).toBeNull()
+    expect(headerMatches('int f() {}', 'def f(x) -> int', 'java')).toBeNull()
+  })
+
+  it('replaces only the header', () => {
+    expect(updateHeader('import re\n\ndef old(a) -> int:  # note\n    return 1\n', SIGNATURE, 'python'))
+      .toBe('import re\n\ndef f(xs: List[int], n: int = 3) -> int:  # note\n    return 1\n')
+    expect(updateHeader('int g(void) {\n    return 1;\n}\n', 'def g(n: int) -> int:', 'c'))
+      .toBe('int g(int n) {\n    return 1;\n}\n')
+    expect(updateHeader('no function here', SIGNATURE, 'python')).toBe('no function here')
   })
 })
 

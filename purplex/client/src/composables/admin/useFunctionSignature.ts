@@ -10,16 +10,12 @@
  */
 
 import { type DeepReadonly, readonly, type Ref, ref } from 'vue';
-import { parseTypeAnnotation } from '@/utils/typeSystem';
+import { declaredType, parseSignatureText } from '@/utils/signatureText';
+import { parseTypeAnnotation, type TypeSpec } from '@/utils/typeSystem';
 
 // ===== TYPES =====
 
-export interface TypeSpec {
-  type: string;
-  elementType?: string;
-  keyType?: string;
-  valueType?: string;
-}
+export type { TypeSpec };
 
 export interface FunctionParameter {
   name: string;
@@ -57,73 +53,21 @@ export const useFunctionSignature = (): UseFunctionSignatureReturn => {
   const returnTypeSpec = ref<TypeSpec>({ type: 'Any' });
 
   /**
-   * Parse parameter string into parameter objects
-   */
-  const parseParameters = (paramsStr: string): FunctionParameter[] => {
-    if (!paramsStr.trim()) {return [];}
-
-    const params: FunctionParameter[] = [];
-
-    // Handle typed parameters: param: type
-    const paramRegex = /(\w+)\s*:\s*([^,]+)/g;
-    let match;
-
-    while ((match = paramRegex.exec(paramsStr)) !== null) {
-      const typeStr = match[2].trim();
-      params.push({
-        name: match[1],
-        type: typeStr,
-        simplifiedType: typeStr.toLowerCase().split('[')[0],
-        typeSpec: parseTypeAnnotation(typeStr),
-      });
-    }
-
-    // Handle untyped parameters if no typed ones found
-    if (params.length === 0) {
-      const simpleParams = paramsStr.split(',').map(p => p.trim()).filter(p => p);
-      simpleParams.forEach(param => {
-        params.push({
-          name: param,
-          type: 'Any',
-          simplifiedType: 'any',
-          typeSpec: { type: 'Any' },
-        });
-      });
-    }
-
-    return params;
-  };
-
-  /**
-   * Parse function signature to extract parameters and return type.
-   * Pattern: def func_name(param1: type1, param2: type2) -> return_type:
-   * The trailing colon is optional, as on the server: signatures stored
-   * without it must read the same.
+   * Read the parameters and return type of a stored signature. Text that is
+   * not a signature gives no parameters and the return type 'Any'.
    */
   const parse = (signature: string): void => {
-    if (!signature) {
-      functionParameters.value = [];
-      returnType.value = 'Any';
-      returnTypeSpec.value = { type: 'Any' };
-      return;
-    }
-
-    // Parse function signature pattern
-    const regex = /def\s+(\w+)\s*\((.*?)\)\s*(?:->\s*([^:\n]+?))?\s*(?::|$)/m;
-    const match = signature.match(regex);
-
-    if (!match) {
-      functionParameters.value = [];
-      returnType.value = 'Any';
-      returnTypeSpec.value = { type: 'Any' };
-      return;
-    }
-
-    const [, , paramsStr, returnTypeStr] = match;
-
-    // Parse parameters with enhanced type specs
-    functionParameters.value = parseParameters(paramsStr || '');
-    returnType.value = returnTypeStr?.trim() || 'Any';
+    const parsed = parseSignatureText(signature);
+    functionParameters.value = (parsed?.params ?? []).map(param => {
+      const type = declaredType(param);
+      return {
+        name: param.name,
+        type,
+        simplifiedType: type.toLowerCase().split('[')[0],
+        typeSpec: parseTypeAnnotation(type),
+      };
+    });
+    returnType.value = parsed?.returns || 'Any';
     returnTypeSpec.value = parseTypeAnnotation(returnType.value);
   };
 

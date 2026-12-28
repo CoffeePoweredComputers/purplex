@@ -1,22 +1,27 @@
 /**
- * Structured signature form for problems in a language other than Python.
+ * Structured signature form of the problem editor, and how a signature is
+ * written in each programming language.
  *
  * Every problem stores its signature as a canonical Python `def` string in
- * `function_signature`, whatever its language. For Java and C the instructor
- * does not type that string: the editor shows a small form (function name,
- * typed parameters, return type) that reads and writes it, and shows the
- * signature as students will see it.
+ * `function_signature`, whatever its language. The author does not type that
+ * string: the editor shows a small form (function name, typed parameters,
+ * return type) that reads and writes it, and shows the signature as students
+ * will see it.
  *
- * The server is the authority: it checks the signature, the names and the
- * test values when the problem is saved (Language.check_problem). The rules
- * here mirror purplex/problems_app/languages/java.py and c.py so mistakes
- * show while typing; keep them in step with those modules. The rendering
- * mirrors their `render_signature` because the metadata endpoint does not
- * serve rendered signatures.
+ * What a language writes (headers, type names, reserved words, starter code)
+ * comes from the server: `authoring` in GET /api/programming-languages/. The
+ * server also checks the signature, the names and the test values when the
+ * problem is saved (Language.check_problem); the rules here only make
+ * mistakes show while typing.
  */
 
-import { useFunctionSignature } from '../composables/admin/useFunctionSignature'
-import { commentLine, getLanguageInfo } from '../composables/useProgrammingLanguages'
+import {
+  commentLine,
+  DEFAULT_PROGRAMMING_LANGUAGE,
+  getLanguageInfo,
+} from '../composables/useProgrammingLanguages'
+import type { LanguageAuthoring } from '../types'
+import { closingParen, parseSignatureText, splitTopLevel } from './signatureText'
 import { formatCall, isPythonLanguage } from './valueFormat'
 
 // ===== TYPES =====
@@ -51,81 +56,9 @@ export interface ValueIssue {
   params?: Record<string, string | number>
 }
 
-// ===== LANGUAGE RULES (mirror the backend registry modules) =====
+// ===== LANGUAGE RULES =====
 
 const IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
-
-/** languages/java.py JAVA_RESERVED */
-const JAVA_RESERVED = new Set(`
-  abstract assert boolean break byte case catch char class const continue
-  default do double else enum extends final finally float for goto if
-  implements import instanceof int interface long native new package private
-  protected public return short static strictfp super switch synchronized
-  this throw throws transient try void volatile while _ true false null
-  var yield record sealed permits
-`.split(/\s+/).filter(Boolean))
-
-/** languages/c.py C_RESERVED */
-const C_RESERVED = new Set(`
-  auto break case char const continue default do double else enum extern
-  float for goto if inline int long register restrict return short signed
-  sizeof static struct switch typedef union unsigned void volatile while
-  _Alignas _Alignof _Atomic _Bool _Complex _Generic _Imaginary _Noreturn
-  _Static_assert _Thread_local bool true false NULL main
-`.split(/\s+/).filter(Boolean))
-
-const RESERVED_WORDS: Record<string, Set<string>> = {
-  java: JAVA_RESERVED,
-  c: C_RESERVED,
-}
-
-/** languages/literals.py JAVA_TYPE_NAMES */
-const JAVA_TYPE_NAMES: Record<string, string> = {
-  'int': 'int',
-  'float': 'double',
-  'bool': 'boolean',
-  'str': 'String',
-  'list[int]': 'int[]',
-  'list[float]': 'double[]',
-  'list[bool]': 'boolean[]',
-  'list[str]': 'String[]',
-}
-
-/** languages/literals.py C_ELEMENT_TYPE_NAMES */
-const C_ELEMENT_TYPE_NAMES: Record<string, string> = {
-  'int': 'int',
-  'float': 'double',
-  'bool': 'bool',
-  'str': 'const char*',
-}
-
-/** languages/c.py _RETURN_TYPE_NAMES (no list[str]: C cannot return one) */
-const C_RETURN_TYPE_NAMES: Record<string, string> = {
-  'int': 'int',
-  'float': 'double',
-  'bool': 'bool',
-  'str': 'char*',
-  'list[int]': 'int*',
-  'list[float]': 'double*',
-  'list[bool]': 'bool*',
-}
-
-/** Short names for the type dropdowns of a C signature. */
-const C_TYPE_LABELS: Record<string, string> = {
-  'int': 'int',
-  'float': 'double',
-  'bool': 'bool',
-  'str': 'char*',
-  'list[int]': 'int[]',
-  'list[float]': 'double[]',
-  'list[bool]': 'bool[]',
-  'list[str]': 'char*[]',
-}
-
-const TYPE_LABELS: Record<string, Record<string, string>> = {
-  java: JAVA_TYPE_NAMES,
-  c: C_TYPE_LABELS,
-}
 
 /** Name of the length parameter C adds for a returned array (c.py OUT_LEN). */
 const C_OUT_LEN = 'out_len'
@@ -134,6 +67,18 @@ const INT32_MIN = -2147483648
 const INT32_MAX = 2147483647
 
 // ===== TYPES AND NAMES =====
+
+function signatureRules(language: string): LanguageAuthoring['signature'] | null {
+  return getLanguageInfo(language)?.authoring?.signature ?? null
+}
+
+/**
+ * Fill a served template: only the named tokens are replaced, every other
+ * brace is code.
+ */
+function fillTemplate(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (token, name: string) => values[name] ?? token)
+}
 
 const PRIMITIVE_ALIASES: Record<string, string> = {
   int: 'int',
@@ -173,18 +118,18 @@ export function normalizeSignatureType(raw: string | null | undefined): string {
 
 /** Whether `name` can name a function or parameter in `language`. */
 export function isLanguageIdentifier(name: string, language: string): boolean {
-  return IDENTIFIER_RE.test(name) && !RESERVED_WORDS[language]?.has(name)
+  return IDENTIFIER_RE.test(name) && !isReservedWord(name, language)
 }
 
 /** Whether `name` is a reserved word in `language`. */
 export function isReservedWord(name: string, language: string): boolean {
-  return RESERVED_WORDS[language]?.has(name) ?? false
+  return signatureRules(language)?.reserved_words.includes(name) ?? false
 }
 
 /** How `language` writes a canonical type, for dropdowns and labels. */
 export function signatureTypeLabel(type: string, language: string): string {
   const canonical = normalizeSignatureType(type)
-  return TYPE_LABELS[language]?.[canonical] ?? (canonical || type)
+  return signatureRules(language)?.type_labels[canonical] ?? (canonical || type)
 }
 
 /**
@@ -192,10 +137,8 @@ export function signatureTypeLabel(type: string, language: string): string {
  * supports (the metadata's `signature_types`). C cannot return list[str].
  */
 export function returnTypesFor(language: string, supported: readonly string[]): string[] {
-  if (language === 'c') {
-    return supported.filter(type => type in C_RETURN_TYPE_NAMES)
-  }
-  return [...supported]
+  const returns = signatureRules(language)?.returns
+  return supported.filter(type => !returns || type in returns)
 }
 
 // ===== DEF STRING <-> FORM =====
@@ -206,28 +149,22 @@ export function emptySignatureForm(): SignatureFormState {
 }
 
 /**
- * Read a canonical `def` string into the form, using the editor's signature
- * parser (useFunctionSignature). Types are normalized to their canonical
- * spelling; a signature that does not parse gives an empty form.
+ * Read a canonical `def` string into the form. Types are normalized to their
+ * canonical spelling and defaults are left out; text that is not a signature
+ * gives an empty form.
  */
 export function parseDefSignature(signature: string | null | undefined): SignatureFormState {
-  const text = (signature ?? '').trim()
-  if (!text) {
+  const parsed = parseSignatureText(signature)
+  if (!parsed) {
     return emptySignatureForm()
   }
-  const parser = useFunctionSignature()
-  const name = parser.extractFunctionName(text)
-  if (!name) {
-    return emptySignatureForm()
-  }
-  parser.parse(text)
   return {
-    name,
-    params: parser.functionParameters.value.map(param => ({
+    name: parsed.name,
+    params: parsed.params.map(param => ({
       name: param.name,
-      type: normalizeSignatureType(param.type),
+      type: normalizeSignatureType(param.annotation),
     })),
-    returnType: normalizeSignatureType(parser.returnType.value),
+    returnType: normalizeSignatureType(parsed.returns),
   }
 }
 
@@ -253,6 +190,9 @@ export function buildDefSignature(state: SignatureFormState): string {
  * Problems with the form for `language`, in field order; empty when the
  * signature is complete and the server would accept it.
  *
+ * Python also accepts a type outside `supported`: the form only offers it for
+ * a problem that already declares it.
+ *
  * @param supported - Types the language supports (metadata `signature_types`).
  */
 export function validateSignatureForm(
@@ -261,6 +201,8 @@ export function validateSignatureForm(
   supported: readonly string[],
 ): SignatureIssue[] {
   const issues: SignatureIssue[] = []
+  const accepts = (type: string): boolean =>
+    language === DEFAULT_PROGRAMMING_LANGUAGE || supported.includes(type)
   const name = state.name.trim()
   if (!name) {
     issues.push({ target: 'name', key: 'nameRequired' })
@@ -286,7 +228,7 @@ export function validateSignatureForm(
     seen.add(pname)
     if (!param.type) {
       issues.push({ target, key: 'typeRequired', params: { name: pname || index + 1 } })
-    } else if (!supported.includes(param.type)) {
+    } else if (!accepts(param.type)) {
       issues.push({ target, key: 'unsupportedType', params: { type: param.type } })
     }
   })
@@ -294,9 +236,9 @@ export function validateSignatureForm(
   const returnType = state.returnType
   if (!returnType) {
     issues.push({ target: 'return', key: 'returnRequired' })
-  } else if (!supported.includes(returnType)) {
+  } else if (!accepts(returnType)) {
     issues.push({ target: 'return', key: 'unsupportedType', params: { type: returnType } })
-  } else if (!returnTypesFor(language, supported).includes(returnType)) {
+  } else if (supported.includes(returnType) && !returnTypesFor(language, supported).includes(returnType)) {
     issues.push({ target: 'return', key: 'unsupportedReturn', params: { type: returnType } })
   }
 
@@ -326,42 +268,34 @@ export function validateSignatureForm(
 
 /**
  * The signature as students see it in `language`, or null when it cannot be
- * rendered (incomplete or invalid form, or a language without a rendering).
- * Mirrors render_signature in languages/java.py and languages/c.py.
+ * rendered: an incomplete or invalid form, a type the language does not
+ * write, or a language without authoring data.
  */
 export function renderSignature(
   state: SignatureFormState,
   language: string,
   supported: readonly string[],
 ): string | null {
-  if (validateSignatureForm(state, language, supported).length > 0) {
+  const rules = signatureRules(language)
+  if (!rules || validateSignatureForm(state, language, supported).length > 0) {
     return null
   }
-  const name = state.name.trim()
-  if (language === 'java') {
-    const params = state.params
-      .map(param => `${JAVA_TYPE_NAMES[param.type]} ${param.name.trim()}`)
-      .join(', ')
-    return `public static ${JAVA_TYPE_NAMES[state.returnType]} ${name}(${params})`
+  const returns = rules.returns[state.returnType]
+  const templates = state.params.map(param => rules.params[param.type])
+  if (returns === undefined || templates.includes(undefined as unknown as string)) {
+    return null
   }
-  if (language === 'c') {
-    const parts = state.params.map(param => {
-      const pname = param.name.trim()
-      const element = /^list\[(\w+)\]$/.exec(param.type)?.[1]
-      if (!element) {
-        return `${C_ELEMENT_TYPE_NAMES[param.type]} ${pname}`
-      }
-      if (element === 'str') {
-        return `const char** ${pname}, int ${pname}_len`
-      }
-      return `const ${C_ELEMENT_TYPE_NAMES[element]}* ${pname}, int ${pname}_len`
-    })
-    if (state.returnType.startsWith('list[')) {
-      parts.push(`int* ${C_OUT_LEN}`)
-    }
-    return `${C_RETURN_TYPE_NAMES[state.returnType]} ${name}(${parts.join(', ') || 'void'})`
+  const params = templates.map((template, i) =>
+    fillTemplate(template, { name: state.params[i].name.trim() })
+  )
+  if (rules.returned_list_param && state.returnType.startsWith('list[')) {
+    params.push(rules.returned_list_param)
   }
-  return null
+  return fillTemplate(rules.header, {
+    name: state.name.trim(),
+    params: params.join(', ') || rules.no_params,
+    returns,
+  })
 }
 
 function renderDefSignature(
@@ -417,6 +351,12 @@ export function callForDisplay(
   return formatCall(name || 'f', values, language)
 }
 
+/** A function with `header` and a body that only holds `comment`. */
+function starterCode(header: string, language: string, comment: string): string {
+  const stub = getLanguageInfo(language)?.authoring?.stub
+  return stub ? fillTemplate(stub, { signature: header, comment }) : ''
+}
+
 /**
  * A starter function for a language other than Python: the rendered signature
  * and a body with `comment`. '' for Python, and while the signature cannot be
@@ -430,8 +370,117 @@ export function starterFunction(
   if (isPythonLanguage(language)) {
     return ''
   }
-  const rendered = renderDefSignature(signature, language as string)
-  return rendered ? `${rendered} {\n    ${commentLine(language, comment)}\n}` : ''
+  const header = renderDefSignature(signature, language as string)
+  return header ? starterCode(header, language as string, comment) : ''
+}
+
+// ===== THE REFERENCE'S FIRST LINE =====
+
+/**
+ * The function header an author's code should start with: the rendered
+ * signature, or for Python the stored one with `def` and a final colon, so
+ * its types stay as written. null while the signature is incomplete.
+ */
+export function headerFor(
+  signature: string | null | undefined,
+  language: string | null | undefined,
+): string | null {
+  if (!isPythonLanguage(language)) {
+    return renderDefSignature(signature, language as string)
+  }
+  const parsed = parseSignatureText(signature)
+  if (!parsed) {
+    return null
+  }
+  const params = parsed.params.map(param => `${param.name}${param.tail}`).join(', ')
+  return `def ${parsed.name}(${params})${parsed.returnText.trimEnd()}:`
+}
+
+/** The stub "Insert stub" writes, in any language; '' without a signature. */
+export function stubFor(
+  signature: string | null | undefined,
+  language: string,
+  comment: string,
+): string {
+  const header = headerFor(signature, language)
+  return header ? starterCode(header, language, comment) : ''
+}
+
+interface CodeHeader {
+  /** Parameter names, in order. */
+  params: string[]
+  /** Where the header is in the code: [start, end). */
+  start: number
+  end: number
+}
+
+/** Find the header of function `name` in code, and the names it declares. */
+function findHeader(code: string, name: string, language: string): CodeHeader | null {
+  const python = isPythonLanguage(language)
+  const pattern = python
+    ? new RegExp(`^[ \\t]*def[ \\t]+${name}\\s*\\(`, 'm')
+    // A definition starts its line with a type; a call or a comment does not
+    : new RegExp(`^[ \\t]*[A-Za-z_][\\w \\t*<>\\[\\]]*[\\s*]${name}\\s*\\(`, 'm')
+  const match = pattern.exec(code)
+  if (!match) {
+    return null
+  }
+  const open = match.index + match[0].length - 1
+  const close = closingParen(code, open)
+  if (close === -1) {
+    return null
+  }
+  const parts = splitTopLevel(code.slice(open + 1, close)).map(part => part.trim())
+  const params = python
+    ? parts.filter(Boolean).map(part => part.split(/[:=]/)[0].trim())
+    : parts.filter(part => part && part !== 'void')
+      .map(part => /([A-Za-z_]\w*)\s*(?:\[\s*\])*$/.exec(part)?.[1] ?? '')
+  let end = close + 1
+  if (python) {
+    end += splitTopLevel(code.slice(end), ':')[0].length + 1
+  }
+  return { params, start: match.index, end }
+}
+
+/**
+ * Whether the code's function header declares the signature's name and
+ * parameters. null while there is no signature to compare with. Python types
+ * are not compared: a reference often leaves them out.
+ */
+export function headerMatches(
+  code: string,
+  signature: string | null | undefined,
+  language: string,
+): boolean | null {
+  const header = headerFor(signature, language)
+  const { name } = parseDefSignature(signature)
+  if (!header || !name) {
+    return null
+  }
+  const wanted = findHeader(header, name, language)
+  const found = findHeader(code, name, language)
+  return !!wanted && !!found && wanted.params.join() === found.params.join()
+}
+
+/**
+ * The code with its function header replaced by the signature's. The header is
+ * the one of the signature's function, or else of the first function.
+ */
+export function updateHeader(
+  code: string,
+  signature: string | null | undefined,
+  language: string,
+): string {
+  const header = headerFor(signature, language)
+  const { name } = parseDefSignature(signature)
+  if (!header) {
+    return code
+  }
+  const found = findHeader(code, name, language) ?? findHeader(code, '[A-Za-z_]\\w*', language)
+  if (!found) {
+    return code
+  }
+  return code.slice(0, found.start) + header + code.slice(found.end)
 }
 
 // ===== TEST VALUES =====

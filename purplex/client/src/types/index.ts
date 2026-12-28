@@ -61,6 +61,11 @@ export interface StoredTestValue {
   value: unknown;
   type: string;
   language: string | null;
+  /**
+   * Whether the parameter is no longer at the position the server has the
+   * value at. The value still stands, but it must be sent.
+   */
+  moved?: boolean;
 }
 
 export interface TestCaseDisplay extends TestCaseInput {
@@ -195,6 +200,40 @@ export interface ProgrammingLanguageInfo {
   features: {
     suggested_trace: boolean;
   };
+  /** Missing only from the built-in default used before the metadata loads. */
+  authoring?: LanguageAuthoring;
+}
+
+/**
+ * How a language writes signatures and starter code. Templates are plain
+ * text with the tokens {name}, {params}, {returns}, {signature} and {comment}.
+ */
+export interface LanguageAuthoring {
+  signature: {
+    header: string;
+    /** Parameter list of a function without parameters. */
+    no_params: string;
+    /** Template of a parameter, by canonical type. */
+    params: Record<string, string>;
+    /** Return type as written, by the canonical types a function can return. */
+    returns: Record<string, string>;
+    /** Parameter added when the function returns a list, or null. */
+    returned_list_param: string | null;
+    /** Short type names for labels and menus. */
+    type_labels: Record<string, string>;
+    reserved_words: string[];
+  };
+  literals: {
+    true: string;
+    false: string;
+    null: string;
+    list_open: string;
+    list_close: string;
+    nan: string;
+    infinity: string;
+    negative_infinity: string;
+  };
+  stub: string;
 }
 
 /** Response of GET /api/programming-languages/. */
