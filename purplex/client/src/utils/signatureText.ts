@@ -203,20 +203,20 @@ export function declaredType(param: SignatureTextParam): string {
 
 /** A signature with nothing filled in yet. */
 export function emptySignatureText(): SignatureText {
-  return { prefix: 'def ', name: '', params: [], returns: '', returnText: ' -> Any', suffix: ':' }
+  return { prefix: 'def ', name: '', params: [], returns: '', returnText: '', suffix: ':' }
 }
 
-/** A new parameter: no name and no type chosen yet. */
+/** A new parameter: no name and no type chosen yet, which is not the type Any. */
 export function emptyParam(): SignatureTextParam {
-  return { name: '', annotation: '', defaultValue: null, tail: ': Any' }
+  return { name: '', annotation: '', defaultValue: null, tail: ':' }
 }
 
 /** The parameter with another type. Its default goes: it was of the old type. */
 export function withType(param: SignatureTextParam, type: string): SignatureTextParam {
-  return { name: param.name, annotation: type, defaultValue: null, tail: `: ${type || 'Any'}` }
+  return { name: param.name, annotation: type, defaultValue: null, tail: `: ${type}` }
 }
 
 /** The signature with another return type. */
 export function withReturnType(signature: SignatureText, type: string): SignatureText {
-  return { ...signature, returns: type, returnText: ` -> ${type || 'Any'}` }
+  return { ...signature, returns: type, returnText: ` -> ${type}` }
 }

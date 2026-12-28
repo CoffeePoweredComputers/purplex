@@ -92,8 +92,9 @@ describe('editing one part', () => {
   it('writes a new signature with def and a colon, and reads it back unfinished', () => {
     const signature = emptySignatureText()
     signature.params.push(emptyParam())
-    expect(buildSignatureText(signature)).toBe('def (: Any) -> Any:')
-    expect(read('def (: Any) -> Any:').params).toHaveLength(1)
+    expect(buildSignatureText(signature)).toBe('def (:):')
+    // No type chosen yet, which is not the type Any
+    expect(read('def (:):')).toMatchObject({ params: [{ name: '', annotation: '' }], returns: '' })
 
     signature.name = 'f'
     signature.params[0] = { ...withType(signature.params[0], 'int'), name: 'x' }

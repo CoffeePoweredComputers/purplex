@@ -11,7 +11,7 @@
 
 import type { AuthoringDeclaration, SectionName } from '../../components/admin/authoring/types';
 import { log } from '../../utils/logger';
-import { parseDefSignature, validateSignatureForm } from '../../utils/signatureForm';
+import { chosenType, parseDefSignature, validateSignatureForm } from '../../utils/signatureForm';
 import { parseSignatureText } from '../../utils/signatureText';
 import { getLanguageInfo, supportsSuggestedTrace } from '../useProgrammingLanguages';
 import type { HintTabType } from './useHintsConfig';
@@ -102,12 +102,18 @@ const MISSING_SIGNATURE_KEYS = new Set([
 function signatureIssues({ editor, t }: RuleContext): StepIssue[] {
   const text = editor.form.form.function_signature;
   const checked = editor.isSignatureEdited.value || !editor.isDefaultLanguage.value;
-  if (isBlank(text) || !checked || !parseSignatureText(text)) {
+  const parsed = parseSignatureText(text);
+  if (isBlank(text) || !checked || !parsed) {
     return [];
   }
   const language = editor.languageKey.value;
   const info = getLanguageInfo(language);
-  return validateSignatureForm(parseDefSignature(text), language, info?.signature_types ?? [])
+  const form = {
+    ...parseDefSignature(text),
+    params: parsed.params.map(({ name, annotation }) => ({ name, type: chosenType(annotation, language) })),
+    returnType: chosenType(parsed.returns, language),
+  };
+  return validateSignatureForm(form, language, info?.signature_types ?? [])
     .map(({ target, key, params }) => ({
       field: 'function_signature',
       kind: MISSING_SIGNATURE_KEYS.has(key) ? 'missing' : 'error',
@@ -167,10 +173,13 @@ function testIssues({ editor, t }: RuleContext): StepIssue[] {
   });
 }
 
+const referenceLineCount = (editor: UseProblemEditorReturn): number =>
+  editor.form.form.reference_solution.trimEnd().split('\n').length;
+
 function hintIssues({ editor, t }: RuleContext): StepIssue[] {
   const { hints } = editor.hints;
   const blocking = editor.areHintsEdited.value;
-  const lineCount = editor.form.form.reference_solution.trimEnd().split('\n').length;
+  const lineCount = referenceLineCount(editor);
   const issue = (hintTab: HintTabType, message: string, focusId: string): StepIssue => ({
     field: hintTab,
     kind: 'error',
@@ -217,17 +226,40 @@ function hintIssues({ editor, t }: RuleContext): StepIssue[] {
 }
 
 function levelIssues({ editor, t }: RuleContext): StepIssue[] {
-  const { isEnabled, invalidCodeLines } = editor.segmentation;
-  return isEnabled.value
-    ? invalidCodeLines.value.map(({ example, index, text }) => ({
-      field: 'segmentation_config',
-      kind: 'error',
-      blocking: true,
-      label: fieldLabel('segmentation_config', t),
-      message: t('admin.authoring.levels.notLines', { text }),
-      focusId: `levels_${example}_${index}_lines`,
-    }))
-    : [];
+  const { config, invalidCodeLines, isEdited, isEnabled } = editor.segmentation;
+  if (!isEnabled.value) {
+    return [];
+  }
+  const lineCount = referenceLineCount(editor);
+  const issue = (
+    kind: StepIssue['kind'], blocking: boolean, message: string, focusId: string,
+  ): StepIssue => ({
+    field: 'segmentation_config', kind, blocking, label: fieldLabel('segmentation_config', t), message, focusId,
+  });
+
+  return (['relational', 'multi_structural'] as const).flatMap(example =>
+    config.examples[example].segments.flatMap((text, index) => {
+      const found: StepIssue[] = [];
+      const lines = config.examples[example].code_lines[index] ?? [];
+      const invalid = invalidCodeLines.value.find(row => row.example === example && row.index === index);
+      // A row without a text is not saved, so its lines would be lost
+      if (isBlank(text) && (lines.length > 0 || invalid)) {
+        found.push(issue(
+          'missing', isEdited.value,
+          t('admin.authoring.levels.textMissing', { number: index + 1 }), `levels_${example}_${index}_text`,
+        ));
+      }
+      const linesId = `levels_${example}_${index}_lines`;
+      if (invalid) {
+        found.push(issue('error', true, t('admin.authoring.levels.notLines', { text: invalid.text }), linesId));
+      } else if (lines.some(line => line < 1 || line > lineCount)) {
+        found.push(issue(
+          'error', isEdited.value,
+          t('admin.authoring.levels.outsideReference', { count: lineCount }), linesId,
+        ));
+      }
+      return found;
+    }));
 }
 
 function bugIssues({ editor, t }: RuleContext): StepIssue[] {

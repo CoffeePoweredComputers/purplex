@@ -115,6 +115,16 @@ export function normalizeSignatureType(raw: string | null | undefined): string {
   return text
 }
 
+/**
+ * The type a stored signature declares, or '' when it declares none. Any is a
+ * type of Python only: a typed language still needs one chosen.
+ */
+export function chosenType(annotation: string, language: string): string {
+  return isPythonLanguage(language) && annotation.trim() === 'Any'
+    ? 'Any'
+    : normalizeSignatureType(annotation)
+}
+
 /** Whether `name` can name a function or parameter in `language`. */
 export function isLanguageIdentifier(name: string, language: string): boolean {
   return IDENTIFIER_RE.test(name) && !isReservedWord(name, language)
@@ -388,7 +398,7 @@ export function headerFor(
     return renderDefSignature(signature, language as string)
   }
   const parsed = parseSignatureText(signature)
-  if (!parsed) {
+  if (!parsed || parsed.params.some(param => !param.name || param.tail.trim() === ':')) {
     return null
   }
   const params = parsed.params.map(param => `${param.name}${param.tail}`).join(', ')

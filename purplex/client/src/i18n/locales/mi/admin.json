@@ -191,6 +191,12 @@
         "explanation": "Whakamārama o te whāinga {number}",
         "removeSubgoal": "Tango whāinga {number}",
         "addSubgoal": "+ Tāpiri whāinga",
+        "columns": {
+          "subgoal": "Whāinga iti",
+          "from": "Mai i",
+          "to": "Ki",
+          "explanation": "Whakamārama"
+        },
         "subgoalLines": "Me whai te whāinga {number} i te rārangi tuatahi me te whakamutunga, i te raupapa tika, mai i te 1 ki te {count}.",
         "subgoalTitleMissing": "Me whai taitara te whāinga {number}.",
         "call": "Te karanga hei whai mā ngā ākonga",
@@ -220,7 +226,9 @@
         "linesPlaceholder": "1-3, 5",
         "removeSegment": "Tango wāhanga {number}",
         "addSegment": "+ Tāpiri wāhanga",
-        "notLines": "Ehara te \"{text}\" i te rārangi tau: tuhia 1-3, 1, 2, 5 rānei."
+        "notLines": "Ehara te \"{text}\" i te rārangi tau: tuhia 1-3, 1, 2, 5 rānei.",
+        "outsideReference": "Ko ngā rārangi 1 ki te {count} anake kei te tohutoro.",
+        "textMissing": "Me whai kupu te wāhanga {number}."
       },
       "bug": {
         "code": "Waehere hapa (ka tīmata ngā ākonga i konei)",

@@ -112,6 +112,18 @@
     </template>
 
     <template v-else-if="open === 'subgoal_highlight'">
+      <!-- For the eye: each field has its own label -->
+      <div
+        v-if="state.subgoal_highlight.content.subgoals.length > 0"
+        class="subgoal headings au-label"
+        data-testid="hint-subgoal-headings"
+        aria-hidden="true"
+      >
+        <span
+          v-for="column in ['subgoal', 'from', 'to', 'explanation']"
+          :key="column"
+        >{{ t(`admin.authoring.hints.columns.${column}`) }}</span>
+      </div>
       <div
         v-for="(subgoal, index) in state.subgoal_highlight.content.subgoals"
         :key="index"
@@ -250,6 +262,8 @@ import {
 } from '../../../../composables/useProgrammingLanguages'
 import PyTutorModal from '../../../../modals/PyTutorModal.vue'
 import { isReservedWord, signatureTypeLabel } from '../../../../utils/signatureForm'
+import { formatValue } from '../../../../utils/valueFormat'
+import { parsePythonLiteral } from '../../../activities/inputs/shared/pythonLiteral'
 
 const props = defineProps<{
   editor: UseProblemEditorReturn
@@ -373,11 +387,30 @@ function addSubgoal() {
 
 // ===== SUGGESTED TRACE =====
 
-/** A call with the values of the first test, as the author typed them. */
+/**
+ * A test value in a Python call. As typed where that is Python: 2.0, a tuple
+ * and a large integer do not survive as a JavaScript value. The Tests tab also
+ * takes a text without quotes and JSON's true, false and null.
+ */
+function argument(typed: string, value: unknown): string {
+  const unquoted = typed.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""')
+  const isPython = parsePythonLiteral(typed) !== null && !/\b(?:true|false|null)\b/.test(unquoted)
+  return typeof value !== 'string' && isPython ? typed.trim() : formatValue(value, 'python', 'call')
+}
+
+/** A call with the values of the first test, once they are all right. */
 const firstTestCall = computed(() => {
-  const name = props.editor.extractFunctionName()
-  const inputs = props.editor.testCases.testCases.value[0]?.inputs
-  return name && inputs ? `${name}(${inputs.join(', ')})` : ''
+  const { extractFunctionName, signature, testCases } = props.editor
+  const name = extractFunctionName()
+  const inputs = testCases.testCases.value[0]?.inputs
+  const isWrong = props.authoring.issues.value.some(({ focusId }) => focusId.startsWith('test_0_input_'))
+  if (!name || !inputs || isWrong) {
+    return ''
+  }
+  const [{ inputs: values }] = testCases.convertForBackend(
+    signature.functionParameters.value, signature.returnType.value,
+  )
+  return `${name}(${inputs.map((typed, i) => argument(String(typed), values[i])).join(', ')})`
 })
 
 function setCall(call: string) {
@@ -454,6 +487,13 @@ function setCall(call: string) {
   grid-template-columns: minmax(0, 1fr) 62px 62px minmax(0, 1.3fr) 34px;
   gap: 6px;
   align-items: center;
+}
+
+/* Also over the display of .au-label */
+.authoring .headings {
+  display: grid;
+  padding: 0 6px;
+  margin: 0;
 }
 
 .from-reference {

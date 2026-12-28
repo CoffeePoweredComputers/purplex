@@ -191,6 +191,12 @@
         "explanation": "子目标 {number} 的说明",
         "removeSubgoal": "移除子目标 {number}",
         "addSubgoal": "+ 添加子目标",
+        "columns": {
+          "subgoal": "子目标",
+          "from": "起始行",
+          "to": "结束行",
+          "explanation": "说明"
+        },
         "subgoalLines": "子目标 {number} 需要按顺序填写首行和末行，范围为 1 到 {count}。",
         "subgoalTitleMissing": "子目标 {number} 需要标题。",
         "call": "要求学生跟踪的调用",
@@ -220,7 +226,9 @@
         "linesPlaceholder": "1-3, 5",
         "removeSegment": "移除片段 {number}",
         "addSegment": "+ 添加片段",
-        "notLines": "\"{text}\" 不是行号列表：请写 1-3 或 1, 2, 5。"
+        "notLines": "\"{text}\" 不是行号列表：请写 1-3 或 1, 2, 5。",
+        "outsideReference": "参考答案只有第 1 到 {count} 行。",
+        "textMissing": "片段 {number} 需要文本。"
       },
       "bug": {
         "code": "有错误的代码（学生从这里开始）",

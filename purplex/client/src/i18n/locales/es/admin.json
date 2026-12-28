@@ -883,6 +883,12 @@
         "explanation": "Explicación del subobjetivo {number}",
         "removeSubgoal": "Quitar el subobjetivo {number}",
         "addSubgoal": "+ Añadir subobjetivo",
+        "columns": {
+          "subgoal": "Subobjetivo",
+          "from": "Desde",
+          "to": "Hasta",
+          "explanation": "Explicación"
+        },
         "subgoalLines": "El subobjetivo {number} necesita una primera y una última línea, en orden, de 1 a {count}.",
         "subgoalTitleMissing": "El subobjetivo {number} necesita un título.",
         "call": "Llamada que los estudiantes deben trazar",
@@ -912,7 +918,9 @@
         "linesPlaceholder": "1-3, 5",
         "removeSegment": "Quitar el segmento {number}",
         "addSegment": "+ Añadir segmento",
-        "notLines": "\"{text}\" no es una lista de líneas: escribe 1-3 o 1, 2, 5."
+        "notLines": "\"{text}\" no es una lista de líneas: escribe 1-3 o 1, 2, 5.",
+        "outsideReference": "La referencia solo tiene las líneas 1 a {count}.",
+        "textMissing": "El segmento {number} necesita su texto."
       },
       "bug": {
         "code": "Código con errores (los estudiantes empiezan aquí)",

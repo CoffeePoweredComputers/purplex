@@ -883,6 +883,12 @@
         "explanation": "Explanation of subgoal {number}",
         "removeSubgoal": "Remove subgoal {number}",
         "addSubgoal": "+ Add subgoal",
+        "columns": {
+          "subgoal": "Subgoal",
+          "from": "From",
+          "to": "To",
+          "explanation": "Explanation"
+        },
         "subgoalLines": "Subgoal {number} needs a first and a last line, in order, from 1 to {count}.",
         "subgoalTitleMissing": "Subgoal {number} needs a title.",
         "call": "Call students are asked to trace",
@@ -912,7 +918,9 @@
         "linesPlaceholder": "1-3, 5",
         "removeSegment": "Remove segment {number}",
         "addSegment": "+ Add segment",
-        "notLines": "\"{text}\" is not a list of lines: write 1-3 or 1, 2, 5."
+        "notLines": "\"{text}\" is not a list of lines: write 1-3 or 1, 2, 5.",
+        "outsideReference": "The reference has lines 1 to {count} only.",
+        "textMissing": "Segment {number} needs its text."
       },
       "bug": {
         "code": "Buggy code (students start here)",

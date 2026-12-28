@@ -8,7 +8,7 @@
  * - Example segments for relational and multi-structural responses
  */
 
-import { computed, type ComputedRef, type DeepReadonly, reactive, readonly } from 'vue';
+import { computed, type ComputedRef, type DeepReadonly, reactive, readonly, shallowRef } from 'vue';
 import type { ProblemDetailed } from '@/types';
 
 // ===== TYPES =====
@@ -106,6 +106,9 @@ export interface UseSegmentationReturn {
   /** Texts that name no lines, so are not in the config: what the author must correct */
   invalidCodeLines: ComputedRef<{ example: SegmentationExampleName; index: number; text: string }[]>;
 
+  /** Whether the levels are the author's own: a new problem's, or changed ones */
+  isEdited: ComputedRef<boolean>;
+
   /** Validate line range string */
   validateLineRange: (input: string) => boolean;
   /** Parse line range string to array */
@@ -149,7 +152,7 @@ const createInitialState = (): SegmentationConfig => ({
 export const useSegmentation = (): UseSegmentationReturn => {
   const state = reactive<SegmentationConfig>(createInitialState());
   // The fields as the server sent them, and the state they were loaded into
-  let stored: { fields: SegmentationFields; loadedAs: string } | null = null;
+  const stored = shallowRef<{ fields: SegmentationFields; loadedAs: string } | null>(null);
 
   // What the author is typing in a segment's code lines, parallel to code_lines
   const lineTexts = reactive<Record<SegmentationExampleName, (string | undefined)[]>>({
@@ -400,7 +403,7 @@ export const useSegmentation = (): UseSegmentationReturn => {
     // 0 is graded as 2 (SpecProblem.get_segmentation_threshold)
     state.threshold = (problem.segmentation_threshold ?? state.threshold) || 2;
     if (problem.segmentation_config) {
-      stored = {
+      stored.value = {
         fields: {
           segmentation_config: problem.segmentation_config as SegmentationConfigApi,
           segmentation_threshold: problem.segmentation_threshold ?? state.threshold,
@@ -412,13 +415,15 @@ export const useSegmentation = (): UseSegmentationReturn => {
     }
   };
 
+  const isEdited = computed(() => JSON.stringify(state) !== stored.value?.loadedAs);
+
   const getFieldsForApi = (): SegmentationFields => {
-    if (stored && JSON.stringify(state) === stored.loadedAs) {
-      return stored.fields;
+    if (stored.value && !isEdited.value) {
+      return stored.value.fields;
     }
     return {
       // Settings the editor does not show (feedback_messages) are kept
-      segmentation_config: { ...stored?.fields.segmentation_config, ...formatForApi() },
+      segmentation_config: { ...stored.value?.fields.segmentation_config, ...formatForApi() },
       segmentation_threshold: state.threshold,
       requires_highlevel_comprehension: state.enabled,
     };
@@ -428,7 +433,7 @@ export const useSegmentation = (): UseSegmentationReturn => {
     const initial = createInitialState();
     Object.assign(state, initial);
     Object.assign(lineTexts, { relational: [], multi_structural: [] });
-    stored = null;
+    stored.value = null;
   };
 
   return {
@@ -455,6 +460,7 @@ export const useSegmentation = (): UseSegmentationReturn => {
     setCodeLinesText,
     settleCodeLinesText,
     invalidCodeLines,
+    isEdited,
     validateLineRange,
     parseLineRange,
     formatLineRange,

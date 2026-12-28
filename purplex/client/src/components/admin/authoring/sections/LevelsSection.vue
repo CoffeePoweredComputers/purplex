@@ -71,10 +71,12 @@
           >
             <div class="segment">
               <input
+                :id="`levels_${name}_${index}_text`"
                 type="text"
                 :aria-label="t('admin.authoring.levels.segmentText', { number: index + 1 })"
                 :placeholder="t('admin.editors.segmentation.segmentPlaceholder')"
                 :value="text"
+                :class="{ 'is-missing': authoring.issueAt(`levels_${name}_${index}_text`) }"
                 @input="edit(name).setText(index, ($event.target as HTMLInputElement).value)"
               >
               <input
@@ -96,6 +98,12 @@
                 ×
               </button>
             </div>
+            <p
+              v-if="authoring.issueAt(`levels_${name}_${index}_text`)"
+              class="au-message missing"
+            >
+              {{ authoring.issueAt(`levels_${name}_${index}_text`)?.message }}
+            </p>
             <p
               v-if="authoring.issueAt(`levels_${name}_${index}_lines`)"
               class="au-message wrong"
@@ -175,7 +183,10 @@ const isLit = (name: SegmentationExampleName, index: number) =>
 
 function light(name: SegmentationExampleName, index: number) {
   lit.value = rowKey(name, index)
-  props.authoring.lightLines([...(levels.config.examples[name].code_lines[index] ?? [])])
+  const lineCount = props.editor.form.form.reference_solution.split('\n').length
+  props.authoring.lightLines(
+    (levels.config.examples[name].code_lines[index] ?? []).filter(line => line <= lineCount),
+  )
 }
 
 function setLines(name: SegmentationExampleName, index: number, text: string) {

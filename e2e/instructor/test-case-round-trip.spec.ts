@@ -137,6 +137,28 @@ for (const role of ['admin', 'instructor'] as const) {
     });
   }
 
+  test(`${role}: saving a problem unchanged keeps the function that is graded`, async ({ page }) => {
+    await navigateAs(page, role, `/${role}/problems`);
+    const created = await apiAs(page, role, 'POST', `/api/${role}/problems/`, {
+      problem_type: 'eipl',
+      title: uniqueTitle(`Round trip helper ${role}`),
+      function_name: 'main_fn',
+      function_signature: 'def main_fn(x: int) -> int:',
+      reference_solution: 'def helper(y):\n    return y + 1\n\ndef main_fn(x):\n    return helper(x) * 2\n',
+      test_cases: [{ inputs: [1], expected_output: 4 }],
+    });
+    expect(created.status, JSON.stringify(created.data)).toBe(201);
+    try {
+      const after = await saveUnchanged(page, created.data.slug);
+      expect(after.function_name).toBe('main_fn');
+      // The tests run that function too
+      await page.getByTestId('tests-run').click();
+      await expect(page.getByTestId('test-0-result')).toHaveText('Pass', { timeout: 30000 });
+    } finally {
+      await apiAs(page, role, 'DELETE', `/api/${role}/problems/${created.data.slug}/`);
+    }
+  });
+
   test(`${role}: saving a Refute problem unchanged keeps its question and counterexample`, async ({ page }) => {
     await navigateAs(page, role, `/${role}/problems`);
     const refute = {

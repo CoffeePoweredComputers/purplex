@@ -191,6 +191,12 @@
         "explanation": "उप-लक्ष्य {number} की व्याख्या",
         "removeSubgoal": "उप-लक्ष्य {number} हटाएँ",
         "addSubgoal": "+ उप-लक्ष्य जोड़ें",
+        "columns": {
+          "subgoal": "उप-लक्ष्य",
+          "from": "से",
+          "to": "तक",
+          "explanation": "व्याख्या"
+        },
         "subgoalLines": "उप-लक्ष्य {number} को क्रम में पहली और अंतिम पंक्ति चाहिए, 1 से {count} तक।",
         "subgoalTitleMissing": "उप-लक्ष्य {number} को शीर्षक चाहिए।",
         "call": "कॉल जिसे छात्रों को ट्रेस करना है",
@@ -220,7 +226,9 @@
         "linesPlaceholder": "1-3, 5",
         "removeSegment": "खंड {number} हटाएँ",
         "addSegment": "+ खंड जोड़ें",
-        "notLines": "\"{text}\" पंक्तियों की सूची नहीं है: 1-3 या 1, 2, 5 लिखें।"
+        "notLines": "\"{text}\" पंक्तियों की सूची नहीं है: 1-3 या 1, 2, 5 लिखें।",
+        "outsideReference": "संदर्भ में केवल पंक्तियाँ 1 से {count} तक हैं।",
+        "textMissing": "खंड {number} को पाठ चाहिए।"
       },
       "bug": {
         "code": "त्रुटिपूर्ण कोड (छात्र यहाँ से शुरू करते हैं)",

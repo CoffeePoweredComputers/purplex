@@ -25,7 +25,7 @@
         >{{ t('admin.editors.signatureForm.returnType') }}</label>
         <select
           id="signature_return"
-          :value="normalizeSignatureType(signature.returns)"
+          :value="chosenType(signature.returns, language)"
           data-testid="signature-return"
           :class="classAt('signature_return')"
           @change="write(withReturnType(signature, ($event.target as HTMLSelectElement).value))"
@@ -74,7 +74,7 @@
             @input="setParamName(index, $event.target as HTMLInputElement)"
           >
           <select
-            :value="normalizeSignatureType(param.annotation)"
+            :value="chosenType(param.annotation, language)"
             :data-testid="`signature-param-${index}-type`"
             :aria-label="t('admin.editors.signatureForm.parameterType', { index: index + 1 })"
             @change="setParam(index, withType(param, ($event.target as HTMLSelectElement).value))"
@@ -151,8 +151,8 @@ import type { UseAuthoringStateReturn } from '../../../../composables/admin/useA
 import type { UseProblemEditorReturn } from '../../../../composables/admin/useProblemEditor'
 import { getLanguageInfo } from '../../../../composables/useProgrammingLanguages'
 import {
+  chosenType,
   headerFor,
-  normalizeSignatureType,
   returnTypesFor,
   signatureTypeLabel,
 } from '../../../../utils/signatureForm'
@@ -198,7 +198,7 @@ function classAt(focusId: string) {
 const loadedTypes = reactive(new Set<string>())
 watch(signature, ({ params, returns }) => {
   for (const type of [...params.map(param => param.annotation), returns]) {
-    const canonical = normalizeSignatureType(type)
+    const canonical = chosenType(type, language.value)
     if (canonical && !paramTypes.value.includes(canonical)) {
       loadedTypes.add(canonical)
     }
@@ -206,7 +206,7 @@ watch(signature, ({ params, returns }) => {
 }, { immediate: true })
 
 function optionsFor(offered: readonly string[], current: string): string[] {
-  const canonical = normalizeSignatureType(current)
+  const canonical = chosenType(current, language.value)
   const kept = [...loadedTypes].filter(type => !offered.includes(type))
   // Also a type this language has, but not as a return type
   const extra = canonical && !offered.includes(canonical) && !kept.includes(canonical)

@@ -170,11 +170,17 @@ const stub = computed(() => {
 const isStub = computed(() => stub.value !== '' && reference.value === stub.value)
 const canInsertStub = computed(() => !reference.value.trim())
 
-// A stub the author has not written in yet follows the signature
-watch(stub, (next, previous) => {
-  if (next && previous && reference.value === previous) {
+// A stub the author has not written in yet follows the signature. There is no
+// stub while the signature is incomplete, so the last one is remembered.
+let lastStub = stub.value
+watch(stub, (next) => {
+  if (!next) {
+    return
+  }
+  if (lastStub && reference.value === lastStub) {
     props.editor.form.updateReferenceSolution(next)
   }
+  lastStub = next
 })
 
 const updatedReference = computed(() =>

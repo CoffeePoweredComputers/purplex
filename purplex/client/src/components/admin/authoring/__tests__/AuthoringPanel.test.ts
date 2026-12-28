@@ -70,6 +70,53 @@ describe('opening a problem', () => {
     expect(api.updateProblem.mock.calls[0][1].function_signature).toBe(signature)
   })
 
+  it.each([
+    ['the function below a helper', 'evens', 'def helper(y):\n    return y\n\ndef evens(nums, k):\n    return helper(k)\n', 'evens'],
+    ['a name the reference does not define', 'explain_code', 'def evens(nums, k):\n    return k\n', 'evens'],
+  ])('keeps the stored function name: %s', async (_, name, reference, runs) => {
+    const { api, editor } = await openPanel('eipl', stored('eipl', {
+      function_name: name, reference_solution: reference,
+    }))
+    api.testProblem.mockResolvedValue({ results: [] })
+    await editor.runCode()
+    expect(api.testProblem.mock.calls[0][0].function_name).toBe(runs)
+    await editor.saveProblem()
+    expect(api.updateProblem.mock.calls[0][1].function_name).toBe(name)
+  })
+
+  it('names the function of the signature, not a helper, once the code is edited', async () => {
+    const { code, editor, at, type } = await openPanel('eipl', stored('eipl', { function_name: 'helper' }))
+    await code('reference_solution').setValue('def helper(y):\n    return y\n\ndef evens(nums, k):\n    return k\n')
+    expect(editor.buildPayload().function_name).toBe('evens')
+    // A name that is not in the code yet does not change what is graded
+    await at('signature-edit').trigger('click')
+    await type('signature-name', 'count')
+    expect(editor.buildPayload().function_name).toBe('helper')
+    await at('update-first-line').trigger('click')
+    expect(editor.buildPayload().function_name).toBe('count')
+  })
+
+  it('a stored signature keeps the type Any through an edit', async () => {
+    const { at, editor, type } = await openPanel('eipl', stored('eipl', {
+      function_signature: 'def f(x: Any) -> Any:', test_cases: [
+        { id: 1, inputs: [1], expected_output: 1, description: '', order: 0 },
+      ],
+    }))
+    await at('signature-edit').trigger('click')
+    await type('signature-name', 'identity')
+    expect(editor.form.form.function_signature).toBe('def identity(x: Any) -> Any:')
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('false')
+    expect((at('signature-param-0-type').element as HTMLSelectElement).value).toBe('Any')
+    // A new parameter still needs a type
+    await at('signature-add').trigger('click')
+    await type('signature-param-1-name', 'y')
+    expect((at('signature-param-1-type').element as HTMLSelectElement).value).toBe('')
+    expect(at('authoring-missing-function_signature').exists()).toBe(true)
+    await type('signature-param-1-type', 'int')
+    expect(editor.form.form.function_signature).toBe('def identity(x: Any, y: int) -> Any:')
+    expect(at('authoring-missing-function_signature').exists()).toBe(false)
+  })
+
   it('replaces a signature the form cannot show only when asked', async () => {
     const { at, editor } = await openPanel('eipl', stored('eipl', { function_signature: 'just words' }))
     expect(at('signature-text').text()).toBe('just words')
@@ -123,6 +170,27 @@ describe('a new problem', () => {
       function_signature: 'def summed(nums: list[int]) -> int:',
       test_cases: [{ inputs: [[1, 2]], expected_output: 3, is_hidden: true, is_sample: false }],
     })
+  })
+
+  it.each([
+    ['python', 'def plus(a: int, b: int) -> int:'],
+    ['java', 'public static int plus(int a, int b) {'],
+    ['c', 'int plus(int a, int b) {'],
+  ])('an untouched stub follows the signature through an incomplete one (%s)', async (language, header) => {
+    const { at, code, editor, type } = await openPanel('eipl')
+    editor.setProgrammingLanguage(language)
+    await type('signature-name', 'add')
+    await at('signature-add').trigger('click')
+    await type('signature-param-0-name', 'a')
+    await type('signature-param-0-type', 'int')
+    await type('signature-return', 'int')
+    await at('insert-stub').trigger('click')
+    await type('signature-name', '')
+    await type('signature-name', 'plus')
+    await at('signature-add').trigger('click')
+    await type('signature-param-1-name', 'b')
+    await type('signature-param-1-type', 'int')
+    expect(code('reference_solution').element.value).toContain(header)
   })
 
   it('a blocked Save sends nothing and goes to what is missing', async () => {
@@ -261,7 +329,10 @@ describe('hints', () => {
 
     await at('hint-tab-subgoal_highlight').trigger('click')
     expect(code('reference_solution').attributes('data-markers')).toBe('[]')
+    expect(at('hint-subgoal-headings').exists()).toBe(false)
     await at('hint-subgoal-add').trigger('click')
+    expect(at('hint-subgoal-headings').findAll('span').map(heading => heading.text()))
+      .toEqual(['Subgoal', 'From', 'To', 'Explanation'])
     await flushPromises()
     const inputs = at('hint-subgoal-0').findAll('input')
     await inputs[1].setValue('3')
@@ -282,6 +353,29 @@ describe('hints', () => {
     await at('hint-call-from-test').trigger('click')
     expect(editor.hints.hints.suggested_trace.content.suggested_call).toBe('evens([1,2], 3)')
   })
+
+  it.each([
+    ['str', 'Ann', 'evens("Ann")'],
+    ['str', '42', 'evens("42")'],
+    ['str', '"it\'s"', 'evens("it\'s")'],
+    ['float', '2.0', 'evens(2.0)'],
+    ['bool', 'true', 'evens(True)'],
+    ['list[bool]', '[true, false]', 'evens([True, False])'],
+    ['tuple', '(1, 2)', 'evens((1, 2))'],
+  ])('writes a %s typed as %s in Python: %s', async (declared, typed, call) => {
+    const { at, editor, open } = await openPanel('eipl', stored('eipl', {
+      function_signature: `def evens(x: ${declared}) -> int:`, test_cases: [],
+    }))
+    editor.testCases.addTestCase(1)
+    await open('hints')
+    await at('hint-tab-suggested_trace').trigger('click')
+    // Nothing to offer while the test is not filled in
+    expect(at('hint-call-from-test').exists()).toBe(false)
+    editor.testCases.updateParameterValue(editor.testCases.testCases.value[0], 0, typed)
+    await flushPromises()
+    await at('hint-call-from-test').trigger('click')
+    expect(editor.hints.hints.suggested_trace.content.suggested_call).toBe(call)
+  })
 })
 
 describe('levels', () => {
@@ -301,6 +395,35 @@ describe('levels', () => {
     await flushPromises()
     expect(at('authoring-missing-segmentation_config').exists()).toBe(false)
     expect(editor.segmentation.config.examples.relational.code_lines[0]).toEqual([2, 3, 4])
+
+    // The reference has 5 lines
+    await lines.setValue('4-6')
+    await flushPromises()
+    expect(at('levels-high-segment-0').text()).toContain('lines 1 to 5 only')
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('true')
+    await lines.setValue('2-4')
+
+    // A save would drop the lines of a segment without a text
+    await text.setValue('')
+    await flushPromises()
+    expect(at('levels-high-segment-0').text()).toContain('Segment 1 needs its text.')
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('true')
+  })
+
+  it('a stored config with such rows saves as it is until it is edited', async () => {
+    const config = { enabled: true, examples: {
+      relational: { prompt: 'p', segments: ['', 'all'], code_lines: [[1], [40]] },
+      multi_structural: { prompt: '', segments: [], code_lines: [] },
+    } }
+    const { api, at, editor } = await openPanel('eipl', stored('eipl', {
+      segmentation_config: config, segmentation_enabled: true, segmentation_threshold: 3,
+    }))
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('false')
+    await editor.saveProblem()
+    expect(api.updateProblem.mock.calls[0][1].segmentation_config).toEqual(config)
+    editor.segmentation.setThreshold(4)
+    await flushPromises()
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('true')
   })
 })
 

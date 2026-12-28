@@ -149,6 +149,7 @@ export interface UseProblemEditorReturn {
 
   // Utility
   shouldShowSection: (section: string) => boolean;
+  /** The function of the reference solution that tests and calls run */
   extractFunctionName: () => string;
   reset: () => void;
 }
@@ -181,6 +182,8 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   // Signature and hints as last loaded or saved (null for a new problem)
   const savedSignature = ref<string | null>(null);
   const savedHints = ref<string | null>(null);
+  // Function name and reference solution as last loaded or saved
+  const savedFunction = ref<{ name: string; reference: string } | null>(null);
   // The last failed save: the server's messages, and the values they are about
   const failedSave = ref<{
     messages: Record<string, string[]>;
@@ -323,14 +326,36 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
   // ===== Extract Function Name =====
 
-  const extractFunctionName = (): string => {
-    // A Python name comes from the reference solution's def line; another
-    // language's code has none, so its name comes from the signature form.
-    if (!isDefaultLanguage.value) {
-      return signature.extractFunctionName(form.form.function_signature);
-    }
-    return signature.extractFunctionName(form.form.reference_solution);
+  /** The stored name, while the signature and the reference are as stored. */
+  const keptFunctionName = (): string => {
+    const saved = savedFunction.value;
+    const isUnedited = !isSignatureEdited.value &&
+      saved?.reference === form.form.reference_solution;
+    return isUnedited ? saved?.name ?? '' : '';
   };
+
+  const extractFunctionName = (): string => {
+    const declared = signature.extractFunctionName(form.form.function_signature);
+    // Java and C code has no def line to read a name from
+    if (!isDefaultLanguage.value) {
+      return declared;
+    }
+    // The reference may define helpers, also above the function students write.
+    // A name it does not define cannot be run.
+    const code = form.form.reference_solution;
+    const defined = [...code.matchAll(/^[ \t]*(?:async[ \t]+)?def\s+(\w+)\s*\(/gm)]
+      .map(match => match[1]);
+    return [keptFunctionName(), declared, savedFunction.value?.name]
+      .find(name => name && defined.includes(name))
+      ?? signature.extractFunctionName(code);
+  };
+
+  /**
+   * The name to store. Students' code is graded by it, so an unedited Python
+   * problem keeps its own, also one that the reference does not define.
+   */
+  const functionNameToSave = (): string =>
+    (isDefaultLanguage.value && keptFunctionName()) || extractFunctionName();
 
   /**
    * Put the server's field messages from a failed save where the instructor
@@ -388,6 +413,9 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       programmingLanguage.value = problemData.programming_language ?? null;
       savedLanguage.value = programmingLanguage.value;
       savedSignature.value = normalized.function_signature;
+      savedFunction.value = {
+        name: problemData.function_name ?? '', reference: normalized.reference_solution,
+      };
       languageError.value = null;
       failedSave.value = null;
 
@@ -433,7 +461,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       difficulty: form.form.difficulty,
       problem_type: form.form.problem_type,
       category_ids: categories.selectedIds.value,
-      function_name: extractFunctionName() || '',
+      function_name: functionNameToSave(),
       function_signature: form.form.function_signature || '',
       // As typed: a final newline belongs to the code
       reference_solution: form.form.reference_solution,
@@ -507,6 +535,9 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       programmingLanguage.value = savedProblem.programming_language ?? null;
       savedLanguage.value = programmingLanguage.value;
       savedSignature.value = normalized.function_signature;
+      savedFunction.value = {
+        name: savedProblem.function_name ?? '', reference: normalized.reference_solution,
+      };
 
       loadTestCases(savedProblem, normalized.function_signature);
 
@@ -579,6 +610,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     programmingLanguage.value = null;
     savedLanguage.value = null;
     savedSignature.value = null;
+    savedFunction.value = null;
     savedHints.value = null;
     failedSave.value = null;
     languageError.value = null;
