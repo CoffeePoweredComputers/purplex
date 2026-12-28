@@ -27,6 +27,7 @@
       "slot": "function",
       "foot": null,
       "width": 500,
+      "hidden": false,
       "parts": [
         {
           "part": "signature",

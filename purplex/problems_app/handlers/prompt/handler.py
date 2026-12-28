@@ -44,7 +44,7 @@ class PromptHandler(ActivityHandler):
     SUPPORTED_LANGUAGES = ("python", "java", "c")
 
     AUTHORING = Authoring(
-        pane=function_pane(width=440),
+        pane=function_pane(width=440, hidden=True),
         tabs=(
             BASICS,
             Tab(

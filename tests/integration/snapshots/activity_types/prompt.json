@@ -30,6 +30,7 @@
       "slot": "function",
       "foot": null,
       "width": 440,
+      "hidden": true,
       "parts": [
         {
           "part": "signature",

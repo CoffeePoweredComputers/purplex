@@ -31,6 +31,7 @@
       "slot": "student_preview",
       "foot": null,
       "width": 460,
+      "hidden": false,
       "parts": []
     },
     "tabs": [

@@ -2,8 +2,10 @@
 
 Each problem type declares its authoring panel on its backend handler, in
 `AUTHORING`, beside `SUPPORTED_LANGUAGES`. `GET /api/activity-types/` serves it
-under `authoring`. Today's editors do not read it yet; the panel rebuild
-(issue #339) will.
+under `authoring`. The authoring panel
+(`purplex/client/src/components/admin/authoring/`) is drawn from it. A type
+listed in `components/admin/editors/index.ts` still has its old editor, which
+does not read it; those go type by type (issue #339).
 
 It is not a form builder. A name in a declaration stands for one hand-written
 frontend component. The declaration says which components a type uses, in what
@@ -38,6 +40,8 @@ class DebugFixHandler(ActivityHandler):
 
 - `pane`: what stays visible beside the tabs: a slot, its starting width in
   pixels, an optional foot, and the parts the author fills in there.
+  `hidden=True` opens the editor with the pane hidden (Prompt); the author can
+  show it.
 - `tabs`: in the order an author fills them in.
 - `needs`: what a part or tab builds on, by name. It may only name something
   declared before it. Problem type and language are not listed: everything

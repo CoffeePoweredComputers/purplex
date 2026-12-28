@@ -32,6 +32,7 @@
       "slot": "function",
       "foot": "claim_check",
       "width": 520,
+      "hidden": false,
       "parts": [
         {
           "part": "signature",

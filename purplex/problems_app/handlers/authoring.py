@@ -89,12 +89,15 @@ class Pane:
         width: Starting width in CSS pixels.
         foot: What sits under it, one of ``PANE_FEET``, or None.
         parts: What the author fills in there: exactly the slot's parts.
+        hidden: Whether the editor opens with the pane hidden, for a type
+            whose other tabs do not refer to it. The author can show it.
     """
 
     slot: str
     width: int
     foot: str | None = None
     parts: tuple[PanePart, ...] = ()
+    hidden: bool = False
 
     def __post_init__(self) -> None:
         """Refuse names outside the vocabulary."""
@@ -198,6 +201,7 @@ class Authoring:
                 "slot": self.pane.slot,
                 "foot": self.pane.foot,
                 "width": self.pane.width,
+                "hidden": self.pane.hidden,
                 "parts": [
                     {
                         "part": part.part,
@@ -229,6 +233,7 @@ def function_pane(
     width: int,
     foot: str | None = None,
     signature_fields: tuple[str, ...] = ("function_name", "function_signature"),
+    hidden: bool = False,
 ) -> Pane:
     """The pane of every type with code: its signature and reference solution.
 
@@ -237,11 +242,13 @@ def function_pane(
         foot: What sits under it, one of ``PANE_FEET``, or None.
         signature_fields: Fields of the signature part, for a type that does
             not store ``function_name``.
+        hidden: Whether the editor opens with the pane hidden.
     """
     return Pane(
         slot="function",
         width=width,
         foot=foot,
+        hidden=hidden,
         parts=(
             PanePart(
                 "signature",

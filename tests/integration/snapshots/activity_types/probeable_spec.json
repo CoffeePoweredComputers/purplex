@@ -38,6 +38,7 @@
       "slot": "function",
       "foot": "try_question",
       "width": 480,
+      "hidden": false,
       "parts": [
         {
           "part": "signature",

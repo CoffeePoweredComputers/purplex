@@ -133,6 +133,18 @@ class TestDeclarationsMatchLanguages:
             assert has_code
 
 
+class TestHiddenPane:
+    def test_only_prompt_starts_with_its_pane_hidden(self):
+        """A Prompt problem's stimulus does not refer to the function."""
+        hidden = {
+            name
+            for name in TYPES
+            if get_handler(name).AUTHORING.as_dict()["pane"]["hidden"]
+        }
+
+        assert hidden == {"prompt"}
+
+
 class TestVocabulary:
     """The vocabulary is what the frontend implements: nothing unused in it."""
 
