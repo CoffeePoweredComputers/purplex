@@ -1,9 +1,9 @@
 /**
  * E2E Tests -- opening a problem in the editor and saving it unchanged
  *
- * The editor has no control for a test case's hidden and sample flags. They
- * must come through a save (#322): a hidden test that loses its flag is shown to
- * students. The rows keep their ids, so past results keep their test (#327).
+ * A test case's hidden and sample flags must come through a save (#322), also in
+ * an editor without a control for them: a hidden test that loses its flag is
+ * shown to students. The rows keep their ids, so past results keep their test (#327).
  * Values the browser cannot send back as they are, the order numbers and a final
  * newline stay as stored (#328).
  *
@@ -12,6 +12,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { apiAs } from '../helpers/api';
+import { authoring, openTab } from '../helpers/authoring';
 import { uniqueTitle } from '../helpers/instructor';
 import { navigateAs } from '../helpers/navigation';
 
@@ -21,6 +22,21 @@ const TESTS = [
   // Not what the types say: a number and None in a str
   { inputs: [3, 4], expected_output: 4, description: 'sample', is_hidden: false, is_sample: true },
   { inputs: [5, null], expected_output: '', description: '', is_hidden: false, is_sample: false },
+];
+const HINTS = [
+  {
+    type: 'variable_fade', is_enabled: true, min_attempts: 2,
+    content: { mappings: [{ from: 's', to: 'the text' }] },
+  },
+  {
+    // Written, but not offered yet
+    type: 'subgoal_highlight', is_enabled: false, min_attempts: 3,
+    content: { subgoals: [{ line_start: 2, line_end: 2, title: 'Return', explanation: 'Gives it back' }] },
+  },
+  {
+    type: 'suggested_trace', is_enabled: true, min_attempts: 1,
+    content: { suggested_call: "pick(1, 'a')" },
+  },
 ];
 const SOLUTION = 'def pick(x, s):\n    return s\n';
 
@@ -33,7 +49,17 @@ for (const role of ['admin', 'instructor'] as const) {
     await page.goto(`/${role}/problems/${slug}/edit`);
     const saveButton = page.getByRole('button', { name: /save/i });
     await expect(saveButton).toBeEnabled({ timeout: 15000 });
-    await expect(page.locator('.test-case')).toHaveCount(before.data.test_cases?.length ?? 0);
+    if (await page.locator(authoring.panel).isVisible()) {
+      // Only visiting the tabs changes nothing either
+      for (const tab of await page.locator('[data-testid^="authoring-tab-"]').all()) {
+        await tab.click();
+      }
+      await openTab(page, 'tests');
+      await expect(page.locator(authoring.testRow)).toHaveCount(before.data.test_cases.length);
+      await expect(page.locator(authoring.status)).toHaveText('No changes');
+    } else {
+      await expect(page.locator('.test-case')).toHaveCount(before.data.test_cases?.length ?? 0);
+    }
     const saved = page.waitForResponse(
       (response) => response.request().method() === 'PUT' && response.url().endsWith(url),
       { timeout: 15000 },
@@ -71,6 +97,45 @@ for (const role of ['admin', 'instructor'] as const) {
       await apiAs(page, role, 'DELETE', `/api/${role}/problems/${created.data.slug}/`);
     }
   });
+
+  for (const problemType of ['eipl', 'debug_fix']) {
+    test(`${role}: saving a ${problemType} problem unchanged changes nothing`, async ({ page }) => {
+      await navigateAs(page, role, `/${role}/problems`);
+      const created = await apiAs(page, role, 'POST', `/api/${role}/problems/`, {
+        problem_type: problemType,
+        title: uniqueTitle(`Round trip ${problemType} ${role}`),
+        description: 'Returns the text.\n\nWith two paragraphs.',
+        difficulty: 'advanced',
+        tags: ['strings', 'a b'],
+        function_name: 'pick',
+        // Spacing of its own, which the signature form would not write
+        function_signature: 'def pick( x:int,s : str )->str',
+        reference_solution: SOLUTION,
+        test_cases: TESTS,
+        ...(problemType === 'debug_fix' && {
+          buggy_code: 'def pick(x, s):\n    return x\n',
+          bug_hints: [{ level: 2, text: 'Look at the return.' }, { level: 1, text: 'What is returned?' }],
+        }),
+      });
+      expect(created.status, JSON.stringify(created.data)).toBe(201);
+      const url = `/api/${role}/problems/${created.data.slug}/`;
+
+      try {
+        if (problemType === 'eipl') {
+          const stored = await apiAs(page, role, 'PUT', `${url}hints/`, { hints: HINTS });
+          expect(stored.status, JSON.stringify(stored.data)).toBe(200);
+        }
+        const hintsOf = async () => (await apiAs(page, role, 'GET', `${url}hints/`)).data;
+        const before = (await apiAs(page, role, 'GET', url)).data;
+        const hintsBefore = await hintsOf();
+        const after = await saveUnchanged(page, created.data.slug);
+        expect({ ...after, version: 0, updated_at: '' }).toEqual({ ...before, version: 0, updated_at: '' });
+        expect(await hintsOf()).toEqual(hintsBefore);
+      } finally {
+        await apiAs(page, role, 'DELETE', url);
+      }
+    });
+  }
 
   test(`${role}: saving a Refute problem unchanged keeps its question and counterexample`, async ({ page }) => {
     await navigateAs(page, role, `/${role}/problems`);

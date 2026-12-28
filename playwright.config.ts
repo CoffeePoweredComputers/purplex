@@ -24,7 +24,7 @@ export default defineConfig({
   reporter: 'html',
 
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: process.env.PURPLEX_ORIGIN ?? 'http://localhost:5173',
     actionTimeout: 5_000,
     trace: 'retain-on-failure',
     screenshot: 'off', // we take manual screenshots

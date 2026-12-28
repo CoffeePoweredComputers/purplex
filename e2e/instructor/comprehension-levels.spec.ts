@@ -10,6 +10,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { apiAs } from '../helpers/api';
+import { openTab, waitForPanel } from '../helpers/authoring';
 import { uniqueTitle } from '../helpers/instructor';
 import { navigateAs } from '../helpers/navigation';
 
@@ -46,25 +47,42 @@ for (const role of ['admin', 'instructor'] as const) {
       });
       expect(created.status).toBe(201);
       const url = `/api/${role}/problems/${created.data.slug}/`;
-      const toggle = page.getByRole('checkbox', { name: /segmentation/i });
-      const threshold = page.locator('.threshold-input');
-      const segment = page.locator('.example-block.relational .segment-input');
+      // EiPL is written in the authoring panel, the other type in its own form
+      const isPanel = problemType === 'eipl';
+      const toggle = isPanel
+        ? page.getByRole('checkbox', { name: 'Classify explanations by level' })
+        : page.getByRole('checkbox', { name: /segmentation/i });
+      const threshold = page.locator(isPanel ? '#levels_threshold' : '.threshold-input');
+      const segment = isPanel
+        ? page.getByTestId('levels-high').getByRole('textbox', { name: 'Text of segment 1' })
+        : page.locator('.example-block.relational .segment-input');
+      const addSegment = isPanel
+        ? page.getByTestId('levels-high-add')
+        : page.locator('.example-block.relational .btn-sm');
+      const showLevels = async () => {
+        if (isPanel) {
+          await waitForPanel(page);
+          await openTab(page, 'levels');
+        }
+      };
 
       try {
         // Never set, so graded by the type's default: on
         expect(created.data.segmentation_enabled).toBe(true);
         await page.goto(`/${role}/problems/${created.data.slug}/edit`);
+        await showLevels();
         await expect(toggle).toBeChecked({ timeout: 15000 });
         await save(page, url);
         const unchanged = await apiAs(page, role, 'GET', url);
         expect(levelsOf(unchanged.data)).toEqual(levelsOf(created.data));
 
         await threshold.fill('4');
-        await page.locator('.example-block.relational .btn-sm').click();
+        await addSegment.click();
         await segment.fill('squares the input');
         await save(page, url);
 
         await page.reload();
+        await showLevels();
         await expect(toggle).toBeChecked({ timeout: 15000 });
         await expect(threshold).toHaveValue('4');
         await expect(segment).toHaveValue('squares the input');
@@ -73,6 +91,7 @@ for (const role of ['admin', 'instructor'] as const) {
         await save(page, url);
         await page.reload();
         await expect(page.locator('#title')).toHaveValue(/Levels/, { timeout: 15000 });
+        await showLevels();
         await expect(toggle).not.toBeChecked();
         expect((await apiAs(page, role, 'GET', url)).data.segmentation_enabled).toBe(false);
       } finally {

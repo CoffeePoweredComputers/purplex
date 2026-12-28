@@ -15,6 +15,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { authoring, openTab, waitForPanel } from '../helpers/authoring';
 import { navigateAs, expectNoErrors } from '../helpers/navigation';
 
 const PROBLEMS_URL = '/instructor/problems';
@@ -88,12 +89,11 @@ test.describe('Instructor Problem CRUD', () => {
   test('new problem editor shows type selector and form', async ({ page }) => {
     await navigateAs(page, 'instructor', '/instructor/problems/new');
 
-    // Wait for the editor shell to load
-    await page.locator('.problem-form').waitFor({ state: 'visible', timeout: 15000 });
+    await waitForPanel(page);
 
-    // Header should indicate "Create" mode
-    const header = page.locator('.header h2');
-    await expect(header).toContainText(/create/i);
+    // Header should indicate a new problem, which there is nothing of to delete
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('New problem');
+    await expect(page.getByTestId('authoring-delete')).toHaveCount(0);
 
     // Type selector should be visible and enabled
     const typeSelect = page.locator('#problem_type');
@@ -101,40 +101,80 @@ test.describe('Instructor Problem CRUD', () => {
     await expect(typeSelect).toBeEnabled();
   });
 
-  test('problem type selector changes available form fields', async ({ page }) => {
+  test('problem type selector changes the editor', async ({ page }) => {
     await navigateAs(page, 'instructor', '/instructor/problems/new');
-    await page.locator('.problem-form').waitFor({ state: 'visible', timeout: 15000 });
-
+    await waitForPanel(page);
     const typeSelect = page.locator('#problem_type');
+    await expect(typeSelect).toBeEnabled();
+    await expect(page.getByTestId('authoring-tab-levels')).toBeVisible();
 
-    // Wait for the type selector to be enabled (activity types loaded)
-    await expect(typeSelect).toBeEnabled({ timeout: 10000 });
+    await typeSelect.selectOption('debug_fix');
+    await expect(page.getByTestId('authoring-tab-bug')).toBeVisible();
+    await expect(page.getByTestId('authoring-tab-levels')).toHaveCount(0);
 
-    // Get the initial form HTML fingerprint
-    const initialContent = await page.locator('.problem-form').innerHTML();
-
-    // Select a different type (if options exist)
-    const options = await typeSelect.locator('option').allTextContents();
-    if (options.length >= 2) {
-      // Select a type different from the default (eipl at index 1) — use index 0 (debug_fix)
-      await typeSelect.selectOption({ index: 0 });
-
-      // Wait for the dynamic editor component to load (uses Suspense)
-      await page.waitForTimeout(1500);
-
-      // The form content should have changed (different type-specific editor)
-      const newContent = await page.locator('.problem-form').innerHTML();
-      expect(newContent).not.toBe(initialContent);
-    }
+    // A type that still has its own form, and back
+    await typeSelect.selectOption('mcq');
+    await expect(page.locator('.problem-form')).toBeVisible();
+    await expect(page.locator(authoring.panel)).toHaveCount(0);
+    await typeSelect.selectOption('eipl');
+    await expect(page.getByTestId('authoring-tab-levels')).toBeVisible();
   });
 
-  test('save button is disabled when title is empty', async ({ page }) => {
+  test('save sends nothing while fields are empty and goes to the first one', async ({ page }) => {
     await navigateAs(page, 'instructor', '/instructor/problems/new');
-    await page.locator('.problem-form').waitFor({ state: 'visible', timeout: 15000 });
+    await waitForPanel(page);
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'GET') {writes.push(request.url());}
+    });
 
-    // The save button (btn-primary) should be disabled initially since title is empty
-    const saveBtn = page.locator('.btn-primary').filter({ hasText: /save/i });
+    const saveBtn = page.getByRole('button', { name: /save/i });
     await expect(saveBtn).toBeDisabled();
+    await expect(page.locator(authoring.status)).toContainText("Can't save yet:");
+    // It is aria-disabled, so it can be reached and says what is missing
+    await saveBtn.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#title')).toBeFocused();
+    expect(writes).toEqual([]);
+  });
+
+  test('leaving with unsaved changes asks first', async ({ page }) => {
+    await navigateAs(page, 'instructor', '/instructor/problems/e2e-debugfix-1/edit');
+    await waitForPanel(page);
+    const messages: string[] = [];
+    page.on('dialog', async (dialog) => {
+      messages.push(dialog.message());
+      await dialog.dismiss();
+    });
+    const toList = page.getByRole('link', { name: 'Problems', exact: true });
+
+    await page.locator('#title').fill('Not saved');
+    await toList.click();
+    await expect.poll(() => messages).toEqual([
+      'This problem has unsaved changes. Leave without saving?',
+    ]);
+    expect(page.url()).toContain('/e2e-debugfix-1/edit');
+
+    await page.locator('#title').fill('E2E: Fix the Loop');
+    await expect(page.locator(authoring.status)).toHaveText('No changes');
+    await toList.click();
+    await page.waitForURL('**/instructor/problems');
+    expect(messages).toHaveLength(1);
+  });
+
+  test('the editor fills a laptop screen without scrolling the page', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await navigateAs(page, 'instructor', '/instructor/problems/e2e-debugfix-1/edit');
+    await waitForPanel(page);
+    for (const section of ['basics', 'tests', 'bug'] as const) {
+      await openTab(page, section);
+      expect(await page.evaluate(() => {
+        const { scrollHeight, scrollWidth } = document.documentElement;
+        return scrollHeight <= window.innerHeight && scrollWidth <= window.innerWidth;
+      }), section).toBe(true);
+    }
+    await expect(page.getByRole('link', { name: 'Privacy Policy' })).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'Terms of Service' })).toBeInViewport();
   });
 
   test('edit an existing problem loads its data', async ({ page }) => {

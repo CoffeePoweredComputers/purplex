@@ -8,6 +8,7 @@
 import { Page, expect } from '@playwright/test';
 import { navigateAs } from './navigation';
 import { apiAs } from './api';
+import { authoring } from './authoring';
 
 // ---------------------------------------------------------------------------
 // Navigation helpers
@@ -38,10 +39,15 @@ export async function goToNewProblem(page: Page, problemType: string) {
   await page.waitForTimeout(2000);
 }
 
+/** Wait for the editor of any type: the authoring panel, or a type's own form. */
+export async function waitForEditor(page: Page) {
+  await page.locator(`${authoring.panel}, .problem-form`).waitFor({ state: 'visible', timeout: 15000 });
+}
+
 /** Navigate to edit an existing problem (assumes already authenticated). */
 export async function goToEditProblem(page: Page, slug: string) {
   await page.goto(`/instructor/problems/${slug}/edit`);
-  await page.locator('.problem-form').waitFor({ state: 'visible', timeout: 15000 });
+  await waitForEditor(page);
   // Wait for editor to load
   await page.waitForTimeout(1500);
 }
@@ -138,7 +144,7 @@ export async function cleanupCourse(page: Page, courseId: string) {
 // Test case helpers
 // ---------------------------------------------------------------------------
 
-/** Add a test case row and fill its parameters. */
+/** Add a test case row in a type's own form; the authoring panel has addTest. */
 export async function addTestCase(
   page: Page,
   inputs: string[],
