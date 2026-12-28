@@ -53,6 +53,14 @@ describe('reading a stored signature', () => {
     expect(parsed.returns).toBe('int')
   })
 
+  it('reads the def line below an import or a comment', () => {
+    const text = 'from typing import List\n# counts (all) of them\ndef f(xs: List[int]) -> int:'
+    const parsed = read(text)
+    expect(parsed.name).toBe('f')
+    expect(parsed.params.map(param => param.name)).toEqual(['xs'])
+    expect(buildSignatureText(parsed)).toBe(text)
+  })
+
   it.each(['', '   ', 'not a signature', 'def f(x: int', 'f(x) + 1', '(x: int) -> int', 'lambda x: (x)'])(
     'does not take %j for one', (text) => {
       expect(parseSignatureText(text)).toBeNull()

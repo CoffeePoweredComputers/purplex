@@ -16,7 +16,6 @@
  */
 
 import {
-  commentLine,
   DEFAULT_PROGRAMMING_LANGUAGE,
   getLanguageInfo,
 } from '../composables/useProgrammingLanguages'
@@ -409,18 +408,30 @@ export function stubFor(
 interface CodeHeader {
   /** Parameter names, in order. */
   params: string[]
-  /** Where the header is in the code: [start, end). */
+  /** Where the header is in the code: [start, end), without its indentation. */
   start: number
   end: number
 }
 
-/** Find the header of function `name` in code, and the names it declares. */
-function findHeader(code: string, name: string, language: string): CodeHeader | null {
+/** `text` to be matched literally in a regular expression. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Find the header of function `name` in code, or of the first function when
+ * `name` is null, and the names it declares.
+ */
+function findHeader(code: string, name: string | null, language: string): CodeHeader | null {
   const python = isPythonLanguage(language)
+  const called = name === null ? '[A-Za-z_]\\w*' : escapeRegExp(name)
   const pattern = python
-    ? new RegExp(`^[ \\t]*def[ \\t]+${name}\\s*\\(`, 'm')
+    ? new RegExp(`^([ \\t]*(?:async[ \\t]+)?)def[ \\t]+${called}\\s*\\(`, 'm')
     // A definition starts its line with a type; a call or a comment does not
-    : new RegExp(`^[ \\t]*[A-Za-z_][\\w \\t*<>\\[\\]]*[\\s*]${name}\\s*\\(`, 'm')
+    : new RegExp(
+      `^([ \\t]*)(?!(?:return|else)\\b)[A-Za-z_][\\w \\t*<>\\[\\]]*[\\s*]${called}\\s*\\(`,
+      'm',
+    )
   const match = pattern.exec(code)
   if (!match) {
     return null
@@ -439,7 +450,8 @@ function findHeader(code: string, name: string, language: string): CodeHeader | 
   if (python) {
     end += splitTopLevel(code.slice(end), ':')[0].length + 1
   }
-  return { params, start: match.index, end }
+  // What is before the header on its line (indentation, `async`) is kept
+  return { params, start: match.index + match[1].length, end }
 }
 
 /**
@@ -473,10 +485,10 @@ export function updateHeader(
 ): string {
   const header = headerFor(signature, language)
   const { name } = parseDefSignature(signature)
-  if (!header) {
+  if (!header || !name) {
     return code
   }
-  const found = findHeader(code, name, language) ?? findHeader(code, '[A-Za-z_]\\w*', language)
+  const found = findHeader(code, name, language) ?? findHeader(code, null, language)
   if (!found) {
     return code
   }

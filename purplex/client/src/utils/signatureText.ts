@@ -5,7 +5,8 @@
  * defaults are optional, and the text may span lines.
  *
  * Every part keeps the text it was read from, so a signature can be rebuilt
- * with one part changed and the rest as the author wrote it. Pure functions.
+ * with one part changed and the types and defaults of the rest as the author
+ * wrote them. Pure functions.
  */
 
 const OPENERS: Record<string, string> = { '(': ')', '[': ']', '{': '}' }
@@ -86,7 +87,10 @@ export interface SignatureTextParam {
 }
 
 export interface SignatureText {
-  /** Text before the function name: 'def ' or ''. */
+  /**
+   * Text before the function name: 'def ' or '', with any lines above the
+   * `def` line (an import, a comment).
+   */
   prefix: string
   name: string
   params: SignatureTextParam[]
@@ -146,7 +150,7 @@ export function parseSignatureText(signature: string | null | undefined): Signat
   const text = (signature ?? '').trim()
   // After `def` any name is read, also a missing or an invalid one, so a form
   // that is being filled in reads back as it was left
-  const head = /^((?:async\s+)?def\s+)([^\s(]*)\s*\(/.exec(text)
+  const head = /^((?:[^\n]*\n)*?[ \t]*(?:async\s+)?def\s+)([^\s(]*)\s*\(/.exec(text)
     ?? /^()([\p{L}_][\p{L}\p{N}_]*)\s*\(/u.exec(text)
   if (!head) {
     return null
@@ -172,7 +176,12 @@ export function parseSignatureText(signature: string | null | undefined): Signat
   }
 }
 
-/** The signature text of the parts: unchanged parts come back as written. */
+/**
+ * The signature text of the parts. Names, types and defaults come back as they
+ * were written; the spacing between parameters does not (`f(a,b)`, a list over
+ * several lines, a trailing comma). So this is for writing an edited signature:
+ * an unedited one is saved as the stored text.
+ */
 export function buildSignatureText(signature: SignatureText): string {
   const params = signature.params.map(param => `${param.name}${param.tail}`).join(', ')
   return `${signature.prefix}${signature.name}(${params})${signature.returnText}${signature.suffix}`

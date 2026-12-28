@@ -261,6 +261,30 @@ describe("the reference's first line", () => {
       .toBe('int g(int n) {\n    return 1;\n}\n')
     expect(updateHeader('no function here', SIGNATURE, 'python')).toBe('no function here')
   })
+
+  it('keeps the indentation of the header', () => {
+    expect(updateHeader('class S:\n    def f(a):\n        return a\n', 'def f(a, b):', 'python'))
+      .toBe('class S:\n    def f(a, b):\n        return a\n')
+    expect(updateHeader('  public static int g(int a) {\n  }\n', 'def g(b: int) -> int:', 'java'))
+      .toBe('  public static int g(int b) {\n  }\n')
+  })
+
+  it.each(['*', 'f[', 'a+b', '\\', '[A-Za-z_]\\w*'])('takes the name %j literally', (name) => {
+    const signature = `def ${name}(x: int) -> int:`
+    expect(headerMatches('def g(x):\n    return x', signature, 'python')).toBe(false)
+    expect(updateHeader('def g(x):\n    return x', signature, 'python'))
+      .toBe(`${signature}\n    return x`)
+  })
+
+  it('writes no header without a name', () => {
+    expect(updateHeader('def g(x):\n    return x', 'def (x: int) -> int:', 'python'))
+      .toBe('def g(x):\n    return x')
+  })
+
+  it('does not take a call after return for a definition', () => {
+    const code = 'static int helper(int a) {\n    return f(a);\n}\npublic static int f(int x) {\n    return x;\n}\n'
+    expect(headerMatches(code, 'def f(x: int) -> int:', 'java')).toBe(true)
+  })
 })
 
 describe('test values against a language', () => {
