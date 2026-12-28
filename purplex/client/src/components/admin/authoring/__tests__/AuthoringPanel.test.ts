@@ -247,6 +247,9 @@ describe('hints', () => {
   it('lights the lines a focused row is about', async () => {
     const { at, code, open, type } = await openPanel('eipl', stored('eipl'))
     await open('hints')
+    // Not the types, the function's own name or a name used once
+    expect(at('authoring-section-hints').findAll('.name').map(name => name.text()))
+      .toEqual(['nums', 'k', 'total', 'n'])
     await at('hint-mapping-add').trigger('click')
     await flushPromises()
     const row = at('hint-mapping-0')

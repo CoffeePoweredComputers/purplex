@@ -117,9 +117,10 @@ export const useAuthoringState = (
       case 'reference':
         return form.reference_solution;
       case 'tests':
-        return JSON.stringify(editor.testCases.testCases.value.map(row => [
-          row.inputs, row.expected_output, row.description, row.is_hidden, row.is_sample,
-        ]));
+        // The values, not how they are typed: a save writes [1, 2] as [1,2]
+        return JSON.stringify(editor.testCases.convertForBackend(
+          editor.signature.functionParameters.value, editor.signature.returnType.value,
+        ).map(({ inputs, expected_output }) => [inputs, expected_output]));
       case 'hints':
         return JSON.stringify(editor.hints.getHintsArray());
       case 'levels':

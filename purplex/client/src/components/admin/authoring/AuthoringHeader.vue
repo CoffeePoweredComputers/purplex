@@ -31,7 +31,7 @@
       </div>
       <span
         v-else
-        :class="['saved', { 'to-check': toCheck > 0 }]"
+        :class="['saved', { 'to-check': toCheck > 0 || dirty }]"
         data-testid="authoring-save-status"
         role="status"
       >{{ statusText }}</span>
@@ -107,10 +107,14 @@ const toCheck = computed(() =>
   props.authoring.steps.value.filter(step => step.state === 'stale').length)
 
 const statusText = computed(() => {
+  const parts: string[] = []
   if (toCheck.value > 0) {
-    return t('admin.authoring.header.toCheck', { count: toCheck.value }, toCheck.value)
+    parts.push(t('admin.authoring.header.toCheck', { count: toCheck.value }, toCheck.value))
   }
-  return t(`admin.authoring.header.${props.dirty ? 'unsaved' : 'noChanges'}`)
+  if (props.dirty) {
+    parts.push(t('admin.authoring.header.unsaved'))
+  }
+  return parts.join(' · ') || t('admin.authoring.header.noChanges')
 })
 
 /** Save, or go to the first thing that stops it. */

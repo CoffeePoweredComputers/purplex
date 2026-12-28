@@ -282,6 +282,10 @@ function removeParam(index: number) {
   flex-direction: column;
   gap: 6px;
   max-height: 132px;
+
+  /* Room for the focus ring */
+  padding: 3px;
+  margin: -3px;
   overflow-y: auto;
 }
 

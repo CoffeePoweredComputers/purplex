@@ -8,7 +8,7 @@
  * - Conversion between frontend and backend formats
  */
 
-import { computed, type ComputedRef, type DeepReadonly, type Ref, ref } from 'vue';
+import { computed, type ComputedRef, type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { StoredTestValue, TestCaseDisplay, TestExecutionResult } from '@/types';
 import {
@@ -38,7 +38,7 @@ import { normalizePrimitiveType } from '../../components/activities/inputs/share
 // ===== TYPES =====
 
 /** The signature's parameters, as useFunctionSignature gives them out. */
-type Parameters = DeepReadonly<FunctionParameter[]>;
+type Parameters = readonly Readonly<Pick<FunctionParameter, 'type'>>[];
 
 export interface UseTestCasesReturn {
   /** Test cases array - SINGLE SOURCE OF TRUTH */

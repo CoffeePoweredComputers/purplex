@@ -181,9 +181,9 @@ interface Props {
   editor: UseProblemEditorReturn;
   /** Section title (optional) */
   title?: string;
-  /** Icon for relational (good) example - default matches EiplProblemEditor */
+  /** Icon for relational (good) example */
   relationalIcon?: string;
-  /** Icon for multi-structural (needs work) example - default matches EiplProblemEditor */
+  /** Icon for multi-structural (needs work) example */
   multiStructuralIcon?: string;
   /** Whether to use Unicode ≤ or HTML &lt;= for threshold display */
   useUnicodeSymbols?: boolean;

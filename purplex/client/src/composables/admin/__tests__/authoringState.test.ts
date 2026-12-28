@@ -79,6 +79,13 @@ describe('steps', () => {
     expect(stateOf('bug')?.state).toBe('ok')
   })
 
+  it('values written another way are the same values', async () => {
+    const { editor, stateOf } = await load('debug_fix')
+    editor.testCases.updateParameterValue(editor.testCases.testCases.value[0], 0, '[1,   2]')
+    await nextTick()
+    expect(stateOf('bug')?.state).toBe('ok')
+  })
+
   it('an empty step is not out of date', async () => {
     const { editor, stateOf } = await load('eipl')
     editor.form.updateReferenceSolution('def evens(nums: list[int], k: int) -> int:\n    return 9\n')

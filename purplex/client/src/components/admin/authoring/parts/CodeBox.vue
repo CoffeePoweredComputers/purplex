@@ -79,7 +79,7 @@ watch(() => props.label, nameInput)
   min-height: 0;
   font-size: var(--code-font-size);
   background: var(--color-bg-input);
-  border-color: var(--color-border);
+  border: 2px solid var(--color-border);
   box-shadow: none;
 }
 
@@ -98,7 +98,7 @@ watch(() => props.label, nameInput)
 
 .code-box :deep(.code-line-lit) {
   position: absolute;
-  background: var(--marker-line-bg);
+  background: var(--color-info-bg);
   border-left: 4px solid var(--color-accent);
 }
 

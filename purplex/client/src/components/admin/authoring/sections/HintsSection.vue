@@ -245,10 +245,11 @@ import type { HintTabType } from '../../../../composables/admin/useHintsConfig'
 import type { UseProblemEditorReturn } from '../../../../composables/admin/useProblemEditor'
 import {
   commentPrefixFor,
+  getLanguageInfo,
   supportsSuggestedTrace,
 } from '../../../../composables/useProgrammingLanguages'
 import PyTutorModal from '../../../../modals/PyTutorModal.vue'
-import { isReservedWord } from '../../../../utils/signatureForm'
+import { isReservedWord, signatureTypeLabel } from '../../../../utils/signatureForm'
 
 const props = defineProps<{
   editor: UseProblemEditorReturn
@@ -327,6 +328,11 @@ function linesWith(name: string): number[] {
   return namesPerLine.value.flatMap((names, i) => names.includes(name.trim()) ? [i + 1] : [])
 }
 
+/** The words of the types a signature can have: names of nothing in the code. */
+const typeWords = computed(() => new Set((getLanguageInfo(language.value)?.signature_types ?? [])
+  .flatMap(type => [type, signatureTypeLabel(type, language.value)])
+  .flatMap(type => type.match(/\w+/g) ?? [])))
+
 /** Names the author can still add: used more than once and not the function's. */
 const unusedNames = computed(() => {
   const all = namesPerLine.value.flat()
@@ -334,7 +340,7 @@ const unusedNames = computed(() => {
   const functionName = props.editor.extractFunctionName()
   return [...new Set(all)].filter(name =>
     all.indexOf(name) !== all.lastIndexOf(name) &&
-    name !== functionName && !taken.has(name) && !isReservedWord(name, language.value))
+    name !== functionName && !taken.has(name) && !typeWords.value.has(name) && !isReservedWord(name, language.value))
 })
 
 function addMapping(name: string) {
