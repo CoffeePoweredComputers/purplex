@@ -2,6 +2,7 @@
 of LTI embeds."""
 
 import json
+import secrets
 import stat
 import subprocess
 import sys
@@ -12,6 +13,7 @@ import pytest
 import requests
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import CommandError, call_command
+from sentry_sdk.utils import current_stacktrace, event_from_exception
 
 from purplex.embed.services import lti_http, lti_keys
 from purplex.embed.services.lti_http import PlatformAddressRefused, PlatformUnavailable
@@ -268,9 +270,40 @@ class TestSentry:
             assert "secret" not in json.dumps(without_launch_secrets(event))
             assert event["request"]["method"] == "POST"
 
+    @staticmethod
+    def _crash(path):
+        """``(event, credential)``: the event of an exception as the Sentry
+        SDK builds it, with a credential in the variables of its frames."""
+        # Not a literal: an event quotes the source lines of its frames.
+        credential = secrets.token_hex()
+
+        def view(data):
+            raise ValueError("database gone")
+
+        try:
+            view({"launch": credential, "state": credential})
+        except ValueError:
+            event, _ = event_from_exception(sys.exc_info())
+        # What attach_stacktrace adds to a logged message.
+        event["threads"] = {"values": [{"stacktrace": current_stacktrace()}]}
+        event["request"] = {"url": f"https://purplex.example.org{path}", "data": "x"}
+        return event, credential
+
+    @pytest.mark.parametrize("path", ["/embed/lti/launch/", "/api/embed/session/"])
+    def test_a_crash_of_a_launch_request_is_reported_without_its_variables(self, path):
+        event, credential = self._crash(path)
+        assert credential in str(event["exception"])
+        assert credential in str(event["threads"])
+        cleaned = without_launch_secrets(event)
+        assert credential not in str(cleaned)
+        # What is needed to find the error is still there.
+        (error,) = cleaned["exception"]["values"]
+        assert error["value"] == "database gone"
+        assert error["stacktrace"]["frames"][-1]["function"] == "view"
+
     def test_other_events_are_left_alone(self):
-        event = {
-            "request": {"url": "https://purplex.example.org/api/submit/", "data": "x"}
-        }
-        assert without_launch_secrets(event)["request"]["data"] == "x"
+        event, credential = self._crash("/api/submit/")
+        cleaned = without_launch_secrets(event)
+        assert cleaned["request"]["data"] == "x"
+        assert credential in str(cleaned["exception"])
         assert without_launch_secrets({"message": "x"}) == {"message": "x"}
