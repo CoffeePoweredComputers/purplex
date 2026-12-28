@@ -1,18 +1,28 @@
 /**
  * E2E Tests: Instructor Probeable Code Problem Authoring
  *
- * Verified: ProbeableCode has function signature, reference solution (1 Ace editor),
- * probe settings section, and test cases. Save works with just title + desc + sig + solution + test case.
+ * A Probeable Code problem in the authoring panel: the function with "Try a
+ * question" under it, its tests, and the Questions tab.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { navigateAs } from '../helpers/navigation';
 import { apiAs } from '../helpers/api';
+import {
+  addTest,
+  authoring,
+  fillCall,
+  openTab,
+  save,
+  saveNew,
+  setCode,
+  setSignature,
+  testValues,
+} from '../helpers/authoring';
 import {
   goToNewProblem,
   goToEditProblem,
   fillBasicInfo,
-  saveProblem,
   deleteProblem,
   verifyProblemExists,
   verifyProblemDeleted,
@@ -20,14 +30,15 @@ import {
   uniqueTitle,
 } from '../helpers/instructor';
 
-async function saveAndGetSlug(page: import('@playwright/test').Page): Promise<string> {
-  const responsePromise = page.waitForResponse(
-    resp => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-    { timeout: 10000 },
-  );
-  await saveProblem(page);
-  const response = await responsePromise;
-  return (await response.json()).slug;
+const ROUNDED = 'def rounded(x: int, up: bool) -> int:\n    return (x + 9) // 10 * 10 if up else x // 10 * 10\n';
+
+/** Write a new problem that rounds to tens, except for its tests. */
+async function writeRounded(page: Page, title: string) {
+  await goToNewProblem(page, 'probeable_code');
+  await fillBasicInfo(page, { title, description: 'Round the number to tens.' });
+  await setSignature(page, { name: 'rounded', params: [['x', 'int'], ['up', 'bool']], returns: 'int' });
+  await setCode(page, 'reference_solution', ROUNDED);
+  await page.getByTestId('signature-done').click();
 }
 
 test.describe('Probeable Code Problem Authoring', () => {
@@ -40,96 +51,113 @@ test.describe('Probeable Code Problem Authoring', () => {
     createdSlugs.length = 0;
   });
 
-  test('create ProbeableCode with test case', async ({ page }) => {
-    const title = uniqueTitle('E2E ProbCode Create');
+  test('create ProbeableCode with question limits', async ({ page }) => {
+    await writeRounded(page, uniqueTitle('E2E ProbCode Create'));
+    await expect(page.getByTestId('basics-client-guide')).toContainText('Leave it incomplete on purpose');
+    await openTab(page, 'tests');
+    await addTest(page, ['5', 'True'], '10');
+    await openTab(page, 'probes');
+    await page.getByTestId('probe-mode-cooldown').click();
+    await page.locator('#max_probes').fill('4');
+    await page.getByLabel('Submissions to refill').fill('2');
+    await page.getByLabel('Questions per refill').fill('1');
+    await page.getByLabel('Remind students to ask before they submit').check();
 
-    await goToNewProblem(page, 'probeable_code');
-    await fillBasicInfo(page, { title, description: 'Discover and implement the function' });
-
-    await page.getByRole('textbox', { name: /function signature/i }).fill('def double(x: int) -> int:');
-
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def double(x):\n    return x * 2', { delay: 5 });
-    await page.waitForTimeout(500);
-
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-    const params = page.locator('.test-case').last().locator('.param-input');
-    if (await params.count() >= 2) {
-      await params.nth(0).fill('5');
-      await params.nth(1).fill('10');
-    }
-
-    const slug = await saveAndGetSlug(page);
-    expect(slug).toBeTruthy();
+    const { slug } = await saveNew(page);
     createdSlugs.push(slug);
-
-    const data = await verifyProblemExists(page, slug);
-    expect(data.problem_type).toBe('probeable_code');
+    expect(await verifyProblemExists(page, slug)).toMatchObject({
+      problem_type: 'probeable_code',
+      function_name: 'rounded',
+      probe_mode: 'cooldown',
+      max_probes: 4,
+      cooldown_attempts: 2,
+      cooldown_refill: 1,
+      probe_first_reminder: true,
+      default_probe: null,
+    });
   });
 
-  test('probe settings section is visible', async ({ page }) => {
-    await goToNewProblem(page, 'probeable_code');
+  test('a question becomes a test and the first question students see', async ({ page }) => {
+    await writeRounded(page, uniqueTitle('E2E ProbCode Question'));
+    const answer = page.getByTestId('try-question-result');
+    await fillCall(page, 'try-question', ['12', 'yes']);
+    await expect(page.getByTestId('try-question-1')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('try-question-ask')).toHaveAttribute('aria-disabled', 'true');
+    await fillCall(page, 'try-question', ['12', 'True']);
+    await page.getByTestId('try-question-ask').click();
+    await expect(answer).toHaveText('rounded(12, True) → 20', { timeout: 30_000 });
 
-    const probeHeading = page.locator('text=Questions to the Client');
-    await expect(probeHeading).toBeVisible();
+    await page.getByTestId('try-question-to-test').click();
+    await expect(page.getByTestId('authoring-section-tests')).toBeVisible();
+    expect((await testValues(page, 0)).map((value) => value.toLowerCase())).toEqual(['12', 'true', '20']);
+    await page.getByTestId('try-question-to-first').click();
+    await expect(page.getByTestId('default-probe-note')).toHaveText('Students first see rounded(12, True).');
+
+    // The answer is about the code that gave it
+    await setCode(page, 'reference_solution', ROUNDED.replace('+ 9', '+ 8'));
+    await expect(answer).toHaveText('The client answers from your reference.');
+    await setCode(page, 'reference_solution', ROUNDED);
+
+    const { slug } = await saveNew(page);
+    createdSlugs.push(slug);
+    expect(await verifyProblemExists(page, slug)).toMatchObject({
+      default_probe: { x: 12, up: true },
+      test_cases: [{ inputs: [12, true], expected_output: 20, is_hidden: false, is_sample: false }],
+    });
   });
 
-  test('max_probes input in create form', async ({ page }) => {
-    await goToNewProblem(page, 'probeable_code');
-
-    // A new problem is unlimited, so it has no limit field until a limited
-    // mode is chosen
-    await expect(page.getByRole('button', { name: 'Unlimited' })).toHaveAttribute('aria-pressed', 'true');
+  test('a new problem is unlimited, and each limit says its bounds', async ({ page }) => {
+    await writeRounded(page, uniqueTitle('E2E ProbCode Limits'));
+    await openTab(page, 'tests');
+    await addTest(page, ['5', 'True'], '10');
+    await openTab(page, 'probes');
+    await expect(page.getByTestId('probe-mode-explore')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('input[type="number"]')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Timed refill' }).click();
-    const maxProbesInput = page.locator('#max_probes');
-    await expect(maxProbesInput).toBeVisible({ timeout: 5000 });
 
-    // Default should be 10
-    const defaultValue = await maxProbesInput.inputValue();
-    expect(parseInt(defaultValue)).toBe(10);
-
-    // Should be editable
-    await maxProbesInput.fill('25');
-    expect(await maxProbesInput.inputValue()).toBe('25');
-  });
-
-  test('the refill interval has bounds, and says so', async ({ page }) => {
-    await goToNewProblem(page, 'probeable_code');
-    await page.getByRole('button', { name: 'Timed refill' }).click();
-
+    await page.getByTestId('probe-mode-timed').click();
+    await expect(page.locator('#max_probes')).toHaveValue('10');
     const seconds = page.getByLabel('Seconds until one comes back');
     await expect(seconds).toHaveValue('60');
     await seconds.fill('5');
-    await expect(page.locator('.validation-warning')).toContainText(
-      'Seconds until one comes back must be between 10 and 1800',
-    );
+    const section = page.getByTestId('authoring-section-probes');
+    await expect(section).toContainText('Between 10 and 1800.');
+    await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'true');
     await seconds.fill('10');
-    await expect(page.locator('.validation-warning')).toHaveCount(0);
+    await expect(section).not.toContainText('Between 10 and 1800.');
+    // Emptied while typing another number
+    await page.locator('#max_probes').fill('');
+    await expect(section).toContainText('At least 1.');
+    await page.locator('#max_probes').pressSequentially('25');
+    await expect(page.locator('#max_probes')).toHaveValue('25');
+    await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'false');
   });
 
-  test('delete ProbeableCode and verify removal', async ({ page }) => {
-    const title = uniqueTitle('E2E ProbCode Delete');
+  test('edit and delete ProbeableCode', async ({ page }) => {
+    await navigateAs(page, 'instructor', '/instructor/problems');
+    const created = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
+      title: uniqueTitle('E2E ProbCode Edit'),
+      problem_type: 'probeable_code',
+      description: 'Round the number to tens.',
+      function_signature: 'def rounded(x: int, up: bool) -> int:',
+      reference_solution: ROUNDED,
+      probe_mode: 'timed',
+      max_probes: 3,
+      default_probe: { x: 1, up: false },
+      test_cases: [{ inputs: [5, true], expected_output: 10 }],
+    });
+    expect(created.status, JSON.stringify(created.data)).toBe(201);
+    const { slug } = created.data;
+    createdSlugs.push(slug);
 
-    await goToNewProblem(page, 'probeable_code');
-    await fillBasicInfo(page, { title, description: 'Problem created for delete verification' });
-    await page.getByRole('textbox', { name: /function signature/i }).fill('def f(x: int) -> int:');
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def f(x):\n    return x', { delay: 5 });
-    await page.waitForTimeout(500);
+    await goToEditProblem(page, slug);
+    await openTab(page, 'probes');
+    await expect(page.getByTestId('default-probe-0')).toHaveValue('1');
+    await expect(page.getByTestId('default-probe-1')).toHaveValue('False');
+    await fillCall(page, 'default-probe', ['', '']);
+    await page.locator('#max_probes').fill('6');
+    expect((await save(page, 'PUT')).status).toBe(200);
+    expect(await verifyProblemExists(page, slug)).toMatchObject({ max_probes: 6, default_probe: null });
 
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-    const params = page.locator('.test-case').last().locator('.param-input');
-    if (await params.count() >= 2) {
-      await params.nth(0).fill('1');
-      await params.nth(1).fill('1');
-    }
-
-    const slug = await saveAndGetSlug(page);
     await goToEditProblem(page, slug);
     await deleteProblem(page);
     await verifyProblemDeleted(page, slug);

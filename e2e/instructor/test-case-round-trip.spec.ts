@@ -40,6 +40,33 @@ const HINTS = [
 ];
 const SOLUTION = 'def pick(x, s):\n    return s\n';
 
+const PROBES = {
+  probe_mode: 'cooldown',
+  max_probes: 7,
+  refill_seconds: 90,
+  cooldown_attempts: 2,
+  cooldown_refill: 3,
+  probe_first_reminder: true,
+  default_probe: { x: 1, s: 'a "b", \'c\'' },
+};
+/** What each type has beside the function and its tests. */
+const OWN_FIELDS: Record<string, object> = {
+  eipl: {},
+  debug_fix: {
+    buggy_code: 'def pick(x, s):\n    return x\n',
+    bug_hints: [{ level: 2, text: 'Look at the return.' }, { level: 1, text: 'What is returned?' }],
+  },
+  probeable_code: PROBES,
+  probeable_spec: {
+    ...PROBES,
+    segmentation_threshold: 3,
+    segmentation_config: { enabled: true, examples: {
+      relational: { prompt: 'Gives s back.', segments: ['gives s back'], code_lines: [[1, 2]] },
+      multi_structural: { prompt: '', segments: [], code_lines: [] },
+    } },
+  },
+};
+
 for (const role of ['admin', 'instructor'] as const) {
   /** Open the problem in the editor, press Save, and return what is stored. */
   const saveUnchanged = async (page: Page, slug: string) => {
@@ -49,17 +76,15 @@ for (const role of ['admin', 'instructor'] as const) {
     await page.goto(`/${role}/problems/${slug}/edit`);
     const saveButton = page.getByRole('button', { name: /save/i });
     await expect(saveButton).toBeEnabled({ timeout: 15000 });
-    if (await page.locator(authoring.panel).isVisible()) {
-      // Only visiting the tabs changes nothing either
-      for (const tab of await page.locator('[data-testid^="authoring-tab-"]').all()) {
-        await tab.click();
-      }
+    // Only visiting the tabs changes nothing either
+    for (const tab of await page.locator('[data-testid^="authoring-tab-"]').all()) {
+      await tab.click();
+    }
+    if (before.data.problem_type !== 'refute') {
       await openTab(page, 'tests');
       await expect(page.locator(authoring.testRow)).toHaveCount(before.data.test_cases.length);
-      await expect(page.locator(authoring.status)).toHaveText('No changes');
-    } else {
-      await expect(page.locator('.test-case')).toHaveCount(before.data.test_cases?.length ?? 0);
     }
+    await expect(page.locator(authoring.status)).toHaveText('No changes');
     const saved = page.waitForResponse(
       (response) => response.request().method() === 'PUT' && response.url().endsWith(url),
       { timeout: 15000 },
@@ -98,7 +123,7 @@ for (const role of ['admin', 'instructor'] as const) {
     }
   });
 
-  for (const problemType of ['eipl', 'debug_fix']) {
+  for (const problemType of Object.keys(OWN_FIELDS)) {
     test(`${role}: saving a ${problemType} problem unchanged changes nothing`, async ({ page }) => {
       await navigateAs(page, role, `/${role}/problems`);
       const created = await apiAs(page, role, 'POST', `/api/${role}/problems/`, {
@@ -112,10 +137,7 @@ for (const role of ['admin', 'instructor'] as const) {
         function_signature: 'def pick( x:int,s : str )->str',
         reference_solution: SOLUTION,
         test_cases: TESTS,
-        ...(problemType === 'debug_fix' && {
-          buggy_code: 'def pick(x, s):\n    return x\n',
-          bug_hints: [{ level: 2, text: 'Look at the return.' }, { level: 1, text: 'What is returned?' }],
-        }),
+        ...OWN_FIELDS[problemType],
       });
       expect(created.status, JSON.stringify(created.data)).toBe(201);
       const url = `/api/${role}/problems/${created.data.slug}/`;
@@ -159,25 +181,28 @@ for (const role of ['admin', 'instructor'] as const) {
     }
   });
 
-  test(`${role}: saving a Refute problem unchanged keeps its question and counterexample`, async ({ page }) => {
+  test(`${role}: saving a Refute problem unchanged changes nothing`, async ({ page }) => {
     await navigateAs(page, role, `/${role}/problems`);
     const refute = {
       question_text: 'Find an input that disproves the claim.',
       claim_text: 'The result is always positive',
-      expected_counterexample: { x: -1 },
-      reference_solution: 'def f(x):\n    return x\n',
+      // JSON has no 2.0: the browser would send the float back as 2
+      expected_counterexample: { x: -1, scale: 0.5 },
+      reference_solution: 'def f(x, scale):\n    return x\n',
     };
     const created = await apiAs(page, role, 'POST', `/api/${role}/problems/`, {
       ...refute,
       problem_type: 'refute',
       title: uniqueTitle(`Refute round trip ${role}`),
       claim_predicate: 'result > 0',
-      function_signature: 'def f(x: int) -> int',
+      function_signature: 'def f(x: int, scale:float) -> int',
     });
     expect(created.status).toBe(201);
 
     try {
+      const before = (await apiAs(page, role, 'GET', `/api/${role}/problems/${created.data.slug}/`)).data;
       const after = await saveUnchanged(page, created.data.slug);
+      expect({ ...after, version: 0, updated_at: '' }).toEqual({ ...before, version: 0, updated_at: '' });
       expect(after).toMatchObject(refute);
     } finally {
       await apiAs(page, role, 'DELETE', `/api/${role}/problems/${created.data.slug}/`);

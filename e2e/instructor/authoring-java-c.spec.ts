@@ -4,14 +4,14 @@
  * The language selector (#programming_language) lists the languages the server
  * enables for the chosen problem type, and is hidden when only Python is left.
  * The signature is a form, which writes the canonical def string into
- * function_signature. Debug-fix and EiPL are written in the authoring panel;
- * the other types still in their own forms.
+ * function_signature. MCQ and Prompt are still written in their own forms, the
+ * other types in the authoring panel.
  *
  * Needs ENABLED_PROGRAMMING_LANGUAGES=python,java,c on the server and the
  * sandbox image (Test All Cases compiles and runs the reference solution).
  */
 
-import { test, expect, Page } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 import {
   goToNewProblem,
   fillBasicInfo,
@@ -22,7 +22,9 @@ import {
 import {
   addTest,
   authoring,
+  fillCall,
   openTab,
+  save,
   saveNew,
   setCode,
   setSignature,
@@ -31,16 +33,6 @@ import {
 } from '../helpers/authoring';
 import { navigateAs } from '../helpers/navigation';
 import { apiAs } from '../helpers/api';
-
-/** Set an Ace editor's text through Ace itself, in a type's own form. */
-async function setAce(page: Page, index: number, text: string) {
-  const editor = page.locator('.problem-form .ace_editor').nth(index);
-  await editor.waitFor({ state: 'visible' });
-  await editor.evaluate((el: any, value: string) => {
-    el.env.editor.setValue(value, -1);
-  }, text);
-  await page.waitForTimeout(300);
-}
 
 const JAVA_REFERENCE = `public static int triple(int x) {
     return x * 3;
@@ -198,29 +190,19 @@ test.describe('Java and C authoring', () => {
     await page.locator('#programming_language').selectOption('java');
     await fillBasicInfo(page, { title, description: 'Discover the method' });
 
-    await page.locator('#function_signature').fill('triple');
-    await page.getByRole('button', { name: '+ Add parameter' }).click();
-    await page.getByRole('textbox', { name: 'Name of parameter 1' }).fill('x');
-    await page.getByRole('combobox', { name: 'Type of parameter 1' }).selectOption('int');
-    await page.locator('#signature_return_type').selectOption('int');
-    await expect(page.locator('#signature_rendered')).toHaveValue(
-      'public static int triple(int x)',
-    );
-    await setAce(page, 0, JAVA_REFERENCE);
+    await setSignature(page, { name: 'triple', params: [['x', 'int']], returns: 'int' });
+    await expect(page.getByTestId('signature-text')).toHaveText('public static int triple(int x)');
+    await setCode(page, 'reference_solution', JAVA_REFERENCE);
+    await page.getByTestId('signature-done').click();
 
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    const params = page.locator('.test-case').last().locator('.param-input');
-    await expect(params).toHaveCount(2);
-    await params.nth(0).fill('4');
-    await params.nth(1).fill('12');
+    // The author asks what a student could ask
+    await fillCall(page, 'try-question', ['4']);
+    await page.getByTestId('try-question-ask').click();
+    await expect(page.getByTestId('try-question-result')).toHaveText('triple(4) → 12', { timeout: 30_000 });
+    await openTab(page, 'tests');
+    await addTest(page, ['4'], '12');
 
-    const saveResponse = page.waitForResponse(
-      (resp) => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-    );
-    await page.getByRole('button', { name: /save/i }).click();
-    const response = await saveResponse;
-    const body = await response.json();
-    expect(response.status(), JSON.stringify(body)).toBe(201);
+    const body = await saveNew(page);
     createdSlugs.push(body.slug);
 
     const data = await verifyProblemExists(page, body.slug);
@@ -246,41 +228,43 @@ test.describe('Java and C authoring', () => {
       title: uniqueTitle('E2E Java Refute'),
       description: 'Find a counterexample',
     });
-    await page.getByPlaceholder(/always returns a positive/i).fill('triple is always larger');
-    const predicate = page.getByPlaceholder(/result > 0/i);
+    await setSignature(page, { name: 'triple', params: [['x', 'int']], returns: 'int' });
+    await setCode(page, 'reference_solution', JAVA_REFERENCE);
+    await page.getByTestId('signature-done').click();
+    await openTab(page, 'claim');
+    await page.getByTestId('authoring-field-claim_text').fill('triple is always larger');
+    const predicate = page.getByTestId('authoring-field-claim_predicate');
     await predicate.fill('result > x && x < 100');
+    await expect(page.getByTestId('claim-language-note')).toContainText('Python expression');
 
-    await page.locator('#function_signature').fill('triple');
-    await page.getByRole('button', { name: '+ Add parameter' }).click();
-    await page.getByRole('textbox', { name: 'Name of parameter 1' }).fill('x');
-    await page.getByRole('combobox', { name: 'Type of parameter 1' }).selectOption('int');
-    await page.locator('#signature_return_type').selectOption('int');
-    await setAce(page, 0, JAVA_REFERENCE);
+    // The check says what the save would
+    const checked = page.getByTestId('claim-check-result');
+    await fillCall(page, 'counterexample', ['-1']);
+    await page.getByTestId('claim-check').click();
+    await expect(checked).toContainText('must be a Python expression', { timeout: 30_000 });
+    const refused = await save(page, 'POST');
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.data)).toContain('must be a Python expression');
+    await expect(page.getByTestId('authoring-section-claim')).toContainText('must be a Python expression');
 
-    const save = async () => {
-      const saveResponse = page.waitForResponse(
-        (resp) => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-      );
-      await page.getByRole('button', { name: /save/i }).click();
-      return saveResponse;
-    };
-    const refused = await save();
-    expect(refused.status()).toBe(400);
-    expect(JSON.stringify(await refused.json())).toContain('must be a Python expression');
-
-    // Refute has no Test All Cases, so saving compiles the reference solution.
+    // Refute has no tests, so saving compiles the reference solution.
     await predicate.fill('result > x and x < 100');
-    await setAce(page, 0, JAVA_REFERENCE.replace(';', ''));
-    const broken = await save();
-    expect(broken.status()).toBe(400);
-    expect(JSON.stringify(await broken.json())).toContain("';' expected");
+    await setCode(page, 'reference_solution', JAVA_REFERENCE.replace(';', ''));
+    await page.getByTestId('claim-check').click();
+    await expect(checked).toContainText("';' expected", { timeout: 30_000 });
+    const broken = await save(page, 'POST');
+    expect(broken.status).toBe(400);
+    expect(JSON.stringify(broken.data)).toContain("';' expected");
     await expect(page.getByText(/reference solution does not compile/i).first()).toBeVisible();
 
-    await setAce(page, 0, JAVA_REFERENCE);
-    const saved = await save();
-    const body = await saved.json();
-    expect(saved.status(), JSON.stringify(body)).toBe(201);
-    createdSlugs.push(body.slug);
-    expect((await verifyProblemExists(page, body.slug)).programming_language).toBe('java');
+    await setCode(page, 'reference_solution', JAVA_REFERENCE);
+    await page.getByTestId('claim-check').click();
+    await expect(page.getByTestId('claim-check-returned')).toHaveText('triple(-1) returns -3', { timeout: 30_000 });
+    await expect(checked).toContainText('the claim can be disproved');
+    const { slug } = await saveNew(page);
+    createdSlugs.push(slug);
+    expect(await verifyProblemExists(page, slug)).toMatchObject({
+      programming_language: 'java', expected_counterexample: { x: -1 },
+    });
   });
 });

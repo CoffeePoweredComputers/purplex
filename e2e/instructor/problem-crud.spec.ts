@@ -204,10 +204,10 @@ test.describe('Instructor Problem CRUD', () => {
   test('delete problem from editor shows confirmation dialog', async ({ page }) => {
     // Navigate to a problem's edit page
     await navigateAs(page, 'instructor', '/instructor/problems/e2e-refute-1/edit');
-    await page.locator('.problem-form').waitFor({ state: 'visible', timeout: 15000 });
+    await waitForPanel(page);
 
     // Wait for the Delete button to appear (indicates problem data loaded)
-    const deleteBtn = page.locator('.header .btn-danger').filter({ hasText: /delete/i });
+    const deleteBtn = page.getByTestId('authoring-delete');
     await expect(deleteBtn).toBeVisible({ timeout: 10000 });
     await deleteBtn.click();
 

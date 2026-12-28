@@ -47,23 +47,13 @@ for (const role of ['admin', 'instructor'] as const) {
       });
       expect(created.status).toBe(201);
       const url = `/api/${role}/problems/${created.data.slug}/`;
-      // EiPL is written in the authoring panel, the other type in its own form
-      const isPanel = problemType === 'eipl';
-      const toggle = isPanel
-        ? page.getByRole('checkbox', { name: 'Classify explanations by level' })
-        : page.getByRole('checkbox', { name: /segmentation/i });
-      const threshold = page.locator(isPanel ? '#levels_threshold' : '.threshold-input');
-      const segment = isPanel
-        ? page.getByTestId('levels-high').getByRole('textbox', { name: 'Text of segment 1' })
-        : page.locator('.example-block.relational .segment-input');
-      const addSegment = isPanel
-        ? page.getByTestId('levels-high-add')
-        : page.locator('.example-block.relational .btn-sm');
+      const toggle = page.getByRole('checkbox', { name: 'Classify explanations by level' });
+      const threshold = page.locator('#levels_threshold');
+      const segment = page.getByTestId('levels-high').getByRole('textbox', { name: 'Text of segment 1' });
+      const addSegment = page.getByTestId('levels-high-add');
       const showLevels = async () => {
-        if (isPanel) {
-          await waitForPanel(page);
-          await openTab(page, 'levels');
-        }
+        await waitForPanel(page);
+        await openTab(page, 'levels');
       };
 
       try {

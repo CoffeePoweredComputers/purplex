@@ -5,7 +5,8 @@
 
 import { expect, Page } from '@playwright/test';
 
-export type Section = 'basics' | 'function' | 'tests' | 'hints' | 'levels' | 'bug';
+export type Section =
+  | 'basics' | 'function' | 'tests' | 'hints' | 'levels' | 'bug' | 'probes' | 'claim';
 
 export const authoring = {
   panel: '[data-testid="authoring-panel"]',
@@ -82,6 +83,15 @@ export async function addTest(page: Page, inputs: string[], expected: string) {
     await page.getByTestId(`test-${index}-input-${i}`).fill(input);
   }
   await page.getByTestId(`test-${index}-expected`).fill(expected);
+}
+
+/** Fill in a call, a cell per parameter: the first question, a counterexample or a tried question. */
+export async function fillCall(
+  page: Page, call: 'default-probe' | 'counterexample' | 'try-question', values: string[],
+) {
+  for (const [i, value] of values.entries()) {
+    await page.getByTestId(`${call}-${i}`).fill(value);
+  }
 }
 
 /** The values in the cells of a test: its inputs and the expected output. */

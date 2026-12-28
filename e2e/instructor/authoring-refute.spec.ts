@@ -1,18 +1,27 @@
 /**
  * E2E Tests: Instructor Refute Problem Authoring
  *
- * Verified: Refute has claim text, claim predicate, function signature,
- * reference solution (1 Ace editor). No test cases required.
+ * A Refute problem in the authoring panel: the function with the claim check
+ * under it, and the Claim tab. It has no tests. Every save needs the claim as
+ * a check (claim_predicate, #339); a problem stored without one still loads.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { navigateAs } from '../helpers/navigation';
 import { apiAs } from '../helpers/api';
+import {
+  authoring,
+  fillCall,
+  openTab,
+  save,
+  saveNew,
+  setCode,
+  setSignature,
+} from '../helpers/authoring';
 import {
   goToNewProblem,
   goToEditProblem,
   fillBasicInfo,
-  saveProblem,
   deleteProblem,
   verifyProblemExists,
   verifyProblemDeleted,
@@ -20,14 +29,16 @@ import {
   uniqueTitle,
 } from '../helpers/instructor';
 
-async function saveAndGetSlug(page: import('@playwright/test').Page): Promise<string> {
-  const responsePromise = page.waitForResponse(
-    resp => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-    { timeout: 10000 },
-  );
-  await saveProblem(page);
-  const response = await responsePromise;
-  return (await response.json()).slug;
+const SQUARE = 'def mystery(x: int) -> int:\n    return x * x - 1\n';
+
+/** Write a new problem about x * x - 1, except for its claim. */
+async function writeSquare(page: Page, title: string) {
+  await goToNewProblem(page, 'refute');
+  await fillBasicInfo(page, { title, description: 'Find a counterexample' });
+  await setSignature(page, { name: 'mystery', params: [['x', 'int']], returns: 'int' });
+  await setCode(page, 'reference_solution', SQUARE);
+  await page.getByTestId('signature-done').click();
+  await openTab(page, 'claim');
 }
 
 test.describe('Refute Problem Authoring', () => {
@@ -40,89 +51,113 @@ test.describe('Refute Problem Authoring', () => {
     createdSlugs.length = 0;
   });
 
-  test('create Refute with claim and predicate', async ({ page }) => {
-    const title = uniqueTitle('E2E Refute Create');
-
-    await goToNewProblem(page, 'refute');
-    await fillBasicInfo(page, { title, description: 'Find a counterexample to disprove the claim' });
-
-    // Claim fields (placeholders from exploration)
-    await page.getByPlaceholder(/always returns a positive/i).fill('The function always returns a positive number');
-    await page.getByPlaceholder(/result > 0/i).fill('result > 0');
-
-    // Function signature
-    await page.getByRole('textbox', { name: /function signature/i }).fill('def mystery(x: int) -> int:');
-
-    // Reference solution
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def mystery(x):\n    return x * x - 1', { delay: 5 });
-    await page.waitForTimeout(500);
-
-    const slug = await saveAndGetSlug(page);
-    expect(slug).toBeTruthy();
-    createdSlugs.push(slug);
-
-    const data = await verifyProblemExists(page, slug);
-    expect(data.problem_type).toBe('refute');
-    expect(data.claim_text).toContain('positive number');
-  });
-
-  test('save is blocked without claim text', async ({ page }) => {
-    await goToNewProblem(page, 'refute');
-    await fillBasicInfo(page, { title: uniqueTitle('E2E Refute NoClaim'), description: 'Missing claim text test' });
-
-    // Fill everything except claim
-    await page.getByPlaceholder(/result > 0/i).fill('result > 0');
-    await page.getByRole('textbox', { name: /function signature/i }).fill('def f(x: int) -> int:');
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def f(x):\n    return x', { delay: 5 });
-    await page.waitForTimeout(500);
-
-    await expect(page.getByRole('button', { name: /save/i })).toBeDisabled({ timeout: 3000 });
-  });
-
-  test('edit Refute: change claim text', async ({ page }) => {
+  async function createByApi(page: Page, fields: object = {}) {
     await navigateAs(page, 'instructor', '/instructor/problems');
-    await page.waitForTimeout(500);
-
-    const title = uniqueTitle('E2E Refute Edit');
-    const createResult = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
-      title,
+    const created = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
+      title: uniqueTitle('E2E Refute Edit'),
       problem_type: 'refute',
-      claim_text: 'Original claim',
+      claim_text: 'mystery always returns a positive number',
       claim_predicate: 'result > 0',
-      function_signature: 'def f(x: int) -> int:',
-      reference_solution: 'def f(x):\n    return x * x - 1',
-      description: 'Edit claim text verification test',
+      function_signature: 'def mystery(x: int) -> int:',
+      reference_solution: SQUARE,
+      ...fields,
     });
-    expect(createResult.status).toBe(201);
-    const slug = createResult.data.slug;
+    expect(created.status, JSON.stringify(created.data)).toBe(201);
+    createdSlugs.push(created.data.slug);
+    return created.data;
+  }
+
+  test('create Refute with a claim that can be disproved', async ({ page }) => {
+    await writeSquare(page, uniqueTitle('E2E Refute Create'));
+    await expect(page.getByTestId('authoring-tab-tests')).toHaveCount(0);
+    await page.getByTestId('authoring-field-claim_text').fill('mystery always returns a positive number');
+    await page.getByTestId('authoring-field-claim_predicate').fill('result > 0');
+
+    // The first input does not disprove it, the second does
+    const result = page.getByTestId('claim-check-result');
+    await fillCall(page, 'counterexample', ['3']);
+    await page.getByTestId('claim-check').click();
+    await expect(page.getByTestId('claim-check-returned')).toHaveText('mystery(3) returns 8', { timeout: 30_000 });
+    await expect(result).toContainText('does not disprove the claim');
+    await fillCall(page, 'counterexample', ['0']);
+    await expect(result).toHaveText('Not checked yet with this counterexample.');
+    await page.getByTestId('claim-check').click();
+    await expect(page.getByTestId('claim-check-returned')).toHaveText('mystery(0) returns -1', { timeout: 30_000 });
+    await expect(result).toContainText('the claim can be disproved');
+
+    const { slug } = await saveNew(page);
     createdSlugs.push(slug);
+    expect(await verifyProblemExists(page, slug)).toMatchObject({
+      problem_type: 'refute',
+      claim_text: 'mystery always returns a positive number',
+      claim_predicate: 'result > 0',
+      expected_counterexample: { x: 0 },
+    });
+  });
 
+  for (const [field, other, value] of [
+    ['claim_text', 'claim_predicate', 'result > 0'],
+    ['claim_predicate', 'claim_text', 'mystery always returns a positive number'],
+  ]) {
+    test(`save is blocked without ${field}`, async ({ page }) => {
+      await writeSquare(page, uniqueTitle('E2E Refute Blocked'));
+      await page.getByTestId(`authoring-field-${other}`).fill(value);
+      const missing = page.getByTestId(`authoring-missing-${field}`);
+      await expect(missing).toBeVisible();
+      await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'true');
+
+      await openTab(page, 'basics');
+      await missing.click();
+      await expect(page.locator(`#${field}`)).toBeFocused();
+      await page.locator(`#${field}`).fill('x');
+      await expect(missing).toHaveCount(0);
+      await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'false');
+    });
+  }
+
+  test('a problem stored without a check loads and asks for one', async ({ page }) => {
+    const { slug } = await createByApi(page);
+    // The API no longer stores such a problem, so the editor is given one
+    await page.route(`**/api/instructor/problems/${slug}/`, async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...await response.json(), claim_predicate: '' } });
+    });
     await goToEditProblem(page, slug);
-    await page.getByPlaceholder(/always returns/i).fill('Updated claim text for testing');
-    await saveProblem(page);
+    await expect(page.locator(authoring.status)).toContainText('The claim as a check');
+    await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('authoring-missing-claim_predicate').click();
+    await expect(page.getByTestId('claim-predicate-needed')).toBeVisible();
+    await page.getByTestId('authoring-field-claim_predicate').fill('result >= 0');
+    const { status, data } = await save(page, 'PUT');
+    expect(status, JSON.stringify(data)).toBe(200);
+    expect(data.claim_predicate).toBe('result >= 0');
+  });
 
-    const data = await verifyProblemExists(page, slug);
-    expect(data.claim_text).toContain('Updated claim');
+  test('edit Refute: change the claim and remove the counterexample', async ({ page }) => {
+    const { slug } = await createByApi(page, { expected_counterexample: { x: 0 } });
+    await goToEditProblem(page, slug);
+    await openTab(page, 'claim');
+    await expect(page.getByTestId('counterexample-0')).toHaveValue('0');
+    await page.getByTestId('authoring-field-claim_text').fill('mystery never returns zero');
+    await page.getByTestId('authoring-field-claim_predicate').fill('result != nil');
+    await expect(page.getByTestId('authoring-section-claim')).toContainText('nil is not the result');
+    await page.getByTestId('authoring-field-claim_predicate').fill('result != 0');
+    await fillCall(page, 'counterexample', ['']);
+    expect((await save(page, 'PUT')).status).toBe(200);
+
+    expect(await verifyProblemExists(page, slug)).toMatchObject({
+      claim_text: 'mystery never returns zero',
+      claim_predicate: 'result != 0',
+      expected_counterexample: {},
+    });
   });
 
   test('delete Refute and verify removal', async ({ page }) => {
-    const title = uniqueTitle('E2E Refute Delete');
-
-    await goToNewProblem(page, 'refute');
-    await fillBasicInfo(page, { title, description: 'Problem created for delete verification' });
-    await page.getByPlaceholder(/always returns a positive/i).fill('Test claim for delete');
-    await page.getByPlaceholder(/result > 0/i).fill('result > 0');
-    await page.getByRole('textbox', { name: /function signature/i }).fill('def f(x: int) -> int:');
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def f(x):\n    return x', { delay: 5 });
-    await page.waitForTimeout(500);
-
-    const slug = await saveAndGetSlug(page);
+    const { slug } = await createByApi(page);
     await goToEditProblem(page, slug);
     await deleteProblem(page);
     await verifyProblemDeleted(page, slug);
