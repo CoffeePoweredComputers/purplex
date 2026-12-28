@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="color-scheme" content="light dark" />
+        <title>Purplex</title>
+    </head>
+    <body>
+        {# Shown for a moment at most: public/lti-login.js moves on at once. #}
+        <script
+            src="/lti-login.js"
+            data-authorize-url="{{ login.authorize_url }}"
+            data-platform-origin="{{ login.registration.platform_origin }}"
+            data-storage-target="{{ login.storage_target }}"
+            data-storage-key="{{ login.storage_key }}"
+            data-state="{{ login.signed_state }}"
+        ></script>
+    </body>
+</html>

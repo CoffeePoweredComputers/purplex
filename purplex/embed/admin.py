@@ -4,11 +4,18 @@ from django.urls import reverse
 
 from .models import (
     Embed,
+    EmbedMode,
+    LtiAccount,
+    LtiDeployment,
+    LtiLaunch,
+    LtiRegistration,
+    LtiResourceLink,
     PrairieLearnAccount,
     PrairieLearnIntegration,
     PrairieLearnKey,
     PrairieLearnLaunch,
 )
+from .services import lti_service
 
 
 @admin.register(Embed)
@@ -18,8 +25,21 @@ class EmbedAdmin(admin.ModelAdmin):
     list_display = ("public_id", "label", "mode", "problem", "active", "created_at")
     list_filter = ("mode", "active")
     search_fields = ("public_id", "label", "problem__slug")
-    readonly_fields = ("public_id", "created_by", "created_at", "updated_at")
+    readonly_fields = (
+        "public_id",
+        "lti_address",
+        "created_by",
+        "created_at",
+        "updated_at",
+    )
     raw_id_fields = ("problem", "problem_set")
+
+    @admin.display(description="Address for the course site")
+    def lti_address(self, obj):
+        """What the instructor pastes into the assignment (LTI embeds)."""
+        if obj.mode != EmbedMode.LTI or not lti_service.enabled():
+            return "-"
+        return lti_service.embed_address(obj)
 
     def save_model(self, request, obj, form, change):
         if not change:
@@ -123,3 +143,84 @@ class PrairieLearnLaunchAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+class ReadOnlyAdmin(admin.ModelAdmin):
+    """Records Purplex writes itself: staff look at them, nothing more."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+class LtiDeploymentInline(admin.TabularInline):
+    """Installations of the tool in the platform; a launch from one that is
+    not listed, or not active, is refused."""
+
+    model = LtiDeployment
+    extra = 1
+    fields = ("deployment_id", "label", "active")
+
+
+@admin.register(LtiRegistration)
+class LtiRegistrationAdmin(admin.ModelAdmin):
+    """An LTI platform (say a university's Canvas) that opens LTI embeds.
+
+    Inactive refuses every launch and every visitor token of its embeds.
+    """
+
+    list_display = ("name", "issuer", "client_id", "active", "created_at")
+    list_filter = ("active",)
+    search_fields = ("name", "issuer", "client_id")
+    readonly_fields = ("created_by", "created_at")
+    inlines = (LtiDeploymentInline,)
+
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.created_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+@admin.register(LtiAccount)
+class LtiAccountAdmin(ReadOnlyAdmin):
+    """Purplex accounts of a platform's users (created on first launch)."""
+
+    list_display = ("sub", "name", "email", "registration", "user", "created_at")
+    list_filter = ("registration",)
+    search_fields = ("sub", "name", "email", "user__username")
+
+
+@admin.register(LtiResourceLink)
+class LtiResourceLinkAdmin(ReadOnlyAdmin):
+    """Assignments and other places that opened an embed."""
+
+    list_display = ("resource_link_id", "deployment", "embed", "updated_at")
+    list_filter = ("deployment__registration",)
+    search_fields = ("resource_link_id", "embed__public_id")
+
+
+@admin.register(LtiLaunch)
+class LtiLaunchAdmin(ReadOnlyAdmin):
+    """Verified launches."""
+
+    list_display = ("created_at", "account", "embed", "learner", "code_used_at")
+    list_filter = ("resource_link__deployment__registration",)
+    search_fields = ("account__sub", "embed__public_id")
+    list_select_related = ("account__registration", "embed")
+    # Everything but the hashes of the login state and the launch code.
+    fields = (
+        "account",
+        "resource_link",
+        "embed",
+        "roles",
+        "cookie_bound",
+        "issued_at",
+        "created_at",
+        "code_used_at",
+    )
+
+    @admin.display(boolean=True)
+    def learner(self, obj):
+        return obj.is_learner

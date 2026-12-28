@@ -18,7 +18,7 @@ from purplex.problems_app.services.student_service import StudentService
 from purplex.users_app.repositories import UserRepository
 from purplex.utils.error_codes import ErrorCode
 
-from . import demo_limits, token_service
+from . import demo_limits, identified_service, token_service
 from .demo_limits import DemoUnavailable, EmbedRefusal
 from .token_service import InvalidEmbedToken
 
@@ -36,7 +36,8 @@ class EmbedScope:
     # Where the visitor's submissions are recorded (never chosen by them).
     problem_set_slug: str
     user_id: int
-    # The verified PrairieLearn launch (PL mode only), else None.
+    # The verified launch of an identified (PrairieLearn, LTI) visitor, else
+    # None.
     launch_id: int | None = None
 
     @property
@@ -107,17 +108,32 @@ def is_anonymous_account(user) -> bool:
     return getattr(profile, "account_kind", None) == AccountKind.DEMO
 
 
+def _identified_service_of(mode: str):
+    """The service behind an identified mode's launches and submissions."""
+    from . import lti_service, prairielearn_service
+
+    return {EmbedMode.PL: prairielearn_service, EmbedMode.LTI: lti_service}[mode]
+
+
 def start_session(
-    public_id: Any, launch: Any, client_ip: str, language: Any = None
+    public_id: Any,
+    launch: Any,
+    client_ip: str,
+    language: Any = None,
+    state: Any = None,
 ) -> dict[str, Any]:
     """Start a visit of embed ``public_id``: an identified session from a
-    signed launch for a PrairieLearn embed, else an anonymous demo session.
+    launch for a PrairieLearn or LTI embed, else an anonymous demo session.
+
+    ``launch`` is the signed launch token of a PrairieLearn embed or the
+    one-time code of an LTI launch; ``state`` goes with the latter.
 
     Raises:
-        EmbedRefusal: See ``start_demo_session`` and
-            ``prairielearn_service.start_session``.
+        EmbedRefusal: See ``start_demo_session``,
+            ``prairielearn_service.start_session`` and
+            ``lti_service.start_session``.
     """
-    from . import prairielearn_service
+    from . import lti_service, prairielearn_service
 
     embed = (
         EmbedRepository.get_active_by_public_id(public_id)
@@ -126,6 +142,8 @@ def start_session(
     )
     if embed is not None and embed.mode == EmbedMode.PL:
         return prairielearn_service.start_session(embed, launch, language)
+    if embed is not None and embed.mode == EmbedMode.LTI:
+        return lti_service.start_session(embed, launch, state, language)
     return start_demo_session(public_id, client_ip, language)
 
 
@@ -184,8 +202,9 @@ def authenticate(token: str) -> tuple[Any, EmbedScope]:
     Raises:
         InvalidEmbedToken: Bad signature, expired, embed inactive or no longer
             of that mode and problem, the user deleted or not an embed account
-            of that kind, or (PrairieLearn) the integration, key or launch no
-            longer valid or PRAIRIELEARN_EMBED_ENABLED off.
+            of that kind, or (PrairieLearn, LTI) the launch no longer valid:
+            its integration and key, or its registration and deployment, are
+            inactive or no longer the embed's, or the mode is switched off.
     """
     from purplex.users_app.models import AccountKind
 
@@ -194,8 +213,9 @@ def authenticate(token: str) -> tuple[Any, EmbedScope]:
     if embed is None or embed.problem_set is None:
         raise InvalidEmbedToken("Embed inactive or unknown")
     # A demo token stays valid when the embed switches between demo and
-    # SPLICE (both anonymous), never across the anonymous/identified line.
-    if (claims["scope"].get("mode") == EmbedMode.PL) != (embed.mode == EmbedMode.PL):
+    # SPLICE (both anonymous), never to or from any other mode.
+    token_mode = claims["scope"].get("mode")
+    if token_mode != embed.mode and not {token_mode, embed.mode} <= ANONYMOUS_MODES:
         raise InvalidEmbedToken("Embed changed mode")
     if embed.problem.slug != claims["scope"]["problem"]:
         raise InvalidEmbedToken("Embed now points at another problem")
@@ -203,17 +223,13 @@ def authenticate(token: str) -> tuple[Any, EmbedScope]:
     if user is None or not user.is_active:
         raise InvalidEmbedToken("Visitor account gone")
 
-    launch_id = None
-    if embed.mode in ANONYMOUS_MODES:
-        if not is_anonymous_account(user):
-            raise InvalidEmbedToken("Visitor account gone")
-    elif embed.mode == EmbedMode.PL:
-        profile = getattr(user, "profile", None)
-        if getattr(profile, "account_kind", None) != AccountKind.PL:
-            raise InvalidEmbedToken("Visitor account gone")
-        launch_id = _pl_launch_of(claims, embed, user)
-    else:
-        raise InvalidEmbedToken("Embed inactive or unknown")
+    account_kinds = {EmbedMode.PL: AccountKind.PL, EmbedMode.LTI: AccountKind.LTI}
+    kind = account_kinds.get(embed.mode, AccountKind.DEMO)
+    if getattr(getattr(user, "profile", None), "account_kind", None) != kind:
+        raise InvalidEmbedToken("Visitor account gone")
+    launch_id = (
+        None if embed.mode in ANONYMOUS_MODES else _launch_of(claims, embed, user)
+    )
     return user, EmbedScope(
         public_id=embed.public_id,
         mode=embed.mode,
@@ -225,8 +241,21 @@ def authenticate(token: str) -> tuple[Any, EmbedScope]:
     )
 
 
-def _pl_launch_of(claims: dict[str, Any], embed, user) -> int:
-    """The launch id of a PrairieLearn visitor token that is still valid."""
+def _launch_of(claims: dict[str, Any], embed, user) -> int:
+    """The launch id of an identified visitor's token that is still valid."""
+    from . import lti_service
+
+    launch_id = claims["scope"].get("launch")
+    if not isinstance(launch_id, int) or isinstance(launch_id, bool):
+        raise InvalidEmbedToken("Malformed claims")
+    if embed.mode == EmbedMode.PL:
+        _check_pl_launch(launch_id, embed, user)
+    elif not lti_service.launch_is_valid(launch_id, embed, user.id):
+        raise InvalidEmbedToken("Launch no longer valid")
+    return launch_id
+
+
+def _check_pl_launch(launch_id: int, embed, user) -> None:
     integration = embed.pl_integration
     if (
         not settings.PRAIRIELEARN_EMBED_ENABLED
@@ -234,9 +263,6 @@ def _pl_launch_of(claims: dict[str, Any], embed, user) -> int:
         or not integration.active
     ):
         raise InvalidEmbedToken("PrairieLearn embeds are off")
-    launch_id = claims["scope"].get("launch")
-    if not isinstance(launch_id, int) or isinstance(launch_id, bool):
-        raise InvalidEmbedToken("Malformed claims")
     launch = PrairieLearnRepository.get_launch(launch_id, user.id)
     if (
         launch is None
@@ -245,7 +271,6 @@ def _pl_launch_of(claims: dict[str, Any], embed, user) -> int:
         or launch.key.integration_id != integration.id
     ):
         raise InvalidEmbedToken("Launch no longer valid")
-    return launch.id
 
 
 def embed_scope_of(request) -> EmbedScope | None:
@@ -282,8 +307,8 @@ def check_submission_request(scope: EmbedScope, data: Any) -> None:
     Raises:
         EmbedInputRejected: Another problem, or a course/problem set given.
         EmbedInputTooLarge: The answer exceeds DEMO_MAX_INPUT_BYTES (demo and
-            SPLICE visitors only; an identified PrairieLearn student has the
-            normal limits).
+            SPLICE visitors only; an identified visitor has the normal
+            limits).
     """
     if not hasattr(data, "get"):
         raise EmbedInputRejected("Invalid submission")
@@ -304,15 +329,29 @@ def check_submission_request(scope: EmbedScope, data: Any) -> None:
 def record_submission(scope: EmbedScope, submission) -> None:
     """Note what an embed visitor's new submission belongs to.
 
-    A PrairieLearn student's submission is tied to the launch it was made in,
-    which is what earns a score token for that launch only. Nothing is
-    recorded for anonymous visitors.
+    An identified visitor's submission is tied to the launch it was made in:
+    that says which PrairieLearn question or LTI link it counts for. Nothing
+    is recorded for anonymous visitors.
     """
     if scope.anonymous:
         return
-    from . import prairielearn_service
+    _identified_service_of(scope.mode).record_submission(scope, submission)
 
-    prairielearn_service.record_submission(scope, submission)
+
+def last_submission(
+    user, scope: EmbedScope, *, may_run: bool = True
+) -> dict[str, Any] | None:
+    """An identified visitor's newest graded submission to what they opened,
+    with its result (``identified_service.result_shown_again``), or None.
+
+    Raises:
+        EmbedRefusal: An anonymous visitor, or the launch is gone.
+    """
+    if scope.anonymous:
+        raise identified_service.VisitorRefused("Only for identified embed visitors")
+    return _identified_service_of(scope.mode).last_submission(
+        user, scope, may_run=may_run
+    )
 
 
 def reserve_submission(scope: EmbedScope, client_ip: str) -> None:

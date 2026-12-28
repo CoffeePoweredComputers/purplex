@@ -15,6 +15,7 @@ from django.urls.resolvers import RoutePattern
 from purplex.embed.scope import EMBED_ALLOWED_VIEWS, EMBED_SESSION_VIEW
 from tests.embed_helpers import embed_client, pl_visitor, visitor
 from tests.factories import EmbedFactory, PrairieLearnEmbedFactory
+from tests.lti_platform import FakePlatform
 
 pytestmark = [pytest.mark.integration, pytest.mark.django_db]
 
@@ -74,14 +75,17 @@ def all_url_samples():
     return samples
 
 
-@pytest.fixture(params=["demo", "splice", "pl"])
+@pytest.fixture(params=["demo", "splice", "pl", "lti"])
 def token(settings, request):
-    """A valid visitor token of a demo, of a SPLICE, then of a PrairieLearn
-    embed (an identified student's)."""
+    """A valid visitor token of a demo, of a SPLICE, then of a PrairieLearn and
+    of an LTI embed (an identified visitor's)."""
     settings.DEMO_EMBED_ENABLED = True
     settings.PRAIRIELEARN_EMBED_ENABLED = True
     if request.param == "pl":
         _, token = pl_visitor(PrairieLearnEmbedFactory())
+    elif request.param == "lti":
+        platform: FakePlatform = request.getfixturevalue("lti_platform")
+        _, token = platform.visitor(platform.embed())
     else:
         _, token = visitor(EmbedFactory(mode=request.param))
     # The token is valid: it reaches its own problem.

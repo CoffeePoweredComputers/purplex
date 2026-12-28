@@ -534,3 +534,19 @@ def demo_counters():
 
     yield get_rate_limit_client()
     _clear_demo_counters()
+
+
+@pytest.fixture
+def lti_platform(db, settings, monkeypatch):
+    """LTI embeds switched on, and a fake platform (``FakePlatform``) that
+    answers everything Purplex sends it."""
+    from purplex.embed.services import lti_http
+    from tests.lti_platform import TOOL_PEM, TOOL_URL, FakePlatform
+
+    settings.DEMO_EMBED_ENABLED = True
+    settings.LTI_EMBED_ENABLED = True
+    settings.LTI_TOOL_BASE_URL = TOOL_URL
+    settings.LTI_TOOL_PRIVATE_KEY = TOOL_PEM
+    platform = FakePlatform()
+    monkeypatch.setattr(lti_http, "transport", platform.transport)
+    return platform
