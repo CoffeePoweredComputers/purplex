@@ -151,6 +151,10 @@ Connection reuse is not configurable from the environment: `purplex/settings/bas
 | `DEMO_RETENTION_DAYS` | No | `30` | Demo accounts (`account_kind="demo"`) are hard-deleted with their submissions and progress this many days after they were created, by the daily beat task `cleanup.purge_demo_users`. Demo accounts are never in research exports, admin submission lists or instructor analytics |
 | `EMBED_TOKEN_SECRET` | No | (derived from `DJANGO_SECRET_KEY`) | Signs embed visitor tokens (HS256, 2 h). Changing it ends every visitor session |
 | `PRAIRIELEARN_EMBED_ENABLED` | No | `false` | Feature flag for PrairieLearn embeds (identified students, signed launch and score tokens; [PRAIRIELEARN.md](../integrations/PRAIRIELEARN.md)). Needs `DEMO_EMBED_ENABLED` on as well. While off, PrairieLearn launches, pages and visitor tokens are refused. Their submissions use the default queue and normal limits, never the demo worker or demo caps |
+| `LTI_EMBED_ENABLED` | No | `false` | Feature flag for LTI 1.3 embeds (students identified by an LMS such as Canvas; [LTI.md](../integrations/LTI.md)). Needs `DEMO_EMBED_ENABLED` on as well. While off, LTI logins, launches, pages and visitor tokens are refused. Queue and limits as for PrairieLearn |
+| `LTI_TOOL_BASE_URL` | With LTI | Dev: `http://localhost:5173`, Prod: none | Purplex's own public address (`https://purplex.org`), used for every address given to a platform and never taken from the request. Production does not start with LTI on and no https address here |
+| `LTI_TOOL_PRIVATE_KEY` | With LTI | None | RSA private key (PEM, newlines as `\n`) Purplex signs its own requests to a platform with. `python manage.py lti_generate_key <new file>` writes the whole line. The same for the web and Celery processes. Production does not start with LTI on and no key |
+| `LTI_ALLOW_HTTP_PLATFORMS` | No | `false` | Accept platforms on plain http: a local Canvas, the mock platform of the E2E tests. Production does not start with it on |
 | `DEMO_SESSIONS_PER_IP_PER_HOUR` | No | `60` | New demo visitor sessions per client IP per hour |
 | `DEMO_SESSIONS_PER_HOUR` | No | `200` | All new demo visitor sessions per hour. Each session creates a user row, so this bounds row growth whatever the client IP |
 | `DEMO_SUBMISSIONS_PER_VISITOR` | No | `30` | Submissions per demo visitor |
@@ -301,8 +305,11 @@ Every response forbids framing (`X-Frame-Options: DENY` from Django, `SAMEORIGIN
 from nginx), except `/embed/<public_id>/`: Django sends no `X-Frame-Options` and a
 `Content-Security-Policy` with `frame-ancestors https:` (plus
 `http://localhost:*` and `http://127.0.0.1:*` when `DEBUG`; `https: http:` for
-an embed in SPLICE mode, see `docs/integrations/SPLICE.md`), and nginx serves it
-from `location /embed/` without `X-Frame-Options`. No site-wide CSP is sent
+an embed in SPLICE mode, see `docs/integrations/SPLICE.md`; only the origins of
+its integration or registration for PrairieLearn and LTI embeds), and nginx serves it
+from `location /embed/` without `X-Frame-Options`. The LTI login and launch pages
+(`/embed/lti/`) may be framed by the registration's origins once it is known
+whose request it is, and by nobody before. No site-wide CSP is sent
 (`CONTENT_SECURITY_POLICY` is unset; see the comment in
 `purplex/settings/production.py`).
 

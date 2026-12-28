@@ -1,0 +1,286 @@
+# LTI 1.3 embeds (Canvas)
+
+An LMS such as Canvas opens a Purplex problem inside an assignment, and says
+who the student is. The student works under an account of their own without a
+Purplex login. Purplex is an LTI 1.3 *tool*; Canvas is the *platform*.
+
+The feature is off unless `LTI_EMBED_ENABLED=true` (and `DEMO_EMBED_ENABLED`,
+the switch of all embeds). **Grades are not sent to the platform yet**: Purplex
+records what it needs for that (the assignment's gradebook column) and nothing
+else.
+
+One assignment is one problem. An instructor pastes the embed's address into
+the assignment; there is no picker inside Canvas (no deep linking).
+
+Code: `purplex/embed/lti_views.py` (what a platform calls),
+`services/lti_service.py` (login, launch, session), `services/lti_oidc.py`
+(state and id_token checks), `services/lti_http.py` (every request to a
+platform), `services/lti_keys.py` (the tool's own key),
+`services/identified_service.py` (sessions and consent, shared with
+PrairieLearn), `purplex/client/public/lti-login.js` and
+`src/embed/ltiPlatformStorage.ts` (the browser's part). No LTI library is used:
+PyJWT, `cryptography` and `requests` were already dependencies.
+
+- [How it works](#how-it-works)
+- [Why the login state is kept in the platform](#why-the-login-state-is-kept-in-the-platform)
+- [What is checked](#what-is-checked)
+- [Threat model](#threat-model)
+- [Accounts, consent and research export](#accounts-consent-and-research-export)
+- [Setting up](#setting-up)
+- [For instructors](#for-instructors)
+- [Switching off and rotating the key](#switching-off-and-rotating-the-key)
+- [When a launch is refused](#when-a-launch-is-refused)
+- [Testing](#testing)
+- [Known gaps](#known-gaps)
+
+---
+
+## How it works
+
+All of this happens inside the assignment's iframe.
+
+1. **Login.** Canvas posts to `/embed/lti/login/` that someone wants to open
+   the tool. Purplex answers with a small page that keeps a signed *state* in
+   the browser (twice: in the platform's storage and in a cookie) and goes on
+   to Canvas's authorization address.
+2. **Launch.** Canvas posts that state and an *id_token*, signed by Canvas, to
+   `/embed/lti/launch/`. Purplex checks both, creates or finds the account,
+   records the launch and sends the browser on to
+   `/embed/<public_id>/#lti=<one-time code>`.
+3. **Session.** The embed page takes the code out of its address, reads the
+   state back from the platform's storage, and trades both for a visitor token
+   (`POST /api/embed/session/`). From here on it is an embed like any other:
+   consent, problem, submission, result.
+
+A reload of the course page is a new launch of the same person. Their consent
+is not asked again, and their latest answer and its result are shown.
+
+| Address | Who uses it |
+|---|---|
+| `/embed/lti/login/` | the platform, through the browser (GET or POST) |
+| `/embed/lti/launch/` | the platform, through the browser (POST) |
+| `/embed/lti/jwks/` | the platform's server: Purplex's public key |
+| `/embed/lti/config.json` | the Canvas administrator, once |
+
+## Why the login state is kept in the platform
+
+The state proves that the browser that finishes a login is the one that
+started it. The usual place for it is a cookie, but Purplex runs in a frame of
+another site, where Safari and Firefox (and Chrome, for some users) block
+cookies. LTI Platform Storage solves this: Canvas keeps the state in a hidden
+frame of its own and hands it back to Purplex's pages by `postMessage`.
+
+Either proof is enough. The cookie (`Secure`, `HttpOnly`, `SameSite=None`,
+`Partitioned`, 10 minutes) covers platforms without storage in browsers that
+allow it. With neither, the page says it could not confirm who the visitor is;
+there is no anonymous fallback.
+
+The browser tries for up to three seconds on each page, because the storage
+frame may still be loading. Canvas keeps at most 4,096 characters and 500
+entries for a tool per page load and counts every message, so Purplex sends
+few.
+
+## What is checked
+
+An id_token is accepted only if
+
+- it is signed with RS256 by an RSA key of at least 2,048 bits in the
+  registration's own key set (the algorithm is fixed before a key is looked
+  up);
+- `iss` and `aud` are the registration's issuer and client ID (and `azp` too
+  when there is one or there are several audiences), and it is not expired
+  (one minute of leeway);
+- its `nonce` is the one in the state, and was never used before (unique in the
+  database);
+- it is an LTI `1.3.0` `LtiResourceLinkRequest` for an active deployment of
+  the registration;
+- its `target_link_uri` is an embed address of this Purplex, and that embed is
+  active, in LTI mode and belongs to the same registration.
+
+Purplex uses a platform's keys for an hour before it fetches them again, and
+keeps them for a day in case the platform does not answer. A token signed with
+a key it does not know makes it ask sooner, at most once a minute.
+
+## Threat model
+
+| Threat | Mitigation |
+|---|---|
+| Someone forges a launch to act as another student | The id_token is signed by the platform; see the checks above (each one tested). |
+| A launch is replayed (from a log, the history, a proxy) | The nonce and the one-time code each work once; the code for two minutes. |
+| An attacker makes a victim's browser open the attacker's launch, so that the victim works under the attacker's account | The session needs the state from the browser's own cookie or platform storage. A launch started in another browser gets none (E2E: "a login of another browser opens nothing"). |
+| The browser is sent to an address an attacker chose | The authorization address and the launch address come from the registration and `LTI_TOOL_BASE_URL`, never from the request or its `Host` header. |
+| Another site frames the problem or the login pages | `frame-ancestors` names the registration's course page origins; nobody may frame a page whose platform is not known. |
+| Another page reads or plants the state | Messages go to, and are taken from, the platform's own origin only. |
+| Purplex is made to send requests to an address of an attacker's choice (SSRF) | `lti_http` sends only to the registration's own origins, follows no redirect, limits time and size, and needs https (`LTI_ALLOW_HTTP_PLATFORMS` is for development; production refuses to start with it). An architecture test fails when another module sends requests. |
+| Secrets in logs | Tokens, states, nonces and codes are never logged, and Sentry events have them removed. The code travels after the `#`, which browsers do not send. |
+| Someone with access to the server's settings | They can sign as Purplex, not as a student: identities are signed by the platform. Rotate the key (below). |
+
+## Accounts, consent and research export
+
+- One Purplex account per person **per registration** (`LtiAccount`, unique on
+  registration and `sub`, the platform's opaque ID), created on the first
+  verified launch: `account_kind="lti"`, no password, no Firebase account,
+  placeholder email `<uuid>@lti.invalid`. It is **never merged** with any other
+  account, whatever name or email the platform sends.
+- The name and email are kept on the `LtiAccount` when the platform sends them
+  (that is up to its administrator: the *privacy level* in Canvas), and
+  updated at each launch.
+- Consent works as in PrairieLearn embeds: AI processing where the problem
+  needs it, and optional research use, each an append-only `UserConsent`
+  record. See
+  [PRAIRIELEARN.md](PRAIRIELEARN.md#accounts-consent-and-research-export).
+- Research exports include an LTI account exactly when its latest
+  `RESEARCH_USE` record is a grant, without the platform's name, email or ID.
+  A person's own data export contains them.
+- The demo purge does not touch these accounts. Deleting the user removes the
+  `LtiAccount` and its launches.
+- As for PrairieLearn students, there are no demo caps and no demo queue; the
+  normal limits apply.
+
+## Setting up
+
+### 1. Purplex: the key and the settings
+
+```bash
+python manage.py lti_generate_key /path/to/new-file
+```
+
+writes one line `LTI_TOOL_PRIVATE_KEY='...'` into a new file only you can read,
+and prints the key's ID, never the key. Move the line into the environment
+file, delete the file, and set:
+
+```
+DEMO_EMBED_ENABLED=true
+LTI_EMBED_ENABLED=true
+LTI_TOOL_BASE_URL=https://purplex.org
+```
+
+`LTI_TOOL_BASE_URL` is Purplex's public address. Production does not start with
+LTI on and one of the other two missing. Afterwards
+`https://purplex.org/embed/lti/config.json` and `.../embed/lti/jwks/` answer.
+
+### 2. Canvas: the developer key
+
+By a Canvas administrator, under **Admin → Developer Keys → Add → LTI Key**:
+
+1. Method **Paste JSON** (or **Enter URL**) with the contents (or the address)
+   of `https://purplex.org/embed/lti/config.json`.
+2. **Redirect URIs**: `https://purplex.org/embed/lti/launch/`. Canvas does not
+   take this from the JSON.
+3. Privacy level: the JSON asks for `anonymous`, so that only the opaque ID is
+   sent. To have the students' names and emails in Purplex too, set it to
+   `public`.
+4. Save, switch the key **on**, and note its number: the **client ID**.
+5. Install the app by client ID, in the account or in one course (**Settings →
+   Apps → + App → By Client ID**), and note its **deployment ID** (*Deployment
+   Id* in the app's gear menu).
+
+### 3. Purplex: the registration
+
+Django admin, **LTI registrations → Add**. For a Canvas hosted by Instructure:
+
+| Field | Value |
+|---|---|
+| Issuer | `https://canvas.instructure.com` (for every hosted Canvas, whatever its own address) |
+| Client ID | from step 2 |
+| Authorization URL | `https://sso.canvaslms.com/api/lti/authorize_redirect` |
+| Token URL | `https://sso.canvaslms.com/login/oauth2/token` |
+| Key set URL | `https://sso.canvaslms.com/api/lti/security/jwks` |
+| Allowed origins | every address students open that Canvas at, one per line (`https://canvas.example.edu`) |
+| Deployments | the deployment ID from step 2; one line per installation |
+
+A self-hosted Canvas uses its own issuer and host for all of them.
+
+### 4. Purplex: an embed per problem
+
+**Embeds → Add**: mode `LTI 1.3`, the registration, the problem, and a problem
+set containing it (submissions are recorded under it; use one linked to no
+course). After saving, **Address for the course site** shows what to give to
+the instructor.
+
+## For instructors
+
+1. In Canvas: **Assignments → + Assignment**.
+2. **Submission Type: External Tool**, and paste the address you were given
+   (`https://purplex.org/embed/…/`) as the External Tool URL. Leave **Load This
+   Tool In A New Tab** unticked.
+3. Save and publish. "Student View" shows what a student sees.
+
+The address takes the options of every embed (`?lang=es`, `?theme=dark`; see
+[EMBED.md](EMBED.md)). The frame's height is set by Purplex.
+
+## Switching off and rotating the key
+
+- **One problem:** untick *Active* on the embed. **One Canvas:** untick it on
+  the registration; **one installation:** on the deployment. **Everything:**
+  `LTI_EMBED_ENABLED=false`. Each also ends the sessions that are open.
+- **A new tool key:** run `lti_generate_key` again, replace the line in the
+  environment file and restart the web and Celery processes. The key's ID
+  changes with it, and platforms fetch the new key from `/embed/lti/jwks/`.
+  Nothing has to change in Canvas. Launches do not use this key.
+
+## When a launch is refused
+
+The visitor sees one sentence; the log has the reason
+(`LTI launch refused: registration=<id> reason=<code>`):
+
+| Reason | Meaning |
+|---|---|
+| `LTI login refused: no active registration ...` | issuer or client ID differ from the registration's; the line shows what was sent |
+| `deployment` | the deployment ID is not listed at the registration, or not active |
+| `embed` | no active LTI embed of this registration at that address |
+| `target` | the assignment's address is not an embed address, or `LTI_TOOL_BASE_URL` is not the address in the assignment |
+| `iss`, `aud`, `azp` | the token is for another platform or tool |
+| `keys_unavailable`, `kid`, `signature` | the key set URL is wrong or not reachable, or the platform changed its key within the last minute |
+| `expired`, `not_yet_valid` | a clock is wrong |
+| `state`, `state_expired` | not a login of this Purplex, or more than ten minutes ago |
+| `browser` | neither the storage nor the cookie proved that this browser started the login |
+| `code`, `replay` | the page was opened a second time (Back, a copied address) or after two minutes; reloading the course page helps |
+| `nonce` | the token belongs to another login |
+| `platform_error` | Canvas refused the login itself; the line before says why |
+
+A frame that stays empty, or a browser's own "refused to connect" page, means
+that the course page's origin is missing in **Allowed origins**.
+
+## Testing
+
+- `tests/unit/test_lti_oidc.py`, `test_lti_keys_and_http.py`: every check of
+  the state and the id_token, the key cache, the requests to a platform.
+- `tests/unit/test_lti_architecture.py`: only `lti_http` sends requests.
+- `tests/integration/test_embed_lti.py`: login, launch, session, accounts,
+  consent, submissions, framing, logs and flags, against `FakePlatform`
+  (`tests/lti_platform.py`, fixture `lti_platform`).
+- `tests/integration/test_embed_url_denial.py` walks every URL with an LTI
+  visitor's token too.
+- `src/embed/__tests__/ltiPlatformStorage.test.ts`: the login page's script and
+  the embed page's reading of the state.
+- `e2e/embed/lti.spec.ts`: whole launches in Chromium and in Firefox with
+  third-party cookies blocked, against a mock Canvas on two origins
+  (`e2e/embed/ltiPlatform.ts`). Locally, with the stack of
+  `.github/workflows/e2e.yml` (embed entry) and after `seed_e2e_embeds`:
+
+  ```bash
+  node e2e/embed/ltiPlatform.ts &          # Node 22.18 or later
+  npx playwright test --project=embed --project=embed-firefox e2e/embed/lti.spec.ts
+  ```
+
+  `http://127.0.0.1:9002/course?embed=e2e-lti-mcq&user=ada` is its course page.
+  Restarting it makes a new key, which Purplex accepts a minute after it last
+  fetched one.
+
+Playwright's WebKit is not Safari: try Safari by hand before students use this.
+
+## Known gaps
+
+- **No grades in the platform yet.**
+- **A whole class behind one address.** nginx allows `/embed/` 10 requests a
+  second per client address with a burst of 20 (`nginx/sites-available/app.conf`),
+  and an LTI launch takes three. Some thirty students who open an assignment in
+  the same second from one campus address would see errors; a reload helps.
+  Raise the limit before using it in a lecture.
+- **A new tab** has no platform storage and relies on the cookie, which
+  browsers allow there. **No storage and no third-party cookies** at the same
+  time cannot work.
+- **Texts** other than English were not checked by a native speaker.
+- Not planned here: deep linking, course rosters, Dynamic Registration, and
+  LTI 1.1.

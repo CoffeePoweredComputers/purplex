@@ -9,7 +9,9 @@ textbooks) are the same with a few differences, described in
 [SPLICE.md](SPLICE.md). PrairieLearn embeds are different: identified
 students, a signed launch, credit through a signed score token, behind
 `PRAIRIELEARN_EMBED_ENABLED` as well; see
-[PRAIRIELEARN.md](PRAIRIELEARN.md).
+[PRAIRIELEARN.md](PRAIRIELEARN.md). LTI 1.3 embeds, for an LMS such as Canvas,
+have identified students too, behind `LTI_EMBED_ENABLED`; see
+[LTI.md](LTI.md).
 
 Code: `purplex/embed/` (model, session/consent/problem endpoints, token, scope
 gate, demo caps), `purplex/client/embed.html` + `src/embed/` (the page),
@@ -71,7 +73,7 @@ Django admin, `https://purplex.org/django-admin/embed/embed/` → **Add**:
 
 | Field | Value |
 |---|---|
-| Mode | `Anonymous demo`, or `SPLICE` for a SPLICE consumer ([SPLICE.md](SPLICE.md)), or `PrairieLearn` (with a PrairieLearn integration, [PRAIRIELEARN.md](PRAIRIELEARN.md)); `LTI 1.3` is not implemented (its visitors are refused) |
+| Mode | `Anonymous demo`, or `SPLICE` for a SPLICE consumer ([SPLICE.md](SPLICE.md)), or `PrairieLearn` (with a PrairieLearn integration, [PRAIRIELEARN.md](PRAIRIELEARN.md)), or `LTI 1.3` (with an LTI registration, [LTI.md](LTI.md)) |
 | Problem | the problem to show (raw id field) |
 | Problem set | a set that **contains** that problem. Required for a demo: every submission row needs a problem set. Use a dedicated set linked to no course (for example "Demo embeds"), so demo rows never sit in a course's problem set. Its `reveal_mcq_answers` setting (default on) decides whether an MCQ embed shows the correct answer after a submission |
 | Active | on |
@@ -247,6 +249,7 @@ table with descriptions is in CONFIGURATION.md "Demo queue (embedded demo)".
 | `DEMO_RETENTION_DAYS` | `30` | Age at which the daily beat task `cleanup.purge_demo_users` hard-deletes a demo account. The notice text says 30 days; change both together |
 | `EMBED_TOKEN_SECRET` | derived from `DJANGO_SECRET_KEY` | Token signing key; changing it ends every visitor session. Token lifetime is fixed at 2 h (`EMBED_TOKEN_TTL_SECONDS`) |
 | `PRAIRIELEARN_EMBED_ENABLED` | `false` | PrairieLearn embeds ([PRAIRIELEARN.md](PRAIRIELEARN.md)); needs `DEMO_EMBED_ENABLED` too |
+| `LTI_EMBED_ENABLED` | `false` | LTI 1.3 embeds ([LTI.md](LTI.md)); needs `DEMO_EMBED_ENABLED`, `LTI_TOOL_BASE_URL` and `LTI_TOOL_PRIVATE_KEY` too |
 | `DEMO_SESSIONS_PER_IP_PER_HOUR` | `60` | New visitors per client IP per hour |
 | `DEMO_SESSIONS_PER_HOUR` | `200` | All new visitors per hour (bounds user-row growth) |
 | `DEMO_SUBMISSIONS_PER_VISITOR` | `30` | Submissions per visitor (24 h) |

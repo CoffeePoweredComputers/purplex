@@ -6,7 +6,7 @@ interactive textbook, course page or LMS plugin that speaks the
 (for example Runestone and PreTeXt books). It is **practice only**: SPLICE
 gives Purplex neither a signed student identity nor a way to sign a score, so
 a score sent to a SPLICE host is for the student's practice, not for credit
-(credit goes through PrairieLearn or LTI, later phases of #137).
+(credit goes through PrairieLearn, later also through LTI; #137).
 
 Everything here builds on the anonymous demo embed
 ([EMBED.md](EMBED.md)): same page, same token, same caps, same `demo` queue
