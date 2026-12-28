@@ -216,7 +216,9 @@ ${form('launch', LOGIN_URL, 'tool', {
   if (${direct}) {
     tool.src = ${JSON.stringify(`${APP_ORIGIN}/embed/`)} + ${JSON.stringify(encodeURIComponent(launch.embed))} + '/?theme=light&lang=en';
   } else {
-    document.getElementById('launch').submit();
+    // Once the page has loaded: while it reloads, Firefox restores the frame
+    // and may drop a form sent into it.
+    window.addEventListener('load', () => document.getElementById('launch').submit());
   }
 </script>
 </body></html>`;
