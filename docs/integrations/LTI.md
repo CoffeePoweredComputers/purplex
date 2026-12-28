@@ -273,11 +273,13 @@ Playwright's WebKit is not Safari: try Safari by hand before students use this.
 ## Known gaps
 
 - **No grades in the platform yet.**
-- **A whole class behind one address.** nginx allows `/embed/` 10 requests a
-  second per client address with a burst of 20 (`nginx/sites-available/app.conf`),
-  and an LTI launch takes three. Some thirty students who open an assignment in
-  the same second from one campus address would see errors; a reload helps.
-  Raise the limit before using it in a lecture.
+- **A whole class behind one address.** nginx allows 10 requests a second per
+  client address, with a burst of 20 (zone `general`,
+  `nginx/sites-available/app.conf`), and a first launch takes four of them:
+  login page, its script, launch, embed page. When more than about five
+  students behind one campus address open an assignment in the same second,
+  some see an error; a reload helps. Raise the limit before using it in a
+  lecture.
 - **A new tab** has no platform storage and relies on the cookie, which
   browsers allow there. **No storage and no third-party cookies** at the same
   time cannot work.
