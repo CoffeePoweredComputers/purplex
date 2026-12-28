@@ -513,38 +513,9 @@
         }
       },
       "eipl": {
-        "codeSolution": "Solución de Código",
-        "functionSignatureLabel": "Firma de la Función (con anotaciones de tipo) *",
-        "functionSignaturePlaceholder": "ej., def es_anagrama(str1: str, str2: str) -> bool:",
-        "referenceSolutionLabel": "Solución de Referencia *",
-        "hintsConfiguration": "Configuración de Pistas",
-        "variableFade": "Desvanecimiento de Variables",
-        "subgoalHighlighting": "Resaltado de Subobjetivos",
-        "suggestedTrace": "Traza Sugerida",
-        "enableVariableFade": "Habilitar Pistas de Desvanecimiento de Variables",
-        "minAttemptsRequired": "Intentos Mínimos Requeridos:",
-        "variableMappings": "Mapeo de Variables",
-        "originalVariable": "Variable original",
-        "replacement": "Reemplazo",
-        "addMapping": "Agregar Mapeo",
-        "enableSubgoalHighlighting": "Habilitar Resaltado de Subobjetivos",
-        "subgoals": "Subobjetivos",
         "subgoalTitle": "Título del subobjetivo",
-        "lines": "Líneas:",
-        "start": "Inicio",
-        "to": "a",
-        "end": "Fin",
         "subgoalExplanation": "Explicación de este subobjetivo",
-        "addNewSubgoal": "Agregar Nuevo Subobjetivo",
-        "addSubgoal": "Agregar Subobjetivo",
-        "enableSuggestedTrace": "Habilitar Traza Sugerida",
-        "configureSuggestedTrace": "Configurar Traza Sugerida",
-        "suggestedTraceDescription": "Proporciona una llamada a función que los estudiantes puedan trazar con Python Tutor.",
-        "suggestedFunctionCall": "Llamada a Función Sugerida",
-        "suggestedCallPlaceholder": "ej., nombre_funcion([1, 2, 3], 'ejemplo')",
-        "previewLabel": "Vista previa (como la verán los estudiantes):",
-        "tryTracing": "Intenta trazar:",
-        "trace": "Trazar"
+        "suggestedCallPlaceholder": "ej., nombre_funcion([1, 2, 3], 'ejemplo')"
       },
       "mcq": {
         "questionAndOptions": "Pregunta y Opciones",
@@ -592,44 +563,6 @@
         "functionSignaturePlaceholder": "ej., def calcular_suma(numeros: list[int]) -> int:",
         "referenceSolutionLabel": "Solución de Referencia *"
       },
-      "debugFix": {
-        "functionConfiguration": "Configuración de la Función",
-        "functionConfigDescription": "Define la firma de la función y la solución de referencia (código correcto).",
-        "functionSignatureLabel": "Firma de la Función *",
-        "functionSignaturePlaceholder": "ej., def calcular_promedio(numeros: list) -> float:",
-        "functionSignatureHint": "Incluye anotaciones de tipo (ej., {example})",
-        "referenceSolutionLabel": "Solución de Referencia (Código Correcto) *",
-        "buggyCode": "Código con Errores",
-        "buggyCodeDescription": "Ingresa el código con errores intencionales. Esto es lo que los estudiantes verán y necesitarán corregir.",
-        "singleView": "Vista Única",
-        "sideBySideComparison": "Comparación Lado a Lado",
-        "buggyCodeLabel": "Código con Errores *",
-        "buggyCodeStudentSees": "Código con Errores (Lo que ve el Estudiante)",
-        "hasBugs": "Tiene Errores",
-        "referenceSolution": "Solución de Referencia",
-        "correct": "Correcto",
-        "identicalWarning": "El código con errores es idéntico a la solución de referencia. Los estudiantes necesitan código con errores reales para corregir.",
-        "copyReferenceAsStarting": "Copiar Referencia como Punto de Partida",
-        "startWithCorrectCode": "Comienza con el código correcto e introduce errores",
-        "bugHints": "Pistas de Errores",
-        "bugHintsDescription": "Agrega pistas progresivas que ayuden a los estudiantes a encontrar errores. Nivel 1 = pista vaga, Nivel 2 = más específica, Nivel 3 = muy específica.",
-        "level": "Nivel:",
-        "levelVague": "1 - Vago",
-        "levelModerate": "2 - Moderado",
-        "levelSpecific": "3 - Específico",
-        "removeHint": "Eliminar pista",
-        "enterHintText": "Ingresa el texto de la pista...",
-        "noHintsMessage": "Aún no se han agregado pistas. Las pistas ayudan a los estudiantes con dificultades a encontrar errores.",
-        "addNewHint": "Agregar Nueva Pista",
-        "hintPlaceholder": "ej., Revisa la condición del bucle en la línea 5",
-        "addHint": "Agregar Pista",
-        "sortHintsByLevel": "Ordenar Pistas por Nivel",
-        "levelLabel": "Nivel:",
-        "levelOptionVague": "1 - Vago",
-        "levelOptionModerate": "2 - Moderado",
-        "levelOptionSpecific": "3 - Específico",
-        "levelGuide": "Nivel 1: \"Hay un error de uno en algún lugar\"\nNivel 2: \"Revisa los límites del bucle\"\nNivel 3: \"Línea 5: el bucle debería usar < en vez de <=\""
-      },
       "probeable": {
         "functionConfiguration": "Configuración de la Función",
         "codeConfigDescription": "Define la firma de la función y la solución de referencia. La solución de referencia es el cliente: responde las preguntas de los estudiantes.",
@@ -646,9 +579,6 @@
           "signature": "La firma de la función siempre se muestra, así que no cuentes con ocultar nombres ni tipos.",
           "discoverable": "El estudiante debe poder resolver cada punto abierto con una pregunta. Comprueba que alguna entrada muestra la diferencia y cúbrela con un caso de prueba."
         }
-      },
-      "debugFixValidation": {
-        "buggyCodeRequired": "El código con errores es obligatorio"
       },
       "hintsValidation": {
         "invalidFunctionCall": "Formato de llamada a función inválido. Esperado: nombre_funcion(args)",
@@ -783,6 +713,232 @@
       "myProblems": "Mis Problemas",
       "myProblemSets": "Mis Conjuntos de Problemas",
       "myCourses": "Mis Cursos"
+    },
+    "authoring": {
+      "leaveUnsaved": "Este problema tiene cambios sin guardar. ¿Salir sin guardar?",
+      "load": {
+        "problemFailed": "No se pudo cargar el problema.",
+        "typesFailed": "No se pudo cargar el editor."
+      },
+      "fields": {
+        "title": "Título",
+        "description": "Descripción",
+        "tags": "Etiquetas",
+        "programming_language": "Lenguaje de programación",
+        "difficulty": "Dificultad",
+        "category_ids": "Categorías",
+        "function_name": "Nombre de la función",
+        "function_signature": "Firma",
+        "reference_solution": "Solución de referencia",
+        "test_cases": "Pruebas",
+        "buggy_code": "Código con errores",
+        "bug_hints": "Pistas del error",
+        "segmentation_config": "Ejemplos de niveles",
+        "segmentation_threshold": "Límite del nivel",
+        "requires_highlevel_comprehension": "Niveles"
+      },
+      "issues": {
+        "missing": "Falta: {field}."
+      },
+      "run": {
+        "failed": "No se pudo ejecutar el código."
+      },
+      "header": {
+        "newProblem": "Problema nuevo",
+        "cannotSave": "Aún no se puede guardar:",
+        "more": "+{count} más",
+        "toCheck": "{count} pestaña por revisar | {count} pestañas por revisar",
+        "unsaved": "Cambios sin guardar",
+        "noChanges": "Sin cambios"
+      },
+      "tabs": {
+        "label": "Pasos del problema"
+      },
+      "sections": {
+        "basics": "Datos básicos",
+        "function": "Función",
+        "signature": "Firma",
+        "reference": "Referencia",
+        "tests": "Pruebas",
+        "hints": "Pistas",
+        "levels": "Niveles",
+        "bug": "Error"
+      },
+      "needs": {
+        "buildsOn": "Se basa en",
+        "nothing": "No depende de nada: buen lugar para empezar.",
+        "changed": "{part}: cambió después de que completaste esto.",
+        "stillRight": "Sigue bien"
+      },
+      "status": {
+        "matchesSignature": "Coincide con la firma",
+        "differsFromSignature": "Difiere de la firma",
+        "differsFromReference": "Difiere de la referencia",
+        "testsFail": "Fallan {failed} de {count}",
+        "testsNotRun": "{count} prueba, sin ejecutar | {count} pruebas, sin ejecutar",
+        "testsPass": "{count} prueba, pasa | {count} pruebas, todas pasan",
+        "hintsOn": "{on} de {total} activas",
+        "optionalOff": "Opcional, nada activo",
+        "on": "Activado",
+        "off": "Desactivado",
+        "ready": "Listo",
+        "problems": "{count} problema | {count} problemas",
+        "missing": "Falta {count} cosa | Faltan {count} cosas",
+        "notStarted": "Sin empezar",
+        "check": "Revisar: {part}"
+      },
+      "pane": {
+        "titles": {
+          "function": "La función"
+        },
+        "show": "Mostrar: {name}",
+        "hide": "Ocultar",
+        "hideNamed": "Ocultar: {name}",
+        "fontSmaller": "A−",
+        "fontLarger": "A+",
+        "resize": "Ancho del panel"
+      },
+      "signature": {
+        "done": "Listo",
+        "edit": "Editar la firma",
+        "none": "Aún no hay firma.",
+        "replace": "Reemplazarla",
+        "unreadable": "El formulario no puede mostrar esta firma. Se queda como está a menos que la reemplaces.",
+        "insertStub": "Insertar el esqueleto"
+      },
+      "reference": {
+        "updateFirstLine": "Actualizar la primera línea",
+        "nameFirst": "Ponle nombre a la función y aquí aparecerá un esqueleto.",
+        "empty": "Vacía. Inserta el esqueleto y escribe el cuerpo.",
+        "isStub": "Este es el esqueleto. Sigue a la firma hasta que escribas el cuerpo.",
+        "matches": "La primera línea coincide con la firma.",
+        "differs": "La primera línea no coincide con la firma.",
+        "differsFromBug": "las líneas marcadas difieren del código con errores",
+        "markedLines": "marcadas: {lines}"
+      },
+      "basics": {
+        "titlePlaceholder": "Nombre corto que ven los estudiantes",
+        "removeTag": "Quitar la etiqueta {tag}",
+        "typeFixedOnSave": "No se puede cambiar una vez guardado el problema.",
+        "more": "Dificultad y categorías",
+        "difficulties": {
+          "easy": "Fácil",
+          "beginner": "Principiante",
+          "intermediate": "Intermedio",
+          "advanced": "Avanzado"
+        }
+      },
+      "tests": {
+        "add": "+ Añadir prueba",
+        "fill": "Completar con la referencia",
+        "run": "Ejecutar todas",
+        "running": "Ejecutando...",
+        "needsReference": "Para ejecutar hace falta una solución de referencia.",
+        "goToReference": "Ir a la referencia",
+        "pending": "Tu referencia calculó {count} valor esperado. Revísalo antes de confirmarlo. | Tu referencia calculó {count} valores esperados. Revísalos antes de confirmarlos.",
+        "confirm": "Confirmar valores",
+        "discard": "Descartar",
+        "tooWide": "Algunos valores son más largos que su columna.",
+        "hidePane": "Ocultar el panel de la función",
+        "none": "Aún no hay pruebas. Añade una fila: sus columnas vienen de la firma.",
+        "expected": "Esperado",
+        "description": "Descripción",
+        "studentsSee": "Los estudiantes ven",
+        "result": "Resultado",
+        "removeColumn": "Quitar",
+        "testNumber": "Prueba {number}",
+        "remove": "Quitar la prueba {number}",
+        "visibility": {
+          "example": "Ejemplo",
+          "visible": "Visible",
+          "hidden": "Oculta"
+        },
+        "counts": "{example} de ejemplo, {visible} visibles, {hidden} ocultas. De las ocultas los estudiantes solo ven cuántas pasan.",
+        "notRun": "Sin ejecutar",
+        "pass": "Pasa",
+        "fail": "Falla",
+        "got": "La referencia devolvió {value}.",
+        "fillFailed": "Sin valor para la prueba {number}: {error}"
+      },
+      "hints": {
+        "types": {
+          "variable_fade": "Desvanecimiento de variables",
+          "subgoal_highlight": "Subobjetivos",
+          "suggested_trace": "Traza sugerida"
+        },
+        "offer": "Ofrecer esta pista",
+        "after": "después de",
+        "attempts": "intentos",
+        "namesReplaced": "Nombres que los estudiantes ven reemplazados",
+        "nameInCode": "Nombre {number} en el código",
+        "nameShown": "Nombre que se muestra en lugar del nombre {number}",
+        "removeName": "Quitar el nombre {number}",
+        "notInReference": "{name} no está en la referencia.",
+        "addName": "+ Añadir nombre",
+        "fromReference": "Añade un nombre de la referencia:",
+        "mappingIncomplete": "El nombre {number} necesita el nombre del código y el que se muestra.",
+        "subgoalTitle": "Título del subobjetivo {number}",
+        "firstLine": "Primera línea del subobjetivo {number}",
+        "lastLine": "Última línea del subobjetivo {number}",
+        "explanation": "Explicación del subobjetivo {number}",
+        "removeSubgoal": "Quitar el subobjetivo {number}",
+        "addSubgoal": "+ Añadir subobjetivo",
+        "subgoalLines": "El subobjetivo {number} necesita una primera y una última línea, en orden, de 1 a {count}.",
+        "subgoalTitleMissing": "El subobjetivo {number} necesita un título.",
+        "call": "Llamada que los estudiantes deben trazar",
+        "callMissing": "Escribe la llamada que los estudiantes trazan.",
+        "useFirstTest": "Usar la prueba 1",
+        "preview": "Vista previa",
+        "rowsLight": "Haz clic en una fila: sus líneas se iluminan en el panel de la función.",
+        "showPane": "Muestra la función para ver las líneas a las que apunta una fila."
+      },
+      "levels": {
+        "enable": "Clasificar las explicaciones por nivel",
+        "atMost": "Alto nivel significa como máximo",
+        "segments": "segmentos",
+        "about": "Una explicación se divide en segmentos. Pocos indican que dice qué hace el código; muchos, que va línea por línea.",
+        "high": {
+          "title": "Ejemplo de alto nivel",
+          "placeholder": "ej., Comprueba si una palabra es un palíndromo comparándola con su reverso"
+        },
+        "line": {
+          "title": "Ejemplo línea por línea",
+          "placeholder": "ej., Toma la entrada. Crea una cadena vacía. Recorre cada carácter..."
+        },
+        "studentWrites": "Lo que un estudiante podría escribir",
+        "itsSegments": "Sus segmentos y sus líneas de código",
+        "segmentText": "Texto del segmento {number}",
+        "segmentLines": "Líneas de código del segmento {number}",
+        "linesPlaceholder": "1-3, 5",
+        "removeSegment": "Quitar el segmento {number}",
+        "addSegment": "+ Añadir segmento",
+        "notLines": "\"{text}\" no es una lista de líneas: escribe 1-3 o 1, 2, 5."
+      },
+      "bug": {
+        "code": "Código con errores (los estudiantes empiezan aquí)",
+        "differsFromReference": "las líneas marcadas difieren de la referencia",
+        "startFromReference": "Empezar desde la referencia",
+        "sameAsReference": "El código con errores es igual a la referencia: introduce un error.",
+        "writeIt": "Escribe la versión con errores. Luego se comprueba con tus pruebas.",
+        "needsTests": "Para comprobar el error hacen falta pruebas completas.",
+        "notChecked": "Sin comprobar: ¿tus pruebas detectan el error?",
+        "outdated": "El código o las pruebas cambiaron. Comprueba de nuevo.",
+        "caught": "El código con errores falla {failed} de {total} pruebas: las pruebas detectan el error.",
+        "notCaught": "El código con errores pasa las {total} pruebas: ninguna detecta el error. Añade una que lo haga.",
+        "check": "Comprobar el error",
+        "checking": "Comprobando...",
+        "hints": "Pistas del error, en orden de nivel",
+        "addHint": "+ Añadir pista",
+        "hintLevel": "Nivel de la pista {number}",
+        "hintText": "Pista {number}",
+        "hintPlaceholder": "ej., Fíjate en dónde termina el bucle",
+        "removeHint": "Quitar la pista {number}",
+        "levels": {
+          "1": "1 Vaga",
+          "2": "2 Moderada",
+          "3": "3 Específica"
+        }
+      }
     }
   }
 }

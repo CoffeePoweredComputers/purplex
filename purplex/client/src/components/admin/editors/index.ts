@@ -1,7 +1,9 @@
 /**
  * Problem Editor Registry
  *
- * Maps problem types to their type-specific admin editor components.
+ * Maps problem types to their type-specific admin editor components. A type
+ * that is not here has its editor drawn from its authoring declaration
+ * (components/admin/authoring); the rest move there in the next steps of #339.
  * Follows the same pattern as ActivityComponentRegistry in
  * src/components/activities/index.ts for student-facing components.
  */
@@ -21,20 +23,10 @@ const PROBLEM_EDITORS: ProblemEditorRegistry = {
     label: 'Multiple Choice Question',
     description: 'Multiple choice questions with explanations',
   },
-  eipl: {
-    editor: () => import('./EiplProblemEditor.vue'),
-    label: 'Explain in Plain Language',
-    description: 'Code explanation problems with test cases and hints',
-  },
   prompt: {
     editor: () => import('./PromptProblemEditor.vue'),
     label: 'Prompt Problem',
     description: 'Image-based explanation problems',
-  },
-  debug_fix: {
-    editor: () => import('./DebugFixProblemEditor.vue'),
-    label: 'Debug and Fix Code',
-    description: 'Student fixes buggy code to pass test cases',
   },
   probeable_code: {
     editor: () => import('./ProbeableCodeProblemEditor.vue'),

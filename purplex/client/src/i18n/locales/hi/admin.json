@@ -21,6 +21,232 @@
     "courseProblemSets": {
       "orderSaved": "क्रम save हो गया",
       "orderNotSaved": "क्रम save नहीं हो सका"
+    },
+    "authoring": {
+      "leaveUnsaved": "इस समस्या में बिना सहेजे बदलाव हैं। बिना सहेजे छोड़ें?",
+      "load": {
+        "problemFailed": "समस्या लोड नहीं हो सकी।",
+        "typesFailed": "संपादक लोड नहीं हो सका।"
+      },
+      "fields": {
+        "title": "शीर्षक",
+        "description": "विवरण",
+        "tags": "टैग",
+        "programming_language": "प्रोग्रामिंग भाषा",
+        "difficulty": "कठिनाई",
+        "category_ids": "श्रेणियाँ",
+        "function_name": "फ़ंक्शन का नाम",
+        "function_signature": "सिग्नेचर",
+        "reference_solution": "संदर्भ समाधान",
+        "test_cases": "परीक्षण",
+        "buggy_code": "त्रुटिपूर्ण कोड",
+        "bug_hints": "त्रुटि के संकेत",
+        "segmentation_config": "स्तर के उदाहरण",
+        "segmentation_threshold": "स्तर की सीमा",
+        "requires_highlevel_comprehension": "स्तर"
+      },
+      "issues": {
+        "missing": "{field} भरना बाकी है।"
+      },
+      "run": {
+        "failed": "कोड नहीं चल सका।"
+      },
+      "header": {
+        "newProblem": "नई समस्या",
+        "cannotSave": "अभी सहेजा नहीं जा सकता:",
+        "more": "+{count} और",
+        "toCheck": "{count} टैब जाँचना है",
+        "unsaved": "बिना सहेजे बदलाव",
+        "noChanges": "कोई बदलाव नहीं"
+      },
+      "tabs": {
+        "label": "समस्या के चरण"
+      },
+      "sections": {
+        "basics": "मूल बातें",
+        "function": "फ़ंक्शन",
+        "signature": "सिग्नेचर",
+        "reference": "संदर्भ",
+        "tests": "परीक्षण",
+        "hints": "संकेत",
+        "levels": "स्तर",
+        "bug": "त्रुटि"
+      },
+      "needs": {
+        "buildsOn": "इस पर आधारित:",
+        "nothing": "किसी पर आधारित नहीं: शुरू करने की अच्छी जगह।",
+        "changed": "आपके इसे भरने के बाद {part} बदल गया।",
+        "stillRight": "अब भी सही है"
+      },
+      "status": {
+        "matchesSignature": "सिग्नेचर से मेल खाता है",
+        "differsFromSignature": "सिग्नेचर से अलग है",
+        "differsFromReference": "संदर्भ से अलग है",
+        "testsFail": "{count} में से {failed} विफल",
+        "testsNotRun": "{count} परीक्षण, अभी नहीं चले",
+        "testsPass": "{count} परीक्षण, सभी सफल",
+        "hintsOn": "{total} में से {on} चालू",
+        "optionalOff": "वैकल्पिक, कुछ चालू नहीं",
+        "on": "चालू",
+        "off": "बंद",
+        "ready": "तैयार",
+        "problems": "{count} समस्याएँ",
+        "missing": "{count} चीज़ें बाकी",
+        "notStarted": "शुरू नहीं हुआ",
+        "check": "जाँचें: {part}"
+      },
+      "pane": {
+        "titles": {
+          "function": "फ़ंक्शन"
+        },
+        "show": "दिखाएँ: {name}",
+        "hide": "छिपाएँ",
+        "hideNamed": "छिपाएँ: {name}",
+        "fontSmaller": "A−",
+        "fontLarger": "A+",
+        "resize": "पैनल की चौड़ाई"
+      },
+      "signature": {
+        "done": "हो गया",
+        "edit": "सिग्नेचर बदलें",
+        "none": "अभी कोई सिग्नेचर नहीं।",
+        "replace": "इसे बदलें",
+        "unreadable": "फ़ॉर्म यह सिग्नेचर नहीं दिखा सकता। जब तक आप इसे न बदलें, यह ऐसा ही रहेगा।",
+        "insertStub": "ढाँचा डालें"
+      },
+      "reference": {
+        "updateFirstLine": "पहली पंक्ति अपडेट करें",
+        "nameFirst": "फ़ंक्शन को नाम दें, यहाँ एक ढाँचा दिखेगा।",
+        "empty": "खाली। ढाँचा डालें, फिर कोड लिखें।",
+        "isStub": "यह ढाँचा है। जब तक आप कोड नहीं लिखते, यह सिग्नेचर के साथ बदलता है।",
+        "matches": "पहली पंक्ति सिग्नेचर से मेल खाती है।",
+        "differs": "पहली पंक्ति सिग्नेचर से मेल नहीं खाती।",
+        "differsFromBug": "चिह्नित पंक्तियाँ त्रुटिपूर्ण कोड से अलग हैं",
+        "markedLines": "चिह्नित: {lines}"
+      },
+      "basics": {
+        "titlePlaceholder": "छोटा नाम जो छात्र देखते हैं",
+        "removeTag": "टैग {tag} हटाएँ",
+        "typeFixedOnSave": "समस्या सहेजने के बाद नहीं बदलेगा।",
+        "more": "कठिनाई और श्रेणियाँ",
+        "difficulties": {
+          "easy": "आसान",
+          "beginner": "शुरुआती",
+          "intermediate": "मध्यम",
+          "advanced": "उन्नत"
+        }
+      },
+      "tests": {
+        "add": "+ परीक्षण जोड़ें",
+        "fill": "संदर्भ से अपेक्षित मान भरें",
+        "run": "सभी परीक्षण चलाएँ",
+        "running": "चल रहा है...",
+        "needsReference": "चलाने के लिए संदर्भ समाधान चाहिए।",
+        "goToReference": "संदर्भ पर जाएँ",
+        "pending": "आपके संदर्भ ने {count} अपेक्षित मान निकाले। पक्का करने से पहले जाँच लें।",
+        "confirm": "मान पक्के करें",
+        "discard": "छोड़ें",
+        "tooWide": "कुछ मान अपने कॉलम से लंबे हैं।",
+        "hidePane": "फ़ंक्शन पैनल छिपाएँ",
+        "none": "अभी कोई परीक्षण नहीं। पंक्ति जोड़ें: कॉलम सिग्नेचर से आते हैं।",
+        "expected": "अपेक्षित",
+        "description": "विवरण",
+        "studentsSee": "छात्र देखते हैं",
+        "result": "परिणाम",
+        "removeColumn": "हटाएँ",
+        "testNumber": "परीक्षण {number}",
+        "remove": "परीक्षण {number} हटाएँ",
+        "visibility": {
+          "example": "उदाहरण",
+          "visible": "दृश्य",
+          "hidden": "छिपा"
+        },
+        "counts": "{example} उदाहरण, {visible} दृश्य, {hidden} छिपे। छिपे परीक्षणों की छात्र केवल गिनती देखते हैं।",
+        "notRun": "नहीं चला",
+        "pass": "सफल",
+        "fail": "विफल",
+        "got": "संदर्भ ने {value} लौटाया।",
+        "fillFailed": "परीक्षण {number} का मान नहीं मिला: {error}"
+      },
+      "hints": {
+        "types": {
+          "variable_fade": "वेरिएबल फ़ेड",
+          "subgoal_highlight": "उप-लक्ष्य",
+          "suggested_trace": "सुझाया ट्रेस"
+        },
+        "offer": "यह संकेत दें",
+        "after": "इतने के बाद:",
+        "attempts": "प्रयास",
+        "namesReplaced": "नाम जो छात्रों को बदले दिखते हैं",
+        "nameInCode": "कोड में नाम {number}",
+        "nameShown": "नाम {number} के बदले दिखने वाला नाम",
+        "removeName": "नाम {number} हटाएँ",
+        "notInReference": "{name} संदर्भ में नहीं है।",
+        "addName": "+ नाम जोड़ें",
+        "fromReference": "संदर्भ से नाम जोड़ें:",
+        "mappingIncomplete": "नाम {number} के लिए कोड का नाम और दिखने वाला नाम दोनों चाहिए।",
+        "subgoalTitle": "उप-लक्ष्य {number} का शीर्षक",
+        "firstLine": "उप-लक्ष्य {number} की पहली पंक्ति",
+        "lastLine": "उप-लक्ष्य {number} की अंतिम पंक्ति",
+        "explanation": "उप-लक्ष्य {number} की व्याख्या",
+        "removeSubgoal": "उप-लक्ष्य {number} हटाएँ",
+        "addSubgoal": "+ उप-लक्ष्य जोड़ें",
+        "subgoalLines": "उप-लक्ष्य {number} को क्रम में पहली और अंतिम पंक्ति चाहिए, 1 से {count} तक।",
+        "subgoalTitleMissing": "उप-लक्ष्य {number} को शीर्षक चाहिए।",
+        "call": "कॉल जिसे छात्रों को ट्रेस करना है",
+        "callMissing": "वह कॉल लिखें जिसे छात्र ट्रेस करेंगे।",
+        "useFirstTest": "परीक्षण 1 लें",
+        "preview": "पूर्वावलोकन",
+        "rowsLight": "किसी पंक्ति में क्लिक करें: उसकी पंक्तियाँ फ़ंक्शन पैनल में चमकेंगी।",
+        "showPane": "पंक्ति किन लाइनों की ओर है, यह देखने के लिए फ़ंक्शन दिखाएँ।"
+      },
+      "levels": {
+        "enable": "व्याख्याओं को स्तर के अनुसार बाँटें",
+        "atMost": "उच्च स्तर का अर्थ अधिकतम",
+        "segments": "खंड",
+        "about": "व्याख्या खंडों में बाँटी जाती है। कम खंड बताते हैं कि कोड क्या करता है; अधिक खंड यानी पंक्ति-दर-पंक्ति।",
+        "high": {
+          "title": "उच्च-स्तर का उदाहरण",
+          "placeholder": "जैसे, यह शब्द की उसके उलटे रूप से तुलना करके जाँचता है कि वह पैलिंड्रोम है या नहीं"
+        },
+        "line": {
+          "title": "पंक्ति-दर-पंक्ति उदाहरण",
+          "placeholder": "जैसे, यह इनपुट लेता है। खाली स्ट्रिंग बनाता है। हर अक्षर पर लूप चलाता है..."
+        },
+        "studentWrites": "छात्र क्या लिख सकता है",
+        "itsSegments": "इसके खंड और उनकी कोड पंक्तियाँ",
+        "segmentText": "खंड {number} का पाठ",
+        "segmentLines": "खंड {number} की कोड पंक्तियाँ",
+        "linesPlaceholder": "1-3, 5",
+        "removeSegment": "खंड {number} हटाएँ",
+        "addSegment": "+ खंड जोड़ें",
+        "notLines": "\"{text}\" पंक्तियों की सूची नहीं है: 1-3 या 1, 2, 5 लिखें।"
+      },
+      "bug": {
+        "code": "त्रुटिपूर्ण कोड (छात्र यहाँ से शुरू करते हैं)",
+        "differsFromReference": "चिह्नित पंक्तियाँ संदर्भ से अलग हैं",
+        "startFromReference": "संदर्भ से शुरू करें",
+        "sameAsReference": "त्रुटिपूर्ण कोड संदर्भ जैसा ही है: इसमें कोई त्रुटि डालें।",
+        "writeIt": "त्रुटिपूर्ण संस्करण लिखें। फिर उसे आपके परीक्षणों से जाँचा जाएगा।",
+        "needsTests": "त्रुटि जाँचने के लिए भरे हुए परीक्षण चाहिए।",
+        "notChecked": "अभी जाँचा नहीं: क्या आपके परीक्षण त्रुटि पकड़ते हैं?",
+        "outdated": "कोड या परीक्षण बदल गए। फिर जाँचें।",
+        "caught": "त्रुटिपूर्ण कोड {total} में से {failed} परीक्षणों में विफल है, यानी परीक्षण त्रुटि पकड़ते हैं।",
+        "notCaught": "त्रुटिपूर्ण कोड सभी {total} परीक्षणों में सफल है: कोई परीक्षण त्रुटि नहीं पकड़ता। ऐसा एक जोड़ें।",
+        "check": "त्रुटि जाँचें",
+        "checking": "जाँच हो रही है...",
+        "hints": "त्रुटि के संकेत, स्तर के क्रम में",
+        "addHint": "+ संकेत जोड़ें",
+        "hintLevel": "संकेत {number} का स्तर",
+        "hintText": "संकेत {number}",
+        "hintPlaceholder": "जैसे, देखें कि लूप कहाँ रुकता है",
+        "removeHint": "संकेत {number} हटाएँ",
+        "levels": {
+          "1": "1 अस्पष्ट",
+          "2": "2 मध्यम",
+          "3": "3 विशिष्ट"
+        }
+      }
     }
   }
 }

@@ -513,38 +513,9 @@
         }
       },
       "eipl": {
-        "codeSolution": "Code Solution",
-        "functionSignatureLabel": "Function Signature (with type hints) *",
-        "functionSignaturePlaceholder": "e.g., def is_anagram(str1: str, str2: str) -> bool:",
-        "referenceSolutionLabel": "Reference Solution *",
-        "hintsConfiguration": "Hints Configuration",
-        "variableFade": "Variable Fade",
-        "subgoalHighlighting": "Subgoal Highlighting",
-        "suggestedTrace": "Suggested Trace",
-        "enableVariableFade": "Enable Variable Fade Hints",
-        "minAttemptsRequired": "Min Attempts Required:",
-        "variableMappings": "Variable Mappings",
-        "originalVariable": "Original variable",
-        "replacement": "Replacement",
-        "addMapping": "Add Mapping",
-        "enableSubgoalHighlighting": "Enable Subgoal Highlighting",
-        "subgoals": "Subgoals",
         "subgoalTitle": "Subgoal title",
-        "lines": "Lines:",
-        "start": "Start",
-        "to": "to",
-        "end": "End",
         "subgoalExplanation": "Explanation of this subgoal",
-        "addNewSubgoal": "Add New Subgoal",
-        "addSubgoal": "Add Subgoal",
-        "enableSuggestedTrace": "Enable Suggested Trace",
-        "configureSuggestedTrace": "Configure Suggested Trace",
-        "suggestedTraceDescription": "Provide a function call that students can trace through Python Tutor.",
-        "suggestedFunctionCall": "Suggested Function Call",
-        "suggestedCallPlaceholder": "e.g., function_name([1, 2, 3], 'example')",
-        "previewLabel": "Preview (as students will see it):",
-        "tryTracing": "Try tracing:",
-        "trace": "Trace"
+        "suggestedCallPlaceholder": "e.g., function_name([1, 2, 3], 'example')"
       },
       "mcq": {
         "questionAndOptions": "Question & Options",
@@ -591,44 +562,6 @@
         "functionSignatureLabel": "Function Signature (with type hints) *",
         "functionSignaturePlaceholder": "e.g., def calculate_sum(numbers: list[int]) -> int:",
         "referenceSolutionLabel": "Reference Solution *"
-      },
-      "debugFix": {
-        "functionConfiguration": "Function Configuration",
-        "functionConfigDescription": "Define the function signature and reference solution (correct code).",
-        "functionSignatureLabel": "Function Signature *",
-        "functionSignaturePlaceholder": "e.g., def calculate_average(numbers: list) -> float:",
-        "functionSignatureHint": "Include type hints (e.g., {example})",
-        "referenceSolutionLabel": "Reference Solution (Correct Code) *",
-        "buggyCode": "Buggy Code",
-        "buggyCodeDescription": "Enter the code with intentional bugs. This is what students will see and need to fix.",
-        "singleView": "Single View",
-        "sideBySideComparison": "Side-by-Side Comparison",
-        "buggyCodeLabel": "Buggy Code *",
-        "buggyCodeStudentSees": "Buggy Code (Student Sees)",
-        "hasBugs": "Has Bugs",
-        "referenceSolution": "Reference Solution",
-        "correct": "Correct",
-        "identicalWarning": "Buggy code is identical to reference solution. Students need code with actual bugs to fix.",
-        "copyReferenceAsStarting": "Copy Reference as Starting Point",
-        "startWithCorrectCode": "Start with the correct code and introduce bugs",
-        "bugHints": "Bug Hints",
-        "bugHintsDescription": "Add progressive hints that help students find bugs. Level 1 = vague hint, Level 2 = more specific, Level 3 = very specific.",
-        "level": "Level:",
-        "levelVague": "1 - Vague",
-        "levelModerate": "2 - Moderate",
-        "levelSpecific": "3 - Specific",
-        "removeHint": "Remove hint",
-        "enterHintText": "Enter hint text...",
-        "noHintsMessage": "No hints added yet. Hints help struggling students find bugs.",
-        "addNewHint": "Add New Hint",
-        "hintPlaceholder": "e.g., Check the loop condition on line 5",
-        "addHint": "Add Hint",
-        "sortHintsByLevel": "Sort Hints by Level",
-        "levelLabel": "Level:",
-        "levelOptionVague": "1 - Vague",
-        "levelOptionModerate": "2 - Moderate",
-        "levelOptionSpecific": "3 - Specific",
-        "levelGuide": "Level 1: \"There's an off-by-one error somewhere\"\nLevel 2: \"Check the loop bounds\"\nLevel 3: \"Line 5: the loop should use < instead of <=\""
       },
       "probeable": {
         "functionConfiguration": "Function Configuration",
@@ -681,9 +614,6 @@
         "exampleGoodClaim2": "The function never returns None",
         "exampleGoodClaim3": "For all inputs, the output is greater than the input",
         "exampleGoodClaim4": "The function will always terminate in O(n) time"
-      },
-      "debugFixValidation": {
-        "buggyCodeRequired": "Buggy code is required"
       },
       "hintsValidation": {
         "invalidFunctionCall": "Invalid function call format. Expected: function_name(args)",
@@ -783,6 +713,232 @@
       "myProblems": "My Problems",
       "myProblemSets": "My Problem Sets",
       "myCourses": "My Courses"
+    },
+    "authoring": {
+      "leaveUnsaved": "This problem has unsaved changes. Leave without saving?",
+      "load": {
+        "problemFailed": "The problem could not be loaded.",
+        "typesFailed": "The editor could not be loaded."
+      },
+      "fields": {
+        "title": "Title",
+        "description": "Description",
+        "tags": "Tags",
+        "programming_language": "Programming language",
+        "difficulty": "Difficulty",
+        "category_ids": "Categories",
+        "function_name": "Function name",
+        "function_signature": "Signature",
+        "reference_solution": "Reference solution",
+        "test_cases": "Tests",
+        "buggy_code": "Buggy code",
+        "bug_hints": "Bug hints",
+        "segmentation_config": "Level examples",
+        "segmentation_threshold": "Level limit",
+        "requires_highlevel_comprehension": "Levels"
+      },
+      "issues": {
+        "missing": "{field} is missing."
+      },
+      "run": {
+        "failed": "The code could not be run."
+      },
+      "header": {
+        "newProblem": "New problem",
+        "cannotSave": "Can't save yet:",
+        "more": "+{count} more",
+        "toCheck": "{count} tab to check | {count} tabs to check",
+        "unsaved": "Unsaved changes",
+        "noChanges": "No changes"
+      },
+      "tabs": {
+        "label": "Steps of the problem"
+      },
+      "sections": {
+        "basics": "Basics",
+        "function": "Function",
+        "signature": "Signature",
+        "reference": "Reference",
+        "tests": "Tests",
+        "hints": "Hints",
+        "levels": "Levels",
+        "bug": "Bug"
+      },
+      "needs": {
+        "buildsOn": "Builds on",
+        "nothing": "Builds on nothing: a good place to start.",
+        "changed": "{part} changed after you filled this in.",
+        "stillRight": "Still right"
+      },
+      "status": {
+        "matchesSignature": "Matches the signature",
+        "differsFromSignature": "Differs from the signature",
+        "differsFromReference": "Differs from reference",
+        "testsFail": "{failed} of {count} fail",
+        "testsNotRun": "{count} test, not run yet | {count} tests, not run yet",
+        "testsPass": "{count} test passes | {count} tests, all pass",
+        "hintsOn": "{on} of {total} on",
+        "optionalOff": "Optional, nothing on",
+        "on": "On",
+        "off": "Off",
+        "ready": "Ready",
+        "problems": "{count} problem | {count} problems",
+        "missing": "{count} thing missing | {count} things missing",
+        "notStarted": "Not started",
+        "check": "Check: {part}"
+      },
+      "pane": {
+        "titles": {
+          "function": "The function"
+        },
+        "show": "Show: {name}",
+        "hide": "Hide",
+        "hideNamed": "Hide: {name}",
+        "fontSmaller": "A−",
+        "fontLarger": "A+",
+        "resize": "Width of the pane"
+      },
+      "signature": {
+        "done": "Done",
+        "edit": "Edit signature",
+        "none": "No signature yet.",
+        "replace": "Replace it",
+        "unreadable": "The form cannot show this signature. It stays as it is unless you replace it.",
+        "insertStub": "Insert the stub"
+      },
+      "reference": {
+        "updateFirstLine": "Update the first line",
+        "nameFirst": "Name the function and a stub appears here.",
+        "empty": "Empty. Insert the stub, then write the body.",
+        "isStub": "This is the stub. It follows the signature until you write the body.",
+        "matches": "The first line matches the signature.",
+        "differs": "The first line does not match the signature.",
+        "differsFromBug": "marked lines differ from the bug",
+        "markedLines": "marked: {lines}"
+      },
+      "basics": {
+        "titlePlaceholder": "Short name students see",
+        "removeTag": "Remove tag {tag}",
+        "typeFixedOnSave": "Fixed once the problem is saved.",
+        "more": "Difficulty and categories",
+        "difficulties": {
+          "easy": "Easy",
+          "beginner": "Beginner",
+          "intermediate": "Intermediate",
+          "advanced": "Advanced"
+        }
+      },
+      "tests": {
+        "add": "+ Add test",
+        "fill": "Fill expected from reference",
+        "run": "Run all tests",
+        "running": "Running...",
+        "needsReference": "Running needs a reference solution.",
+        "goToReference": "Go to the reference",
+        "pending": "{count} expected value was computed by your reference. Check it before it counts. | {count} expected values were computed by your reference. Check them before they count.",
+        "confirm": "Confirm values",
+        "discard": "Discard",
+        "tooWide": "Some values are longer than their column.",
+        "hidePane": "Hide the function pane",
+        "none": "No tests yet. Add a row: its columns come from the signature.",
+        "expected": "Expected",
+        "description": "Description",
+        "studentsSee": "Students see",
+        "result": "Result",
+        "removeColumn": "Remove",
+        "testNumber": "Test {number}",
+        "remove": "Remove test {number}",
+        "visibility": {
+          "example": "Example",
+          "visible": "Visible",
+          "hidden": "Hidden"
+        },
+        "counts": "{example} example, {visible} visible, {hidden} hidden. For hidden tests students see counts only.",
+        "notRun": "Not run",
+        "pass": "Pass",
+        "fail": "Fail",
+        "got": "The reference returned {value}.",
+        "fillFailed": "No value for test {number}: {error}"
+      },
+      "hints": {
+        "types": {
+          "variable_fade": "Variable fade",
+          "subgoal_highlight": "Subgoals",
+          "suggested_trace": "Suggested trace"
+        },
+        "offer": "Offer this hint",
+        "after": "after",
+        "attempts": "attempts",
+        "namesReplaced": "Names students see replaced",
+        "nameInCode": "Name {number} in the code",
+        "nameShown": "Name shown instead of name {number}",
+        "removeName": "Remove name {number}",
+        "notInReference": "{name} is not in the reference.",
+        "addName": "+ Add name",
+        "fromReference": "Add a name from the reference:",
+        "mappingIncomplete": "Name {number} needs both the name in the code and the one shown.",
+        "subgoalTitle": "Title of subgoal {number}",
+        "firstLine": "First line of subgoal {number}",
+        "lastLine": "Last line of subgoal {number}",
+        "explanation": "Explanation of subgoal {number}",
+        "removeSubgoal": "Remove subgoal {number}",
+        "addSubgoal": "+ Add subgoal",
+        "subgoalLines": "Subgoal {number} needs a first and a last line, in order, from 1 to {count}.",
+        "subgoalTitleMissing": "Subgoal {number} needs a title.",
+        "call": "Call students are asked to trace",
+        "callMissing": "Enter the call students trace.",
+        "useFirstTest": "Use test 1",
+        "preview": "Preview",
+        "rowsLight": "Click into a row: its lines light up in the function pane.",
+        "showPane": "Show the function to see the lines a row points at."
+      },
+      "levels": {
+        "enable": "Classify explanations by level",
+        "atMost": "High level means at most",
+        "segments": "segments",
+        "about": "An explanation is split into segments. Few segments mean it says what the code does; many mean it goes line by line.",
+        "high": {
+          "title": "High-level example",
+          "placeholder": "e.g., It checks whether a word is a palindrome by comparing it with its reverse"
+        },
+        "line": {
+          "title": "Line-by-line example",
+          "placeholder": "e.g., It takes the input. It makes an empty string. It loops over each character..."
+        },
+        "studentWrites": "What a student might write",
+        "itsSegments": "Its segments and their code lines",
+        "segmentText": "Text of segment {number}",
+        "segmentLines": "Code lines of segment {number}",
+        "linesPlaceholder": "1-3, 5",
+        "removeSegment": "Remove segment {number}",
+        "addSegment": "+ Add segment",
+        "notLines": "\"{text}\" is not a list of lines: write 1-3 or 1, 2, 5."
+      },
+      "bug": {
+        "code": "Buggy code (students start here)",
+        "differsFromReference": "marked lines differ from the reference",
+        "startFromReference": "Start from the reference",
+        "sameAsReference": "The buggy code is the same as the reference: put a bug in it.",
+        "writeIt": "Write the buggy version. It is then checked against your tests.",
+        "needsTests": "Checking the bug needs tests that are filled in.",
+        "notChecked": "Not checked yet: do your tests catch the bug?",
+        "outdated": "The code or the tests changed. Check again.",
+        "caught": "The buggy code fails {failed} of {total} tests, so the tests catch the bug.",
+        "notCaught": "The buggy code passes all {total} tests: no test catches the bug. Add one that does.",
+        "check": "Check the bug",
+        "checking": "Checking...",
+        "hints": "Bug hints, shown in level order",
+        "addHint": "+ Add hint",
+        "hintLevel": "Level of hint {number}",
+        "hintText": "Hint {number}",
+        "hintPlaceholder": "e.g., Look at where the loop stops",
+        "removeHint": "Remove hint {number}",
+        "levels": {
+          "1": "1 Vague",
+          "2": "2 Moderate",
+          "3": "3 Specific"
+        }
+      }
     }
   }
 }

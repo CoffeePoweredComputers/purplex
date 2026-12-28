@@ -21,6 +21,232 @@
     "courseProblemSets": {
       "orderSaved": "顺序已保存",
       "orderNotSaved": "无法保存顺序"
+    },
+    "authoring": {
+      "leaveUnsaved": "此题目有未保存的更改。不保存就离开吗？",
+      "load": {
+        "problemFailed": "无法加载题目。",
+        "typesFailed": "无法加载编辑器。"
+      },
+      "fields": {
+        "title": "标题",
+        "description": "描述",
+        "tags": "标签",
+        "programming_language": "编程语言",
+        "difficulty": "难度",
+        "category_ids": "类别",
+        "function_name": "函数名",
+        "function_signature": "签名",
+        "reference_solution": "参考答案",
+        "test_cases": "测试",
+        "buggy_code": "有错误的代码",
+        "bug_hints": "错误提示",
+        "segmentation_config": "层次示例",
+        "segmentation_threshold": "层次上限",
+        "requires_highlevel_comprehension": "层次"
+      },
+      "issues": {
+        "missing": "缺少{field}。"
+      },
+      "run": {
+        "failed": "无法运行代码。"
+      },
+      "header": {
+        "newProblem": "新题目",
+        "cannotSave": "尚无法保存：",
+        "more": "还有 {count} 项",
+        "toCheck": "{count} 个标签页待检查",
+        "unsaved": "有未保存的更改",
+        "noChanges": "无更改"
+      },
+      "tabs": {
+        "label": "题目步骤"
+      },
+      "sections": {
+        "basics": "基本信息",
+        "function": "函数",
+        "signature": "签名",
+        "reference": "参考答案",
+        "tests": "测试",
+        "hints": "提示",
+        "levels": "层次",
+        "bug": "错误"
+      },
+      "needs": {
+        "buildsOn": "基于",
+        "nothing": "不依赖其他部分：适合从这里开始。",
+        "changed": "您填写此处后，{part}已更改。",
+        "stillRight": "仍然正确"
+      },
+      "status": {
+        "matchesSignature": "与签名一致",
+        "differsFromSignature": "与签名不一致",
+        "differsFromReference": "与参考答案不同",
+        "testsFail": "{count} 个中有 {failed} 个失败",
+        "testsNotRun": "{count} 个测试，尚未运行",
+        "testsPass": "{count} 个测试，全部通过",
+        "hintsOn": "已启用 {on}/{total}",
+        "optionalOff": "可选，未启用",
+        "on": "开",
+        "off": "关",
+        "ready": "就绪",
+        "problems": "{count} 个问题",
+        "missing": "缺少 {count} 项",
+        "notStarted": "未开始",
+        "check": "检查：{part}"
+      },
+      "pane": {
+        "titles": {
+          "function": "函数"
+        },
+        "show": "显示：{name}",
+        "hide": "隐藏",
+        "hideNamed": "隐藏：{name}",
+        "fontSmaller": "A−",
+        "fontLarger": "A+",
+        "resize": "面板宽度"
+      },
+      "signature": {
+        "done": "完成",
+        "edit": "编辑签名",
+        "none": "尚无签名。",
+        "replace": "替换它",
+        "unreadable": "表单无法显示此签名。除非您替换它，否则保持不变。",
+        "insertStub": "插入函数框架"
+      },
+      "reference": {
+        "updateFirstLine": "更新第一行",
+        "nameFirst": "为函数命名后，此处会出现框架。",
+        "empty": "为空。先插入框架，再编写函数体。",
+        "isStub": "这是框架。在您编写函数体之前，它会随签名变化。",
+        "matches": "第一行与签名一致。",
+        "differs": "第一行与签名不一致。",
+        "differsFromBug": "标记的行与有错误的代码不同",
+        "markedLines": "已标记：{lines}"
+      },
+      "basics": {
+        "titlePlaceholder": "学生看到的简短名称",
+        "removeTag": "移除标签 {tag}",
+        "typeFixedOnSave": "题目保存后不可更改。",
+        "more": "难度和类别",
+        "difficulties": {
+          "easy": "简单",
+          "beginner": "入门",
+          "intermediate": "中级",
+          "advanced": "高级"
+        }
+      },
+      "tests": {
+        "add": "+ 添加测试",
+        "fill": "用参考答案填写期望值",
+        "run": "运行全部测试",
+        "running": "运行中...",
+        "needsReference": "运行需要参考答案。",
+        "goToReference": "转到参考答案",
+        "pending": "参考答案计算出 {count} 个期望值。确认前请检查。",
+        "confirm": "确认值",
+        "discard": "放弃",
+        "tooWide": "有些值比所在列更长。",
+        "hidePane": "隐藏函数面板",
+        "none": "尚无测试。添加一行：各列来自签名。",
+        "expected": "期望值",
+        "description": "描述",
+        "studentsSee": "学生可见",
+        "result": "结果",
+        "removeColumn": "移除",
+        "testNumber": "测试 {number}",
+        "remove": "移除测试 {number}",
+        "visibility": {
+          "example": "示例",
+          "visible": "可见",
+          "hidden": "隐藏"
+        },
+        "counts": "{example} 个示例，{visible} 个可见，{hidden} 个隐藏。对隐藏测试，学生只能看到数量。",
+        "notRun": "未运行",
+        "pass": "通过",
+        "fail": "失败",
+        "got": "参考答案返回了 {value}。",
+        "fillFailed": "测试 {number} 没有得到值：{error}"
+      },
+      "hints": {
+        "types": {
+          "variable_fade": "变量淡化",
+          "subgoal_highlight": "子目标",
+          "suggested_trace": "建议跟踪"
+        },
+        "offer": "提供此提示",
+        "after": "在",
+        "attempts": "次尝试后",
+        "namesReplaced": "学生看到的替换名称",
+        "nameInCode": "代码中的名称 {number}",
+        "nameShown": "代替名称 {number} 显示的名称",
+        "removeName": "移除名称 {number}",
+        "notInReference": "参考答案中没有 {name}。",
+        "addName": "+ 添加名称",
+        "fromReference": "从参考答案添加名称：",
+        "mappingIncomplete": "名称 {number} 需要同时填写代码中的名称和显示的名称。",
+        "subgoalTitle": "子目标 {number} 的标题",
+        "firstLine": "子目标 {number} 的首行",
+        "lastLine": "子目标 {number} 的末行",
+        "explanation": "子目标 {number} 的说明",
+        "removeSubgoal": "移除子目标 {number}",
+        "addSubgoal": "+ 添加子目标",
+        "subgoalLines": "子目标 {number} 需要按顺序填写首行和末行，范围为 1 到 {count}。",
+        "subgoalTitleMissing": "子目标 {number} 需要标题。",
+        "call": "要求学生跟踪的调用",
+        "callMissing": "请输入学生要跟踪的调用。",
+        "useFirstTest": "使用测试 1",
+        "preview": "预览",
+        "rowsLight": "点击某一行：对应的代码行会在函数面板中高亮。",
+        "showPane": "显示函数以查看某行所指的代码行。"
+      },
+      "levels": {
+        "enable": "按层次对解释分类",
+        "atMost": "高层次表示最多",
+        "segments": "个片段",
+        "about": "解释会被分成片段。片段少表示说明了代码的作用；片段多表示逐行描述。",
+        "high": {
+          "title": "高层次示例",
+          "placeholder": "例如：通过与反转后的单词比较来判断它是否为回文"
+        },
+        "line": {
+          "title": "逐行示例",
+          "placeholder": "例如：接收输入。创建空字符串。遍历每个字符……"
+        },
+        "studentWrites": "学生可能写的内容",
+        "itsSegments": "其片段及对应代码行",
+        "segmentText": "片段 {number} 的文本",
+        "segmentLines": "片段 {number} 的代码行",
+        "linesPlaceholder": "1-3, 5",
+        "removeSegment": "移除片段 {number}",
+        "addSegment": "+ 添加片段",
+        "notLines": "\"{text}\" 不是行号列表：请写 1-3 或 1, 2, 5。"
+      },
+      "bug": {
+        "code": "有错误的代码（学生从这里开始）",
+        "differsFromReference": "标记的行与参考答案不同",
+        "startFromReference": "从参考答案开始",
+        "sameAsReference": "有错误的代码与参考答案相同：请加入一个错误。",
+        "writeIt": "编写有错误的版本，然后用您的测试检查。",
+        "needsTests": "检查错误需要填写完整的测试。",
+        "notChecked": "尚未检查：您的测试能发现这个错误吗？",
+        "outdated": "代码或测试已更改，请重新检查。",
+        "caught": "有错误的代码在 {total} 个测试中失败了 {failed} 个，因此测试能发现该错误。",
+        "notCaught": "有错误的代码通过了全部 {total} 个测试：没有测试能发现该错误。请添加一个。",
+        "check": "检查错误",
+        "checking": "检查中...",
+        "hints": "错误提示，按级别顺序显示",
+        "addHint": "+ 添加提示",
+        "hintLevel": "提示 {number} 的级别",
+        "hintText": "提示 {number}",
+        "hintPlaceholder": "例如：看看循环在哪里停止",
+        "removeHint": "移除提示 {number}",
+        "levels": {
+          "1": "1 模糊",
+          "2": "2 适中",
+          "3": "3 具体"
+        }
+      }
     }
   }
 }

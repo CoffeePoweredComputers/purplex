@@ -1,0 +1,86 @@
+/*
+ * A page that fills the window (ContentEditorLayout with full-height). The
+ * window does not scroll, so the bars around the page take their place in it
+ * and are thinner; every link in them stays. Narrow screens keep the usual page.
+ */
+
+@media (width > 1024px) {
+  body.full-height-page {
+    padding-bottom: 0;
+  }
+
+  body.full-height-page #app-content {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  body.full-height-page .app-body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  body.full-height-page .main-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+  }
+
+  body.full-height-page .app-footer {
+    position: static;
+    flex: none;
+    padding: 2px var(--spacing-lg);
+  }
+
+  body.full-height-page .footer-content {
+    max-width: none;
+    font-size: var(--font-size-xs);
+  }
+
+  body.full-height-page .meta-logo {
+    height: 12px;
+  }
+
+  body.full-height-page .navbar-wrapper .navbar-container {
+    padding: 2px var(--spacing-lg);
+  }
+
+  body.full-height-page .navbar-wrapper .logo-link {
+    padding: 0 var(--spacing-md) 0 0;
+  }
+
+  body.full-height-page .navbar-wrapper .logo-icon {
+    width: 32px;
+    height: 32px;
+    margin: 0;
+  }
+
+  body.full-height-page .navbar-wrapper .logo-text {
+    padding-bottom: 0;
+    font-size: 1.25rem;
+  }
+
+  body.full-height-page .navbar-wrapper .nav-item {
+    padding-top: var(--spacing-xs);
+    padding-bottom: var(--spacing-xs);
+  }
+
+  body.full-height-page .admin-nav,
+  body.full-height-page .instructor-nav {
+    flex: none;
+    padding: 2px 0;
+    margin-bottom: 0;
+  }
+
+  body.full-height-page .admin-nav .admin-link,
+  body.full-height-page .instructor-nav .instructor-link {
+    padding: 2px var(--spacing-md);
+    font-size: 0.875rem;
+  }
+}

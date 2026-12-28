@@ -8,7 +8,7 @@
  * - Conversion between frontend and backend formats
  */
 
-import { computed, type ComputedRef, type Ref, ref } from 'vue';
+import { computed, type ComputedRef, type DeepReadonly, type Ref, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { StoredTestValue, TestCaseDisplay, TestExecutionResult } from '@/types';
 import {
@@ -37,6 +37,9 @@ import { normalizePrimitiveType } from '../../components/activities/inputs/share
 
 // ===== TYPES =====
 
+/** The signature's parameters, as useFunctionSignature gives them out. */
+type Parameters = DeepReadonly<FunctionParameter[]>;
+
 export interface UseTestCasesReturn {
   /** Test cases array - SINGLE SOURCE OF TRUTH */
   testCases: Ref<TestCaseDisplay[]>;
@@ -54,6 +57,12 @@ export interface UseTestCasesReturn {
   insertInput: (index: number) => void;
   /** Remove the input at `index` from every test case, with its parameter */
   removeInput: (index: number) => void;
+  /** Whether an input is still the stored one: not edited, and read as `declaredType` */
+  isStoredInput: (testCase: TestCaseDisplay, paramIndex: number, declaredType: string) => boolean;
+  /** Whether the expected output is still the stored one */
+  isStoredOutput: (testCase: TestCaseDisplay, returnType: string) => boolean;
+  /** A value from the server as the editor writes it in a field */
+  formatForInput: (value: unknown) => string;
   /** Set all test cases (direct assignment) */
   setTestCases: (cases: TestCaseDisplay[]) => void;
   /**
@@ -62,7 +71,7 @@ export interface UseTestCasesReturn {
    */
   loadFromBackend: (
     cases: TestCaseDisplay[],
-    functionParameters?: FunctionParameter[],
+    functionParameters?: Parameters,
     returnType?: string,
   ) => void;
 
@@ -75,7 +84,7 @@ export interface UseTestCasesReturn {
   getParameterValidationError: (
     testCase: TestCaseDisplay,
     paramIndex: number,
-    functionParameters: FunctionParameter[]
+    functionParameters: Parameters
   ) => string | null;
   /** Get detected type for a parameter */
   getParameterDetectedType: (testCase: TestCaseDisplay, paramIndex: number) => string;
@@ -83,13 +92,13 @@ export interface UseTestCasesReturn {
   getParameterTypeClass: (
     testCase: TestCaseDisplay,
     paramIndex: number,
-    functionParameters: FunctionParameter[]
+    functionParameters: Parameters
   ) => string;
   /** Get type info tooltip for parameter */
   getParameterTypeInfo: (
     testCase: TestCaseDisplay,
     paramIndex: number,
-    functionParameters: FunctionParameter[]
+    functionParameters: Parameters
   ) => string;
   /** Get placeholder for parameter input */
   getParameterPlaceholder: (type: string) => string;
@@ -123,7 +132,7 @@ export interface UseTestCasesReturn {
   // Conversion methods
   /** Convert test cases for backend API */
   convertForBackend: (
-    functionParameters?: FunctionParameter[],
+    functionParameters?: Parameters,
     returnType?: string,
   ) => Array<{
     inputs: unknown[];
@@ -142,7 +151,7 @@ export interface UseTestCasesReturn {
   /** Convert backend test cases for editing */
   convertFromBackend: (
     backendCases: TestCaseDisplay[],
-    functionParameters?: FunctionParameter[],
+    functionParameters?: Parameters,
     returnType?: string,
   ) => TestCaseDisplay[];
 
@@ -345,7 +354,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
    */
   const loadFromBackend = (
     backendCases: TestCaseDisplay[],
-    functionParameters: FunctionParameter[] = [],
+    functionParameters: Parameters = [],
     returnType = 'Any',
   ): void => {
     serverErrors.value = {};
@@ -389,7 +398,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
   const getParameterValidationError = (
     testCase: TestCaseDisplay,
     paramIndex: number,
-    functionParameters: FunctionParameter[]
+    functionParameters: Parameters
   ): string | null => {
     if (!testCase.inputs || paramIndex >= testCase.inputs.length) {
       return null;
@@ -454,7 +463,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
   const getParameterTypeClass = (
     testCase: TestCaseDisplay,
     paramIndex: number,
-    functionParameters: FunctionParameter[]
+    functionParameters: Parameters
   ): string => {
     const detectedType = getParameterDetectedType(testCase, paramIndex);
     const hasError = !!getParameterValidationError(testCase, paramIndex, functionParameters);
@@ -467,7 +476,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
   const getParameterTypeInfo = (
     testCase: TestCaseDisplay,
     paramIndex: number,
-    functionParameters: FunctionParameter[]
+    functionParameters: Parameters
   ): string => {
     const detectedType = getParameterDetectedType(testCase, paramIndex);
     const expectedType = functionParameters[paramIndex]?.type || 'Any';
@@ -658,6 +667,12 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
   ): stored is StoredTestValue =>
     !!stored && stored.type === declaredType && stored.language === typedLanguage();
 
+  const isStoredInput: UseTestCasesReturn['isStoredInput'] = (testCase, paramIndex, declaredType) =>
+    isKept(testCase.stored?.inputs[paramIndex], declaredType);
+
+  const isStoredOutput: UseTestCasesReturn['isStoredOutput'] = (testCase, returnType) =>
+    isKept(testCase.stored?.expected_output, returnType);
+
   /** The value of a field, by its declared type; an empty field is null. */
   const fieldValue = (rawValue: unknown, declaredType: string): unknown => {
     if (rawValue === null || rawValue === undefined || !String(rawValue).trim()) {
@@ -728,7 +743,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
    */
   const convertFromBackend = (
     backendCases: TestCaseDisplay[],
-    functionParameters: FunctionParameter[] = [],
+    functionParameters: Parameters = [],
     returnType = 'Any',
   ): TestCaseDisplay[] => {
     if (!Array.isArray(backendCases)) {
@@ -757,6 +772,9 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     removeTestCase,
     insertInput,
     removeInput,
+    isStoredInput,
+    isStoredOutput,
+    formatForInput,
     setTestCases,
     loadFromBackend,
     getParameterDisplayValue,

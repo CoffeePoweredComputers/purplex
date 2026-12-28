@@ -4,7 +4,6 @@ import axios from 'axios'
 import BasicInfoSection from '../shared/BasicInfoSection.vue'
 import SignatureForm from '../shared/SignatureForm.vue'
 import TestCasesSection from '../shared/TestCasesSection.vue'
-import DebugFixProblemEditor from '../DebugFixProblemEditor.vue'
 import ProbeableCodeProblemEditor from '../ProbeableCodeProblemEditor.vue'
 import ProbeableSpecProblemEditor from '../ProbeableSpecProblemEditor.vue'
 import PromptProblemEditor from '../PromptProblemEditor.vue'
@@ -160,42 +159,6 @@ describe('SignatureForm', () => {
     const text = wrapper.find('.signature-errors').text()
     expect(text).toContain('"class" is a reserved word in Java.')
     expect(wrapper.find('#signature_rendered').element.getAttribute('value') ?? '').toBe('')
-  })
-})
-
-describe('DebugFixProblemEditor by language', () => {
-  const stubs = {
-    Editor: true,
-    BasicInfoSection: true,
-    TestCasesSection: true,
-    EditorToolbar: true,
-  }
-
-  it('keeps the free-text def input for Python', async () => {
-    const editor = makeEditor()
-    const wrapper = mount(DebugFixProblemEditor, {
-      props: { editor, slug: null, isEditing: false },
-      global: { stubs },
-    })
-    await flushPromises()
-    expect(wrapper.findComponent(SignatureForm).exists()).toBe(false)
-    expect(wrapper.find('input#function_signature').attributes('placeholder')).toBeTruthy()
-    expect(editor.codePlaceholder.value).toBe('')
-  })
-
-  it('shows the signature form and a starter placeholder for Java', async () => {
-    const editor = makeEditor()
-    editor.setProgrammingLanguage('java')
-    editor.form.setForm({ function_signature: 'def isEven(n: int) -> bool:' })
-    const wrapper = mount(DebugFixProblemEditor, {
-      props: { editor, slug: null, isEditing: false },
-      global: { stubs },
-    })
-    await flushPromises()
-    expect(wrapper.findComponent(SignatureForm).exists()).toBe(true)
-    expect(editor.codePlaceholder.value).toBe(
-      'public static boolean isEven(int n) {\n    // write the solution here\n}',
-    )
   })
 })
 

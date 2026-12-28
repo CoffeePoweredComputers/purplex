@@ -3,8 +3,46 @@
     :back-path="ctx.paths.problems.value"
     :back-label="ctx.isInstructor.value ? $t('admin.contentLayout.backToMyProblems') : $t('admin.contentLayout.backToProblems')"
     :show-header="false"
+    :full-height="!isOldEditor"
   >
-    <div class="header rounded-lg border-default">
+    <template v-if="!isOldEditor">
+      <div
+        v-if="loadError || (isReady && !declaration)"
+        class="load-message"
+        role="alert"
+        data-testid="authoring-load-error"
+      >
+        <p>{{ $t(loadError === 'problem' ? 'admin.authoring.load.problemFailed' : 'admin.authoring.load.typesFailed') }}</p>
+        <button
+          type="button"
+          class="btn btn-secondary"
+          data-testid="authoring-retry"
+          @click="open"
+        >
+          {{ $t('common.retry') }}
+        </button>
+      </div>
+      <AuthoringPanel
+        v-else-if="isReady && declaration"
+        :editor="editor"
+        :declaration="declaration"
+        :dirty="isDirty"
+        :saving="isSaving"
+        @save="handleSave"
+        @delete="handleDelete"
+      />
+      <div
+        v-else
+        class="load-message"
+      >
+        <div class="spinner" />
+        <p>{{ $t('admin.problems.loadingEditor') }}</p>
+      </div>
+    </template>
+
+    <div
+      v-if="isOldEditor"
+      class="header rounded-lg border-default">
       <h2>{{ editor.isEditing.value ? $t('admin.problems.edit') : $t('admin.problems.create') }}</h2>
       <div class="actions">
         <button
@@ -25,6 +63,7 @@
     </div>
 
     <form
+      v-if="isOldEditor"
       class="problem-form"
       @submit.prevent="handleSave"
     >
@@ -108,12 +147,23 @@
 </template>
 
 <script setup lang="ts">
-import { type Component, computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
+import {
+  type Component,
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import ContentEditorLayout from './ContentEditorLayout.vue';
+import AuthoringPanel from '../admin/authoring/AuthoringPanel.vue';
 import { provideContentContext } from '@/composables/useContentContext';
 import { useProblemEditor } from '@/composables/admin';
+import { useDirtyState } from '../../composables/admin/useDirtyState';
+import { loadProgrammingLanguages } from '../../composables/useProgrammingLanguages';
 import { getProblemEditor } from '@/components/admin/editors';
 import { log } from '@/utils/logger';
 
@@ -128,6 +178,7 @@ const ctx = provideContentContext();
 
 // Use the problem editor with context's API injected
 const editor = useProblemEditor({ api: ctx.api.value });
+const { isDirty, markClean } = useDirtyState(editor);
 
 // Template ref for the type-specific editor
 const editorRef = ref<{ validate?: () => boolean } | null>(null);
@@ -135,19 +186,21 @@ const editorRef = ref<{ validate?: () => boolean } | null>(null);
 // Local state
 const isTypeEditorValid = ref(true);
 const showDeleteDialog = ref(false);
+const isReady = ref(false);
+const isSaving = ref(false);
+const loadError = ref<'types' | 'problem' | null>(null);
 
 // Get slug from route
 const slugFromRoute = computed(() => (route.params.slug as string | undefined) ?? null);
 
-// Dynamic component based on problem type
+const problemType = computed(() => editor.form.form.problem_type);
+const declaration = computed(() => editor.declaration.value);
+const isOldEditor = computed(() => getProblemEditor(problemType.value) !== undefined);
+
+// Dynamic component of a type that still has its own editor
 const currentEditorComponent = computed<Component | null>(() => {
-  const problemType = editor.form.form.problem_type;
-  const loader = getProblemEditor(problemType);
-  if (!loader) {
-    log.warn(`No editor registered for problem type: ${problemType}`);
-    return null;
-  }
-  return defineAsyncComponent(loader);
+  const loader = getProblemEditor(problemType.value);
+  return loader ? defineAsyncComponent(loader) : null;
 });
 
 // Can save computed - combines form validation with type-specific validation
@@ -164,69 +217,125 @@ const canSave = computed(() => {
   return Boolean(title);
 });
 
-// Watch route changes to load/reset problem
-watch(
-  slugFromRoute,
-  async (newSlug, oldSlug) => {
-    if (newSlug && newSlug !== oldSlug) {
-      log.info('Loading problem from route', { slug: newSlug });
-      await editor.loadProblem(newSlug);
-    } else if (!newSlug && oldSlug) {
-      log.info('Resetting editor for new problem');
-      editor.reset();
-    }
-  },
-  { immediate: true }
-);
+// ===== Loading =====
 
-// Initialize on mount
-onMounted(async () => {
-  log.info('ProblemEditorShell mounted', { role: ctx.role.value });
+/** Load what the page is about: an empty problem, or the one in the address. */
+async function open() {
+  const slug = slugFromRoute.value;
+  isReady.value = false;
+  loadError.value = null;
 
-  // Load activity types and categories in parallel
   await Promise.all([
     editor.loadActivityTypes(),
     editor.categories.loadCategories(),
+    // The types, names and values of a signature are read in its language
+    loadProgrammingLanguages(),
   ]);
+  if (slug) {
+    try {
+      await editor.loadProblem(slug);
+    } catch (error) {
+      log.error('Failed to load problem', error);
+      loadError.value = 'problem';
+      return;
+    }
+  }
+  if (slug !== slugFromRoute.value) {
+    return; // The address changed meanwhile, which opens the page again
+  }
+  markClean();
+  isReady.value = true;
+}
 
-  log.info('Shell initialization complete', {
-    availableTypes: editor.availableTypes.value.length,
-    categories: editor.categories.categories.value.length,
-  });
+watch(slugFromRoute, (slug) => {
+  // After a create the address follows the problem that is already here
+  if (slug !== editor.currentSlug.value) {
+    editor.reset();
+    void open();
+  }
 });
 
-// Event handlers
+onMounted(open);
+
+// ===== Leaving with unsaved changes =====
+
+let isLeavingOnPurpose = false;
+
+function confirmLeave(): boolean {
+  return isLeavingOnPurpose || isOldEditor.value || !isReady.value || !isDirty.value ||
+    window.confirm(t('admin.authoring.leaveUnsaved'));
+}
+
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  if (!isOldEditor.value && isReady.value && isDirty.value) {
+    event.preventDefault();
+  }
+}
+
+onBeforeRouteLeave(confirmLeave);
+onBeforeRouteUpdate(confirmLeave);
+window.addEventListener('beforeunload', warnBeforeUnload);
+onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload));
+
+/** Leave without asking: the change is saved, or the problem is gone. */
+async function leaveTo(navigate: () => unknown) {
+  isLeavingOnPurpose = true;
+  try {
+    await navigate();
+  } finally {
+    isLeavingOnPurpose = false;
+  }
+}
+
+// ===== Event handlers =====
+
 function handleTypeChange(event: Event) {
   const select = event.target as HTMLSelectElement;
   editor.changeProblemType(select.value);
 }
+
+// Another type alone is no work to lose
+watch([problemType, isDirty], ([type], [previousType, wasDirty]) => {
+  if (isReady.value && !editor.isEditing.value && type !== previousType && !wasDirty) {
+    markClean();
+  }
+});
 
 function handleValidationChange(isValid: boolean) {
   isTypeEditorValid.value = isValid;
 }
 
 async function handleSave() {
-  if (!canSave.value) {
-    log.warn('Cannot save - validation failed');
+  if (isSaving.value) {
     return;
   }
-
-  // Call type-specific validation if available
-  if (editorRef.value?.validate && !editorRef.value.validate()) {
-    log.warn('Type-specific validation failed');
-    return;
-  }
-
-  try {
-    const saved = await editor.saveProblem();
-
-    // If creating new problem, navigate to edit mode
-    if (!editor.isEditing.value && saved?.slug) {
-      log.info('Created new problem, navigating to edit', { slug: saved.slug });
-      router.push(ctx.paths.editProblem(saved.slug));
+  if (isOldEditor.value) {
+    if (!canSave.value) {
+      log.warn('Cannot save - validation failed');
+      return;
     }
+
+    // Call type-specific validation if available
+    if (editorRef.value?.validate && !editorRef.value.validate()) {
+      log.warn('Type-specific validation failed');
+      return;
+    }
+  }
+
+  isSaving.value = true;
+  try {
+    await editor.saveProblem();
+    markClean();
   } catch (error) {
     log.error('Save failed', error);
+  } finally {
+    isSaving.value = false;
+  }
+
+  // A new problem has an address now, also when only its hints were not saved
+  const slug = editor.currentSlug.value;
+  if (slug && slug !== slugFromRoute.value) {
+    await leaveTo(() => router.replace(ctx.paths.editProblem(slug)));
   }
 }
 
@@ -252,7 +361,7 @@ async function confirmDelete() {
   try {
     editor.ui.setLoading(true);
     await ctx.api.value.deleteProblem(editor.currentSlug.value);
-    ctx.navigateToList('problems');
+    await leaveTo(() => ctx.navigateToList('problems'));
   } catch (error) {
     log.error('Failed to delete problem', error);
     editor.ui.setError(t('admin.problems.failedToDeleteProblem'));
@@ -430,6 +539,17 @@ async function confirmDelete() {
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
   font-style: italic;
+}
+
+/* Loading, or not loaded, in place of the panel */
+.load-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+  align-items: center;
+  padding: var(--spacing-xxl);
+  font-weight: 600;
+  color: var(--color-text-primary);
 }
 
 /* Loading Editor */

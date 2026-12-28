@@ -1,0 +1,244 @@
+/*
+ * Controls shared by the parts of the authoring panel. Everything is under
+ * .authoring, so nothing outside the panel changes.
+ */
+
+.authoring {
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.authoring input:not([type="checkbox"]),
+.authoring select,
+.authoring textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  font: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-bg-input);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-base);
+}
+
+.authoring textarea {
+  display: block;
+  resize: none;
+}
+
+.authoring input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.authoring input::placeholder,
+.authoring textarea::placeholder {
+  color: var(--color-accent);
+  font-style: italic;
+  opacity: 1;
+}
+
+.authoring :focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 1px;
+}
+
+.authoring .au-mono,
+.authoring input.au-mono {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+
+.authoring .is-missing {
+  border-color: var(--color-warning);
+  border-style: dashed;
+}
+
+.authoring .is-wrong {
+  border-color: var(--color-error);
+}
+
+.authoring .au-label {
+  display: block;
+  margin: 0 0 var(--spacing-xs);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.authoring .au-note {
+  margin: var(--spacing-xs) 0 0;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--color-text-primary);
+}
+
+.authoring .au-message {
+  margin: 3px 0 0;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.authoring .au-message.wrong {
+  color: var(--color-error-text);
+}
+
+.authoring .au-message.missing {
+  color: var(--color-warning-text);
+}
+
+.authoring .au-button {
+  padding: 7px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--color-bg-panel);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-base);
+}
+
+.authoring .au-button:hover {
+  background: var(--color-bg-hover);
+}
+
+.authoring .au-button.small {
+  padding: 4px 9px;
+  font-size: 0.8125rem;
+}
+
+.authoring .au-button.square {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.authoring .au-button.primary {
+  color: var(--color-text-on-filled);
+  background: var(--gradient-primary);
+  border-color: transparent;
+}
+
+.authoring .au-button.danger {
+  color: var(--color-error-text);
+  border-color: var(--color-error);
+}
+
+.authoring .au-button[aria-disabled="true"] {
+  color: var(--color-text-primary);
+  cursor: not-allowed;
+  background: transparent;
+  border-color: var(--color-border);
+  border-style: dashed;
+}
+
+.authoring .au-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--color-accent);
+  text-decoration: underline;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-xs);
+}
+
+.authoring .au-chip {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 4px 10px;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  color: var(--color-info-text);
+  white-space: nowrap;
+  background: var(--color-info-bg);
+  border: 0;
+  border-radius: var(--radius-xl);
+}
+
+.authoring .au-check {
+  display: flex;
+  gap: var(--spacing-sm);
+  align-items: center;
+  margin: 0;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.authoring .au-check input[type="number"] {
+  width: 64px;
+}
+
+.authoring .au-box {
+  padding: 10px 12px;
+  background: var(--color-bg-panel);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.authoring .au-banner {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 12px;
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-base);
+}
+
+.authoring .au-banner.ok {
+  color: var(--color-success-text);
+  background: var(--color-success-bg);
+}
+
+.authoring .au-banner.warn {
+  color: var(--color-warning-text);
+  background: var(--color-warning-bg);
+}
+
+.authoring .au-banner.wrong {
+  color: var(--color-error-text);
+  background: var(--color-error-bg);
+}
+
+.authoring .au-banner.info {
+  color: var(--color-info-text);
+  background: var(--color-info-bg);
+}
+
+.authoring .au-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+  align-items: center;
+}
+
+.authoring .au-push {
+  margin-left: auto;
+}
+
+/* A row that is about lines of the reference, while those lines are lit */
+.authoring .au-row {
+  padding: 3px 6px;
+  border-radius: var(--radius-base);
+}
+
+.authoring .au-row.lit {
+  background: var(--color-info-bg);
+}

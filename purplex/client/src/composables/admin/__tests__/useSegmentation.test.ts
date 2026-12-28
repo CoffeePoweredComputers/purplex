@@ -265,3 +265,18 @@ describe('useSegmentation', () => {
     })
   })
 })
+
+describe('code lines as typed', () => {
+  it('keeps text that is not lines yet, and settles it once it is', () => {
+    const levels = useSegmentation()
+    levels.addRelationalSegment()
+    levels.setCodeLinesText('relational', 0, '1-')
+    expect(levels.codeLinesText('relational', 0)).toBe('1-')
+    expect(levels.invalidCodeLines.value).toEqual([{ example: 'relational', index: 0, text: '1-' }])
+    levels.setCodeLinesText('relational', 0, '1-3,5')
+    expect(levels.invalidCodeLines.value).toEqual([])
+    expect(levels.config.examples.relational.code_lines[0]).toEqual([1, 2, 3, 5])
+    levels.settleCodeLinesText('relational', 0)
+    expect(levels.codeLinesText('relational', 0)).toContain('1-3')
+  })
+})
