@@ -197,8 +197,6 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 ("resource_link_id", models.CharField(max_length=255)),
-                ("lineitem_url", models.CharField(blank=True, max_length=2000)),
-                ("scopes", models.JSONField(blank=True, default=list)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
                 (
@@ -236,10 +234,11 @@ class Migration(migrations.Migration):
                 ),
                 ("nonce", models.CharField(max_length=64, unique=True)),
                 ("roles", models.JSONField(blank=True, default=list)),
+                ("lineitem_url", models.CharField(blank=True, max_length=2000)),
+                ("scopes", models.JSONField(blank=True, default=list)),
                 ("code_hash", models.CharField(max_length=64, unique=True)),
                 ("code_used_at", models.DateTimeField(blank=True, null=True)),
                 ("state_hash", models.CharField(max_length=64)),
-                ("cookie_bound", models.BooleanField(default=False)),
                 ("issued_at", models.DateTimeField()),
                 ("created_at", models.DateTimeField(auto_now_add=True, db_index=True)),
                 (

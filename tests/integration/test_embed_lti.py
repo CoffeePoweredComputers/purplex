@@ -176,7 +176,7 @@ class TestLogin:
         header = login.response["Set-Cookie"]
         attributes = {part.strip() for part in header.split(";")[1:]}
         assert attributes == {
-            f"Path={LAUNCH_URL}",
+            f"Path={SESSION_URL}",
             "Max-Age=600",
             "Secure",
             "HttpOnly",
@@ -281,7 +281,6 @@ class TestLaunch:
         assert launch.embed == embed
         assert launch.nonce == login.nonce
         assert launch.is_learner
-        assert launch.cookie_bound is False
         assert launch.code_used_at is None
         # Only hashes of the code and the state are kept.
         assert passed_on["lti"] not in (launch.code_hash, launch.state_hash)
@@ -289,23 +288,8 @@ class TestLaunch:
         link = launch.resource_link
         assert link.deployment == lti_platform.deployment
         assert (link.resource_link_id, link.embed) == ("link-1", embed)
-        assert link.lineitem_url == f"{CANVAS}/api/lti/courses/1/line_items/2"
-        assert link.scopes == [SCORE_SCOPE]
-
-    def test_the_login_cookie_is_noted_when_the_browser_sends_it(
-        self, lti_platform, embed
-    ):
-        lti_platform.launch(embed, cookie=True)
-        assert LtiLaunch.objects.get().cookie_bound is True
-
-    def test_a_cookie_of_another_login_does_not_count(self, lti_platform, embed):
-        login, other = lti_platform.login(), lti_platform.login()
-        client = APIClient()
-        for name in login.cookie:
-            client.cookies[name] = next(iter(other.cookie.values()))
-        id_token = lti_platform.sign(lti_platform.claims(embed, login.nonce))
-        lti_platform.post_launch(login, id_token, client=client)
-        assert LtiLaunch.objects.get().cookie_bound is False
+        assert launch.lineitem_url == f"{CANVAS}/api/lti/courses/1/line_items/2"
+        assert launch.scopes == [SCORE_SCOPE]
 
     def test_only_the_options_of_an_embed_address_are_passed_on(
         self, lti_platform, embed
@@ -435,24 +419,30 @@ class TestResourceLink:
     def test_every_launch_updates_the_link(self, lti_platform, embed):
         lti_platform.launch(embed)
         other = lti_platform.embed()
-        ags = {"scope": [], "lineitem": f"{CANVAS}/api/lti/courses/1/line_items/9"}
-        lti_platform.launch(other, ags=ags)
-        link = LtiResourceLink.objects.get()
-        assert link.embed == other
-        assert (link.lineitem_url, link.scopes) == (ags["lineitem"], [])
+        lti_platform.launch(other)
+        assert LtiResourceLink.objects.get().embed == other
+        assert {launch.embed for launch in LtiLaunch.objects.all()} == {embed, other}
 
-    def test_a_launch_without_a_line_item_keeps_the_known_one(
-        self, lti_platform, embed
+    @pytest.mark.parametrize(
+        ("ags", "expected"),
+        [
+            (None, ("", [])),
+            ({"scope": [SCORE_SCOPE]}, ("", [SCORE_SCOPE])),
+            (
+                {"scope": [], "lineitem": f"{CANVAS}/line_items/9"},
+                (f"{CANVAS}/line_items/9", []),
+            ),
+        ],
+    )
+    def test_a_launch_keeps_what_it_says_itself_about_its_gradebook_column(
+        self, lti_platform, embed, ags, expected
     ):
+        """Work is credited only when its own launch names a column and allows
+        scores: an earlier launch of the link must not fill the gap."""
         lti_platform.launch(embed)
-        lti_platform.launch(embed, ags=None)
-        link = LtiResourceLink.objects.get()
-        assert link.lineitem_url.endswith("/line_items/2")
-        assert link.scopes == [SCORE_SCOPE]
-
-    def test_an_ungraded_link_has_no_line_item(self, lti_platform, embed):
-        lti_platform.launch(embed, ags=None)
-        assert LtiResourceLink.objects.get().lineitem_url == ""
+        lti_platform.launch(embed, ags=ags)
+        latest = LtiLaunch.objects.first()
+        assert (latest.lineitem_url, latest.scopes) == expected
 
     def test_the_same_link_id_in_another_deployment_is_another_link(
         self, lti_platform, embed
@@ -498,8 +488,11 @@ class TestRoles:
 # ─── 3. Session ────────────────────────────────────────────────────
 
 
-def _session(embed, code, state=None):
-    return APIClient().post(
+def _session(embed, code, state=None, cookies=None):
+    client = APIClient()
+    for name, value in (cookies or {}).items():
+        client.cookies[name] = value
+    return client.post(
         SESSION_URL,
         {"public_id": embed.public_id, "launch": code, "state": state},
         format="json",
@@ -529,7 +522,49 @@ class TestSession:
         assert Session.objects.count() == 0
 
     def test_the_login_cookie_opens_it_without_a_state(self, lti_platform, embed):
-        assert lti_platform.start(embed, cookie=True).status_code == 201
+        login, response = lti_platform.launch(embed)
+        opened = _session(embed, fragment(response)["lti"], cookies=login.cookie)
+        assert opened.status_code == 201
+
+    def test_a_launch_finished_in_another_browser_opens_nothing(
+        self, lti_platform, embed
+    ):
+        """Login CSRF: an attacker makes a whole launch in their own browser,
+        cookie included, and hands the victim only its last address."""
+        login, attacker = lti_platform.login(), APIClient()
+        for name, value in login.cookie.items():
+            attacker.cookies[name] = value
+        id_token = lti_platform.sign(lti_platform.claims(embed, login.nonce))
+        launched = lti_platform.post_launch(login, id_token, client=attacker)
+        victim = _session(embed, fragment(launched)["lti"])
+        assert victim.status_code == 403
+        assert victim.data["code"] == "invalid_launch"
+
+    @pytest.mark.parametrize("renamed", [False, True])
+    def test_a_cookie_of_another_login_does_not_count(
+        self, lti_platform, embed, renamed
+    ):
+        login, response = lti_platform.launch(embed)
+        cookies = lti_platform.login().cookie
+        if renamed:
+            cookies = dict(zip(login.cookie, cookies.values(), strict=True))
+        refused = _session(embed, fragment(response)["lti"], cookies=cookies)
+        assert refused.status_code == 403
+
+    @pytest.mark.parametrize("field", ["public_id", "launch", "state"])
+    def test_text_that_cannot_be_encoded_is_refused(self, lti_platform, embed, field):
+        """Half of a surrogate pair: JSON can carry one, UTF-8 cannot."""
+        login, response = lti_platform.launch(embed)
+        body = {
+            "public_id": embed.public_id,
+            "launch": fragment(response)["lti"],
+            "state": login.state,
+            field: "\ud800",
+        }
+        refused = APIClient().post(
+            SESSION_URL, json.dumps(body), content_type="application/json"
+        )
+        assert refused.status_code == (404 if field == "public_id" else 403)
 
     @pytest.mark.parametrize("state", [None, "", "other login", 5, ["x"]])
     def test_a_browser_that_did_not_start_the_login_gets_nothing(
@@ -852,6 +887,18 @@ class TestSubmissions:
         )
         assert "score_token" not in shown.data["submission"]
 
+    def test_work_outlasts_a_new_installation_of_the_tool(self, lti_platform, embed):
+        """Canvas then sends another deployment ID with the same link ID."""
+        user, _ = lti_platform.visitor(embed)
+        submission = _graded(user, embed, LtiLaunch.objects.get())
+        lti_platform.deployment = LtiDeploymentFactory(
+            registration=lti_platform.registration
+        )
+        same_user, token = lti_platform.visitor(embed)
+        assert same_user == user
+        shown = embed_client(token).get(LAST_URL).data["submission"]
+        assert shown["submission_id"] == str(submission.submission_id)
+
     def test_work_for_another_link_or_person_is_not_shown(self, lti_platform, embed):
         user, _ = lti_platform.visitor(embed)
         _graded(user, embed, LtiLaunch.objects.get())
@@ -876,6 +923,8 @@ class TestPublicDocuments:
         assert response.status_code == 200
         config = response.json()
         assert config["oidc_initiation_url"] == f"{TOOL_URL}{LOGIN_URL}"
+        # Canvas takes the redirect URI from here when it is given none.
+        assert config["target_link_uri"] == f"{TOOL_URL}{LAUNCH_URL}"
         assert config["public_jwk_url"] == f"{TOOL_URL}/embed/lti/jwks/"
         assert config["scopes"] == [SCORE_SCOPE]
         (canvas,) = config["extensions"]

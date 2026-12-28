@@ -82,23 +82,13 @@ class LtiRepository:
 
     @staticmethod
     def upsert_resource_link(
-        deployment: LtiDeployment,
-        resource_link_id: str,
-        *,
-        embed: Embed,
-        lineitem_url: str,
-        scopes: list[str],
+        deployment: LtiDeployment, resource_link_id: str, *, embed: Embed
     ) -> LtiResourceLink:
-        """The link, with what this launch says about it.
-
-        A launch that names no line item leaves the one already known: the
-        platform may omit it for some launches of the same link.
-        """
-        values = {"embed": embed}
-        if lineitem_url:
-            values |= {"lineitem_url": lineitem_url, "scopes": scopes}
+        """The link, which now opens ``embed``."""
         link, _ = LtiResourceLink.objects.update_or_create(
-            deployment=deployment, resource_link_id=resource_link_id, defaults=values
+            deployment=deployment,
+            resource_link_id=resource_link_id,
+            defaults={"embed": embed},
         )
         return link
 
@@ -110,9 +100,10 @@ class LtiRepository:
         embed: Embed,
         nonce: str,
         roles: list[str],
+        lineitem_url: str,
+        scopes: list[str],
         code_hash: str,
         state_hash: str,
-        cookie_bound: bool,
         issued_at: datetime,
     ) -> LtiLaunch:
         """Record a verified launch; its nonce can be recorded only once.
@@ -128,9 +119,10 @@ class LtiRepository:
                     embed=embed,
                     nonce=nonce,
                     roles=roles,
+                    lineitem_url=lineitem_url,
+                    scopes=scopes,
                     code_hash=code_hash,
                     state_hash=state_hash,
-                    cookie_bound=cookie_bound,
                     issued_at=issued_at,
                 )
         except IntegrityError as error:
@@ -187,11 +179,14 @@ class LtiRepository:
         """The person's newest graded submission to the link of ``launch``.
 
         Made in this launch or an earlier one of the same person, link and
-        embed (every page load is a new launch). None when there is none.
+        embed (every page load is a new launch), whichever deployment it came
+        through: installing the tool anew changes the deployment but not the
+        platform's id of the link. None when there is none.
         """
+        link = launch.resource_link
         made_here = LtiSubmission.objects.filter(
             launch__account_id=launch.account_id,
-            launch__resource_link_id=launch.resource_link_id,
+            launch__resource_link__resource_link_id=link.resource_link_id,
             launch__embed_id=launch.embed_id,
         )
         return SubmissionRepository.get_latest_completed(

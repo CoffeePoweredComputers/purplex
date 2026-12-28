@@ -41,16 +41,16 @@ All of this happens inside the assignment's iframe.
 
 1. **Login.** Canvas posts to `/embed/lti/login/` that someone wants to open
    the tool. Purplex answers with a small page that keeps a signed *state* in
-   the browser (twice: in the platform's storage and in a cookie) and goes on
-   to Canvas's authorization address.
+   the browser (in the platform's storage and, as a digest, in a cookie) and
+   goes on to Canvas's authorization address.
 2. **Launch.** Canvas posts that state and an *id_token*, signed by Canvas, to
    `/embed/lti/launch/`. Purplex checks both, creates or finds the account,
    records the launch and sends the browser on to
    `/embed/<public_id>/#lti=<one-time code>`.
 3. **Session.** The embed page takes the code out of its address, reads the
    state back from the platform's storage, and trades both for a visitor token
-   (`POST /api/embed/session/`). From here on it is an embed like any other:
-   consent, problem, submission, result.
+   (`POST /api/embed/session/`; the cookie goes with that request). From here
+   on it is an embed like any other: consent, problem, submission, result.
 
 A reload of the course page is a new launch of the same person. Their consent
 is not asked again, and their latest answer and its result are shown.
@@ -71,9 +71,13 @@ cookies. LTI Platform Storage solves this: Canvas keeps the state in a hidden
 frame of its own and hands it back to Purplex's pages by `postMessage`.
 
 Either proof is enough. The cookie (`Secure`, `HttpOnly`, `SameSite=None`,
-`Partitioned`, 10 minutes) covers platforms without storage in browsers that
-allow it. With neither, the page says it could not confirm who the visitor is;
-there is no anonymous fallback.
+`Partitioned`, 10 minutes, sent to the session address only) covers platforms
+without storage in browsers that allow it. With neither, the page says it could
+not confirm who the visitor is; there is no anonymous fallback.
+
+Both are checked at the last step, when the one-time code is traded, and not
+when the launch arrives: whoever finished a launch in their own browser could
+otherwise pass its code to somebody else's.
 
 The browser tries for up to three seconds on each page, because the storage
 frame may still be loading. Canvas keeps at most 4,096 characters and 500
@@ -99,7 +103,8 @@ An id_token is accepted only if
 
 Purplex uses a platform's keys for an hour before it fetches them again, and
 keeps them for a day in case the platform does not answer. A token signed with
-a key it does not know makes it ask sooner, at most once a minute.
+a key it does not know makes it ask sooner, at most once a minute. One request
+at a time asks; others that need the answer wait for it, three seconds at most.
 
 ## Threat model
 
@@ -107,12 +112,12 @@ a key it does not know makes it ask sooner, at most once a minute.
 |---|---|
 | Someone forges a launch to act as another student | The id_token is signed by the platform; see the checks above (each one tested). |
 | A launch is replayed (from a log, the history, a proxy) | The nonce and the one-time code each work once; the code for two minutes. |
-| An attacker makes a victim's browser open the attacker's launch, so that the victim works under the attacker's account | The session needs the state from the browser's own cookie or platform storage. A launch started in another browser gets none (E2E: "a login of another browser opens nothing"). |
+| An attacker makes a victim's browser open the attacker's launch, so that the victim works under the attacker's account | The session needs the state from this browser's own platform storage, or this browser's cookie. A launch that was started or finished in another browser gets none (E2E: "a login of another browser opens nothing", "a launch finished in another browser"). |
 | The browser is sent to an address an attacker chose | The authorization address and the launch address come from the registration and `LTI_TOOL_BASE_URL`, never from the request or its `Host` header. |
 | Another site frames the problem or the login pages | `frame-ancestors` names the registration's course page origins; nobody may frame a page whose platform is not known. |
 | Another page reads or plants the state | Messages go to, and are taken from, the platform's own origin only. |
 | Purplex is made to send requests to an address of an attacker's choice (SSRF) | `lti_http` sends only to the registration's own origins, follows no redirect, limits time and size, and needs https (`LTI_ALLOW_HTTP_PLATFORMS` is for development; production refuses to start with it). An architecture test fails when another module sends requests. |
-| Secrets in logs | Tokens, states, nonces and codes are never logged, and Sentry events have them removed. The code travels after the `#`, which browsers do not send. |
+| Secrets in logs | Tokens, states, nonces and codes are never logged. The Sentry event of a launch or session request is sent without the request's body, its query and the local variables of the stack, which also hold the name and email. The code travels after the `#`, which browsers do not send. |
 | Someone with access to the server's settings | They can sign as Purplex, not as a student: identities are signed by the platform. Rotate the key (below). |
 
 ## Accounts, consent and research export
@@ -165,15 +170,17 @@ By a Canvas administrator, under **Admin → Developer Keys → Add → LTI Key*
 
 1. Method **Paste JSON** (or **Enter URL**) with the contents (or the address)
    of `https://purplex.org/embed/lti/config.json`.
-2. **Redirect URIs**: `https://purplex.org/embed/lti/launch/`. Canvas does not
-   take this from the JSON.
+2. **Redirect URIs** must be `https://purplex.org/embed/lti/launch/`. Canvas
+   takes it from the JSON's `target_link_uri` when nothing is entered; check it.
 3. Privacy level: the JSON asks for `anonymous`, so that only the opaque ID is
    sent. To have the students' names and emails in Purplex too, set it to
    `public`.
 4. Save, switch the key **on**, and note its number: the **client ID**.
-5. Install the app by client ID, in the account or in one course (**Settings →
-   Apps → + App → By Client ID**), and note its **deployment ID** (*Deployment
-   Id* in the app's gear menu).
+5. Install the app by client ID, once, for the whole account or a sub-account
+   (**Settings → Apps → + App → By Client ID**), and note its **deployment ID**
+   (*Deployment Id* in the app's gear menu). Every installation has an ID of its
+   own that Purplex refuses until it is registered (step 3), so installing it
+   course by course means a line in Purplex for each course.
 
 ### 3. Purplex: the registration
 
@@ -190,6 +197,10 @@ Django admin, **LTI registrations → Add**. For a Canvas hosted by Instructure:
 | Deployments | the deployment ID from step 2; one line per installation |
 
 A self-hosted Canvas uses its own issuer and host for all of them.
+
+If the app is removed and installed again, Canvas gives it a new deployment ID:
+add that one too. The students' work stays theirs, because the assignment keeps
+its ID and its gradebook column.
 
 ### 4. Purplex: an embed per problem
 
@@ -227,14 +238,14 @@ The visitor sees one sentence; the log has the reason
 | Reason | Meaning |
 |---|---|
 | `LTI login refused: no active registration ...` | issuer or client ID differ from the registration's; the line shows what was sent |
-| `deployment` | the deployment ID is not listed at the registration, or not active |
+| `deployment` | the deployment ID is not listed at the registration, or not active; a new installation has a new one |
 | `embed` | no active LTI embed of this registration at that address |
 | `target` | the assignment's address is not an embed address, or `LTI_TOOL_BASE_URL` is not the address in the assignment |
 | `iss`, `aud`, `azp` | the token is for another platform or tool |
 | `keys_unavailable`, `kid`, `signature` | the key set URL is wrong or not reachable, or the platform changed its key within the last minute |
 | `expired`, `not_yet_valid` | a clock is wrong |
 | `state`, `state_expired` | not a login of this Purplex, or more than ten minutes ago |
-| `browser` | neither the storage nor the cookie proved that this browser started the login |
+| `browser` | neither the storage nor the cookie proved that this browser started the login; for a visitor who did get in, `LTI session started` says which one did (`proof=`) |
 | `code`, `replay` | the page was opened a second time (Back, a copied address) or after two minutes; reloading the course page helps |
 | `nonce` | the token belongs to another login |
 | `platform_error` | Canvas refused the login itself; the line before says why |

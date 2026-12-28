@@ -73,14 +73,15 @@ def _refusal_page(refusal: LtiRefusal) -> HttpResponse:
 
 
 def _set_login_cookie(response: HttpResponse, login: lti_service.Login) -> None:
-    """The cookie that comes back with the launch when the browser allows it.
+    """The cookie that comes back when the embed page asks for its session, if
+    the browser allows it.
 
     Partitioned (CHIPS): the course page's own copy, which browsers that block
     third-party cookies may still keep. Written out here because Django can
     set ``Partitioned`` only on Python 3.14 and up.
     """
     response["Set-Cookie"] = (
-        f"{login.cookie_name}={login.cookie_value}; Path={lti_service.LAUNCH_PATH}; "
+        f"{login.cookie_name}={login.cookie_value}; Path={lti_service.SESSION_PATH}; "
         f"Max-Age={lti_oidc.STATE_TTL_SECONDS}; "
         "Secure; HttpOnly; SameSite=None; Partitioned"
     )
@@ -118,7 +119,6 @@ def lti_launch(request) -> HttpResponse:
         location = lti_service.complete_launch(
             request.POST.get("state"),
             request.POST.get("id_token"),
-            request.COOKIES,
             platform_error=request.POST.get("error", ""),
         )
     except LtiRefusal as refusal:

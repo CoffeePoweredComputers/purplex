@@ -148,6 +148,25 @@ test.describe('proof that this browser started the login', () => {
 });
 
 test.describe('launches that open nothing', () => {
+  test('a launch finished in another browser', async ({ page, browser }) => {
+    // The attacker makes a whole launch in their own browser, all but the
+    // last request, which would use up its one-time code.
+    let code = '';
+    await page.route('**/api/embed/session/', async (route) => {
+      code = (route.request().postDataJSON() as { launch: string }).launch;
+      await route.abort();
+    });
+    await openCourse(page, EMBEDS.ltiMcq, { user: newUser('attacker') });
+    await expect.poll(() => code, { timeout: 15_000 }).not.toBe('');
+
+    // The victim follows a link to where that launch had got to.
+    const victim = await browser.newContext();
+    const theirs = await victim.newPage();
+    await theirs.goto(`${APP_ORIGIN}/embed/${EMBEDS.ltiMcq}/#lti=${code}`);
+    await expectRefused(theirs.mainFrame());
+    await victim.close();
+  });
+
   const faults: Array<NonNullable<LaunchOptions['fault']>> = [
     'aud',
     'deployment',

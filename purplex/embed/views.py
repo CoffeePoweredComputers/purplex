@@ -204,10 +204,10 @@ class EmbedSessionView(APIView):
     PrairieLearn page handed the iframe (in the body, never in a URL): a
     verified launch gives an identified session (403 ``invalid_launch``
     otherwise); demo caps and the queue guard do not apply to it. An LTI embed
-    likewise, with the one-time code of its launch as ``launch`` and, unless
-    the browser took the login cookie, the login ``state`` the page read back
-    from the platform's storage. Any other embed starts an anonymous demo
-    visit, as below.
+    likewise, with the one-time code of its launch as ``launch`` and proof
+    that this browser started the login: the ``state`` the page read back from
+    the platform's storage, or the login cookie. Any other embed starts an
+    anonymous demo visit, as below.
 
     Unauthenticated and CSRF-exempt (an APIView without SessionAuthentication
     never enforces CSRF): it creates a throwaway demo user and returns a
@@ -246,6 +246,7 @@ class EmbedSessionView(APIView):
                 get_client_ip(request),
                 language=data.get("language"),
                 state=data.get("state"),
+                cookies=request.COOKIES,
             )
         except EmbedRefusal as refusal:
             return _refusal_response(refusal)

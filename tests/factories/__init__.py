@@ -848,12 +848,6 @@ class LtiResourceLinkFactory(DjangoModelFactory):
         registration=factory.SelfAttribute("..embed.lti_registration"),
     )
     resource_link_id = factory.Sequence(lambda n: f"link-{n}")
-    lineitem_url = factory.LazyAttribute(
-        lambda o: f"https://canvas.example.edu/line_items/{o.resource_link_id}"
-    )
-    scopes = factory.LazyFunction(
-        lambda: ["https://purl.imsglobal.org/spec/lti-ags/scope/score"]
-    )
 
 
 class LtiLaunchFactory(DjangoModelFactory):
@@ -871,6 +865,14 @@ class LtiLaunchFactory(DjangoModelFactory):
     nonce = factory.Sequence(lambda n: f"nonce-{n}")
     roles = factory.LazyFunction(
         lambda: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"]
+    )
+    lineitem_url = factory.LazyAttribute(
+        lambda o: (
+            f"https://canvas.example.edu/line_items/{o.resource_link.resource_link_id}"
+        )
+    )
+    scopes = factory.LazyFunction(
+        lambda: ["https://purl.imsglobal.org/spec/lti-ags/scope/score"]
     )
     code_hash = factory.Sequence(lambda n: f"{n:064x}")
     code_used_at = factory.LazyFunction(timezone.now)

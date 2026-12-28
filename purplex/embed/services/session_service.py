@@ -5,10 +5,12 @@ No Django session is created; the visitor's only credential is the token.
 """
 
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from django.conf import settings
+from django.core.validators import slug_re
 
 from purplex.embed.models import ANONYMOUS_MODES, EmbedMode
 from purplex.embed.repositories import EmbedRepository, PrairieLearnRepository
@@ -115,18 +117,27 @@ def _identified_service_of(mode: str):
     return {EmbedMode.PL: prairielearn_service, EmbedMode.LTI: lti_service}[mode]
 
 
+def _active_embed(public_id: Any):
+    """The active embed with this id, as a request gives it, or None."""
+    if not isinstance(public_id, str) or not slug_re.match(public_id):
+        return None
+    return EmbedRepository.get_active_by_public_id(public_id)
+
+
 def start_session(
     public_id: Any,
     launch: Any,
     client_ip: str,
     language: Any = None,
     state: Any = None,
+    cookies: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Start a visit of embed ``public_id``: an identified session from a
     launch for a PrairieLearn or LTI embed, else an anonymous demo session.
 
     ``launch`` is the signed launch token of a PrairieLearn embed or the
-    one-time code of an LTI launch; ``state`` goes with the latter.
+    one-time code of an LTI launch; ``state`` and the request's ``cookies`` go
+    with the latter.
 
     Raises:
         EmbedRefusal: See ``start_demo_session``,
@@ -135,15 +146,11 @@ def start_session(
     """
     from . import lti_service, prairielearn_service
 
-    embed = (
-        EmbedRepository.get_active_by_public_id(public_id)
-        if isinstance(public_id, str) and public_id
-        else None
-    )
+    embed = _active_embed(public_id)
     if embed is not None and embed.mode == EmbedMode.PL:
         return prairielearn_service.start_session(embed, launch, language)
     if embed is not None and embed.mode == EmbedMode.LTI:
-        return lti_service.start_session(embed, launch, state, language)
+        return lti_service.start_session(embed, launch, state, cookies or {}, language)
     return start_demo_session(public_id, client_ip, language)
 
 
@@ -166,11 +173,7 @@ def start_demo_session(
         DemoLimitReached: Too many sessions from this IP this hour.
     """
     visitor_language = embed_language(language)
-    embed = (
-        EmbedRepository.get_active_by_public_id(public_id)
-        if isinstance(public_id, str) and public_id
-        else None
-    )
+    embed = _active_embed(public_id)
     if embed is None or embed.mode not in ANONYMOUS_MODES:
         raise EmbedNotFound("Embed not found")
     if embed.problem_set is None:

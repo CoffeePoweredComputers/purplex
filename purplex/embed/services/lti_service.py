@@ -5,14 +5,17 @@ are in docs/integrations/LTI.md; the token checks are in ``lti_oidc``.
 
 1. ``begin_login``: the platform asks to open the tool. Purplex signs a state
    and has the browser keep it, in the platform's own storage (LTI Platform
-   Storage) and in a cookie, then sends the browser to the platform.
+   Storage) and, as a digest, in a cookie, then sends the browser to the
+   platform.
 2. ``complete_launch``: the platform sends the browser back with its signed
    id_token. The launch is recorded, and the browser goes on to the embed
    with a one-time code.
 3. ``start_session``: the embed page trades the code for a visitor token, if
-   it is the browser that started the login: the cookie came back in step 2,
-   or the page reads the state back from the platform's storage. Otherwise
-   someone could make a victim's browser open their own launch.
+   it is the browser that started the login: the page reads the state back
+   from the platform's storage, or the cookie comes with the request.
+   Otherwise someone could have a victim's browser open their own launch.
+   Checked here and not in step 2, because the code of a launch finished in
+   one browser can be carried to another.
 
 No cookie is needed when the platform offers storage. A launch that does not
 verify gets no session (no anonymous fallback).
@@ -52,6 +55,7 @@ logger = logging.getLogger(__name__)
 LOGIN_PATH = "/embed/lti/login/"
 LAUNCH_PATH = "/embed/lti/launch/"
 JWKS_PATH = "/embed/lti/jwks/"
+SESSION_PATH = "/api/embed/session/"
 
 CODE_TTL_SECONDS = 120
 SCORE_SCOPE = "https://purl.imsglobal.org/spec/lti-ags/scope/score"
@@ -127,8 +131,9 @@ def embed_address(embed) -> str:
 def canvas_configuration() -> dict[str, Any]:
     """The JSON a Canvas administrator pastes into a new LTI developer key.
 
-    Canvas takes everything from it but the redirect URI (the launch
-    address), which the administrator types in.
+    ``target_link_uri`` is the launch address, because Canvas takes the
+    redirect URI from it when it is given none. The address an assignment was
+    given still says which embed a launch is for.
 
     Asks for as little as the tool needs: to post scores, and no name or
     email (``privacy_level``). The administrator can raise the privacy level;
@@ -138,8 +143,7 @@ def canvas_configuration() -> dict[str, Any]:
         "title": "Purplex",
         "description": "Programming problems with automatic feedback",
         "oidc_initiation_url": tool_url(LOGIN_PATH),
-        # Every launch says which embed it is for; this is only the default.
-        "target_link_uri": tool_url("/embed/"),
+        "target_link_uri": tool_url(LAUNCH_PATH),
         "public_jwk_url": tool_url(JWKS_PATH),
         "scopes": [SCORE_SCOPE],
         "extensions": [
@@ -250,7 +254,8 @@ def begin_login(params: Mapping[str, str]) -> Login:
 
 
 def _hash_code(launch_code: str) -> str:
-    return hashlib.sha256(launch_code.encode()).hexdigest()
+    # surrogatepass: any text a request can carry has a hash.
+    return hashlib.sha256(launch_code.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def _target_of(uri: str) -> tuple[str, str]:
@@ -271,12 +276,7 @@ def _target_of(uri: str) -> tuple[str, str]:
     return match.group(1), urlencode(options)
 
 
-def complete_launch(
-    signed_state: Any,
-    id_token: Any,
-    cookies: Mapping[str, str],
-    platform_error: str = "",
-) -> str:
+def complete_launch(signed_state: Any, id_token: Any, platform_error: str = "") -> str:
     """Record a verified launch and return where the browser goes next.
 
     That address ends in ``#lti=<one-time code>``: a fragment is never sent
@@ -285,7 +285,6 @@ def complete_launch(
     Args:
         signed_state: The ``state`` the platform returned.
         id_token: The platform's id_token.
-        cookies: The request's cookies, for the one set at login.
         platform_error: The OAuth ``error`` a platform sends in place of an
             id_token (``login_required``, say); only logged.
 
@@ -348,20 +347,15 @@ def complete_launch(
             launch = LtiRepository.record_launch(
                 account=account,
                 resource_link=LtiRepository.upsert_resource_link(
-                    deployment,
-                    claims.resource_link_id,
-                    embed=embed,
-                    lineitem_url=claims.lineitem_url,
-                    scopes=claims.ags_scopes,
+                    deployment, claims.resource_link_id, embed=embed
                 ),
                 embed=embed,
                 nonce=state.nonce,
                 roles=claims.roles,
+                lineitem_url=claims.lineitem_url,
+                scopes=claims.ags_scopes,
                 code_hash=_hash_code(launch_code),
                 state_hash=digest,
-                cookie_bound=hmac.compare_digest(
-                    cookies.get(_cookie_name(digest), "").encode(), digest.encode()
-                ),
                 issued_at=claims.issued_at,
             )
             LtiRepository.update_account_details(account, claims.name, claims.email)
@@ -370,13 +364,12 @@ def complete_launch(
 
     logger.info(
         "LTI launch verified: embed=%s user=%s launch=%s new_account=%s "
-        "learner=%s cookie=%s storage=%s",
+        "learner=%s storage=%s",
         embed.public_id,
         account.user_id,
         launch.id,
         created,
         launch.is_learner,
-        launch.cookie_bound,
         bool(state.storage_target),
     )
     fragment = {"lti": launch_code}
@@ -390,8 +383,28 @@ def complete_launch(
 # ─── 3. Session ────────────────────────────────────────────────────────────
 
 
+def _proof_of_login(
+    launch, signed_state: Any, cookies: Mapping[str, str]
+) -> str | None:
+    """How this browser shows that it started the login of ``launch``:
+    "storage" or "cookie", or None when it does not."""
+    expected = launch.state_hash
+    if isinstance(signed_state, str) and hmac.compare_digest(
+        lti_oidc.state_digest(signed_state), expected
+    ):
+        return "storage"
+    cookie = cookies.get(_cookie_name(expected), "")
+    if hmac.compare_digest(cookie.encode(), expected.encode()):
+        return "cookie"
+    return None
+
+
 def start_session(
-    embed, launch_code: Any, signed_state: Any, language: Any = None
+    embed,
+    launch_code: Any,
+    signed_state: Any,
+    cookies: Mapping[str, str],
+    language: Any = None,
 ) -> dict[str, Any]:
     """An identified session for the visitor a launch names.
 
@@ -401,6 +414,7 @@ def start_session(
             whatever comes of this call.
         signed_state: The state the page read back from the platform's
             storage, if it did.
+        cookies: The request's cookies, for the one set at login.
         language: The page's interface language (``?lang=``); as for a
             PrairieLearn student it only seeds a new account's
             ``language_preference``.
@@ -437,12 +451,8 @@ def start_session(
     )
     if launch is None or launch.embed_id != embed.id:
         raise _refuse_launch("code", registration)
-    presented = lti_oidc.state_digest(
-        signed_state if isinstance(signed_state, str) else ""
-    )
-    if not launch.cookie_bound and not hmac.compare_digest(
-        presented, launch.state_hash
-    ):
+    proof = _proof_of_login(launch, signed_state, cookies)
+    if proof is None:
         raise _refuse_launch("browser", registration)
     if not launch.account.user.is_active:
         raise _refuse_launch("account_inactive", registration)
@@ -451,10 +461,11 @@ def start_session(
     if LtiRepository.is_first_session(launch):
         UserRepository.set_language_preference(user_id, visitor_language)
     logger.info(
-        "LTI session started: embed=%s user=%s launch=%s",
+        "LTI session started: embed=%s user=%s launch=%s proof=%s",
         embed.public_id,
         user_id,
         launch.id,
+        proof,
     )
     return identified_service.session_for(user_id, embed, launch.id)
 

@@ -515,10 +515,12 @@ class LtiAccount(models.Model):
 class LtiResourceLink(models.Model):
     """One place in a platform that opens an embed (in Canvas: an assignment).
 
-    ``lineitem_url`` and ``scopes`` are what the platform last said about its
-    gradebook column (Assignment and Grade Services); empty when the link has
-    none. Submissions PROTECT their problem, so the CASCADE from the embed
-    never takes graded work with it.
+    The platform's own notion: installing the tool anew gives the same
+    assignment a new deployment, and so a second row here. Work is therefore
+    looked up by ``resource_link_id``, and a gradebook column is known by its
+    address (``LtiLaunch.lineitem_url``), never by this row. Submissions
+    PROTECT their problem, so the CASCADE from the embed never takes graded
+    work with it.
     """
 
     deployment = models.ForeignKey(
@@ -526,8 +528,6 @@ class LtiResourceLink(models.Model):
     )
     resource_link_id = models.CharField(max_length=255)
     embed = models.ForeignKey(Embed, on_delete=models.CASCADE, related_name="+")
-    lineitem_url = models.CharField(max_length=2000, blank=True)
-    scopes = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -570,12 +570,15 @@ class LtiLaunch(models.Model):
     embed = models.ForeignKey(Embed, on_delete=models.CASCADE, related_name="+")
     nonce = models.CharField(max_length=64, unique=True)
     roles = models.JSONField(default=list, blank=True)
+    # The gradebook column this launch names and what Purplex may do with it
+    # (Assignment and Grade Services); empty when it names none.
+    lineitem_url = models.CharField(max_length=2000, blank=True)
+    scopes = models.JSONField(default=list, blank=True)
     code_hash = models.CharField(max_length=64, unique=True)
     code_used_at = models.DateTimeField(null=True, blank=True)
-    # SHA-256 of the login state, which the page must present with the code
-    # unless the browser already proved it holds it (``cookie_bound``).
+    # SHA-256 of the login state: whoever redeems the code must show that this
+    # login was started in their browser.
     state_hash = models.CharField(max_length=64)
-    cookie_bound = models.BooleanField(default=False)
     issued_at = models.DateTimeField()
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 

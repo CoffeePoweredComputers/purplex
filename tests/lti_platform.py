@@ -167,31 +167,27 @@ class FakePlatform:
         fields = {name: value for name, value in fields.items() if value is not None}
         return getattr(client or APIClient(), method)(LOGIN_URL, fields)
 
-    def post_launch(self, login: Login, id_token: str, *, cookie=False, client=None):
-        """Post the id_token back, as the browser does.
+    def post_launch(self, login: Login, id_token: str, *, client=None):
+        """Post the id_token back, as the browser does."""
+        return (client or APIClient()).post(
+            LAUNCH_URL, {"state": login.state, "id_token": id_token}
+        )
 
-        ``cookie``: the browser kept the login cookie and sends it.
-        """
-        client = client or APIClient()
-        if cookie:
-            for name, value in login.cookie.items():
-                client.cookies[name] = value
-        return client.post(LAUNCH_URL, {"state": login.state, "id_token": id_token})
-
-    def launch(self, embed, *, cookie=False, **changes):
+    def launch(self, embed, **changes):
         """One whole launch: (login, the launch response)."""
         login = self.login()
         id_token = self.sign(self.claims(embed, login.nonce, **changes))
-        return login, self.post_launch(login, id_token, cookie=cookie)
+        return login, self.post_launch(login, id_token)
 
-    def start(self, embed, *, cookie=False, language=None, **changes):
-        """A launch and its session request: the session response."""
-        login, response = self.launch(embed, cookie=cookie, **changes)
+    def start(self, embed, *, language=None, **changes):
+        """A launch and its session request, with the state the platform's
+        storage kept: the session response."""
+        login, response = self.launch(embed, **changes)
         assert response.status_code == 303, response.content
         body = {
             "public_id": embed.public_id,
             "launch": fragment(response)["lti"],
-            "state": None if cookie else login.state,
+            "state": login.state,
             "language": language,
         }
         return APIClient().post(SESSION_URL, body, format="json")
