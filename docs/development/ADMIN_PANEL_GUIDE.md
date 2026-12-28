@@ -19,13 +19,12 @@ Purplex uses a modular admin interface where each problem type has its own edito
 purplex/client/src/
 ├── components/admin/
 │   ├── AdminProblemEditorShell.vue    # Main shell/orchestrator
-│   └── editors/
+│   ├── authoring/                     # Authoring panel (Debug-fix, EiPL)
+│   └── editors/                       # Editors of the other types
 │       ├── index.ts                    # Component registry
 │       ├── types.ts                    # TypeScript interfaces
-│       ├── EiplProblemEditor.vue       # EiPL editor
 │       ├── McqProblemEditor.vue        # MCQ editor
 │       ├── PromptProblemEditor.vue     # Prompt editor
-│       ├── DebugFixProblemEditor.vue   # Debug Fix editor
 │       ├── ProbeableCodeProblemEditor.vue  # Probeable Code editor
 │       ├── ProbeableSpecProblemEditor.vue  # Probeable Spec editor
 │       ├── RefuteProblemEditor.vue     # Refute editor
@@ -89,6 +88,13 @@ purplex/client/src/
 
 ### Registration (editors/index.ts)
 
+Debug-fix and EiPL no longer have an editor of their own. They are written in
+the authoring panel (`components/admin/authoring/`), which is drawn from the
+type's declaration on its backend handler: see
+[Authoring Declarations](AUTHORING_DECLARATIONS.md). This registry holds the
+types that still have an old editor; each one moves to the panel in turn
+(issue #339).
+
 The `PROBLEM_EDITORS` registry maps problem types to their editor definitions:
 
 ```typescript
@@ -100,20 +106,10 @@ const PROBLEM_EDITORS: ProblemEditorRegistry = {
     label: 'Multiple Choice Question',
     description: 'Multiple choice questions with explanations',
   },
-  eipl: {
-    editor: () => import('./EiplProblemEditor.vue'),
-    label: 'Explain in Plain Language',
-    description: 'Code explanation problems with test cases and hints',
-  },
   prompt: {
     editor: () => import('./PromptProblemEditor.vue'),
     label: 'Prompt Problem',
     description: 'Image-based explanation problems',
-  },
-  debug_fix: {
-    editor: () => import('./DebugFixProblemEditor.vue'),
-    label: 'Debug and Fix Code',
-    description: 'Student fixes buggy code to pass test cases',
   },
   probeable_code: {
     editor: () => import('./ProbeableCodeProblemEditor.vue'),

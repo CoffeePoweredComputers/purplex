@@ -292,7 +292,14 @@ EiplInput / McqInput / PromptInput
 
 ## Admin Editor Components
 
-Admin editors follow a similar pattern in `components/admin/editors/`:
+Debug-fix and EiPL no longer have an editor of their own. They are written in
+the authoring panel (`components/admin/authoring/`), which is drawn from the
+type's declaration on its backend handler: see
+[Authoring Declarations](../development/AUTHORING_DECLARATIONS.md). This registry holds the
+types that still have an old editor; each one moves to the panel in turn
+(issue #339).
+
+The old editors follow a similar pattern in `components/admin/editors/`:
 
 ```typescript
 // Admin editor registry (see ADMIN_PANEL_GUIDE.md for details)
@@ -302,20 +309,10 @@ const PROBLEM_EDITORS: ProblemEditorRegistry = {
     label: 'Multiple Choice Question',
     description: 'Multiple choice questions with explanations',
   },
-  eipl: {
-    editor: () => import('./EiplProblemEditor.vue'),
-    label: 'Explain in Plain Language',
-    description: 'Code explanation problems with test cases and hints',
-  },
   prompt: {
     editor: () => import('./PromptProblemEditor.vue'),
     label: 'Prompt Problem',
     description: 'Image-based explanation problems',
-  },
-  debug_fix: {
-    editor: () => import('./DebugFixProblemEditor.vue'),
-    label: 'Debug and Fix Code',
-    description: 'Student fixes buggy code to pass test cases',
   },
   probeable_code: {
     editor: () => import('./ProbeableCodeProblemEditor.vue'),
