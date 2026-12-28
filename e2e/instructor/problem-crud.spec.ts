@@ -146,7 +146,7 @@ test.describe('Instructor Problem CRUD', () => {
       messages.push(dialog.message());
       await dialog.dismiss();
     });
-    const toList = page.getByRole('link', { name: 'Problems', exact: true });
+    const toList = page.getByRole('link', { name: 'My Problems' });
 
     await page.locator('#title').fill('Not saved');
     await toList.click();
