@@ -765,6 +765,13 @@ class AdminRefuteProblemSerializer(RefuteProblemSerializer):
         ]
         read_only_fields = ["slug", "created_at", "updated_at"]
 
+    def validate(self, attrs):
+        """Require a claim predicate that can be evaluated."""
+        error = AdminProblemService.validate_claim_predicate(attrs, self.instance)
+        if error:
+            raise serializers.ValidationError({"claim_predicate": [error]})
+        return super().validate(attrs)
+
     def create(self, validated_data):
         """Create Refute problem."""
         from django.db import transaction

@@ -719,15 +719,12 @@ class TestRefuteConfig:
         assert '"x"' in placeholder
         assert "0" in placeholder  # int type default
 
-    def test_get_problem_config_hints_enabled_with_counterexample(self, handler):
-        problem = _make_refute_problem(expected_counterexample='{"x": -1}')
+    @pytest.mark.parametrize("counterexample", [{"x": -1}, {}])
+    def test_get_problem_config_offers_no_hints(self, handler, counterexample):
+        """A known counterexample is the author's note: students get no hint of it."""
+        problem = _make_refute_problem(expected_counterexample=counterexample)
         config = handler.get_problem_config(problem)
-        assert config["hints"]["enabled"] is True
-
-    def test_get_problem_config_hints_disabled_without_counterexample(self, handler):
-        problem = _make_refute_problem(expected_counterexample="")
-        config = handler.get_problem_config(problem)
-        assert config["hints"]["enabled"] is False
+        assert config["hints"] == {"available": [], "enabled": False}
 
     def test_get_admin_config_structure(self, handler):
         config = handler.get_admin_config()

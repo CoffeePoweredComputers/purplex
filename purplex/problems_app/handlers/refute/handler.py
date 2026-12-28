@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from ...languages import (
     DEFAULT_LANGUAGE,
+    Language,
     ValueType,
     default_function_name,
     language_for,
@@ -94,6 +95,13 @@ def _defined_names(code: str) -> set[str]:
 
 
 def reference_function_name(refute: "RefuteProblem") -> str:
+    """Name of the reference function of a stored problem (see ``function_to_call``)."""
+    return function_to_call(
+        language_for(refute), refute.function_signature, refute.reference_solution
+    )
+
+
+def function_to_call(language: Language, signature: str, reference: str) -> str:
     """Name of the reference function to call.
 
     Java and C take the canonical signature's name. A Python signature may
@@ -101,9 +109,6 @@ def reference_function_name(refute: "RefuteProblem") -> str:
     with ``def``, so a problem whose solution binds ``f`` and not the
     signature's name still runs ``f``.
     """
-    language = language_for(refute)
-    signature = refute.function_signature
-    reference = refute.reference_solution
     if language.key != DEFAULT_LANGUAGE:
         return default_function_name(language, signature, reference) or "f"
     match = _SIGNATURE_NAME_RE.match(signature)
@@ -230,6 +235,61 @@ PREDICATE_BUILTINS: dict[str, Any] = {
     "None": None,
 }
 
+
+def received_args(
+    language: Language, signature: str, args: dict[str, Any]
+) -> dict[str, Any]:
+    """The arguments as the function received them, to check a claim over.
+
+    A Java or C function gets its arguments converted to their declared
+    types: the JSON integer 1152921504606847000 is the double 2**60 to the
+    function, and Python would find the two unequal.
+    """
+    if language.key == DEFAULT_LANGUAGE:
+        return args
+    return {
+        param["name"]: check_value(value_type(param["type"]), args[param["name"]])
+        for param in parse_function_signature(signature)
+    }
+
+
+def claim_holds(predicate: str, args: dict[str, Any], result: Any) -> bool:
+    """Whether a claim predicate is true for one call of the function.
+
+    Args:
+        predicate: Python expression that is true when the claim holds.
+        args: The call's arguments by parameter name (see ``received_args``).
+        result: What the function returned.
+
+    Raises:
+        Exception: Whatever evaluating the predicate raises.
+    """
+    # "result" is set last so it always means the function's return value:
+    # student-supplied keys can never override it (issue #213). If the
+    # function has a real parameter named "result", the predicate still sees
+    # the return value under that name, not the argument. All names are
+    # globals: a generator or comprehension in the predicate cannot see
+    # eval's locals.
+    context = {
+        **args,
+        "result": result,
+        "__builtins__": dict(PREDICATE_BUILTINS),
+    }
+    # nosec B307: eval used with restricted builtins (no file/network access)
+    return bool(eval(predicate, context))  # nosec B307
+
+
+def json_result(result: Any) -> Any:
+    """A returned value as JSON can carry it: tuples as lists, sets as text."""
+    if result is None or isinstance(result, (bool, int, float, str)):
+        return result
+    if isinstance(result, (list, tuple)):
+        return [json_result(item) for item in result]
+    if isinstance(result, dict):
+        return {str(k): json_result(v) for k, v in result.items()}
+    return str(result)
+
+
 # Outcomes that say nothing about the counterexample: the checker failed, the
 # problem's own function does not compile, or the inputs never reached it.
 UNGRADED_ERROR_TYPES = frozenset(
@@ -255,7 +315,7 @@ class RefuteHandler(ActivityHandler):
                 "claim",
                 needs=("signature", "reference"),
                 fields=("claim_text", "claim_predicate", "expected_counterexample"),
-                required=("claim_text",),
+                required=("claim_text", "claim_predicate"),
             ),
         ),
         checks=("claim_can_fail",),
@@ -392,27 +452,15 @@ class RefuteHandler(ActivityHandler):
                 "execution_success": True,
                 "execution_error": None,
                 "claim_disproven": claim_disproven,
-                "result_value": self._serialize_result(result_value),
+                "result_value": json_result(result_value),
             },
         )
 
     def _claim_disproven(
         self, refute: "RefuteProblem", args: dict[str, Any], result: Any
     ) -> bool:
-        """Whether calling the function with ``args`` disproves the claim.
-
-        A Java or C function gets its arguments converted to their declared
-        types, so the claim is checked over those: the JSON integer
-        1152921504606847000 is the double 2**60 to the function, and Python
-        would find the two unequal.
-        """
-        if language_for(refute).key != DEFAULT_LANGUAGE:
-            args = {
-                param["name"]: check_value(
-                    value_type(param["type"]), args[param["name"]]
-                )
-                for param in parse_function_signature(refute.function_signature)
-            }
+        """Whether calling the function with ``args`` disproves the claim."""
+        args = received_args(language_for(refute), refute.function_signature, args)
         return self._evaluate_claim(
             claim_predicate=getattr(refute, "claim_predicate", ""),
             claim_text=refute.claim_text,
@@ -438,24 +486,7 @@ class RefuteHandler(ActivityHandler):
         # If a predicate is provided, use it
         if claim_predicate and claim_predicate.strip():
             try:
-                # Build evaluation context with input arguments and result.
-                # "result" is set last so it always means the function's return
-                # value: student-supplied keys can never override it (issue
-                # #213). If the function has a real parameter named "result",
-                # the predicate still sees the return value under that name,
-                # not the argument. All names are globals: a generator or
-                # comprehension in the predicate cannot see eval's locals.
-                context = {
-                    **input_args,
-                    "result": result,
-                    "__builtins__": dict(PREDICATE_BUILTINS),
-                }
-
-                # Evaluate predicate - True means claim holds, False means disproven
-                # nosec B307: eval used with restricted builtins (no file/network access)
-                claim_holds = eval(claim_predicate, context)  # nosec B307
-                return not claim_holds  # Return True if claim is disproven
-
+                return not claim_holds(claim_predicate, input_args, result)
             except Exception:
                 logger.exception(
                     "Predicate evaluation failed for '%s'. "
@@ -562,18 +593,6 @@ class RefuteHandler(ActivityHandler):
         )
         return False
 
-    def _serialize_result(self, result: Any) -> Any:
-        """Serialize result for JSON storage."""
-        # Handle common types
-        if result is None or isinstance(result, (bool, int, float, str)):
-            return result
-        if isinstance(result, (list, tuple)):
-            return [self._serialize_result(item) for item in result]
-        if isinstance(result, dict):
-            return {str(k): self._serialize_result(v) for k, v in result.items()}
-        # Fallback to string representation
-        return str(result)
-
     # --- Grading ---
 
     def calculate_grade(self, submission: "Submission") -> str:
@@ -675,10 +694,8 @@ class RefuteHandler(ActivityHandler):
                 "placeholder": self._generate_placeholder(params),
                 "parameters": params,
             },
-            "hints": {
-                "available": [],
-                "enabled": bool(refute.expected_counterexample),
-            },
+            # A known counterexample is a note for the author, not a hint
+            "hints": {"available": [], "enabled": False},
             "feedback": {
                 "show_variations": False,
                 "show_segmentation": False,
@@ -764,9 +781,7 @@ class RefuteHandler(ActivityHandler):
             }
         return {
             "input_args": args,
-            "result_value": (
-                self._serialize_result(exec_result["result"]) if ran else None
-            ),
+            "result_value": (json_result(exec_result["result"]) if ran else None),
             "claim_disproven": claim_disproven,
             "execution_success": ran,
             "execution_error": None if ran else exec_result["error"],
@@ -853,7 +868,7 @@ class RefuteHandler(ActivityHandler):
 
         return {
             "success": True,
-            "result": self._serialize_result(result_value),
+            "result": json_result(result_value),
             "claim_disproven": claim_disproven,
             "error": None,
         }

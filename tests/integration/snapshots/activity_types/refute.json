@@ -86,7 +86,8 @@
           "expected_counterexample"
         ],
         "required": [
-          "claim_text"
+          "claim_text",
+          "claim_predicate"
         ]
       }
     ],

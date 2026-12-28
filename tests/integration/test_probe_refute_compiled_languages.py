@@ -231,7 +231,6 @@ class TestAuthoring:
     @pytest.mark.parametrize(
         "predicate",
         [
-            "",
             "result == a + b",
             "isinstance(result, int) and abs(result) < 10",
             "all(n > 0 for n in [result])",
@@ -268,9 +267,9 @@ class TestAuthoring:
 
 
 class TestAuthoringPython:
-    """Python problems get none of the new authoring checks."""
+    """Of a Python problem only the claim predicate is checked."""
 
-    def test_refute_is_not_checked(self, admin_client):
+    def test_known_counterexample_is_not_checked(self, admin_client):
         response = admin_client.post(
             "/api/admin/problems/",
             {
@@ -279,7 +278,7 @@ class TestAuthoringPython:
                 "function_signature": "f(x)",
                 "reference_solution": "def f(x):\n    return x",
                 "claim_text": "f always returns a positive number",
-                "claim_predicate": "result > zero",
+                "claim_predicate": "result > 0",
                 "expected_counterexample": {"y": 1},
             },
             format="json",

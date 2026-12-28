@@ -218,7 +218,7 @@ class ProblemValidationService:
 
     @staticmethod
     def validate_claim_predicate(predicate: str, function_signature: str) -> str | None:
-        """Check the claim predicate of a Java or C Refute problem.
+        """Check the claim predicate of a Refute problem.
 
         The predicate is a Python expression evaluated on the host, whatever
         the problem's language. One written in the problem's language
