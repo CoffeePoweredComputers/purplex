@@ -292,9 +292,9 @@ EiplInput / McqInput / PromptInput
 
 ## Admin Editor Components
 
-Debug-fix and EiPL no longer have an editor of their own. They are written in
-the authoring panel (`components/admin/authoring/`), which is drawn from the
-type's declaration on its backend handler: see
+Only MCQ and Prompt still have an editor of their own. The other types are
+written in the authoring panel (`components/admin/authoring/`), which is drawn
+from the type's declaration on its backend handler: see
 [Authoring Declarations](../development/AUTHORING_DECLARATIONS.md). This registry holds the
 types that still have an old editor; each one moves to the panel in turn
 (issue #339).
@@ -313,21 +313,6 @@ const PROBLEM_EDITORS: ProblemEditorRegistry = {
     editor: () => import('./PromptProblemEditor.vue'),
     label: 'Prompt Problem',
     description: 'Image-based explanation problems',
-  },
-  probeable_code: {
-    editor: () => import('./ProbeableCodeProblemEditor.vue'),
-    label: 'Probeable Problem (Code)',
-    description: 'Student asks the client questions, then writes the code',
-  },
-  probeable_spec: {
-    editor: () => import('./ProbeableSpecProblemEditor.vue'),
-    label: 'Probeable Problem (Explanation)',
-    description: 'Student asks the client questions, then writes the specification',
-  },
-  refute: {
-    editor: () => import('./RefuteProblemEditor.vue'),
-    label: 'Refute: Find Counterexample',
-    description: 'Student finds input that disproves a claim about a function',
   },
 }
 ```

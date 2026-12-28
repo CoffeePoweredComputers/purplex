@@ -106,10 +106,10 @@ step gets.
 - **Claim predicate** (Refute): always a **Python expression**, whatever the
   problem's language, evaluated on the server over the returned value
   (`result`) and the arguments. Write `result > 0 and x < 5`, not
-  `result > 0 && x < 5`; arrays are Python lists. For Java and C problems the
-  editor's save is refused when the predicate is not a Python expression, uses
-  an unknown name (`true`), or when the known counterexample does not fit the
-  signature.
+  `result > 0 && x < 5`; arrays are Python lists. Every save needs a predicate,
+  and the editor's save is refused when the predicate is not a Python
+  expression, uses an unknown name (`true`), or when the known counterexample
+  does not fit the signature.
 - **A reference solution that does not compile** is logged. Students see a
   fixed message without the compiler's text, which would quote the source. A
   Refute attempt made meanwhile is not graded. Saving a Java or C Refute problem

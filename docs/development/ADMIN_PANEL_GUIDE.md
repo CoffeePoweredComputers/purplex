@@ -19,21 +19,16 @@ Purplex uses a modular admin interface where each problem type has its own edito
 purplex/client/src/
 ├── components/admin/
 │   ├── AdminProblemEditorShell.vue    # Main shell/orchestrator
-│   ├── authoring/                     # Authoring panel (Debug-fix, EiPL)
+│   ├── authoring/                     # Authoring panel (all types except MCQ and Prompt)
 │   └── editors/                       # Editors of the other types
 │       ├── index.ts                    # Component registry
 │       ├── types.ts                    # TypeScript interfaces
 │       ├── McqProblemEditor.vue        # MCQ editor
 │       ├── PromptProblemEditor.vue     # Prompt editor
-│       ├── ProbeableCodeProblemEditor.vue  # Probeable Code editor
-│       ├── ProbeableSpecProblemEditor.vue  # Probeable Spec editor
-│       ├── RefuteProblemEditor.vue     # Refute editor
 │       └── shared/
 │           ├── BasicInfoSection.vue    # Title, description, tags
-│           ├── TestCasesSection.vue    # Test case management
-│           ├── EditorToolbar.vue       # Editor toolbar controls
-│           ├── SegmentationConfigSection.vue  # Segmentation config
-│           └── ProbeSettingsSection.vue      # Probe mode settings
+│           ├── SignatureForm.vue       # Signature form (Java and C)
+│           └── TestCasesSection.vue    # Test case management
 └── composables/admin/
     ├── index.ts                        # Public exports
     ├── useProblemEditor.ts             # Orchestrator
@@ -49,6 +44,7 @@ purplex/client/src/
     ├── useEditorSettings.ts            # Editor theme/font
     ├── useRefuteConfig.ts              # Refute problem config
     ├── useDebugFixConfig.ts            # Debug Fix problem config
+    ├── useArgValues.ts                 # Values of one call, a cell per parameter
     ├── useProbeConfig.ts               # Base probe settings
     ├── useProbeableCodeConfig.ts       # Probeable Code config
     ├── useProbeableSpecConfig.ts       # Probeable Spec config
@@ -88,9 +84,9 @@ purplex/client/src/
 
 ### Registration (editors/index.ts)
 
-Debug-fix and EiPL no longer have an editor of their own. They are written in
-the authoring panel (`components/admin/authoring/`), which is drawn from the
-type's declaration on its backend handler: see
+Only MCQ and Prompt still have an editor of their own. The other types are
+written in the authoring panel (`components/admin/authoring/`), which is drawn
+from the type's declaration on its backend handler: see
 [Authoring Declarations](AUTHORING_DECLARATIONS.md). This registry holds the
 types that still have an old editor; each one moves to the panel in turn
 (issue #339).
@@ -110,21 +106,6 @@ const PROBLEM_EDITORS: ProblemEditorRegistry = {
     editor: () => import('./PromptProblemEditor.vue'),
     label: 'Prompt Problem',
     description: 'Image-based explanation problems',
-  },
-  probeable_code: {
-    editor: () => import('./ProbeableCodeProblemEditor.vue'),
-    label: 'Probeable Problem (Code)',
-    description: 'Student asks the client questions, then writes the code',
-  },
-  probeable_spec: {
-    editor: () => import('./ProbeableSpecProblemEditor.vue'),
-    label: 'Probeable Problem (Explanation)',
-    description: 'Student asks the client questions, then writes the specification',
-  },
-  refute: {
-    editor: () => import('./RefuteProblemEditor.vue'),
-    label: 'Refute: Find Counterexample',
-    description: 'Student finds input that disproves a claim about a function',
   },
 }
 ```
@@ -467,18 +448,25 @@ interface PromptConfig {
 **Required Fields:**
 - `title`: Problem title
 - `claim_text`: The claim to refute
-- `reference_solution`: Code implementing the claim
+- `claim_predicate`: The claim as a Python expression over `result` and the
+  parameters, true when the claim holds. Every save needs one (issue #339). A
+  problem stored without it still loads and is graded as before, and must get
+  one the next time it is edited.
+- `reference_solution`: The function the claim is about
 - `function_signature`: Function signature
-- `expected_counterexample`: Example input that breaks the claim
+
+**Optional:** `expected_counterexample`, an input that breaks the claim, by
+parameter name. Students never see it, and it does not turn hints on. "Check
+the claim" under the function calls it and says whether the claim is false
+there (`POST /api/{admin,instructor}/check-claim/`); the answer never blocks
+saving.
 
 **Config Structure:**
 ```typescript
 interface RefuteConfig {
   claim_text: string
-  expected_counterexample: {
-    inputs: any[]
-    why_it_fails: string
-  }
+  claim_predicate: string
+  expected_counterexample: Record<string, unknown>
 }
 ```
 
@@ -507,8 +495,9 @@ interface DebugFixConfig {
 - `function_signature`: Function signature, always shown to students (the option to
   hide its types was retired on 2026-12-23; see `docs/architecture/PROBLEM_TYPES.md`)
 
-Test cases are added in the Test Cases section; they are not required to save
-the problem but are needed to grade submissions.
+The panel also asks for a test before it saves: submissions are graded on them.
+"Try a question" under the function asks the reference what a student could ask;
+the question and its answer can be added as a test or used as the first question.
 
 **Config Structure:**
 ```typescript
@@ -533,8 +522,8 @@ mode is saved as `explore`. The server checks the settings the chosen mode uses
 (`AdminProblemService.validate_probe_settings`).
 
 **Writing the statement:** the description is a client's request, left
-incomplete on purpose. The editor shows the guidance above the function
-configuration; the longer version is "Writing a client's request" in
+incomplete on purpose. The Basics tab shows the guidance above the title; the
+longer version is "Writing a client's request" in
 `docs/architecture/PROBLEM_TYPES.md`.
 
 ### Probeable Spec
@@ -584,41 +573,6 @@ The component:
 - Validates input types against expected types
 - Shows test results with pass/fail status
 - Supports add/remove operations
-
-### EditorToolbar
-
-Provides common editor toolbar controls for code editors.
-
-```vue
-<EditorToolbar :editor="editor" />
-```
-
-### SegmentationConfigSection
-
-Configures segmentation examples for SOLO taxonomy levels:
-
-```vue
-<SegmentationConfigSection :editor="editor" />
-```
-
-The component:
-- Manages relational and multi-structural examples
-- Configures prompt text and segment mappings
-- Validates segment code line references
-
-### ProbeSettingsSection
-
-Configures probe mode settings for probeable problem types:
-
-```vue
-<ProbeSettingsSection :editor="editor" />
-```
-
-The component:
-- Selects probe mode (block, cooldown, or explore)
-- Configures max probes (block/cooldown) and cooldown attempts/refill (cooldown)
-- Toggles whether the function signature is shown to students
-- Shared between ProbeableCode and ProbeableSpec editors
 
 ## Validation Patterns
 
