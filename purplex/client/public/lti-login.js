@@ -31,7 +31,8 @@
   }
 
   /** The platform's frame, or every frame it can be when it is not reachable
-   *  by name: only one at the platform's origin gets the message. */
+   *  by name: only one at the platform's origin gets the message. Never the
+   *  course page, which may be on that origin and keep another store. */
   function storageWindows() {
     if (login.storageTarget === '_parent') {
       return [window.parent]
@@ -44,7 +45,7 @@
     } catch (error) {
       // Not reachable by name from another origin.
     }
-    const windows = [window.parent]
+    const windows = []
     for (let i = 0; i < window.parent.length; i += 1) {
       if (window.parent[i] !== window) {
         windows.push(window.parent[i])

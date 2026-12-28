@@ -28,6 +28,9 @@ interface FakeOptions {
   answer?: (message: StorageMessage) => Record<string, unknown> | null
   /** Origin the answers come from. */
   from?: string
+  /** The course page is on the platform's origin too, and answers from a
+   *  store of its own (a Canvas on one host). */
+  courseAnswers?: boolean
 }
 
 /** A tool frame in a course page, next to the platform's storage frame. */
@@ -81,7 +84,12 @@ function courseSite(options: FakeOptions = {}) {
     1: win,
     2: storageFrame,
     frames: named ? { post_message_forwarding: storageFrame } : {},
-    postMessage: vi.fn(),
+    postMessage: vi.fn((message: StorageMessage) => {
+      if (options.courseAnswers) {
+        const { subject, message_id, key, value = null } = message
+        setTimeout(() => deliver({ subject: `${subject}.response`, message_id, key, value }, from), 1)
+      }
+    }),
   }
   ;(win as { parent: unknown }).parent = parent
   return { win: win as Window, parent, storageFrame, otherFrame, stored, received, deliver }
@@ -141,6 +149,15 @@ describe('takeStoredState', () => {
     const taken = takeStoredState(TICKET, PLATFORM, site.win)
     await vi.advanceTimersByTimeAsync(800)
     expect(await taken).toBe('the-state')
+  })
+
+  it('never asks the course page, which keeps another store', async () => {
+    const site = courseSite({ named: false, courseAnswers: true })
+    site.stored.set(KEY, 'the-state')
+    const taken = takeStoredState(TICKET, PLATFORM, site.win)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(await taken).toBe('the-state')
+    expect(site.parent.postMessage).not.toHaveBeenCalled()
   })
 
   it('asks the parent when the platform names it as the storage', async () => {
@@ -229,6 +246,14 @@ describe('the login page (public/lti-login.js)', () => {
     await vi.advanceTimersByTimeAsync(5000)
     expect(site.received).toHaveLength(1)
     expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('never gives it to the course page, which keeps another store', async () => {
+    const site = courseSite({ named: false, courseAnswers: true })
+    open(site)
+    await vi.advanceTimersByTimeAsync(20)
+    expect(site.stored.get(KEY)).toBe('the-state')
+    expect(site.parent.postMessage).not.toHaveBeenCalled()
   })
 
   it('what it stores is what the embed page takes back', async () => {

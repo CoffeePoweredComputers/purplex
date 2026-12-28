@@ -51,9 +51,10 @@ export function takeLtiTicket(win: Window = window): LtiTicket | null {
 }
 
 /**
- * The platform's storage frame; or, when it cannot be reached by name from
- * this origin, every window it can be: only one at the platform's origin gets
- * the message.
+ * The platform's storage frame; or, when it cannot be reached by name (it may
+ * still be loading), every frame it can be: only one at the platform's origin
+ * gets the message. Never the course page itself unless the platform names it:
+ * where it is on that origin too, it answers from another, empty store.
  */
 function storageWindows(win: Window, target: string): Window[] {
   if (target === '_parent') {
@@ -67,8 +68,8 @@ function storageWindows(win: Window, target: string): Window[] {
   } catch {
     // Not reachable by name from another origin.
   }
-  const siblings = Array.from({ length: win.parent.length }, (_, index) => win.parent[index])
-  return [win.parent, ...siblings.filter(sibling => sibling !== win)]
+  const frames = Array.from({ length: win.parent.length }, (_, index) => win.parent[index])
+  return frames.filter(frame => frame !== win)
 }
 
 /** The state kept at login, which is then deleted; null when there is none. */
