@@ -32,6 +32,10 @@
       "researchOptional": "可选：无论是否勾选，你的作业和分数都会计入。",
       "waiting": "正在连接 PrairieLearn...",
       "noLaunch": "请从该题目的 PrairieLearn 页面打开它。"
+    },
+    "lti": {
+      "noLaunch": "请从课程网站上该题目的页面打开它。",
+      "consentBody": "你的答案和分数会记录在你的课程网站账户下。如果课程网站发送了你的姓名或电子邮箱，它们也会一并保存。"
     }
   }
 }

@@ -32,6 +32,10 @@
       "researchOptional": "वैकल्पिक: आपका काम और score दोनों ही स्थितियों में गिने जाएँगे।",
       "waiting": "PrairieLearn से connect हो रहा है...",
       "noLaunch": "यह समस्या इसके PrairieLearn page से खोलें।"
+    },
+    "lti": {
+      "noLaunch": "यह समस्या अपनी course site पर इसके page से खोलें।",
+      "consentBody": "आपके जवाब और score आपके course site account के तहत record होते हैं। अगर आपकी course site आपका नाम या email भेजती है, तो वे भी उसके साथ store किए जाते हैं।"
     }
   }
 }

@@ -32,6 +32,10 @@
       "researchOptional": "ఐచ్ఛికం: ఏ విధంగానైనా మీ పని, score లెక్కలోకి వస్తాయి.",
       "waiting": "PrairieLearn కి connect అవుతోంది...",
       "noLaunch": "ఈ సమస్యని దాని PrairieLearn page నుండి open చేయండి."
+    },
+    "lti": {
+      "noLaunch": "ఈ సమస్యని మీ course site లోని దాని page నుండి open చేయండి.",
+      "consentBody": "మీ సమాధానాలు, scores మీ course site account కింద record అవుతాయి. మీ course site మీ పేరు లేదా email పంపితే, అవి కూడా దానితో పాటు store అవుతాయి."
     }
   }
 }

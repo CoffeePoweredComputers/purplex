@@ -4,8 +4,8 @@
  * The API answers demo refusals with a status and a machine-readable `code`
  * (purplex/embed/services/demo_limits.py): 429 `demo_limit_reached` when a
  * cap is hit, 503 `demo_unavailable` when the demo queue is backed up or
- * Redis is down. PrairieLearn embeds add 403 `invalid_launch` (the launch
- * did not verify) and 401 (the session ended; it cannot be renewed without a
+ * Redis is down. PrairieLearn and LTI embeds add 403 `invalid_launch` (the
+ * launch did not verify) and 401 (the session ended; it cannot be renewed without a
  * new launch, so the visitor reloads the page).
  */
 export type EmbedProblemKind =

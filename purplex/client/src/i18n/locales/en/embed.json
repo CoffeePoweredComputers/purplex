@@ -32,6 +32,10 @@
       "consentBody": "Your answers and scores are recorded under your PrairieLearn account, so your work counts for your course.",
       "aiRequired": "Needed to grade this problem.",
       "researchOptional": "Optional: your work and score count either way."
+    },
+    "lti": {
+      "noLaunch": "Open this problem from its page on your course site.",
+      "consentBody": "Your answers and scores are recorded under your course site account. If your course site sends your name or email, they are stored with it."
     }
   }
 }

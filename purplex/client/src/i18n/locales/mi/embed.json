@@ -32,6 +32,10 @@
       "researchOptional": "Kōwhiringa noa: ka tatauria tō mahi me tō score ahakoa he aha.",
       "waiting": "E hono ana ki PrairieLearn...",
       "noLaunch": "Whakatuwherahia tēnei rapanga mai i tōna whārangi PrairieLearn."
+    },
+    "lti": {
+      "noLaunch": "Whakatuwherahia tēnei rapanga mai i tōna whārangi i te pae o tō akoranga.",
+      "consentBody": "Ka tuhia ō whakautu me ō score ki raro i tō pūkete o te pae akoranga. Ki te tukuna mai e te pae akoranga tō ingoa, tō īmēra rānei, ka rokirokia tahitia."
     }
   }
 }

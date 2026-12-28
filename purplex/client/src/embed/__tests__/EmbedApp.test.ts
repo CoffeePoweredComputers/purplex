@@ -8,8 +8,8 @@ import EmbedApp from '../EmbedApp.vue'
 import { DEFAULT_FRAME_HEIGHT } from '../embedLayout'
 import { PROBLEM_URL } from '../embedSession'
 
-const { bridge } = vi.hoisted(() => ({
-  bridge: {
+const { bridge, useEmbedBridge } = vi.hoisted(() => {
+  const bridge = {
     framed: true,
     hostState: { value: null },
     reportScore: vi.fn(),
@@ -17,9 +17,10 @@ const { bridge } = vi.hoisted(() => ({
     requestFrameHeight: vi.fn(),
     growFrame: vi.fn(),
     dispose: vi.fn(),
-  },
-}))
-vi.mock('@/composables/useEmbedBridge', () => ({ useEmbedBridge: () => bridge }))
+  }
+  return { bridge, useEmbedBridge: vi.fn((_options: unknown) => bridge) }
+})
+vi.mock('@/composables/useEmbedBridge', () => ({ useEmbedBridge }))
 
 testI18n.global.mergeLocaleMessage('en', embedMessages)
 
@@ -289,5 +290,85 @@ describe('EmbedApp in a PrairieLearn embed', () => {
     expect(wrapper.find('[role="alert"]').text()).toBe(
       'Open this problem from its PrairieLearn page.'
     )
+  })
+})
+
+describe('EmbedApp in an LTI embed', () => {
+  const answered = {
+    ai_processing: { required: false, granted: false },
+    research_use: { granted: false, decided: true },
+  }
+
+  function mountLti(props: Record<string, unknown> = {}, session: Record<string, unknown> = {}) {
+    return mount(EmbedApp, {
+      props: {
+        session: {
+          grantConsent: vi.fn(),
+          setLaunch: vi.fn(),
+          consentStatus: vi.fn().mockResolvedValue(answered),
+          ...session,
+        },
+        mode: 'lti',
+        takeLaunch: () => Promise.resolve({ launch: 'code', state: 'the-state' }),
+        ...props,
+      },
+      global: { stubs: { EmbedProblem: EmbedProblemStub } },
+    })
+  }
+
+  it('starts from the launch it was opened with, without a notice', async () => {
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p1', problem_type: 'debug_fix' } })
+    const setLaunch = vi.fn()
+    const wrapper = mountLti({}, { setLaunch, scoreToken: vi.fn() })
+    expect(wrapper.text()).toBe('Loading problem...')
+    await flushPromises()
+    expect(setLaunch).toHaveBeenCalledWith('code', 'the-state')
+    const stub = wrapper.findComponent(EmbedProblemStub)
+    expect(stub.props('growFrame')).toBe(true)
+    // Scores go from our server to the course site, never through the page.
+    expect(stub.props('scoreToken')).toBeUndefined()
+  })
+
+  it('takes no PrairieLearn launch and speaks no SPLICE', () => {
+    mountLti()
+    expect(useEmbedBridge).toHaveBeenLastCalledWith({ acceptLaunch: false, splice: false })
+  })
+
+  it('asks for consent in words that name no platform', async () => {
+    const wrapper = mountLti(
+      {},
+      {
+        consentStatus: vi.fn().mockResolvedValue({
+          ...answered,
+          research_use: { granted: false, decided: false },
+        }),
+      }
+    )
+    await flushPromises()
+    expect(wrapper.text()).toContain('recorded under your course site account')
+    expect(wrapper.text()).toContain('sends your name or email')
+    expect(wrapper.text()).not.toContain('PrairieLearn')
+    expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
+  })
+
+  it('says where to open it when no course site opened it', async () => {
+    const consentStatus = vi.fn()
+    const wrapper = mountLti({ takeLaunch: () => Promise.resolve(null) }, { consentStatus })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toBe(
+      'Open this problem from its page on your course site.'
+    )
+    expect(consentStatus).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['launch', 'This page could not confirm who you are. Reload the page to try again.'],
+    ['notFound', 'This problem is not available.'],
+  ])('says why the server refused the launch (%s)', async (refusal, text) => {
+    const takeLaunch = vi.fn()
+    const wrapper = mountLti({ refusal, takeLaunch })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toBe(text)
+    expect(takeLaunch).not.toHaveBeenCalled()
   })
 })

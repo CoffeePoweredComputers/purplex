@@ -329,6 +329,17 @@ describe('identified (PrairieLearn) sessions', () => {
     expect(calls[0].body).toEqual({ public_id: 'pl1', language: 'es', launch: 'pxl1.body.mac' })
   })
 
+  it('sends the login state of an LTI launch along', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 201,
+      data: { token: 'tok-lti', expires_in: 7200, problem_slug: 'p' },
+    }))
+    const session = createEmbedSession({ publicId: 'l1', http, storage: null, identified: true })
+    session.setLaunch('code', 'the-state')
+    expect(await session.token()).toBe('tok-lti')
+    expect(calls[0].body).toEqual({ public_id: 'l1', launch: 'code', state: 'the-state' })
+  })
+
   it('does not start a new session on a 401', async () => {
     let problemCalls = 0
     const { http, calls } = fakeHttp(call => {

@@ -14,8 +14,9 @@
  * - Storage can throw (blocked third-party storage in an iframe): every read
  *   and write is guarded and the token then lives in memory only.
  *
- * Identified (PrairieLearn) sessions (`identified: true`): the session starts
- * from the signed launch the host page handed over (`setLaunch`), sent in the
+ * Identified (PrairieLearn, LTI) sessions (`identified: true`): the session
+ * starts from the signed launch the host page handed over, or from the
+ * one-time code and login state of an LTI launch (`setLaunch`), sent in the
  * request body, never in a URL. A launch is single-use, so the token is kept
  * in memory only (a reload brings a new launch) and a 401 is not retried with
  * a new session: the visitor is told to reload the page.
@@ -52,7 +53,7 @@ export interface EmbedSessionOptions {
   http?: AxiosInstance
   /** Defaults to window.sessionStorage (null when unavailable). */
   storage?: Storage | null
-  /** A PrairieLearn embed: sessions start from a signed launch. */
+  /** A PrairieLearn or LTI embed: sessions start from a launch. */
   identified?: boolean
 }
 
@@ -76,8 +77,11 @@ export interface EmbedSession {
   sseToken: () => Promise<string | null>
   /** Attach the token to every request of the instance and retry 401s once. */
   install: () => () => void
-  /** Identified sessions: the signed launch from the host page. */
-  setLaunch: (launch: string) => void
+  /**
+   * Identified sessions: the signed launch from the host page; or an LTI
+   * launch's code, with the login state if the platform kept it.
+   */
+  setLaunch: (launch: string, state?: string) => void
   /** Identified sessions: the visitor's consent decisions. */
   consentStatus: () => Promise<EmbedConsentStatus>
   /** Identified sessions: record the visitor's answers on the consent screen. */
@@ -124,7 +128,7 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
   let starting: Promise<string> | null = null
   let restarting: Promise<string> | null = null
   let consented = false
-  let launch: string | null = null
+  let launch: { launch: string; state?: string } | null = null
 
   function read(): string | null {
     try {
@@ -157,7 +161,7 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
           return Promise.reject(new MissingLaunchError())
         }
         // Single-use: never sent twice.
-        body.launch = launch
+        Object.assign(body, launch)
         launch = null
       }
       starting = http
@@ -246,9 +250,9 @@ export function createEmbedSession(options: EmbedSessionOptions): EmbedSession {
     }
   }
 
-  function setLaunch(value: string): void {
+  function setLaunch(value: string, state?: string): void {
     if (!current && !starting) {
-      launch = value
+      launch = { launch: value, ...(state ? { state } : {}) }
     }
   }
 
