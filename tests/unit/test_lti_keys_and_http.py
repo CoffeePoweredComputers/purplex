@@ -54,6 +54,8 @@ class TestKey:
             TOOL_PEM.strip().replace("\n", "\\n"),
             "'" + TOOL_PEM.strip().replace("\n", "\\n") + "'",
         ],
+        # Named: the key differs in every process, and test names must not.
+        ids=["pem", "one line", "quoted"],
     )
     def test_the_published_key_checks_what_the_private_one_signs(
         self, settings, as_written
@@ -77,7 +79,9 @@ class TestKey:
         assert lti_keys.tool_key() is None
         assert lti_keys.jwks() == {"keys": []}
 
-    @pytest.mark.parametrize("value", ["junk", TOOL_PEM[:200]])
+    @pytest.mark.parametrize(
+        "value", ["junk", TOOL_PEM[:200]], ids=["junk", "cut short"]
+    )
     def test_an_unusable_key_is_an_error_that_does_not_repeat_it(self, settings, value):
         settings.LTI_TOOL_PRIVATE_KEY = value
         with pytest.raises(ImproperlyConfigured) as error:

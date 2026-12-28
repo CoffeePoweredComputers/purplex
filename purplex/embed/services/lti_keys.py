@@ -19,7 +19,9 @@ from django.core.exceptions import ImproperlyConfigured
 from jwt.algorithms import RSAAlgorithm
 
 ALGORITHM = "RS256"
-KEY_BITS = 2048
+# What is accepted, and what a new key gets.
+MIN_KEY_BITS = 2048
+NEW_KEY_BITS = 3072
 
 
 @dataclass(frozen=True)
@@ -45,9 +47,9 @@ def _load(pem: str) -> ToolKey:
     except (ValueError, TypeError):
         # Not chained: the message must never carry part of the key.
         key = None
-    if not isinstance(key, rsa.RSAPrivateKey) or key.key_size < KEY_BITS:
+    if not isinstance(key, rsa.RSAPrivateKey) or key.key_size < MIN_KEY_BITS:
         raise ImproperlyConfigured(
-            f"LTI_TOOL_PRIVATE_KEY is not an RSA private key (PEM, {KEY_BITS} "
+            f"LTI_TOOL_PRIVATE_KEY is not an RSA private key (PEM, {MIN_KEY_BITS} "
             "bits or more, no password)"
         )
     public = RSAAlgorithm.to_jwk(key.public_key(), as_dict=True)
@@ -84,7 +86,7 @@ def jwks() -> dict[str, list[dict[str, str]]]:
 
 def generate_private_key() -> str:
     """A new private key, as PEM."""
-    key = rsa.generate_private_key(public_exponent=65537, key_size=KEY_BITS)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=NEW_KEY_BITS)
     return key.private_bytes(
         serialization.Encoding.PEM,
         serialization.PrivateFormat.PKCS8,
