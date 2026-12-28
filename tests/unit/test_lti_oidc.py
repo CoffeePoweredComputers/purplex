@@ -4,6 +4,8 @@ id_token (purplex/embed/services/lti_oidc.py)."""
 import base64
 import json
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from unittest.mock import patch
 
 import jwt
@@ -255,6 +257,50 @@ class TestKeySet:
             with pytest.raises(LaunchError, match="kid"):
                 self._key(lti_platform, f"made-up-{number}")
         assert len(lti_platform.requests) == 1
+
+    @pytest.mark.parametrize("known", [True, False])
+    def test_many_launches_at_once_fetch_the_set_once(self, lti_platform, clock, known):
+        """A class opens an assignment, or someone posts forged tokens, while
+        the platform is slow: one request, and everyone gets the key."""
+        if known:
+            self._key(lti_platform)
+            clock.now += 3601
+        answer = lti_platform.transport
+
+        def slow(*args, **kwargs):
+            time.sleep(0.3)
+            return answer(*args, **kwargs)
+
+        asked_before = len(lti_platform.requests)
+        with (
+            patch.object(lti_http, "transport", slow),
+            ThreadPoolExecutor(max_workers=20) as pool,
+        ):
+            keys = list(pool.map(lambda _: self._key(lti_platform), range(20)))
+        assert {key["kid"] for key in keys} == {"key-1"}
+        assert len(lti_platform.requests) == asked_before + 1
+
+    def test_nobody_waits_long_for_a_platform_that_hangs(self, lti_platform):
+        asked, answered = Event(), Event()
+
+        def hanging(*args, **kwargs):
+            asked.set()
+            answered.wait(10)
+            raise lti_http.PlatformUnavailable("ReadTimeout")
+
+        with (
+            patch.object(lti_http, "transport", hanging),
+            patch.object(lti_oidc, "_KEYS_WAIT_SECONDS", 0.1),
+            ThreadPoolExecutor(max_workers=1) as pool,
+        ):
+            first = pool.submit(self._key, lti_platform)
+            assert asked.wait(10)
+            with pytest.raises(LaunchError, match="keys_unavailable"):
+                self._key(lti_platform)
+            assert not first.done()
+            answered.set()
+            with pytest.raises(LaunchError, match="keys_unavailable"):
+                first.result()
 
     def test_a_withdrawn_key_stops_working_within_the_hour(self, lti_platform, clock):
         self._key(lti_platform)

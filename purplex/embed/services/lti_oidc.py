@@ -45,12 +45,18 @@ MIN_PLATFORM_KEY_BITS = 2048
 # The platform's key set is kept a day but asked for again after an hour, so
 # launches survive a platform that is briefly down and a withdrawn key does
 # not stay valid. A key ID not in it asks for it again, unless it was fetched
-# within the last minute: forged tokens cannot make Purplex flood a platform.
+# within the last minute, and one request at a time: forged tokens cannot make
+# Purplex flood a platform.
 _KEYS_KEEP_SECONDS = 24 * 60 * 60
 _KEYS_FRESH_SECONDS = 60 * 60
 _KEYS_RETRY_SECONDS = 60
 # After a failed fetch, no new one for this long.
 _KEYS_FAILED_SECONDS = 10
+# While one request fetches the set, the others use the keys they know, or wait
+# this long for its answer. The lock ends by itself if that request dies.
+_KEYS_WAIT_SECONDS = 3
+_KEYS_POLL_SECONDS = 0.05
+_KEYS_LOCK_SECONDS = 30
 
 _CLAIM = "https://purl.imsglobal.org/spec/lti/claim/"
 _AGS_CLAIM = "https://purl.imsglobal.org/spec/lti-ags/claim/endpoint"
@@ -126,7 +132,8 @@ def read_state(signed_state: Any) -> LoginState:
 
 def state_digest(signed_state: str) -> str:
     """SHA-256 of a state: what is stored and compared instead of the state."""
-    return hashlib.sha256(signed_state.encode()).hexdigest()
+    # surrogatepass: any text a request can carry has a digest.
+    return hashlib.sha256(signed_state.encode("utf-8", "surrogatepass")).hexdigest()
 
 
 # ─── The platform's keys ───────────────────────────────────────────────────
@@ -163,21 +170,41 @@ def _fetch_keys(registration: LtiRegistration) -> dict[str, dict[str, Any]] | No
     return None
 
 
+def _needs_fetch(known: dict[str, Any], kid: str) -> bool:
+    age = time.time() - known["fetched_at"]
+    return age > _KEYS_FRESH_SECONDS or (
+        kid not in known["keys"] and age > _KEYS_RETRY_SECONDS
+    )
+
+
 def _platform_key(registration: LtiRegistration, kid: str) -> dict[str, Any]:
     url_digest = hashlib.sha256(registration.key_set_url.encode()).hexdigest()[:16]
     cache_key = f"lti:keys:{registration.id}:{url_digest}"
-    failed_key = f"{cache_key}:failed"
+    failed_key, lock_key = f"{cache_key}:failed", f"{cache_key}:lock"
 
-    known = cache.get(cache_key) or {"keys": {}, "fetched_at": 0}
-    age = time.time() - known["fetched_at"]
-    wanted = kid not in known["keys"] and age > _KEYS_RETRY_SECONDS
-    if (wanted or age > _KEYS_FRESH_SECONDS) and not cache.get(failed_key):
-        keys = _fetch_keys(registration)
-        if keys is None:
-            cache.set(failed_key, True, _KEYS_FAILED_SECONDS)
-        else:
-            known = {"keys": keys, "fetched_at": time.time()}
-            cache.set(cache_key, known, _KEYS_KEEP_SECONDS)
+    def known_keys() -> dict[str, Any]:
+        return cache.get(cache_key) or {"keys": {}, "fetched_at": 0}
+
+    known = known_keys()
+    if _needs_fetch(known, kid) and not cache.get(failed_key):
+        if cache.add(lock_key, True, _KEYS_LOCK_SECONDS):
+            try:
+                # Again: the last fetch may have ended a moment ago.
+                known = known_keys()
+                if _needs_fetch(known, kid) and not cache.get(failed_key):
+                    keys = _fetch_keys(registration)
+                    if keys is None:
+                        cache.set(failed_key, True, _KEYS_FAILED_SECONDS)
+                    else:
+                        known = {"keys": keys, "fetched_at": time.time()}
+                        cache.set(cache_key, known, _KEYS_KEEP_SECONDS)
+            finally:
+                cache.delete(lock_key)
+        elif kid not in known["keys"]:
+            give_up_at = time.monotonic() + _KEYS_WAIT_SECONDS
+            while cache.get(lock_key) and time.monotonic() < give_up_at:
+                time.sleep(_KEYS_POLL_SECONDS)
+            known = known_keys()
     if kid in known["keys"]:
         return known["keys"][kid]
     raise LaunchError("kid" if known["keys"] else "keys_unavailable")
