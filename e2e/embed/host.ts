@@ -48,6 +48,11 @@ export const EMBEDS = {
   // PrairieLearn-mode embeds (identified; framed only by the pl-mock origin).
   plDebugfix: 'e2e-pl-debugfix',
   plEipl: 'e2e-pl-eipl',
+  // LTI-mode embeds (identified; framed only by the mock platform's course
+  // page, e2e/embed/ltiPlatform.ts).
+  ltiDebugfix: 'e2e-lti-debugfix',
+  ltiEipl: 'e2e-lti-eipl',
+  ltiMcq: 'e2e-lti-mcq',
 } as const;
 
 /** The embed's default frame height (purplex/client/src/embed/embedLayout.ts). */

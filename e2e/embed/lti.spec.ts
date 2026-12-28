@@ -1,0 +1,208 @@
+/**
+ * E2E: an LTI embed on a mock Canvas course page (e2e/embed/ltiPlatform.ts):
+ * login, launch and session, consent inside the embed, graded work, relaunch,
+ * and the launches that must open nothing.
+ *
+ * Prerequisites are those of demo.spec.ts plus LTI_EMBED_ENABLED=true,
+ * LTI_ALLOW_HTTP_PLATFORMS=true, LTI_TOOL_BASE_URL=http://localhost:5173 and
+ * the platform itself: `node e2e/embed/ltiPlatform.ts`. seed_e2e_embeds
+ * registers the platform and creates the embeds.
+ *
+ * embed-firefox blocks third-party cookies: there the platform's storage is
+ * what proves who started a login.
+ */
+
+import { expect, Frame, test } from '@playwright/test';
+import { setAceEditorValue } from '../helpers/ace-editor';
+import { codeFeedback } from '../helpers/selectors';
+import { APP_ORIGIN, EMBEDS, embedIframe, expectFrameBlocked, iframeHeight, openHost } from './host';
+import {
+  answerConsent,
+  expectProblem,
+  type LaunchOptions,
+  newUser,
+  openCourse,
+  receivedSubjects,
+} from './ltiMock';
+
+const GRADING_TIMEOUT = 60_000;
+const NOT_CONFIRMED = 'This page could not confirm who you are. Reload the page to try again.';
+
+const FIXED_SUM_TO_N = [
+  'def sum_to_n(n):',
+  '    total = 0',
+  '    for i in range(1, n + 1):',
+  '        total += i',
+  '    return total',
+].join('\n');
+
+async function expectRefused(frame: Frame): Promise<void> {
+  await expect(frame.getByRole('alert')).toHaveText(NOT_CONFIRMED, { timeout: 15_000 });
+  await expect(frame.locator('.embed-problem')).toHaveCount(0);
+}
+
+test.describe('LTI embed on a course page', () => {
+  test('a student opens it, answers, and finds the work again on the next visit', async ({
+    page,
+  }) => {
+    const user = newUser();
+    const frame = await openCourse(page, EMBEDS.ltiDebugfix, { user });
+
+    // No demo notice: a consent screen that names no particular platform.
+    await expect(frame.getByText('recorded under your course site account')).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(frame.getByText('not used for research')).toHaveCount(0);
+    await expect(frame.getByText('PrairieLearn')).toHaveCount(0);
+    // Debug-fix needs no AI: only the optional research question is asked.
+    await expect(frame.locator('input[name="ai_processing"]')).toHaveCount(0);
+    await answerConsent(frame);
+
+    // The launch code is gone from the address; the address's options are not.
+    expect(frame.url()).toBe(`${APP_ORIGIN}/embed/${EMBEDS.ltiDebugfix}/?theme=light&lang=en`);
+
+    await setAceEditorValue(frame, '#codeEditor', FIXED_SUM_TO_N);
+    await frame.locator('#submitButton').click();
+    await expect(frame.locator(codeFeedback.summaryBar)).toContainText('0 Failing', {
+      timeout: GRADING_TIMEOUT,
+    });
+
+    // The course page heard only how tall the frame should be.
+    expect(new Set(await receivedSubjects(page))).toEqual(new Set(['lti.frameResize']));
+    expect(await iframeHeight(page)).toBeGreaterThanOrEqual(560);
+
+    // The next visit is a new launch of the same person: nothing is asked
+    // again, and the answer and its result are there.
+    const again = await openCourse(page, EMBEDS.ltiDebugfix, { user });
+    await expectProblem(again);
+    await expect(again.locator('#codeEditor')).toContainText('range(1, n + 1)', {
+      timeout: 15_000,
+    });
+    await expect(again.locator(codeFeedback.summaryBar)).toContainText('0 Failing');
+  });
+
+  test('another student starts afresh', async ({ page }) => {
+    const first = await openCourse(page, EMBEDS.ltiMcq, { user: newUser() });
+    await answerConsent(first);
+    const second = await openCourse(page, EMBEDS.ltiMcq, { user: newUser() });
+    await answerConsent(second);
+  });
+
+  test('a reload of the course page opens it again', async ({ page }) => {
+    const frame = await openCourse(page, EMBEDS.ltiMcq, {
+      user: newUser(),
+      name: 'Ada Lovelace',
+      email: 'ada@example.edu',
+    });
+    await answerConsent(frame);
+    await page.reload();
+    const reloaded = await (await embedIframe(page).elementHandle())!.contentFrame();
+    await expectProblem(reloaded!);
+  });
+
+  test('an AI-graded problem asks for AI consent first', async ({ page }) => {
+    const frame = await openCourse(page, EMBEDS.ltiEipl, { user: newUser() });
+    const ai = frame.locator('input[name="ai_processing"]');
+    await expect(ai).toBeVisible({ timeout: 15_000 });
+    const proceed = frame.getByRole('button', { name: 'Continue' });
+    await expect(proceed).toBeDisabled();
+    await ai.check();
+    await proceed.click();
+    await expectProblem(frame);
+  });
+
+  test('an instructor can open it too', async ({ page }) => {
+    const frame = await openCourse(page, EMBEDS.ltiMcq, {
+      user: newUser('teacher'),
+      role: 'instructor',
+    });
+    await answerConsent(frame);
+  });
+});
+
+test.describe('proof that this browser started the login', () => {
+  test('the storage frame may load after the tool', async ({ page }) => {
+    const frame = await openCourse(page, EMBEDS.ltiMcq, { user: newUser(), storage: 'late' });
+    await answerConsent(frame);
+  });
+
+  test('without platform storage the login cookie does, where the browser allows it', async ({
+    page,
+  }, testInfo) => {
+    const frame = await openCourse(page, EMBEDS.ltiMcq, { user: newUser(), storage: 'no' });
+    if (testInfo.project.name === 'embed-firefox') {
+      // Neither storage nor third-party cookies: a clear refusal, no guess.
+      await expectRefused(frame);
+    } else {
+      await answerConsent(frame);
+    }
+  });
+
+  test('a login of another browser opens nothing', async ({ page }) => {
+    const frame = await openCourse(page, EMBEDS.ltiMcq, {
+      user: newUser('attacker'),
+      fault: 'other-browser',
+    });
+    await expectRefused(frame);
+  });
+});
+
+test.describe('launches that open nothing', () => {
+  const faults: Array<NonNullable<LaunchOptions['fault']>> = [
+    'aud',
+    'deployment',
+    'expired',
+    'nonce',
+    'signature',
+  ];
+  for (const fault of faults) {
+    test(`wrong ${fault}`, async ({ page }) => {
+      const frame = await openCourse(page, EMBEDS.ltiMcq, { user: newUser(), fault });
+      await expectRefused(frame);
+    });
+  }
+
+  test('a launch sent a second time', async ({ page }) => {
+    const user = newUser();
+    await answerConsent(await openCourse(page, EMBEDS.ltiMcq, { user }));
+    await expectRefused(await openCourse(page, EMBEDS.ltiMcq, { user, fault: 'replay' }));
+  });
+
+  test('a forged state: not even the message may be framed', async ({ page }) => {
+    // Nobody vouches for whose page this is. The frame showed the platform's
+    // page before, and Firefox goes on reporting that address for it, so
+    // expectFrameBlocked cannot tell: the refused page's script never loads.
+    const scripts: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('embed-main')) {
+        scripts.push(request.url());
+      }
+    });
+    const answer = page.waitForResponse((response) => response.url().includes('/embed/lti/launch/'));
+    await openCourse(page, EMBEDS.ltiMcq, { user: newUser(), fault: 'state' });
+    const refusal = await answer;
+    expect(refusal.status()).toBe(403);
+    expect(await refusal.headerValue('content-security-policy')).toContain("frame-ancestors 'none'");
+    await page.waitForTimeout(1_000);
+    expect(scripts).toEqual([]);
+  });
+
+  test('an embed the platform has no share in', async ({ page }) => {
+    const frame = await openCourse(page, EMBEDS.mcq, { user: newUser() });
+    await expect(frame.getByRole('alert')).toHaveText('This problem is not available.', {
+      timeout: 15_000,
+    });
+  });
+
+  test('the address itself, without a launch', async ({ page }) => {
+    const frame = await openCourse(page, EMBEDS.ltiMcq, { user: newUser(), direct: true });
+    await expect(frame.getByRole('alert')).toHaveText(
+      'Open this problem from its page on your course site.',
+      { timeout: 15_000 },
+    );
+  });
+
+  test('a page of another site cannot frame it', async ({ page }) => {
+    await expectFrameBlocked(await openHost(page, 'demo', EMBEDS.ltiMcq));
+  });
+});
