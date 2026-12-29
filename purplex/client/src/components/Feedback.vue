@@ -184,8 +184,9 @@
         </div>
       </button>
 
-      <!-- Abstraction Metric Card -->
+      <!-- Abstraction Metric Card: nothing to unlock where segmentation is off -->
       <AbstractionCard
+        v-if="segmentationEnabled"
         ref="abstractionCard"
         :segmentation="segmentation"
         :locked="isAbstractionLocked"

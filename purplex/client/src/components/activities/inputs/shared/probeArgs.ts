@@ -346,6 +346,11 @@ const C_FAMILY_MESSAGES: Partial<Record<ProbeInputError, string>> = {
   listItems: 'arrayItems',
 }
 
+/** Python writes True and False; Java and C, true and false. */
+const PYTHON_MESSAGES: Partial<Record<ProbeInputError, string>> = {
+  bool: 'pythonBool',
+}
+
 /** Translated type errors, by parameter name. */
 export function describeInputErrors(
   errors: ParsedInputs['errors'],
@@ -356,7 +361,7 @@ export function describeInputErrors(
   const messages: Record<string, string> = {}
   for (const [name, { error, errorParams }] of Object.entries(errors)) {
     if (error) {
-      const key = isPythonLanguage(language) ? error : C_FAMILY_MESSAGES[error] ?? error
+      const key = (isPythonLanguage(language) ? PYTHON_MESSAGES : C_FAMILY_MESSAGES)[error] ?? error
       messages[name] = t(`problems.probe.invalidType.${key}`, { language: label, ...errorParams })
     }
   }

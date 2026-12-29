@@ -225,6 +225,16 @@ class ActivityHandler(ABC):
         """
         pass
 
+    def arrange_for_student(
+        self, config: dict[str, Any], problem: "Problem", user_id: int | None
+    ) -> None:
+        """
+        Change ``get_problem_config``'s result in place for one student.
+
+        Default: nothing. MCQ orders its shuffled options here.
+        """
+        return None
+
     @abstractmethod
     def serialize_result(
         self, submission: "Submission", *, show_hidden: bool = False

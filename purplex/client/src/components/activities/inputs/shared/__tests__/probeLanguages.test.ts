@@ -1,6 +1,6 @@
 /**
  * The probe call line and Refute's inputs in Java and C problems, and the
- * Python behaviour they must leave alone.
+ * Python spellings (True, False, None) beside them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -152,6 +152,13 @@ describe('useProbeState by language', () => {
     expect(state.hasValidInputs.value).toBe(false)
   })
 
+  it('names the booleans of Python in its message', async () => {
+    const state = withSetup(() => useProbeState(probeProblem('python', 'def f(on: bool) -> bool:')))
+    await flushPromises()
+    state.setArgsLine('5')
+    expect(state.inputErrors.value).toEqual({ on: 'Must be True or False' })
+  })
+
   it.each([
     ['java', 'list[str]', `{'a'}`, 'Must be an array, e.g. {"a", "b"}'],
     ['java', 'list[str]', '{1}', 'Every item must be String, e.g. {"a", "b"}'],
@@ -165,12 +172,15 @@ describe('useProbeState by language', () => {
     expect(state.inputErrors.value).toEqual({ xs: message })
   })
 
-  it('leaves Python display and messages as they were', async () => {
+  it('writes Python values and messages in Python', async () => {
     const state = withSetup(() => useProbeState(probeProblem(undefined, 'def f(xs: list[int], s: str)')))
     await flushPromises()
     expect(state.formatFunctionCall({ xs: [1, 2], s: 'é' })).toBe('f([1,2], "é")')
     expect(state.formatOutput(null)).toBe('None')
-    expect(state.formatOutput(true)).toBe('true')
+    expect(state.formatOutput(true)).toBe('True')
+    expect(state.formatOutput([false, null, 'é'])).toBe('[False,None,"é"]')
+    expect(state.formatOutput({ a: true })).toBe('{"a":True}')
+    expect(state.formatFunctionCall({ on: true })).toBe('f(True)')
     state.setArgsLine(`5, 'x`)
     expect(state.inputErrors.value).toEqual({
       xs: 'Must be a list, e.g. [1, 2, 3]',
@@ -228,11 +238,23 @@ describe('ProbePanel result', () => {
       expect(wrapper.find('.fn-result').text()).toBe('?')
       await type(wrapper, '1')
       expect(wrapper.find('.fn-result').text()).toBe(shown)
-      // The latest result stays beside an empty line, as after a reload
+      // No answer beside an empty line: it would read as the answer to an empty call
       await type(wrapper, '')
-      expect(wrapper.find('.fn-result').text()).toBe(shown)
+      expect(wrapper.find('.fn-result').text()).toBe('?')
     },
   )
+
+  it('after a reload, shows an earlier answer only with its question', async () => {
+    vi.mocked(axios.get).mockResolvedValue({
+      data: { history: [{ input: { x: 9 }, output: true, timestamp: '' }] },
+    })
+    const wrapper = mountPanel('python', true)
+    await flushPromises()
+    expect(wrapper.find('.fn-result').text()).toBe('?')
+    expect(wrapper.find('.history-btn').text()).toContain('1')
+    await type(wrapper, '9')
+    expect(wrapper.find('.fn-result').text()).toBe('True')
+  })
 })
 
 describe('ProbeableCodeInput by language', () => {

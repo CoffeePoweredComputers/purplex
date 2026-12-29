@@ -46,6 +46,23 @@ describe('formatValue: Python', () => {
     expect(formatValue(undefined, 'python', 'compact')).toBe('undefined')
   })
 
+  it('answer style is JSON text with escaped strings', () => {
+    expect(formatValue('a"é', 'python', 'answer')).toBe('"a\\"é"')
+    expect(formatValue({ a: [1, 'b'] }, 'python', 'answer')).toBe('{"a":[1,"b"]}')
+    expect(formatValue(undefined, 'python', 'answer')).toBe('undefined')
+  })
+
+  it('writes True, False and None in every style, at every depth', () => {
+    for (const style of ['literal', 'call', 'compact', 'table', 'answer'] as const) {
+      expect(formatValue(true, 'python', style)).toBe('True')
+      expect(formatValue(false, 'python', style)).toBe('False')
+      expect(formatValue(null, 'python', style)).toBe('None')
+      expect(formatValue([[true], false, null], 'python', style).replace(/ /g, ''))
+        .toBe('[[True],False,None]')
+    }
+    expect(formatValue({ a: true }, 'python', 'compact')).toBe('{"a":True}')
+  })
+
   it('table style is the function call table\'s rendering', () => {
     expect(formatValue('hi', 'python', 'table')).toBe("'hi'")
     expect(formatValue([true, 'a'], 'python', 'table')).toBe("[True, 'a']")

@@ -361,14 +361,8 @@ function formatCall(input: Record<string, unknown>): string {
 }
 
 function formatOutput(value: unknown): string {
-  if (!isPythonLanguage(language.value)) {return formatValue(value, language.value)}
-  if (value === null) {return 'None'}
-  if (value === undefined) {return '?'}
-  if (typeof value === 'string') {return `"${value}"`}
-  if (typeof value === 'boolean') {return value ? 'True' : 'False'}
-  if (Array.isArray(value)) {return JSON.stringify(value)}
-  if (typeof value === 'object') {return JSON.stringify(value)}
-  return String(value)
+  if (value === undefined && isPythonLanguage(language.value)) {return '?'}
+  return formatValue(value, language.value, 'compact')
 }
 </script>
 

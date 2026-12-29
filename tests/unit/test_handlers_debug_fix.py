@@ -301,7 +301,8 @@ class TestDebugFixConfig:
         config = handler.get_problem_config(problem)
         assert config["hints"]["enabled"] is True
         assert "bug_hint" in config["hints"]["available"]
-        assert config["hints"]["bug_hints"] == ["Look at the return value"]
+        # The texts name the bug and this config goes to students.
+        assert "bug_hints" not in config["hints"]
 
     def test_get_problem_config_feedback(self, handler):
         problem = MagicMock()

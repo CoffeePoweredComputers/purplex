@@ -44,7 +44,7 @@ ripa, tahua, hukihuki). Please fix grammar, naturalness and macrons instead.
 ## Still unsure (phrasing)
 
 - `problems.probe.invalidType.*`: "Me noho hei ..." for "Must be ...".
-- `problems.submission.minLength`, `codeTooShort`: "Kia 10 pūāhua neke atu ...".
+- `problems.submission.minLength`, `codeTooShort`: "Kia {count} pūāhua neke atu ..." (`codeTooShort` has 10).
 - `problems.probe.exhaustedRefill` / `exhaustedRefillOne`: "Me submit kia {count} atu anō ngā wā ...".
 - `feedback.segmentModal.relationalFeedback` / `multiStructuralFeedback`: number
   placement in "ō segment e {count}".

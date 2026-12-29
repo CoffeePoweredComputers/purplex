@@ -208,17 +208,13 @@ const formattedInput = computed(() => {
   if (!isPythonLanguage(props.programmingLanguage)) {
     return callForDisplay(args, props.refuteResult?.function_signature ?? '', props.programmingLanguage)
   }
-  return JSON.stringify(args, null, 2)
+  const lines = Object.entries(args).map(([name, value]) => `  "${name}": ${formatValue(value, null, 'answer')}`)
+  return `{\n${lines.join(',\n')}\n}`
 })
 
-const formattedResult = computed(() => {
-  const result = props.refuteResult?.result_value
-  if (!isPythonLanguage(props.programmingLanguage)) {return formatValue(result, props.programmingLanguage)}
-  if (result === undefined || result === null) {return 'null'}
-  if (typeof result === 'string') {return `"${result}"`}
-  if (typeof result === 'object') {return JSON.stringify(result)}
-  return String(result)
-})
+const formattedResult = computed(() =>
+  formatValue(props.refuteResult?.result_value ?? null, props.programmingLanguage, 'compact')
+)
 
 const resultInterpretation = computed(() => {
   if (isCounterexampleFound.value) {
