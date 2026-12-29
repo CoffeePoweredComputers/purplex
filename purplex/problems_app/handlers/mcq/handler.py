@@ -286,10 +286,6 @@ class MCQHandler(ActivityHandler):
         # Ensure we have the actual McqProblem instance with MCQ-specific fields
         mcq = _ensure_mcq_problem(problem)
 
-        options_to_display = list(mcq.options)
-        if mcq.shuffle_options:
-            random.shuffle(options_to_display)
-
         return {
             "display": {
                 "show_reference_code": False,
@@ -305,7 +301,7 @@ class MCQHandler(ActivityHandler):
                         "id": str(opt.get("id", "")),
                         "text": opt.get("text", ""),
                     }
-                    for opt in options_to_display
+                    for opt in mcq.options
                 ],
             },
             "hints": {
@@ -320,6 +316,17 @@ class MCQHandler(ActivityHandler):
                 "show_correct_answer": True,
             },
         }
+
+    def arrange_for_student(
+        self, config: dict[str, Any], problem: "McqProblem", user_id: int | None
+    ) -> None:
+        """Shuffle the options: an order of the student's own that stays the same.
+
+        Seeded by student and problem, so a reload does not move "answer C".
+        Grading compares option ids, never positions.
+        """
+        if _ensure_mcq_problem(problem).shuffle_options:
+            random.Random(f"{user_id}:{problem.pk}").shuffle(config["input"]["options"])
 
     def serialize_result(
         self, submission: "Submission", *, show_hidden: bool = False

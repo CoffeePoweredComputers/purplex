@@ -234,7 +234,7 @@ class EmbedProblemView(APIView):
         scope = session_service.embed_scope_of(request)
         if scope is None:
             return error_response("Only for embed visitors", ErrorCode.FORBIDDEN, 403)
-        problem = session_service.embed_problem(scope)
+        problem = session_service.embed_problem(scope, request.user)
         if problem is None:
             return error_response("Not found", ErrorCode.NOT_FOUND, 404)
         return Response(problem)
