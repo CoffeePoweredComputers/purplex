@@ -221,9 +221,10 @@ class PromptHandler(ActivityHandler):
                 "min_length": self.MIN_INPUT_LENGTH,
                 "max_length": self.MAX_INPUT_LENGTH,
             },
+            # An author cannot write hints for this type, so none are offered
             "hints": {
-                "available": ["variable_fade", "subgoal_highlight", "suggested_trace"],
-                "enabled": True,
+                "available": [],
+                "enabled": False,
             },
             "feedback": {
                 "show_variations": True,

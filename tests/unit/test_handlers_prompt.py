@@ -180,6 +180,12 @@ class TestPromptConfig:
         assert config["input"]["min_length"] == 10
         assert config["input"]["max_length"] == 1000
 
+    def test_get_problem_config_offers_no_hints(self, handler, mock_problem):
+        """The editor has no hints for Prompt, so students are not offered any."""
+        config = handler.get_problem_config(mock_problem)
+
+        assert config["hints"] == {"available": [], "enabled": False}
+
     def test_get_admin_config_display_mode_is_optional(self, handler):
         """Admin config should list display_mode and image_url as optional."""
         config = handler.get_admin_config()
