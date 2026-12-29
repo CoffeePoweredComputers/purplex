@@ -4,8 +4,7 @@
  * The language selector (#programming_language) lists the languages the server
  * enables for the chosen problem type, and is hidden when only Python is left.
  * The signature is a form, which writes the canonical def string into
- * function_signature. MCQ and Prompt are still written in their own forms, the
- * other types in the authoring panel.
+ * function_signature.
  *
  * Needs ENABLED_PROGRAMMING_LANGUAGES=python,java,c on the server and the
  * sandbox image (Test All Cases compiles and runs the reference solution).
@@ -176,10 +175,10 @@ test.describe('Java and C authoring', () => {
 
   test('mcq offers no language choice (no code to run)', async ({ page }) => {
     await goToNewProblem(page, 'mcq');
-    // The form has loaded: the title field is there, the selector is not.
+    // The panel has loaded: the title field is there, the selector is not.
     await expect(page.locator('#title')).toBeVisible();
     await expect(page.locator('#programming_language')).toHaveCount(0);
-    await expect(page.locator('#signature_rendered')).toHaveCount(0);
+    await expect(page.getByTestId('authoring-tab-function')).toHaveCount(0);
   });
 
   test('author a Java Probeable Code problem, which can then be probed', async ({ page }) => {

@@ -1,12 +1,13 @@
 /**
  * Helpers for the authoring panel (components/admin/authoring): a pinned
- * function pane beside numbered tabs. Only the open tab is on the page.
+ * pane beside numbered tabs. Only the open tab is on the page.
  */
 
 import { expect, Page } from '@playwright/test';
 
 export type Section =
-  | 'basics' | 'function' | 'tests' | 'hints' | 'levels' | 'bug' | 'probes' | 'claim';
+  | 'basics' | 'function' | 'tests' | 'hints' | 'levels' | 'bug' | 'probes' | 'claim'
+  | 'stimulus' | 'question';
 
 export const authoring = {
   panel: '[data-testid="authoring-panel"]',
@@ -92,6 +93,27 @@ export async function fillCall(
   for (const [i, value] of values.entries()) {
     await page.getByTestId(`${call}-${i}`).fill(value);
   }
+}
+
+/** Fill in a row of the call table a Prompt problem shows, adding it if it is not there. */
+export async function fillShownCall(page: Page, index: number, inputs: string[], returned?: string) {
+  if (!await page.getByTestId(`call-row-${index}`).isVisible()) {
+    await page.getByTestId('calls-add').click();
+  }
+  for (const [i, input] of inputs.entries()) {
+    await page.getByTestId(`call-${index}-input-${i}`).fill(input);
+  }
+  if (returned !== undefined) {
+    await page.getByTestId(`call-${index}-return`).fill(returned);
+  }
+}
+
+/** Whether nothing of the page is outside the window. */
+export async function fitsWindow(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const { scrollHeight, scrollWidth } = document.documentElement;
+    return scrollHeight <= window.innerHeight && scrollWidth <= window.innerWidth;
+  });
 }
 
 /** The values in the cells of a test: its inputs and the expected output. */

@@ -15,7 +15,7 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { authoring, openTab, waitForPanel } from '../helpers/authoring';
+import { authoring, fitsWindow, openTab, waitForPanel } from '../helpers/authoring';
 import { navigateAs, expectNoErrors } from '../helpers/navigation';
 
 const PROBLEMS_URL = '/instructor/problems';
@@ -112,10 +112,10 @@ test.describe('Instructor Problem CRUD', () => {
     await expect(page.getByTestId('authoring-tab-bug')).toBeVisible();
     await expect(page.getByTestId('authoring-tab-levels')).toHaveCount(0);
 
-    // A type that still has its own form, and back
+    // A type without a function has what students see in the pane
     await typeSelect.selectOption('mcq');
-    await expect(page.locator('.problem-form')).toBeVisible();
-    await expect(page.locator(authoring.panel)).toHaveCount(0);
+    await expect(page.getByTestId('student-preview')).toBeVisible();
+    await expect(page.getByTestId('authoring-tab-function')).toHaveCount(0);
     await typeSelect.selectOption('eipl');
     await expect(page.getByTestId('authoring-tab-levels')).toBeVisible();
   });
@@ -162,20 +162,23 @@ test.describe('Instructor Problem CRUD', () => {
     expect(messages).toHaveLength(1);
   });
 
-  test('the editor fills a laptop screen without scrolling the page', async ({ page }) => {
-    await page.setViewportSize({ width: 1366, height: 768 });
-    await navigateAs(page, 'instructor', '/instructor/problems/e2e-debugfix-1/edit');
-    await waitForPanel(page);
-    for (const section of ['basics', 'tests', 'bug'] as const) {
-      await openTab(page, section);
-      expect(await page.evaluate(() => {
-        const { scrollHeight, scrollWidth } = document.documentElement;
-        return scrollHeight <= window.innerHeight && scrollWidth <= window.innerWidth;
-      }), section).toBe(true);
-    }
-    await expect(page.getByRole('link', { name: 'Privacy Policy' })).toBeInViewport();
-    await expect(page.getByRole('link', { name: 'Terms of Service' })).toBeInViewport();
-  });
+  for (const [slug, sections] of [
+    ['e2e-debugfix-1', ['basics', 'tests', 'bug']],
+    ['e2e-prompt-1', ['basics', 'stimulus', 'tests', 'function', 'stimulus']],
+    ['e2e-mcq-1', ['basics', 'question']],
+  ] as const) {
+    test(`the editor of ${slug} fills a laptop screen without scrolling the page`, async ({ page }) => {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await navigateAs(page, 'instructor', `/instructor/problems/${slug}/edit`);
+      await waitForPanel(page);
+      for (const section of sections) {
+        await openTab(page, section);
+        expect(await fitsWindow(page), section).toBe(true);
+      }
+      await expect(page.getByRole('link', { name: 'Privacy Policy' })).toBeInViewport();
+      await expect(page.getByRole('link', { name: 'Terms of Service' })).toBeInViewport();
+    });
+  }
 
   test('edit an existing problem loads its data', async ({ page }) => {
     await navigateAs(page, 'instructor', PROBLEMS_URL);
@@ -190,11 +193,11 @@ test.describe('Instructor Problem CRUD', () => {
     await page.waitForURL('**/instructor/problems/e2e-mcq-1/edit', { timeout: 10000 });
 
     // Wait for the editor to load the problem data
-    await page.locator('.problem-form').waitFor({ state: 'visible', timeout: 15000 });
+    await waitForPanel(page);
 
-    // Header should indicate "Edit" mode
-    const header = page.locator('.header h2');
-    await expect(header).toContainText(/edit/i);
+    // Header should name the problem, which can be deleted
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E: What is a variable?');
+    await expect(page.getByTestId('authoring-delete')).toBeVisible();
 
     // Type selector should be disabled in edit mode
     const typeSelect = page.locator('#problem_type');

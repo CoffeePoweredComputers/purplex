@@ -8,13 +8,13 @@
 import { Page, expect } from '@playwright/test';
 import { navigateAs } from './navigation';
 import { apiAs } from './api';
-import { authoring } from './authoring';
+import { waitForPanel } from './authoring';
 
 // ---------------------------------------------------------------------------
 // Navigation helpers
 // ---------------------------------------------------------------------------
 
-/** Navigate to the new problem editor, select a type, and wait for the form. */
+/** Navigate to the new problem editor, select a type, and wait for the panel. */
 export async function goToNewProblem(page: Page, problemType: string) {
   await navigateAs(page, 'instructor', '/instructor/problems/new');
 
@@ -35,19 +35,13 @@ export async function goToNewProblem(page: Page, problemType: string) {
   };
   await typeSelect.selectOption({ label: typeLabels[problemType] || problemType });
 
-  // Wait for the dynamic editor to load via Suspense
-  await page.waitForTimeout(2000);
-}
-
-/** Wait for the editor of any type: the authoring panel, or a type's own form. */
-export async function waitForEditor(page: Page) {
-  await page.locator(`${authoring.panel}, .problem-form`).waitFor({ state: 'visible', timeout: 15000 });
+  await waitForPanel(page);
 }
 
 /** Navigate to edit an existing problem (assumes already authenticated). */
 export async function goToEditProblem(page: Page, slug: string) {
   await page.goto(`/instructor/problems/${slug}/edit`);
-  await waitForEditor(page);
+  await waitForPanel(page);
   // Wait for editor to load
   await page.waitForTimeout(1500);
 }
@@ -56,7 +50,7 @@ export async function goToEditProblem(page: Page, slug: string) {
 // Form interaction helpers
 // ---------------------------------------------------------------------------
 
-/** Fill the BasicInfoSection fields. */
+/** Fill the fields of the open Basics tab. */
 export async function fillBasicInfo(
   page: Page,
   opts: { title: string; description?: string; tags?: string[] },
@@ -73,20 +67,6 @@ export async function fillBasicInfo(
       await page.locator('.tag-input').press('Enter');
     }
   }
-}
-
-/** Click the save button and wait for navigation or success indicator. */
-export async function saveProblem(page: Page) {
-  const saveBtn = page.getByRole('button', { name: /save/i });
-  await expect(saveBtn).toBeEnabled({ timeout: 5000 });
-  await saveBtn.click();
-
-  // Wait for URL to change to edit mode (slug appears in URL)
-  // or for a success notification
-  await page.waitForURL('**/edit', { timeout: 10000 }).catch(() => {
-    // May already be in edit mode (update, not create)
-  });
-  await page.waitForTimeout(500);
 }
 
 /** Click the delete button, confirm the dialog, and wait for navigation. */
@@ -138,42 +118,6 @@ export async function cleanupProblemSet(page: Page, slug: string) {
 /** Delete a course via API (for cleanup). */
 export async function cleanupCourse(page: Page, courseId: string) {
   await apiAs(page, 'instructor', 'DELETE', `/api/instructor/courses/${courseId}/`);
-}
-
-// ---------------------------------------------------------------------------
-// Test case helpers
-// ---------------------------------------------------------------------------
-
-/** Add a test case row in a type's own form; the authoring panel has addTest. */
-export async function addTestCase(
-  page: Page,
-  inputs: string[],
-  expectedOutput: string,
-) {
-  // Click "Add Test Case"
-  await page.locator('.test-actions .btn-secondary').click();
-  await page.waitForTimeout(300);
-
-  // Get the last test case row
-  const testCases = page.locator('.test-case');
-  const lastCase = testCases.last();
-
-  // Fill parameter inputs (inputs are in order)
-  const paramInputs = lastCase.locator('.smart-parameters .param-input');
-  for (let i = 0; i < inputs.length; i++) {
-    await paramInputs.nth(i).fill(inputs[i]);
-  }
-
-  // Fill expected output (last param-input in the output section)
-  const outputInput = lastCase.locator('.output-field-container .param-input');
-  await outputInput.fill(expectedOutput);
-}
-
-/** Extract slug from the current URL after saving a problem. */
-export async function getSlugFromUrl(page: Page): Promise<string> {
-  const url = page.url();
-  const match = url.match(/\/problems\/([^/]+)\/edit/);
-  return match ? match[1] : '';
 }
 
 /** Generate a unique title for test isolation. */

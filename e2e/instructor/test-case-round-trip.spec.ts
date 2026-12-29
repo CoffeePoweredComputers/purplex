@@ -65,6 +65,14 @@ const OWN_FIELDS: Record<string, object> = {
       multi_structural: { prompt: '', segments: [], code_lines: [] },
     } },
   },
+  prompt: {
+    display_mode: 'function_table',
+    display_data: { schema_version: 1, calls: [
+      { args: [1, 'a'], return_value: 'a' },
+      // Not what the types say
+      { args: [2, null], return_value: 4 },
+    ] },
+  },
 };
 
 for (const role of ['admin', 'instructor'] as const) {
@@ -80,7 +88,7 @@ for (const role of ['admin', 'instructor'] as const) {
     for (const tab of await page.locator('[data-testid^="authoring-tab-"]').all()) {
       await tab.click();
     }
-    if (before.data.problem_type !== 'refute') {
+    if (!['refute', 'mcq'].includes(before.data.problem_type)) {
       await openTab(page, 'tests');
       await expect(page.locator(authoring.testRow)).toHaveCount(before.data.test_cases.length);
     }
@@ -206,6 +214,37 @@ for (const role of ['admin', 'instructor'] as const) {
       expect(after).toMatchObject(refute);
     } finally {
       await apiAs(page, role, 'DELETE', `/api/${role}/problems/${created.data.slug}/`);
+    }
+  });
+
+  test(`${role}: saving an MCQ problem unchanged changes nothing`, async ({ page }) => {
+    await navigateAs(page, role, `/${role}/problems`);
+    const question = {
+      question_text: ' Which are even?\n',
+      options: [
+        { id: 'a', text: '2 ', is_correct: true, explanation: 'Two is even.' },
+        { id: 'b', text: '3', is_correct: false, explanation: 'Three is odd.' },
+        { id: 'c', text: '4', is_correct: true },
+      ],
+      allow_multiple: true,
+      shuffle_options: true,
+    };
+    const created = await apiAs(page, role, 'POST', `/api/${role}/problems/`, {
+      ...question,
+      problem_type: 'mcq',
+      title: uniqueTitle(`MCQ round trip ${role}`),
+      tags: ['numbers'],
+    });
+    expect(created.status, JSON.stringify(created.data)).toBe(201);
+    const url = `/api/${role}/problems/${created.data.slug}/`;
+
+    try {
+      const before = (await apiAs(page, role, 'GET', url)).data;
+      expect(before).toMatchObject({ options: question.options, allow_multiple: true, shuffle_options: true });
+      const after = await saveUnchanged(page, created.data.slug);
+      expect({ ...after, version: 0, updated_at: '' }).toEqual({ ...before, version: 0, updated_at: '' });
+    } finally {
+      await apiAs(page, role, 'DELETE', url);
     }
   });
 }
