@@ -169,7 +169,7 @@ test.describe('Probe budget: timed refill', () => {
       await expect(freshTab.locator(RULE)).toHaveText(COUNTING_RULE);
       await expect(freshTab.locator(probe.button)).toBeDisabled();
       await expectArgsEditable(freshTab, false);
-      await expect(freshTab.locator(probe.result)).toHaveText('6');
+      await expect(freshTab.locator(probe.result)).toHaveText('?');
 
       // Earlier results stay readable from the history after exhaustion.
       await freshTab.locator(probe.historyButton).click();
