@@ -99,12 +99,33 @@ class TestFormatAvailableHints:
     """Tests for format_available_hints()."""
 
     def test_subgoal_highlight_gets_correct_title_and_description(self):
-        hints = [{"type": "subgoal_highlight", "available": True, "attempts_needed": 0}]
+        hints = [
+            {
+                "type": "subgoal_highlight",
+                "available": True,
+                "min_attempts": 0,
+                "attempts_needed": 0,
+            }
+        ]
         result = HintDisplayService.format_available_hints(hints)
         assert len(result) == 1
         assert result[0]["title"] == "Subgoal Highlighting"
         assert "subgoal" in result[0]["description"].lower()
         assert result[0]["unlocked"] is True
+
+    def test_locked_hint_says_how_many_attempts_it_needs(self):
+        """The menu writes "Requires N attempts" from min_attempts."""
+        hints = [
+            {
+                "type": "suggested_trace",
+                "available": False,
+                "min_attempts": 1,
+                "attempts_needed": 1,
+            }
+        ]
+        result = HintDisplayService.format_available_hints(hints)
+        assert result[0]["min_attempts"] == 1
+        assert result[0]["unlocked"] is False
 
 
 class TestHintDisplayServiceModelConsistency:

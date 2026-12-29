@@ -88,6 +88,7 @@ class HintDisplayService:
                     "description": description,
                     "unlocked": hint["available"],
                     "available": hint["available"],
+                    "min_attempts": hint["min_attempts"],
                     "attempts_needed": hint["attempts_needed"],
                 }
             )

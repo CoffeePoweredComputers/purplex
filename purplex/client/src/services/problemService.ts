@@ -256,6 +256,7 @@ class ProblemServiceImpl {
       unlocked: boolean;
       title: string;
       description: string;
+      min_attempts: number;
     }>;
     hints_used: string[];
     current_attempts: number;
