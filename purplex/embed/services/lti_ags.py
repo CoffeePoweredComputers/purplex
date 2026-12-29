@@ -67,6 +67,12 @@ class ScoreRefused(PlatformRefused):
             self.status == 403 and "rate limit" in self.reason.lower()
         )
 
+    @property
+    def is_unpublished(self) -> bool:
+        """Whether Canvas takes no scores because the assignment is not
+        published at the moment (its text is the same in every language)."""
+        return self.status == 422 and "unpublished" in self.reason.lower()
+
 
 def _reason_in(response: lti_http.PlatformResponse) -> str:
     """What a refusal says, short and on one line; "" when it does not."""
@@ -89,8 +95,11 @@ def _reason_in(response: lti_http.PlatformResponse) -> str:
                 ),
                 "",
             )
-    words = " ".join(str(said or "").replace("\x00", " ").split())
-    return words[:_MAX_REASON_CHARS]
+    # What the database does not store: NUL, and half of a surrogate pair (JSON
+    # may have one, say of an emoji cut in two).
+    text = str(said or "").replace("\x00", " ")
+    text = text.encode("utf-8", "replace").decode("utf-8")
+    return " ".join(text.split())[:_MAX_REASON_CHARS]
 
 
 # ─── Access token ──────────────────────────────────────────────────────────

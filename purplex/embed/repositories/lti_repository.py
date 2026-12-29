@@ -214,9 +214,10 @@ class LtiRepository:
 
     @staticmethod
     def get_launch_of_submission(submission_pk: int) -> LtiLaunch | None:
-        """The launch a submission was made in; None outside LTI embeds."""
+        """The launch a submission was made in, with its account loaded; None
+        outside LTI embeds."""
         made_in = (
-            LtiSubmission.objects.select_related("launch")
+            LtiSubmission.objects.select_related("launch__account")
             .filter(submission_id=submission_pk)
             .first()
         )
@@ -227,11 +228,20 @@ class LtiRepository:
         """The person's graded submissions that count for this column, oldest
         first: made as a learner, in launches that named the column and
         allowed scores."""
+        column = lineitem_digest(lineitem_url)
+        addresses = (
+            LtiLaunch.objects.filter(account_id=account_id)
+            .order_by()
+            .values_list("lineitem_url", flat=True)
+            .distinct()
+        )
         made_for_it = (
             LtiSubmission.objects.select_related("launch", "submission__problem_set")
             .filter(
                 launch__account_id=account_id,
-                launch__lineitem_url=lineitem_url,
+                launch__lineitem_url__in=[
+                    url for url in addresses if url and lineitem_digest(url) == column
+                ],
                 submission__execution_status="completed",
             )
             .order_by("submission__submitted_at", "submission_id")
@@ -261,21 +271,31 @@ class LtiRepository:
         return grade
 
     @staticmethod
-    def mark_grades_for_resending(grade_ids: list[int]) -> None:
-        """Have these grades sent even if the platform confirmed them before."""
-        LtiGrade.objects.filter(pk__in=grade_ids).update(
+    def mark_grades_for_resending(grade_ids: list[int]) -> list[int]:
+        """Have these grades sent even if the platform confirmed them before;
+        returns the registrations they belong to."""
+        grades = LtiGrade.objects.filter(pk__in=grade_ids)
+        grades.update(
             status=LtiGradeStatus.PENDING,
             next_attempt_at=timezone.now(),
             attempts=0,
             last_error="",
             posted_at=None,
         )
+        return _registrations_of(grades)
 
     @staticmethod
-    def get_due_grade_ids(limit: int) -> list[int]:
-        """Grades waiting to be sent that nobody is sending, longest first."""
+    def get_registrations_with_due_grades() -> list[int]:
+        """The registrations that ``get_due_grade_ids`` has something for."""
+        return _registrations_of(_due_grades())
+
+    @staticmethod
+    def get_due_grade_ids(registration_id: int, limit: int) -> list[int]:
+        """Grades of a registration waiting to be sent that nobody is sending,
+        longest first."""
         return list(
             _due_grades()
+            .filter(account__registration_id=registration_id)
             .order_by("next_attempt_at")
             .values_list("pk", flat=True)[:limit]
         )
@@ -287,7 +307,8 @@ class LtiRepository:
         None when it is not due, when somebody else is sending it, or when its
         registration is switched off. A claim ends with ``lease`` at the
         latest, so a sender that dies does not hold the grade for ever.
-        Every claim gets a later ``score_timestamp`` than the one before.
+        Every claim gets a later ``score_timestamp`` than the one before, and
+        counts as an attempt whatever becomes of it.
         """
         with transaction.atomic():
             grade = (
@@ -306,7 +327,15 @@ class LtiRepository:
                 stamp = max(stamp, grade.score_timestamp + timedelta(milliseconds=1))
             grade.score_timestamp = stamp
             grade.claimed_until = now + lease
-            grade.save(update_fields=["score_timestamp", "claimed_until", "updated_at"])
+            grade.attempts += 1
+            grade.save(
+                update_fields=[
+                    "score_timestamp",
+                    "claimed_until",
+                    "attempts",
+                    "updated_at",
+                ]
+            )
             return grade
 
     @staticmethod
@@ -327,4 +356,10 @@ def _due_grades():
         Q(claimed_until__isnull=True) | Q(claimed_until__lte=now),
         next_attempt_at__lte=now,
         account__registration__active=True,
+    )
+
+
+def _registrations_of(grades) -> list[int]:
+    return list(
+        grades.order_by().values_list("account__registration_id", flat=True).distinct()
     )

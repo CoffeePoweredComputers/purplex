@@ -267,6 +267,20 @@ class TestPostScore:
             lti_ags.post_score(registration, LINEITEM, SCORE)
         assert refused.value.is_throttled is throttled
 
+    @pytest.mark.parametrize(
+        ("status", "message", "unpublished"),
+        [
+            (422, "This assignment is still unpublished", True),
+            (422, "This course has concluded", False),
+            (403, "This assignment is still unpublished", False),
+        ],
+    )
+    def test_not_published(self, registration, platform, status, message, unpublished):
+        platform.score_answers = [answer(status, {"errors": {"message": message}})]
+        with pytest.raises(lti_ags.ScoreRefused) as refused:
+            lti_ags.post_score(registration, LINEITEM, SCORE)
+        assert refused.value.is_unpublished is unpublished
+
 
 @pytest.mark.parametrize(
     ("body", "reason"),
@@ -281,6 +295,8 @@ class TestPostScore:
         ({"error": "invalid_scope", "error_description": "Not yours"}, "Not yours"),
         ({"error": "invalid_scope"}, "invalid_scope"),
         ("Two\n  lines\x00", "Two lines"),
+        ({"error": "Half an emoji: \ud83d"}, "Half an emoji: ?"),
+        ({"error": "A whole one: \U0001f600"}, "A whole one: \U0001f600"),
         ("x" * 1000, "x" * 200),
         ("<html><body>Oops</body></html>", ""),
         ({"something": "else"}, ""),

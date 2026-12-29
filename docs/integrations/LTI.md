@@ -121,11 +121,22 @@ that would make one.
 
 **When.** Grading a submission marks the grade (`LtiGrade`, one row per person
 and gradebook column) in the same database transaction, and a Celery task
-(`embed.post_lti_grade`) sends it a moment later, but only when the score is
+(`embed.send_lti_grades`) sends it a moment later, but only when the score is
 better than what the course site has. The beat task `embed.send_due_lti_grades`
 looks every minute for grades that are due: refused earlier, or left behind by
 a worker that stopped. So **both a Celery worker and beat must run**, with the
 same `LTI_*` settings as the web process.
+
+**A slow platform holds nobody up.** The worker that sends grades also grades
+the submissions of all students. So each registration has one sender at a time,
+which sends its due grades one after another, and one that does not answer (or
+throttles, or gives no access token) is left alone for a minute. However many
+grades wait for it, it holds one worker slot. The cost: after a whole lecture
+submits at once, the last grades arrive a little later.
+
+**Which column.** A column is known by its address without the host, so it
+stays the same column, and keeps its best score, when a school changes the
+domain of its Canvas or the tool is installed anew.
 
 **What is not sent**: work of anyone who is not a learner of the course
 (instructors, assistants, designers), and work in launches without a gradebook
@@ -133,11 +144,13 @@ column or without permission to post scores. The page says so.
 
 **When the platform refuses it.** After a timeout, a 408, 429 or 5xx, a
 throttled 403 (Canvas's usual answer to too many requests), a 401 that a new
-access token does not cure, or when no access token is given, Purplex tries
-again after 1, 5, 15, 60, 180 and 360 minutes and then every 12 hours, for
-about a week. Any other refusal is final: the row keeps the reason. The
-student's next graded submission sends the grade again in either case, and so
-does *Resend* in the admin.
+access token does not cure, Canvas's 422 for an assignment that is not
+published, or when no access token is given, Purplex tries again after 1, 5,
+15, 60, 180 and 360 minutes and then every 12 hours, for about a week (longer
+when many grades wait for a platform that is down: it is asked for one of them
+a minute). Any other refusal is final: the row keeps the reason. The student's
+next graded submission sends the grade again in either case, and so does
+*Resend* in the admin, at once.
 
 **In Canvas.**
 
@@ -168,6 +181,7 @@ with its own key) is kept in the cache until a minute before it expires.
 | The browser is sent to an address an attacker chose | The authorization address and the launch address come from the registration and `LTI_TOOL_BASE_URL`, never from the request or its `Host` header. |
 | Another site frames the problem or the login pages | `frame-ancestors` names the registration's course page origins; nobody may frame a page whose platform is not known. |
 | Another page reads or plants the state | Messages go to, and are taken from, the platform's own origin only. |
+| A platform that hangs keeps Purplex from grading other students | One sender per registration, limits on the time of a request and of the task, and a minute's pause after a failure ([Grades](#grades)). |
 | Purplex is made to send requests to an address of an attacker's choice (SSRF) | `lti_http` sends only to the registration's own origins, follows no redirect, limits time and size, and needs https (`LTI_ALLOW_HTTP_PLATFORMS` is for development; production refuses to start with it). An architecture test fails when another module sends requests. |
 | A student sends themselves a grade | Nothing in the browser can: the score comes from Purplex's own submissions, and the page can only ask how far it is. |
 | A launch names an address of an attacker's as gradebook column | It would have to be signed by the platform, and `lti_http` sends to the registration's own origins only. |
@@ -335,11 +349,12 @@ tried again. *Resend* sends the chosen grades at once.
 | Reason | Meaning |
 |---|---|
 | no row at all | the person is not a learner, or the assignment has no gradebook column (an External Tool link in a module or page has none), or nothing was graded yet |
-| "To be sent" for more than a minute or two | no Celery worker or no beat is running, the registration is inactive, or LTI is switched off |
+| "To be sent" for more than a minute or two | the platform is in trouble, and another of its grades has the reason; or no Celery worker or no beat is running, the registration is inactive, or LTI is switched off |
 | `No access token: 400 ...` | the developer key is off or lacks the scope, or the platform cannot fetch `/embed/lti/jwks/`; run `lti_check` |
 | `401 Invalid Developer Key` | the developer key was switched off after a token was given |
 | `404` | the assignment was deleted |
-| `422` | Canvas says why: the assignment is not published, the course has ended, or the person is not a student (any more) |
+| `422 This assignment is still unpublished` | it is sent within the retry times above once the assignment is published; *Resend* does it at once |
+| another `422` | Canvas says why: the course has ended, or the person is not a student (any more) |
 | not on an origin of the registration | the gradebook column is on an address missing in **Allowed origins** |
 | `LTI_TOOL_PRIVATE_KEY is not set` | the Celery worker runs without the setting |
 
@@ -355,7 +370,7 @@ tried again. *Resend* sends the chosen grades at once.
   (`tests/lti_platform.py`, fixture `lti_platform`).
 - `tests/integration/test_embed_lti_grades.py`: from a launch to the gradebook
   for every activity type, which score is sent, refusals and retries, the
-  sweeper, the admin and `lti_check`.
+  sweeper, one sender per platform, the admin and `lti_check`.
 - `tests/integration/test_embed_url_denial.py` walks every URL with an LTI
   visitor's token too.
 - `src/embed/__tests__/ltiPlatformStorage.test.ts`: the login page's script and

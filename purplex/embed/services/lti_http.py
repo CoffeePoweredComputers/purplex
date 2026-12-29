@@ -5,24 +5,31 @@ is sent unless the address is on one of that registration's own origins
 (``LtiRegistration.service_origins``) and is https (http only with
 LTI_ALLOW_HTTP_PLATFORMS). An address can come from a launch (a line item),
 so this is what keeps one from pointing Purplex at some other server.
-Redirects are never followed, answers are size-limited, and every call has a
-timeout. ``tests/unit/test_lti_architecture.py`` fails if another module of
-the embed app sends requests of its own.
+Redirects are never followed, and answers are limited in size and in time.
+``tests/unit/test_lti_architecture.py`` fails if another module of the embed
+app sends requests of its own.
 """
 
 import json
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
 import requests
+import urllib3
 from django.conf import settings
 
 from purplex.embed.models import LtiRegistration, origin_of
 
 CONNECT_TIMEOUT_SECONDS = 5
+# Between two pieces of an answer.
 READ_TIMEOUT_SECONDS = 10
+# From the start of the request: after that no more of the body is waited for.
+# Headers that drip in are not covered here; a sender of grades has a time
+# limit of its own for that (tasks.py).
+TOTAL_TIMEOUT_SECONDS = 20
 MAX_RESPONSE_BYTES = 256 * 1024
 
 
@@ -55,6 +62,7 @@ def _send(
     method: str, url: str, *, headers: Mapping[str, str], data: Any
 ) -> PlatformResponse:
     """One HTTP request, over the network."""
+    give_up_at = time.monotonic() + TOTAL_TIMEOUT_SECONDS
     try:
         with requests.request(
             method,
@@ -66,12 +74,16 @@ def _send(
             stream=True,
         ) as response:
             body = b""
-            for chunk in response.iter_content(16 * 1024):
+            # read1 returns what has arrived. Waiting for full chunks, an
+            # answer that drips in would never let the clock be looked at.
+            while chunk := response.raw.read1(16 * 1024, decode_content=True):
                 body += chunk
                 if len(body) > MAX_RESPONSE_BYTES:
                     raise PlatformUnavailable("The answer is too large")
+                if time.monotonic() > give_up_at:
+                    raise PlatformUnavailable("The answer takes too long")
             return PlatformResponse(response.status_code, body)
-    except requests.RequestException as error:
+    except (requests.RequestException, urllib3.exceptions.HTTPError) as error:
         # The class only: the message can repeat the address with its query.
         raise PlatformUnavailable(type(error).__name__) from error
 

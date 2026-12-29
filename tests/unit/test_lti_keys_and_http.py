@@ -1,11 +1,15 @@
 """Purplex's LTI key, its requests to a platform, and the production settings
 of LTI embeds."""
 
+import gzip
 import json
 import secrets
+import socket
 import stat
 import subprocess
 import sys
+import threading
+import time
 from types import SimpleNamespace
 
 import jwt
@@ -184,7 +188,9 @@ class TestRequests:
             calls.append(options)
             if error:
                 raise error
-            return Answer(status_code=302, iter_content=lambda size: iter(chunks))
+            arrived = iter(chunks)
+            raw = SimpleNamespace(read1=lambda *_, **__: next(arrived, b""))
+            return Answer(status_code=302, raw=raw)
 
         monkeypatch.setattr(requests, "request", request)
         return calls
@@ -204,6 +210,66 @@ class TestRequests:
         self._answer(monkeypatch, (b"x" * 65536 for _ in range(1000)))
         with pytest.raises(PlatformUnavailable, match="too large"):
             self._get()
+
+    @pytest.fixture
+    def serve(self, settings):
+        """Have a real server send these pieces, with a pause before each;
+        returns a registration whose key set is there."""
+        settings.LTI_ALLOW_HTTP_PLATFORMS = True
+        server = socket.create_server(("127.0.0.1", 0))
+
+        def start(pieces, pause=0.0):
+            def answer():
+                connection, _ = server.accept()
+                connection.recv(65536)
+                try:
+                    for piece in pieces:
+                        time.sleep(pause)
+                        connection.sendall(piece)
+                except OSError:
+                    pass  # The client gave up.
+                connection.close()
+
+            threading.Thread(target=answer, daemon=True).start()
+            url = f"http://127.0.0.1:{server.getsockname()[1]}/jwks"
+            return LtiRegistrationFactory(key_set_url=url)
+
+        yield start
+        server.close()
+
+    @pytest.mark.parametrize(
+        ("headers", "body"),
+        [
+            (b"Content-Length: 11\r\n", [b'{"keys"', b": []}"]),
+            (b"", [b'{"keys"', b": []}"]),
+            (
+                b"Transfer-Encoding: chunked\r\n",
+                [b'7\r\n{"keys"\r\n', b"5\r\n: []}\r\n", b"0\r\n\r\n"],
+            ),
+            (b"Content-Encoding: gzip\r\n", [gzip.compress(b'{"keys": []}')]),
+        ],
+        ids=["length", "until closed", "chunked", "gzip"],
+    )
+    def test_a_whole_answer(self, serve, headers, body):
+        if headers.startswith(b"Content-Length"):
+            headers = b"Content-Length: %d\r\n" % sum(map(len, body))
+        registration = serve([b"HTTP/1.1 200 OK\r\n" + headers + b"\r\n", *body], 0.01)
+        response = lti_http.request(registration, "GET", registration.key_set_url)
+        assert (response.status, response.json()) == (200, {"keys": []})
+
+    def test_an_answer_that_ends_early(self, serve):
+        registration = serve([b"HTTP/1.1 200 OK\r\nContent-Length: 99\r\n\r\n", b"{"])
+        with pytest.raises(PlatformUnavailable):
+            lti_http.request(registration, "GET", registration.key_set_url)
+
+    def test_an_answer_that_drips_in_is_not_waited_for(self, serve, monkeypatch):
+        monkeypatch.setattr(lti_http, "TOTAL_TIMEOUT_SECONDS", 0.3)
+        head = b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n"
+        registration = serve([head] + [b" "] * 100, pause=0.05)
+        started = time.monotonic()
+        with pytest.raises(PlatformUnavailable, match="takes too long"):
+            lti_http.request(registration, "GET", registration.key_set_url)
+        assert time.monotonic() - started < 3
 
     def test_a_connection_error_does_not_repeat_the_address(self, monkeypatch):
         error = requests.ConnectTimeout("https://sso.example.edu/?secret=1")

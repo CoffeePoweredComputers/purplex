@@ -646,27 +646,36 @@ class LtiGradeStatus(models.TextChoices):
     FAILED = "failed", "Not sent"
 
 
+_SCHEME_AND_HOST_RE = re.compile(r"^[a-z][a-z0-9+.-]*://[^/?#]*", re.IGNORECASE)
+
+
 def lineitem_digest(lineitem_url: str) -> str:
-    """SHA-256 of a gradebook column's address."""
-    return hashlib.sha256(lineitem_url.encode()).hexdigest()
+    """What a gradebook column of a registration is known by: SHA-256 of its
+    address without the host and without a slash at the end of the path.
+
+    A school that gives its Canvas another domain keeps its columns, and a
+    grade that started over there could go down.
+    """
+    path, mark, query = _SCHEME_AND_HOST_RE.sub("", lineitem_url).partition("?")
+    return hashlib.sha256(f"{path.rstrip('/')}{mark}{query}".encode()).hexdigest()
 
 
 class LtiGrade(models.Model):
     """One person's grade in one gradebook column of a platform, and how far
     sending it has got (``services/lti_grade_service.py``).
 
-    The column is known by its address, not by an ``LtiResourceLink``: a tool
-    that is installed anew gets another resource link for the same column, and
-    a grade that started over there could go down. The score itself is not
-    kept here until the platform has it: it is worked out from the submissions
-    every time.
+    The column is known by its address (``lineitem_digest``), not by an
+    ``LtiResourceLink``: a tool that is installed anew gets another resource
+    link for the same column, and a grade that started over there could go
+    down. The score itself is not kept here until the platform has it: it is
+    worked out from the submissions every time.
     """
 
     account = models.ForeignKey(
         LtiAccount, on_delete=models.CASCADE, related_name="grades"
     )
+    # Where the column is now: as the newest graded launch gave it.
     lineitem_url = models.CharField(max_length=2000, verbose_name="gradebook column")
-    # The address is too long for an index.
     lineitem_hash = models.CharField(max_length=64, editable=False)
     status = models.CharField(
         max_length=16, choices=LtiGradeStatus.choices, default=LtiGradeStatus.PENDING
@@ -677,7 +686,8 @@ class LtiGrade(models.Model):
     posted_at = models.DateTimeField(null=True, blank=True)
     # Of the last score sent: a platform refuses one that is not later.
     score_timestamp = models.DateTimeField(null=True, blank=True)
-    # Failures in a row, and what the platform said to the last.
+    # Tries since the grade was marked or got through, counted when they start,
+    # and what the platform said to the last.
     attempts = models.PositiveSmallIntegerField(default=0)
     last_error = models.CharField(max_length=300, blank=True)
     # When to send it; empty when there is nothing to send.

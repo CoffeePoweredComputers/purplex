@@ -10,7 +10,7 @@ import json
 import secrets
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from functools import cache
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
@@ -119,7 +119,8 @@ class FakePlatform:
         self.access_tokens: list[str] = []
         self.token_lifetime = 3600
         self.scores: list[SentScore] = []
-        self.last_taken = datetime.min.replace(tzinfo=UTC)
+        # When the last score taken is dated, by column and person.
+        self.last_taken: dict[tuple[str, str], datetime] = {}
         # Called with every score before it is answered.
         self.on_score = lambda score: None
 
@@ -188,8 +189,9 @@ class FakePlatform:
         if self.score_answers:
             return self._next(self.score_answers)
         moment = datetime.fromisoformat(score.body["timestamp"])
-        assert moment > self.last_taken, "dated before the score it replaces"
-        self.last_taken = moment
+        replaced = self.last_taken.get((url, score.body["userId"]))
+        assert replaced is None or moment > replaced, "older than what it replaces"
+        self.last_taken[url, score.body["userId"]] = moment
         return answer(204)
 
     @staticmethod

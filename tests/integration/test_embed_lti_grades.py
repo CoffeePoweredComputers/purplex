@@ -14,6 +14,7 @@ from io import StringIO
 from unittest.mock import patch
 
 import pytest
+from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.db import DatabaseError, connection
 from django.utils import timezone
@@ -21,9 +22,9 @@ from rest_framework.test import APIClient
 
 from purplex.embed.models import LtiGrade, LtiGradeStatus, LtiLaunch
 from purplex.embed.repositories import LtiRepository
-from purplex.embed.services import lti_grade_service
-from purplex.embed.services.lti_http import PlatformUnavailable
-from purplex.embed.tasks import post_lti_grade, send_due_lti_grades
+from purplex.embed.services import lti_grade_service, lti_http
+from purplex.embed.services.lti_http import PlatformResponse, PlatformUnavailable
+from purplex.embed.tasks import send_due_lti_grades, send_lti_grades
 from purplex.problems_app.handlers import get_registered_types
 from purplex.problems_app.models import UserProgress
 from purplex.problems_app.services.progress_service import ProgressService
@@ -35,8 +36,10 @@ from tests.factories import (
     DebugFixProblemFactory,
     EiplProblemFactory,
     EmbedFactory,
+    LtiAccountFactory,
     LtiDeploymentFactory,
     LtiGradeFactory,
+    LtiLaunchFactory,
     LtiSubmissionFactory,
     McqProblemFactory,
     ProbeableCodeProblemFactory,
@@ -96,6 +99,10 @@ def graded(launch, score: int, **fields) -> Submission:
     )
     LtiSubmissionFactory(launch=launch, submission=submission)
     return submission
+
+
+def due_ids(platform, limit: int = 10) -> list[int]:
+    return LtiRepository.get_due_grade_ids(platform.registration.id, limit)
 
 
 def due_grade(launch, **fields) -> LtiGrade:
@@ -290,6 +297,37 @@ class TestBestScore:
         lti_grade_service.send_grade(due_grade(latest).id)
         assert given(lti_platform) == [70]
 
+    @pytest.mark.parametrize(
+        "address",
+        [
+            COLUMN_URL.replace("canvas.example.edu", "learn.example.edu"),
+            f"{COLUMN_URL}/",
+        ],
+        ids=["the school's new domain", "a slash"],
+    )
+    def test_a_column_whose_address_changes_keeps_its_grade(
+        self, lti_platform, embed, launch, commit, address
+    ):
+        registration = lti_platform.registration
+        registration.allowed_origins += "\nhttps://learn.example.edu"
+        registration.save()
+        with commit():
+            ProgressService.process_submission(graded(launch, 80))
+        _, token = lti_platform.visitor(
+            embed, ags={"scope": lti_platform_scope(), "lineitem": address}
+        )
+        shown = embed_client(token).get(GRADE_URL).data
+        assert shown == {"state": "sent", "score": 80}
+        latest = LtiLaunch.objects.latest("id")
+        for score in (40, 90):
+            with commit():
+                ProgressService.process_submission(graded(latest, score))
+        assert given(lti_platform) == [80, 90]
+        better = lti_platform.scores[1]
+        assert better.url == f"{address.rstrip('/')}/scores"
+        assert better.body[CANVAS_SUBMISSION] == {"new_submission": False}
+        assert LtiGrade.objects.get().lineitem_url == address
+
     def test_other_work_does_not_count(self, lti_platform, embed, launch):
         graded(launch, 20)
         # Not finished; as an instructor; for another column; of somebody else;
@@ -298,6 +336,7 @@ class TestBestScore:
         for changes in (
             {"roles": [INSTRUCTOR]},
             {"ags": {"scope": lti_platform_scope(), "lineitem": f"{COLUMN_URL}0"}},
+            {"ags": {"scope": lti_platform_scope(), "lineitem": f"{COLUMN_URL}?id=7"}},
             {"sub": "sub-bob"},
         ):
             lti_platform.visitor(embed, **changes)
@@ -421,7 +460,7 @@ class TestNotSent:
         with commit():
             ProgressService.process_submission(submission)
             send_due_lti_grades()
-            post_lti_grade(waiting.id)
+            send_lti_grades(waiting.account.registration_id)
         assert lti_platform.scores == []
         # It is still there for when it is switched on again.
         setattr(settings, flag, True)
@@ -436,7 +475,8 @@ class TestNotSent:
         lti_platform.registration.save()
         lti_platform.requests.clear()
         lti_grade_service.send_grade(grade.id)
-        assert LtiRepository.get_due_grade_ids(10) == []
+        assert due_ids(lti_platform) == []
+        assert LtiRepository.get_registrations_with_due_grades() == []
         assert lti_platform.requests == []
 
     def test_an_address_outside_the_platform_is_never_called(self, lti_platform, embed):
@@ -476,6 +516,12 @@ class TestRefusals:
             ([answer(500, refused("Oops"))], [], "500 Oops"),
             ([answer(503, "<html>Down for maintenance</html>")], [], "503"),
             ([answer(408)], [], "408"),
+            # Canvas, while the assignment is not published.
+            (
+                [answer(422, refused("This assignment is still unpublished"))],
+                [],
+                "422 This assignment is still unpublished",
+            ),
             ([PlatformUnavailable("ReadTimeout")], [], "ReadTimeout"),
             # Canvas while the developer key is off: twice, the second time
             # with a new token.
@@ -504,7 +550,7 @@ class TestRefusals:
         wait = grade.next_attempt_at - timezone.now()
         assert timedelta(0) < wait <= timedelta(minutes=1)
         # Not before its time.
-        assert LtiRepository.get_due_grade_ids(10) == []
+        assert due_ids(lti_platform) == []
 
         sent_before = len(lti_platform.scores)
         LtiGrade.objects.update(next_attempt_at=timezone.now())
@@ -535,13 +581,39 @@ class TestRefusals:
         assert grade.status == LtiGradeStatus.FAILED
         assert reason in grade.last_error
         assert grade.next_attempt_at is None
-        assert LtiRepository.get_due_grade_ids(10) == []
+        assert due_ids(lti_platform) == []
 
         # The person's next submission has it sent, whatever its score.
         with commit():
             ProgressService.process_submission(graded(launch, 10))
         grade.refresh_from_db()
         assert (grade.status, grade.posted_score) == (LtiGradeStatus.SENT, 60)
+
+    def test_a_reason_the_database_cannot_store_is_no_reason_to_go_on(
+        self, lti_platform, grade
+    ):
+        # Half of a surrogate pair: an emoji cut in two.
+        body = b'{"errors": {"message": "Name \\ud83d is wrong"}}'
+        lti_platform.score_answers = [PlatformResponse(422, body)]
+        lti_grade_service.send_grade(grade.id)
+        grade.refresh_from_db()
+        assert grade.status == LtiGradeStatus.FAILED
+        assert grade.last_error == "Score refused: 422 Name ? is wrong"
+
+    def test_tries_that_break_off_count_too(self, lti_platform, grade):
+        with patch.object(LtiRepository, "lock_grade", side_effect=DatabaseError):
+            for _ in range(lti_grade_service.MAX_ATTEMPTS):
+                LtiGrade.objects.update(claimed_until=None)
+                with pytest.raises(DatabaseError):
+                    lti_grade_service.send_grade(grade.id)
+        sent = len(lti_platform.scores)
+        assert sent == lti_grade_service.MAX_ATTEMPTS
+        LtiGrade.objects.update(claimed_until=None)
+        lti_grade_service.send_grade(grade.id)
+        grade.refresh_from_db()
+        assert (grade.status, grade.next_attempt_at) == (LtiGradeStatus.FAILED, None)
+        assert "broke off" in grade.last_error
+        assert len(lti_platform.scores) == sent
 
     def test_a_token_that_stopped_working_is_replaced_at_once(
         self, lti_platform, launch, grade
@@ -606,7 +678,7 @@ class TestOutbox:
         self, lti_platform, launch, commit
     ):
         with (
-            patch.object(post_lti_grade, "delay", side_effect=ConnectionError),
+            patch.object(send_lti_grades, "delay", side_effect=ConnectionError),
             commit(),
         ):
             ProgressService.process_submission(graded(launch, 100))
@@ -663,16 +735,48 @@ class TestOutbox:
         grade.refresh_from_db()
         assert (grade.status, grade.posted_score) == (LtiGradeStatus.SENT, 100)
 
-    def test_a_sender_that_died_holds_it_for_two_minutes_only(
+    @pytest.mark.parametrize("status", [422, 503])
+    def test_a_better_score_during_a_send_that_fails_is_sent_next(
+        self, lti_platform, launch, status
+    ):
+        graded(launch, 50)
+        grade = due_grade(launch)
+
+        def meanwhile(score):
+            if score.given == 50:
+                ProgressService.process_submission(graded(launch, 100))
+                lti_platform.score_answers = [answer(status, refused("Not this one"))]
+
+        lti_platform.on_score = meanwhile
+        lti_grade_service.send_grade(grade.id)
+        assert given(lti_platform) == [50, 100]
+        grade.refresh_from_db()
+        assert (grade.status, grade.posted_score) == (LtiGradeStatus.SENT, 100)
+
+    def test_resending_during_a_send_that_fails(self, lti_platform, launch):
+        graded(launch, 50)
+        grade = due_grade(launch)
+
+        def meanwhile(_):
+            lti_platform.on_score = lambda _: None
+            lti_grade_service.resend([grade.id])
+            lti_platform.score_answers = [answer(404)]
+
+        lti_platform.on_score = meanwhile
+        lti_grade_service.send_grade(grade.id)
+        grade.refresh_from_db()
+        assert (grade.status, grade.last_error) == (LtiGradeStatus.SENT, "")
+
+    def test_a_sender_that_died_holds_it_for_three_minutes_only(
         self, lti_platform, launch
     ):
         graded(launch, 100)
         grade = due_grade(launch)
         assert LtiRepository.claim_grade(grade.id, lti_grade_service.CLAIM_FOR)
-        assert LtiRepository.get_due_grade_ids(10) == []
+        assert due_ids(lti_platform) == []
         assert LtiRepository.claim_grade(grade.id, lti_grade_service.CLAIM_FOR) is None
         LtiGrade.objects.update(claimed_until=timezone.now())
-        assert LtiRepository.get_due_grade_ids(10) == [grade.id]
+        assert due_ids(lti_platform) == [grade.id]
         lti_grade_service.send_grade(grade.id)
         assert given(lti_platform) == [100]
 
@@ -699,12 +803,17 @@ class TestOutbox:
 
     def test_the_longest_waiting_go_first(self, lti_platform):
         now = timezone.now()
-        account = LtiGradeFactory(next_attempt_at=now + timedelta(hours=1)).account
+        account = LtiAccountFactory(registration=lti_platform.registration)
+        LtiGradeFactory(account=account, next_attempt_at=now + timedelta(hours=1))
         ids = [
             LtiGradeFactory(account=account, next_attempt_at=now - age * MINUTE).id
             for age in (1, 3, 2)
         ]
-        assert LtiRepository.get_due_grade_ids(2) == [ids[1], ids[2]]
+        other = LtiGradeFactory(next_attempt_at=now - timedelta(hours=1))
+        assert due_ids(lti_platform, 2) == [ids[1], ids[2]]
+        assert sorted(LtiRepository.get_registrations_with_due_grades()) == sorted(
+            [lti_platform.registration.id, other.account.registration_id]
+        )
 
     def test_every_score_is_dated_later_even_when_the_clock_stands_still(
         self, lti_platform, launch
@@ -721,6 +830,189 @@ class TestOutbox:
         lti_platform.on_score = lambda _: LtiGrade.objects.all().delete()
         lti_grade_service.send_grade(grade.id)
         assert not LtiGrade.objects.exists()
+
+
+# ─── One sender per platform ───────────────────────────────────────────────
+
+
+HUNG = PlatformUnavailable("ReadTimeout")
+
+
+class TestLoad:
+    """The worker that sends grades also grades submissions, so a platform
+    that hangs may never take more than one of its slots."""
+
+    @pytest.fixture
+    def grades(self, launch) -> list[LtiGrade]:
+        """Three people's grades, due."""
+        launches = [launch] + [
+            LtiLaunchFactory(resource_link=launch.resource_link) for _ in range(2)
+        ]
+        for one in launches:
+            graded(one, 70)
+        return [due_grade(one) for one in launches]
+
+    def states(self) -> list[str]:
+        return sorted(LtiGrade.objects.values_list("status", flat=True))
+
+    def send(self, platform, **options) -> None:
+        lti_grade_service.send_grades(platform.registration.id, **options)
+
+    def pause_ends(self, platform) -> None:
+        cache.delete(f"lti:paused:{platform.registration.id}")
+
+    def test_one_sender_sends_them_all(self, lti_platform, grades):
+        self.send(lti_platform)
+        assert given(lti_platform) == [70, 70, 70]
+        assert {score.body["userId"] for score in lti_platform.scores} == {
+            grade.account.sub for grade in grades
+        }
+        assert self.states() == ["sent"] * 3
+
+    def test_the_beat_asks_for_one_sender_per_platform(
+        self, lti_platform, grades, commit
+    ):
+        other = LtiGradeFactory().account.registration_id
+        with patch.object(send_lti_grades, "delay") as delay, commit():
+            send_due_lti_grades()
+        asked = [call.args[0] for call in delay.call_args_list]
+        assert sorted(asked) == sorted([lti_platform.registration.id, other])
+
+    def test_never_two_at_once(self, lti_platform, grades):
+        requests = []
+
+        def meanwhile(_):
+            before = len(lti_platform.requests)
+            self.send(lti_platform)
+            requests.append(len(lti_platform.requests) - before)
+
+        lti_platform.on_score = meanwhile
+        self.send(lti_platform)
+        assert requests == [0, 0, 0]
+        assert self.states() == ["sent"] * 3
+
+    @pytest.mark.parametrize(
+        ("score_answers", "token_answers", "requests"),
+        [
+            ([HUNG], [], 2),
+            ([], [HUNG], 1),
+            ([answer(429)], [], 2),
+            ([], [answer(400, {"error": "invalid_client"})], 1),
+            # A second time with a new token.
+            ([answer(401)] * 2, [], 4),
+        ],
+        ids=["score hangs", "token hangs", "throttled", "no token", "key off"],
+    )
+    def test_a_platform_in_trouble_is_asked_once_and_left_alone(
+        self, lti_platform, grades, commit, score_answers, token_answers, requests
+    ):
+        lti_platform.score_answers = list(score_answers)
+        lti_platform.token_answers = list(token_answers)
+        lti_platform.requests.clear()
+        self.send(lti_platform)
+        assert len(lti_platform.requests) == requests
+        # The others lose no try over it.
+        assert self.states() == ["pending", "pending", "retry"]
+        assert sorted(LtiGrade.objects.values_list("attempts", flat=True)) == [0, 0, 1]
+        # Whoever asks: the beat, or a student who submits.
+        with commit():
+            send_due_lti_grades()
+            ProgressService.process_submission(
+                graded(LtiLaunch.objects.latest("id"), 90)
+            )
+        assert len(lti_platform.requests) == requests
+
+        # A minute later.
+        self.pause_ends(lti_platform)
+        LtiGrade.objects.update(next_attempt_at=timezone.now())
+        with commit():
+            send_due_lti_grades()
+        assert self.states() == ["sent"] * 3
+
+    @pytest.mark.parametrize("status", [404, 422, 500, 503])
+    def test_what_is_wrong_with_one_grade_does_not_stop_the_others(
+        self, lti_platform, grades, status
+    ):
+        lti_platform.score_answers = [answer(status)]
+        self.send(lti_platform)
+        assert len(lti_platform.scores) == 3
+        assert self.states().count("sent") == 2
+
+    def test_another_platform_is_not_held_up(self, lti_platform, grades, commit):
+        other = LtiGradeFactory()
+        lti_platform.token_answers = [HUNG]
+        with commit():
+            send_due_lti_grades()
+        other.refresh_from_db()
+        # Tried: it has no work.
+        assert other.status == LtiGradeStatus.FAILED
+
+    def test_resend_does_not_wait_for_the_pause(self, lti_platform, grades, commit):
+        lti_platform.score_answers = [HUNG]
+        self.send(lti_platform)
+        with commit():
+            lti_grade_service.resend([grades[2].id])
+        grades[2].refresh_from_db()
+        assert grades[2].status == LtiGradeStatus.SENT
+
+    def test_one_marked_during_the_last_send_is_not_forgotten(
+        self, lti_platform, launch, commit
+    ):
+        graded(launch, 70)
+        due_grade(launch)
+        late = LtiLaunchFactory(resource_link=launch.resource_link)
+
+        def meanwhile(_):
+            lti_platform.on_score = lambda _: None
+            graded(late, 30)
+            due_grade(late)
+            # Its own task finds a sender at work.
+            self.send(lti_platform)
+
+        lti_platform.on_score = meanwhile
+        with commit():
+            self.send(lti_platform)
+        assert given(lti_platform) == [70, 30]
+
+    def test_a_long_queue_is_sent_in_several_goes(
+        self, lti_platform, grades, commit, monkeypatch
+    ):
+        monkeypatch.setattr(lti_grade_service, "SEND_FOR_SECONDS", 0)
+        with (
+            patch.object(
+                send_lti_grades, "delay", side_effect=send_lti_grades.delay
+            ) as delay,
+            commit(),
+        ):
+            self.send(lti_platform)
+            assert len(lti_platform.scores) == 1
+        assert self.states() == ["sent"] * 3
+        assert delay.call_count == 2
+
+    def test_a_sender_that_breaks_off_gives_its_turn_back(self, lti_platform, grades):
+        class TimeLimit(BaseException):
+            """As gevent's: not an ``Exception``."""
+
+        def stopped(_):
+            raise TimeLimit
+
+        lti_platform.on_score = stopped
+        with pytest.raises(TimeLimit):
+            self.send(lti_platform)
+        lti_platform.on_score = lambda _: None
+        self.send(lti_platform)
+        assert len(lti_platform.scores) == 1, "not within a minute"
+        self.pause_ends(lti_platform)
+        self.send(lti_platform)
+        assert self.states() == ["pending", "sent", "sent"]
+
+    def test_a_turn_outlasts_its_sender(self):
+        limit = lti_grade_service.SENDER_TIME_LIMIT
+        assert send_lti_grades.time_limit == limit
+        longest = 4 * (lti_http.TOTAL_TIMEOUT_SECONDS + lti_http.READ_TIMEOUT_SECONDS)
+        assert lti_grade_service.CLAIM_FOR.total_seconds() > longest
+        assert lti_grade_service.SEND_FOR_SECONDS + longest < limit
+        assert limit < lti_grade_service._TURN_SECONDS
 
 
 # ─── What the visitor is told ──────────────────────────────────────────────
