@@ -1,11 +1,12 @@
 <template>
   <!-- Question Text -->
+  <!-- eslint-disable vue/no-v-html -- instructor-authored markdown, rendered by marked() and sanitised by DOMPurify -->
   <div
     v-if="questionText"
     class="question-text"
-  >
-    {{ questionText }}
-  </div>
+    v-html="questionHtml"
+  />
+  <!-- eslint-enable vue/no-v-html -->
 
   <div class="section-header">
     <div class="section-label">
@@ -86,6 +87,8 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import type { ActivityProblem, InputConfig } from '../types'
 
 interface McqOption {
@@ -153,6 +156,12 @@ const questionText = computed<string>(() => {
   return (props.problem as Record<string, unknown>).question_text as string || ''
 })
 
+// Markdown, as problem descriptions are. Sanitised: this input is also in the
+// public embed page.
+const questionHtml = computed(() =>
+  DOMPurify.sanitize(marked(questionText.value, { breaks: true, async: false }))
+)
+
 // Get options from input config
 const options = computed<McqOption[]>(() => {
   return inputConfig.value?.options || []
@@ -210,6 +219,43 @@ function getButtonAriaLabel(): string {
   color: var(--color-text-primary);
   line-height: 1.6;
   border-bottom: 1px solid var(--color-border);
+
+  /* #app centres text; a question may hold code and lists */
+  text-align: left;
+}
+
+.question-text :deep(p),
+.question-text :deep(pre) {
+  margin: 0 0 var(--spacing-md);
+}
+
+.question-text :deep(> :last-child) {
+  margin-bottom: 0;
+}
+
+.question-text :deep(code) {
+  padding: 2px 6px;
+  background: var(--color-bg-hover);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.question-text :deep(pre) {
+  padding: var(--spacing-md);
+  overflow-x: auto;
+  background: var(--color-bg-input);
+  border-radius: var(--radius-base);
+}
+
+.question-text :deep(pre code) {
+  padding: 0;
+  background: none;
+}
+
+.question-text :deep(ul),
+.question-text :deep(ol) {
+  padding-left: var(--spacing-xl);
 }
 
 /* Section Header */

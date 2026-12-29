@@ -1,8 +1,39 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mount, type VueWrapper } from '@vue/test-utils'
+import DOMPurify from 'dompurify'
 import i18n from '@/i18n'
 import type { ActivityProblem } from '../../types'
 import McqInput from '../McqInput.vue'
+
+describe('McqInput: the question', () => {
+  const html = (question_text: string) => {
+    const wrapper = mount(McqInput, {
+      global: { plugins: [i18n] },
+      props: {
+        modelValue: '',
+        problem: { slug: 'mcq', question_text, input_config: { type: 'radio', options: [] } } as never,
+      },
+    })
+    return wrapper.find('.question-text')
+  }
+
+  it('keeps line breaks and renders code fences', () => {
+    const question = html('What is printed?\nLook closely.\n\n```python\nx = 1\nprint(x)\n```')
+    expect(question.find('br').exists()).toBe(true)
+    expect(question.find('pre code').text()).toBe('x = 1\nprint(x)')
+    expect(question.text()).not.toContain('```')
+  })
+
+  it('goes only through DOMPurify', () => {
+    // As in EmbedProblem.test.ts: happy-dom checks the wiring, not the sanitiser
+    const sanitize = vi.spyOn(DOMPurify, 'sanitize').mockReturnValue('<p class="clean">ok</p>')
+    const question = html('Hello <img src="x" onerror="alert(1)">')
+    expect(sanitize).toHaveBeenCalledTimes(1)
+    expect(question.html()).not.toContain('onerror')
+    expect(question.find('.clean').text()).toBe('ok')
+    sanitize.mockRestore()
+  })
+})
 
 /**
  * The radio or checkbox itself is hidden, so students click its label. The
