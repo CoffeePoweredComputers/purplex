@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from django.contrib import admin
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -7,6 +9,7 @@ from .models import (
     EmbedMode,
     LtiAccount,
     LtiDeployment,
+    LtiGrade,
     LtiLaunch,
     LtiRegistration,
     LtiResourceLink,
@@ -15,7 +18,7 @@ from .models import (
     PrairieLearnKey,
     PrairieLearnLaunch,
 )
-from .services import lti_service
+from .services import lti_grade_service, lti_service
 
 
 @admin.register(Embed)
@@ -217,6 +220,7 @@ class LtiLaunchAdmin(ReadOnlyAdmin):
         "roles",
         "lineitem_url",
         "scopes",
+        "platform_family",
         "issued_at",
         "created_at",
         "code_used_at",
@@ -225,3 +229,54 @@ class LtiLaunchAdmin(ReadOnlyAdmin):
     @admin.display(boolean=True)
     def learner(self, obj):
         return obj.is_learner
+
+
+@admin.register(LtiGrade)
+class LtiGradeAdmin(ReadOnlyAdmin):
+    """Grades sent to course sites, and those that did not get there.
+
+    Purplex tries again by itself while a grade is "refused for now". Resend is
+    for a grade it gave up on, or one that was lost in the course site.
+    """
+
+    list_display = (
+        "account",
+        "column",
+        "status",
+        "posted_score",
+        "posted_at",
+        "next_attempt_at",
+        "last_error",
+    )
+    list_filter = ("status", "account__registration")
+    search_fields = ("account__sub", "account__user__username", "lineitem_url")
+    list_select_related = ("account__registration",)
+    actions = ("resend",)
+    fields = (
+        "account",
+        "lineitem_url",
+        "status",
+        "posted_score",
+        "posted_at",
+        "attempts",
+        "last_error",
+        "next_attempt_at",
+        "claimed_until",
+        "score_timestamp",
+        "created_at",
+        "updated_at",
+    )
+
+    @admin.display(description="Gradebook column", ordering="lineitem_url")
+    def column(self, obj):
+        # The host is the registration's; the path says which column.
+        return urlsplit(obj.lineitem_url).path
+
+    def has_resend_permission(self, request):
+        return request.user.has_perm("embed.change_ltigrade")
+
+    @admin.action(description="Resend to the course site", permissions=["resend"])
+    def resend(self, request, queryset):
+        grade_ids = list(queryset.values_list("pk", flat=True))
+        lti_grade_service.resend(grade_ids)
+        self.message_user(request, f"Sending {len(grade_ids)} grade(s).")

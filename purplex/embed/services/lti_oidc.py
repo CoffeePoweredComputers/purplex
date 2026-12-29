@@ -65,6 +65,7 @@ RESOURCE_LINK_REQUEST = "LtiResourceLinkRequest"
 _MAX_ID_CHARS = 255
 _MAX_ROLES = 50
 _MAX_LINEITEM_CHARS = 2000
+_MAX_FAMILY_CHARS = 64
 
 
 class LaunchError(Exception):
@@ -153,21 +154,30 @@ def _usable_keys(key_set: Any) -> dict[str, dict[str, Any]]:
     }
 
 
+def fetch_platform_keys(registration: LtiRegistration) -> dict[str, dict[str, Any]]:
+    """The platform's keys as it publishes them now, by key ID.
+
+    Raises:
+        PlatformUnavailable: No answer, or no usable key in it.
+        PlatformAddressRefused: See ``lti_http.request``.
+    """
+    response = lti_http.request(registration, "GET", registration.key_set_url)
+    keys = _usable_keys(response.json()) if response.status == 200 else {}
+    if not keys:
+        raise lti_http.PlatformUnavailable(f"status {response.status}, no usable key")
+    return keys
+
+
 def _fetch_keys(registration: LtiRegistration) -> dict[str, dict[str, Any]] | None:
-    """The platform's keys as it publishes them now, or None."""
     try:
-        response = lti_http.request(registration, "GET", registration.key_set_url)
-        if response.status == 200:
-            keys = _usable_keys(response.json())
-            if keys:
-                return keys
-        problem = f"status {response.status}, no usable key"
+        return fetch_platform_keys(registration)
     except (lti_http.PlatformAddressRefused, lti_http.PlatformUnavailable) as error:
-        problem = str(error)
-    logger.warning(
-        "LTI key set unavailable: registration=%s problem=%s", registration.id, problem
-    )
-    return None
+        logger.warning(
+            "LTI key set unavailable: registration=%s problem=%s",
+            registration.id,
+            error,
+        )
+        return None
 
 
 def _needs_fetch(known: dict[str, Any], kid: str) -> bool:
@@ -229,6 +239,8 @@ class LaunchClaims:
     # do with it (Assignment and Grade Services).
     lineitem_url: str
     ags_scopes: list[str]
+    # The platform's product, "canvas" say; "" when it does not name one.
+    platform_family: str
     issued_at: datetime
 
 
@@ -348,5 +360,9 @@ def verify_id_token(
         email=_optional_text(claims.get("email"), 254),
         lineitem_url=_optional_text(ags.get("lineitem"), _MAX_LINEITEM_CHARS),
         ags_scopes=_strings(ags.get("scope")),
+        platform_family=_optional_text(
+            _mapping(claims.get(f"{_CLAIM}tool_platform")).get("product_family_code"),
+            _MAX_FAMILY_CHARS,
+        ),
         issued_at=datetime.fromtimestamp(int(claims["iat"]), tz=UTC),
     )

@@ -1,5 +1,6 @@
 """An embed: one problem that outside sites may frame at /embed/<public_id>/."""
 
+import hashlib
 import re
 import secrets
 from urllib.parse import urlsplit
@@ -342,6 +343,10 @@ class PrairieLearnSubmission(models.Model):
 
 # ─── LTI 1.3 ───────────────────────────────────────────────────────────────
 
+# What a platform lets the tool do with a gradebook column (Assignment and
+# Grade Services): Purplex only ever posts scores.
+SCORE_SCOPE = "https://purl.imsglobal.org/spec/lti-ags/scope/score"
+
 
 def origin_of(url: str) -> str:
     """``scheme://host[:port]`` of an absolute URL."""
@@ -574,6 +579,8 @@ class LtiLaunch(models.Model):
     # (Assignment and Grade Services); empty when it names none.
     lineitem_url = models.CharField(max_length=2000, blank=True)
     scopes = models.JSONField(default=list, blank=True)
+    # The platform's product ("canvas", "moodle"), "" when it does not say.
+    platform_family = models.CharField(max_length=64, blank=True)
     code_hash = models.CharField(max_length=64, unique=True)
     code_used_at = models.DateTimeField(null=True, blank=True)
     # SHA-256 of the login state: whoever redeems the code must show that this
@@ -595,6 +602,17 @@ class LtiLaunch(models.Model):
         only roles in the course count.
         """
         return any(_LEARNER_ROLE_RE.match(role) for role in self.roles)
+
+    @property
+    def accepts_scores(self) -> bool:
+        """Whether the launch names a gradebook column and lets Purplex post
+        scores to it."""
+        return bool(self.lineitem_url) and SCORE_SCOPE in self.scopes
+
+    @property
+    def is_graded(self) -> bool:
+        """Whether work done in this launch counts for a grade."""
+        return self.is_learner and self.accepts_scores
 
     def __str__(self) -> str:
         return f"{self.account} {self.created_at:%Y-%m-%d %H:%M}"
@@ -619,3 +637,64 @@ class LtiSubmission(models.Model):
 
     def __str__(self) -> str:
         return f"{self.submission_id} in launch {self.launch_id}"
+
+
+class LtiGradeStatus(models.TextChoices):
+    PENDING = "pending", "To be sent"
+    SENT = "sent", "Sent"
+    RETRY = "retry", "Refused for now, will be tried again"
+    FAILED = "failed", "Not sent"
+
+
+def lineitem_digest(lineitem_url: str) -> str:
+    """SHA-256 of a gradebook column's address."""
+    return hashlib.sha256(lineitem_url.encode()).hexdigest()
+
+
+class LtiGrade(models.Model):
+    """One person's grade in one gradebook column of a platform, and how far
+    sending it has got (``services/lti_grade_service.py``).
+
+    The column is known by its address, not by an ``LtiResourceLink``: a tool
+    that is installed anew gets another resource link for the same column, and
+    a grade that started over there could go down. The score itself is not
+    kept here until the platform has it: it is worked out from the submissions
+    every time.
+    """
+
+    account = models.ForeignKey(
+        LtiAccount, on_delete=models.CASCADE, related_name="grades"
+    )
+    lineitem_url = models.CharField(max_length=2000, verbose_name="gradebook column")
+    # The address is too long for an index.
+    lineitem_hash = models.CharField(max_length=64, editable=False)
+    status = models.CharField(
+        max_length=16, choices=LtiGradeStatus.choices, default=LtiGradeStatus.PENDING
+    )
+    # The highest score (0-100) the platform confirmed. Never goes down.
+    posted_score = models.PositiveSmallIntegerField(null=True, blank=True)
+    # When it did. Empty: it never did, or the score is to be sent once more.
+    posted_at = models.DateTimeField(null=True, blank=True)
+    # Of the last score sent: a platform refuses one that is not later.
+    score_timestamp = models.DateTimeField(null=True, blank=True)
+    # Failures in a row, and what the platform said to the last.
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_error = models.CharField(max_length=300, blank=True)
+    # When to send it; empty when there is nothing to send.
+    next_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    # Somebody is sending it, until then at the latest.
+    claimed_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+        verbose_name = "LTI grade"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "lineitem_hash"], name="embed_lti_grade_unique"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.account}: {self.posted_score} ({self.status})"

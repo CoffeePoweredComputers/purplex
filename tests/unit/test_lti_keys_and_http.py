@@ -15,7 +15,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.management import CommandError, call_command
 from sentry_sdk.utils import current_stacktrace, event_from_exception
 
-from purplex.embed.services import lti_http, lti_keys
+from purplex.embed.services import lti_ags, lti_http, lti_keys
 from purplex.embed.services.lti_http import PlatformAddressRefused, PlatformUnavailable
 from purplex.utils.sentry_privacy import without_launch_secrets
 from tests.factories import LtiRegistrationFactory
@@ -304,6 +304,29 @@ class TestSentry:
         (error,) = cleaned["exception"]["values"]
         assert error["value"] == "database gone"
         assert error["stacktrace"]["frames"][-1]["function"] == "view"
+
+    def test_a_crash_while_talking_to_a_platform_is_reported_without_variables(
+        self, settings, monkeypatch
+    ):
+        """In a worker, so without a request to go by."""
+        settings.LTI_TOOL_PRIVATE_KEY = TOOL_PEM
+        sent = []
+
+        def broken(method, url, *, headers, data):
+            sent.append(data["client_assertion"])
+            raise RuntimeError("a bug")
+
+        monkeypatch.setattr(lti_http, "transport", broken)
+        try:
+            lti_ags.request_access_token(LtiRegistrationFactory.build(id=1))
+        except RuntimeError:
+            event, _ = event_from_exception(sys.exc_info())
+        signature = sent[0].rsplit(".", 1)[1][:20]
+        assert signature in str(event)
+        cleaned = without_launch_secrets(event)
+        assert signature not in str(cleaned)
+        (error,) = cleaned["exception"]["values"]
+        assert error["value"] == "a bug"
 
     def test_other_events_are_left_alone(self):
         event, credential = self._crash("/api/submit/")

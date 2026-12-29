@@ -1,12 +1,16 @@
 """A fake LTI 1.3 platform for the backend tests.
 
 It signs id_tokens with its own key and answers the requests Purplex sends it
-(``lti_http.transport``), so a test drives a whole launch without a network.
+(``lti_http.transport``), so a test drives a whole launch without a network. It
+gives access tokens and takes scores as strictly as a real platform would.
 Use it through the ``lti_platform`` fixture (tests/conftest.py).
 """
 
 import json
+import secrets
 import time
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from functools import cache
 from urllib.parse import parse_qs, parse_qsl, urlsplit
 
@@ -29,9 +33,11 @@ SCORE_SCOPE = "https://purl.imsglobal.org/spec/lti-ags/scope/score"
 MEMBERSHIP = "http://purl.imsglobal.org/vocab/lis/v2/membership"
 LEARNER = f"{MEMBERSHIP}#Learner"
 INSTRUCTOR = f"{MEMBERSHIP}#Instructor"
+COLUMN_URL = "https://canvas.example.edu/api/lti/courses/1/line_items/2"
 LOGIN_URL = "/embed/lti/login/"
 LAUNCH_URL = "/embed/lti/launch/"
 SESSION_URL = "/api/embed/session/"
+JWKS_URL = "/embed/lti/jwks/"
 
 
 @cache
@@ -79,6 +85,23 @@ class Login:
         self.cookie = {name: value}
 
 
+@dataclass(frozen=True)
+class SentScore:
+    """A score the platform was sent, taken or not."""
+
+    url: str
+    body: dict
+
+    @property
+    def given(self) -> int:
+        return self.body["scoreGiven"]
+
+
+def answer(status: int, body="") -> PlatformResponse:
+    text = body if isinstance(body, str) else json.dumps(body)
+    return PlatformResponse(status, text.encode())
+
+
 class FakePlatform:
     def __init__(self):
         self.deployment = LtiDeploymentFactory()
@@ -89,18 +112,92 @@ class FakePlatform:
         self.requests: list[tuple[str, str]] = []
         # Set to answer (or raise) something else for the key set.
         self.key_set_answer = None
+        # What it answers the next requests for a token, and the next scores,
+        # with; when it runs out they are granted and taken.
+        self.token_answers: list[PlatformResponse | Exception] = []
+        self.score_answers: list[PlatformResponse | Exception] = []
+        self.access_tokens: list[str] = []
+        self.token_lifetime = 3600
+        self.scores: list[SentScore] = []
+        self.last_taken = datetime.min.replace(tzinfo=UTC)
+        # Called with every score before it is answered.
+        self.on_score = lambda score: None
 
     def transport(self, method, url, *, headers, data):
         """Stands in for ``lti_http.transport``."""
         self.requests.append((method, url))
-        assert url == self.registration.key_set_url, f"unexpected request: {url}"
-        answer = self.key_set_answer
-        if isinstance(answer, Exception):
-            raise answer
-        if answer is not None:
-            return answer
+        if url == self.registration.key_set_url:
+            assert method == "GET"
+            return self._key_set()
+        if url == self.registration.auth_token_url:
+            assert method == "POST"
+            return self._access_token(data)
+        if urlsplit(url).path.endswith("/scores"):
+            assert method == "POST"
+            return self._score(url, headers, data)
+        raise AssertionError(f"unexpected request: {url}")
+
+    def _key_set(self):
+        if isinstance(self.key_set_answer, Exception):
+            raise self.key_set_answer
+        if self.key_set_answer is not None:
+            return self.key_set_answer
         keys = [public_jwk(kid, key) for kid, key in self.keys.items()]
-        return PlatformResponse(200, json.dumps({"keys": keys}).encode())
+        return answer(200, {"keys": keys})
+
+    def _access_token(self, form):
+        """The client-credentials grant: the assertion must be signed with
+        the key Purplex publishes, for this address and this client."""
+        assert form["grant_type"] == "client_credentials"
+        assert form["client_assertion_type"] == (
+            "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+        )
+        assertion = form["client_assertion"]
+        published = {
+            jwk["kid"]: jwk for jwk in APIClient().get(JWKS_URL).json()["keys"]
+        }
+        claims = jwt.decode(
+            assertion,
+            jwt.PyJWK.from_dict(published[jwt.get_unverified_header(assertion)["kid"]]),
+            algorithms=["RS256"],
+            audience=self.registration.auth_token_url,
+            issuer=self.registration.client_id,
+            options={"require": ["iss", "sub", "aud", "iat", "exp", "jti"]},
+        )
+        assert claims["sub"] == self.registration.client_id
+        if self.token_answers:
+            return self._next(self.token_answers)
+        self.access_tokens.append(f"access-{secrets.token_hex(8)}")
+        return answer(
+            200,
+            {
+                "access_token": self.access_tokens[-1],
+                "token_type": "Bearer",
+                "expires_in": self.token_lifetime,
+                "scope": form["scope"],
+            },
+        )
+
+    def _score(self, url, headers, data):
+        assert headers["Content-Type"] == "application/vnd.ims.lis.v1.score+json"
+        if headers["Authorization"] != f"Bearer {(self.access_tokens or [''])[-1]}":
+            return answer(401, {"errors": {"message": "Invalid access token"}})
+        score = SentScore(url, json.loads(data))
+        self.scores.append(score)
+        self.on_score(score)
+        if self.score_answers:
+            return self._next(self.score_answers)
+        moment = datetime.fromisoformat(score.body["timestamp"])
+        assert moment > self.last_taken, "dated before the score it replaces"
+        self.last_taken = moment
+        return answer(204)
+
+    @staticmethod
+    def _next(answers):
+        given = answers.pop(0)
+        if isinstance(given, Exception):
+            raise given
+        return given
 
     def embed(self, **fields):
         """An LTI embed of this platform."""
@@ -126,10 +223,8 @@ class FakePlatform:
             f"{CLAIM}target_link_uri": f"{TOOL_URL}/embed/{embed.public_id}/",
             f"{CLAIM}resource_link": {"id": "link-1"},
             f"{CLAIM}roles": [LEARNER],
-            AGS_CLAIM: {
-                "scope": [SCORE_SCOPE],
-                "lineitem": "https://canvas.example.edu/api/lti/courses/1/line_items/2",
-            },
+            f"{CLAIM}tool_platform": {"product_family_code": "canvas"},
+            AGS_CLAIM: {"scope": [SCORE_SCOPE], "lineitem": COLUMN_URL},
         }
         for name, value in changes.items():
             name = AGS_CLAIM if name == "ags" else name

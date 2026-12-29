@@ -89,6 +89,15 @@ class DataExportService:
                 "id": lti_account.sub,
                 "name": lti_account.name,
                 "email": lti_account.email,
+                "grades_sent": [
+                    {
+                        "gradebook_column": grade.lineitem_url,
+                        "score": grade.posted_score,
+                        "sent_at": grade.posted_at and grade.posted_at.isoformat(),
+                    }
+                    for grade in lti_account.grades.all()
+                    if grade.posted_score is not None
+                ],
             }
 
         return profile_data

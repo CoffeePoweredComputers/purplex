@@ -3,7 +3,6 @@ submissions, what a platform may see and frame, and what is never logged."""
 
 import base64
 import json
-import logging
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -72,20 +71,6 @@ def built_page(tmp_path, monkeypatch):
     page = tmp_path / "embed.html"
     page.write_text("<!doctype html><html><head></head><body></body></html>")
     monkeypatch.setattr(views, "BUILT_PAGE", page)
-
-
-@pytest.fixture
-def logs(caplog):
-    """Everything logged, the ``purplex`` loggers included (they do not
-    propagate, so caplog alone does not see them)."""
-    logger = logging.getLogger("purplex")
-    level = logger.level
-    caplog.set_level(logging.DEBUG)
-    logger.setLevel(logging.DEBUG)
-    logger.addHandler(caplog.handler)
-    yield caplog
-    logger.removeHandler(caplog.handler)
-    logger.setLevel(level)
 
 
 @pytest.fixture
@@ -710,6 +695,7 @@ class TestIdentity:
             "id": "sub-ada",
             "name": "Ada",
             "email": "ada@example.edu",
+            "grades_sent": [],
         }
 
     def test_deleting_the_person_deletes_what_the_platform_sent(

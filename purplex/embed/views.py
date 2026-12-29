@@ -16,8 +16,9 @@ Vite).
 Also here: the visitor-session endpoint (POST /api/embed/session/), the
 in-embed consent endpoint (GET/POST /api/embed/consent/), the embed's problem
 (GET /api/embed/problem/), for identified visitors their last submission
-(GET /api/embed/last-submission/) and, for PrairieLearn embeds, the score-token
-endpoint (POST /api/embed/score/). The addresses an LTI platform uses are in
+(GET /api/embed/last-submission/), for PrairieLearn embeds the score-token
+endpoint (POST /api/embed/score/) and for LTI embeds what became of the grade
+(GET /api/embed/lti/grade/). The addresses an LTI platform uses are in
 ``lti_views``.
 """
 
@@ -49,6 +50,7 @@ from .models import EmbedMode
 from .repositories import EmbedRepository
 from .services import (
     identified_service,
+    lti_grade_service,
     lti_service,
     prairielearn_service,
     session_service,
@@ -391,3 +393,27 @@ class EmbedScoreView(APIView):
         except EmbedRefusal as refusal:
             return _refusal_response(refusal)
         return Response(result)
+
+
+class EmbedLtiGradeView(APIView):
+    """GET /api/embed/lti/grade/: whether the course site has the grade.
+
+    ``{"state", "score"}``, see ``lti_grade_service.grade_status``. LTI
+    visitors only (403 for any other embed token); 404 while
+    DEMO_EMBED_ENABLED is off. Purplex sends the grade by itself: the page only
+    asks what to tell the visitor.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not settings.DEMO_EMBED_ENABLED:
+            return error_response("Not found", ErrorCode.NOT_FOUND, 404)
+        scope = session_service.embed_scope_of(request)
+        if scope is None:
+            return error_response("Only for embed visitors", ErrorCode.FORBIDDEN, 403)
+        try:
+            grade = lti_grade_service.grade_status(request.user, scope)
+        except EmbedRefusal as refusal:
+            return _refusal_response(refusal)
+        return Response(grade)

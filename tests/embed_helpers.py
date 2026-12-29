@@ -1,8 +1,11 @@
 """Shared helpers for the embed tests."""
 
+from unittest.mock import MagicMock
+
 from rest_framework.test import APIClient
 
 from purplex.embed.services import token_service
+from purplex.problems_app.services import test_grading
 from tests.factories import UserProfileFactory
 
 
@@ -53,3 +56,20 @@ def pl_visitor(embed, **launch_overrides):
     )
     claims = token_service.decode(session["token"])
     return UserRepository.get_with_profile(int(claims["sub"])), session["token"]
+
+
+def fake_sandbox():
+    """A sandbox that runs nothing: every answer returns the expected outputs,
+    or nothing while ``correct`` is False. Graded on the host, like the real
+    one."""
+    service = MagicMock(correct=True)
+
+    def test_solution(code, function_name, test_cases, **kwargs):
+        records = {
+            i: {"value": tc["expected_output"] if service.correct else None}
+            for i, tc in enumerate(test_cases)
+        }
+        return test_grading.grade(test_cases, records, function_name)
+
+    service.test_solution.side_effect = test_solution
+    return service

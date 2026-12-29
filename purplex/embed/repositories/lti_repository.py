@@ -1,19 +1,23 @@
 """Data access for LTI registrations, deployments, accounts, resource links,
-launches and the submissions made in them."""
+launches, the submissions made in them and the grades sent for them."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from purplex.embed.models import (
     Embed,
     LtiAccount,
     LtiDeployment,
+    LtiGrade,
+    LtiGradeStatus,
     LtiLaunch,
     LtiRegistration,
     LtiResourceLink,
     LtiSubmission,
+    lineitem_digest,
 )
 from purplex.submissions.repositories import SubmissionRepository
 from purplex.users_app.repositories.user_repository import UserRepository
@@ -34,6 +38,15 @@ class LtiRepository:
     @staticmethod
     def get_active_registration(registration_id: int) -> LtiRegistration | None:
         return LtiRegistration.objects.filter(pk=registration_id, active=True).first()
+
+    @staticmethod
+    def get_registration(reference: str) -> LtiRegistration | None:
+        """The registration with this client ID or primary key, active or not."""
+        registrations = LtiRegistration.objects.order_by("-active", "id")
+        found = registrations.filter(client_id=reference).first()
+        if found is None and reference.isdecimal():
+            found = registrations.filter(pk=reference).first()
+        return found
 
     @staticmethod
     def get_active_deployment(
@@ -102,6 +115,7 @@ class LtiRepository:
         roles: list[str],
         lineitem_url: str,
         scopes: list[str],
+        platform_family: str,
         code_hash: str,
         state_hash: str,
         issued_at: datetime,
@@ -121,6 +135,7 @@ class LtiRepository:
                     roles=roles,
                     lineitem_url=lineitem_url,
                     scopes=scopes,
+                    platform_family=platform_family,
                     code_hash=code_hash,
                     state_hash=state_hash,
                     issued_at=issued_at,
@@ -194,3 +209,122 @@ class LtiRepository:
             launch.embed.problem_id,
             among=made_here.values("submission_id"),
         )
+
+    # ─── Grades ────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def get_launch_of_submission(submission_pk: int) -> LtiLaunch | None:
+        """The launch a submission was made in; None outside LTI embeds."""
+        made_in = (
+            LtiSubmission.objects.select_related("launch")
+            .filter(submission_id=submission_pk)
+            .first()
+        )
+        return made_in.launch if made_in is not None else None
+
+    @staticmethod
+    def get_graded_work(account_id: int, lineitem_url: str) -> list[LtiSubmission]:
+        """The person's graded submissions that count for this column, oldest
+        first: made as a learner, in launches that named the column and
+        allowed scores."""
+        made_for_it = (
+            LtiSubmission.objects.select_related("launch", "submission__problem_set")
+            .filter(
+                launch__account_id=account_id,
+                launch__lineitem_url=lineitem_url,
+                submission__execution_status="completed",
+            )
+            .order_by("submission__submitted_at", "submission_id")
+        )
+        return [work for work in made_for_it if work.launch.is_graded]
+
+    @staticmethod
+    def get_grade(account_id: int, lineitem_url: str) -> LtiGrade | None:
+        return LtiGrade.objects.filter(
+            account_id=account_id, lineitem_hash=lineitem_digest(lineitem_url)
+        ).first()
+
+    @staticmethod
+    def mark_grade_due(account_id: int, lineitem_url: str) -> LtiGrade:
+        """The person's grade in this column, to be looked at now."""
+        grade, _ = LtiGrade.objects.update_or_create(
+            account_id=account_id,
+            lineitem_hash=lineitem_digest(lineitem_url),
+            defaults={
+                "lineitem_url": lineitem_url,
+                "status": LtiGradeStatus.PENDING,
+                "next_attempt_at": timezone.now(),
+                "attempts": 0,
+                "last_error": "",
+            },
+        )
+        return grade
+
+    @staticmethod
+    def mark_grades_for_resending(grade_ids: list[int]) -> None:
+        """Have these grades sent even if the platform confirmed them before."""
+        LtiGrade.objects.filter(pk__in=grade_ids).update(
+            status=LtiGradeStatus.PENDING,
+            next_attempt_at=timezone.now(),
+            attempts=0,
+            last_error="",
+            posted_at=None,
+        )
+
+    @staticmethod
+    def get_due_grade_ids(limit: int) -> list[int]:
+        """Grades waiting to be sent that nobody is sending, longest first."""
+        return list(
+            _due_grades()
+            .order_by("next_attempt_at")
+            .values_list("pk", flat=True)[:limit]
+        )
+
+    @staticmethod
+    def claim_grade(grade_id: int, lease: timedelta) -> LtiGrade | None:
+        """Take on sending a grade, with its account and registration loaded.
+
+        None when it is not due, when somebody else is sending it, or when its
+        registration is switched off. A claim ends with ``lease`` at the
+        latest, so a sender that dies does not hold the grade for ever.
+        Every claim gets a later ``score_timestamp`` than the one before.
+        """
+        with transaction.atomic():
+            grade = (
+                _due_grades()
+                .select_for_update(of=("self",))
+                .select_related("account__registration")
+                .filter(pk=grade_id)
+                .first()
+            )
+            if grade is None:
+                return None
+            now = timezone.now()
+            # Platforms keep milliseconds.
+            stamp = now.replace(microsecond=now.microsecond // 1000 * 1000)
+            if grade.score_timestamp is not None:
+                stamp = max(stamp, grade.score_timestamp + timedelta(milliseconds=1))
+            grade.score_timestamp = stamp
+            grade.claimed_until = now + lease
+            grade.save(update_fields=["score_timestamp", "claimed_until", "updated_at"])
+            return grade
+
+    @staticmethod
+    def lock_grade(grade_id: int) -> LtiGrade | None:
+        """The grade, locked until the caller's transaction ends."""
+        return LtiGrade.objects.select_for_update().filter(pk=grade_id).first()
+
+    @staticmethod
+    def release_grade(grade: LtiGrade) -> None:
+        """Save what came of sending a grade and give up the claim to it."""
+        grade.claimed_until = None
+        grade.save()
+
+
+def _due_grades():
+    now = timezone.now()
+    return LtiGrade.objects.filter(
+        Q(claimed_until__isnull=True) | Q(claimed_until__lte=now),
+        next_attempt_at__lte=now,
+        account__registration__active=True,
+    )

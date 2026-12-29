@@ -5,6 +5,7 @@ from django.urls import path
 from .views import (
     EmbedConsentView,
     EmbedLastSubmissionView,
+    EmbedLtiGradeView,
     EmbedProblemView,
     EmbedScoreView,
     EmbedSessionView,
@@ -20,4 +21,5 @@ urlpatterns = [
         name="embed_last_submission",
     ),
     path("score/", EmbedScoreView.as_view(), name="embed_score"),
+    path("lti/grade/", EmbedLtiGradeView.as_view(), name="embed_lti_grade"),
 ]

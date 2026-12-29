@@ -21,6 +21,7 @@ from purplex.embed.models import (
     EmbedMode,
     LtiAccount,
     LtiDeployment,
+    LtiGrade,
     LtiLaunch,
     LtiRegistration,
     LtiResourceLink,
@@ -29,6 +30,7 @@ from purplex.embed.models import (
     PrairieLearnIntegration,
     PrairieLearnKey,
     PrairieLearnSubmission,
+    lineitem_digest,
 )
 from purplex.problems_app.models import (
     Course,
@@ -888,3 +890,17 @@ class LtiSubmissionFactory(DjangoModelFactory):
 
     class Meta:
         model = LtiSubmission
+
+
+class LtiGradeFactory(DjangoModelFactory):
+    """A grade that is to be sent now."""
+
+    class Meta:
+        model = LtiGrade
+
+    account = factory.SubFactory(LtiAccountFactory)
+    lineitem_url = factory.Sequence(
+        lambda n: f"https://canvas.example.edu/line_items/{n}"
+    )
+    lineitem_hash = factory.LazyAttribute(lambda o: lineitem_digest(o.lineitem_url))
+    next_attempt_at = factory.LazyFunction(timezone.now)

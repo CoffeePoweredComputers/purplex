@@ -37,7 +37,12 @@ from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 from django.utils import timezone
 
-from purplex.embed.models import EmbedMode, LtiRegistration, origin_of
+from purplex.embed.models import (
+    SCORE_SCOPE,
+    EmbedMode,
+    LtiRegistration,
+    origin_of,
+)
 from purplex.embed.repositories import (
     EmbedRepository,
     LtiRepository,
@@ -58,7 +63,6 @@ JWKS_PATH = "/embed/lti/jwks/"
 SESSION_PATH = "/api/embed/session/"
 
 CODE_TTL_SECONDS = 120
-SCORE_SCOPE = "https://purl.imsglobal.org/spec/lti-ags/scope/score"
 
 _STORAGE_TARGET_RE = re.compile(r"^[\w.-]{1,64}$", re.ASCII)
 _EMBED_PATH_RE = re.compile(r"^/embed/([-\w]{1,32})/?$", re.ASCII)
@@ -354,6 +358,7 @@ def complete_launch(signed_state: Any, id_token: Any, platform_error: str = "") 
                 roles=claims.roles,
                 lineitem_url=claims.lineitem_url,
                 scopes=claims.ags_scopes,
+                platform_family=claims.platform_family,
                 code_hash=_hash_code(launch_code),
                 state_hash=digest,
                 issued_at=claims.issued_at,
