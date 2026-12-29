@@ -9,7 +9,9 @@ import { codeFeedback } from '../helpers/selectors';
 
 const GRADING_TIMEOUT = 60_000;
 
-/** Right and wrong answers to e2e-debugfix-1. */
+/** Answers to e2e-debugfix-1, which has a visible test (5) and a hidden one
+ *  (1): right in both, in neither, and in the hidden one only. The bar with
+ *  passing and failing tests counts the visible one. */
 export const FIXED_SUM_TO_N = [
   'def sum_to_n(n):',
   '    total = 0',
@@ -18,6 +20,7 @@ export const FIXED_SUM_TO_N = [
   '    return total',
 ].join('\n');
 export const BUGGY_SUM_TO_N = FIXED_SUM_TO_N.replace('n + 1', 'n');
+export const HALF_RIGHT_SUM_TO_N = 'def sum_to_n(n):\n    return n';
 
 export async function expectProblem(frame: Frame): Promise<void> {
   await expect(frame.locator('.embed-problem')).toBeVisible({ timeout: 15_000 });

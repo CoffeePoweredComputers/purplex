@@ -14,7 +14,7 @@
  * Every test has a student of its own, except the teacher's. What Canvas has
  * is read through its REST API, never off its pages. Grades that Canvas
  * refused for a while take Purplex up to four minutes to send again, so the
- * whole file takes about fifteen.
+ * whole file takes about eight.
  */
 
 import { expect, type Frame, type Page, test } from '@playwright/test';
@@ -25,6 +25,7 @@ import {
   expectProblem,
   expectRefused,
   FIXED_SUM_TO_N,
+  HALF_RIGHT_SUM_TO_N,
   submitCode,
 } from '../embed/ltiFrame';
 import {
@@ -100,7 +101,6 @@ async function studentAt(page: Page, assignment: number) {
   return { student, frame, sub };
 }
 
-
 test.describe('grades in the gradebook', () => {
   test('MCQ: a right answer gets full points @browsers', async ({ page }) => {
     const assignment = assignmentOf(MCQ);
@@ -143,18 +143,17 @@ test.describe('grades in the gradebook', () => {
     await expectPoints(student, assignment, 10);
   });
 
-  test('Debug-fix: graded by the worker, some points, then all @browsers', async ({ page }) => {
+  test('Debug-fix: graded by the worker, half the points, then all @browsers', async ({ page }) => {
     const assignment = assignmentOf(DEBUGFIX);
     const { student, frame } = await studentAt(page, assignment);
 
-    await whenGrade('sent', frame, () => submitCode(frame, BUGGY_SUM_TO_N, /[1-9]\d* Failing/));
-    const { score } = await gradebook(student, assignment);
-    expect(score).not.toBeNull();
-    expect(score).toBeLessThan(10);
+    await whenGrade('sent', frame, () => submitCode(frame, HALF_RIGHT_SUM_TO_N, '1 Failing'));
+    await expectGradeLine(frame, sent(50));
+    expect(await gradebook(student, assignment)).toMatchObject({ score: 5, attempt: 1 });
 
     await whenGrade('sent', frame, () => submitCode(frame, FIXED_SUM_TO_N, '0 Failing'));
     await expectPoints(student, assignment, 10);
-    await whenGrade('sent', frame, () => submitCode(frame, BUGGY_SUM_TO_N, /[1-9]\d* Failing/));
+    await whenGrade('sent', frame, () => submitCode(frame, BUGGY_SUM_TO_N, '1 Failing'));
     expect(await gradebook(student, assignment)).toMatchObject({ score: 10, attempt: 1 });
   });
 

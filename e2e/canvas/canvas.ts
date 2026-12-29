@@ -169,11 +169,20 @@ export async function expectPoints(
 
 /** The people Canvas has a submission of for an assignment. */
 export async function studentsWithSubmissions(assignment: number): Promise<number[]> {
-  const submissions = await canvasApi<{ user_id: number; attempt: number | null }[]>(
-    'GET',
-    `${course()}/assignments/${assignment}/submissions?per_page=100`,
-  );
-  return submissions.filter(({ attempt }) => attempt !== null).map(({ user_id }) => user_id);
+  const people: number[] = [];
+  // Canvas gives 100 at most, and every run of the tests adds students.
+  for (let page = 1; ; page++) {
+    const submissions = await canvasApi<{ user_id: number; attempt: number | null }[]>(
+      'GET',
+      `${course()}/assignments/${assignment}/submissions?per_page=100&page=${page}`,
+    );
+    people.push(
+      ...submissions.filter(({ attempt }) => attempt !== null).map(({ user_id }) => user_id),
+    );
+    if (submissions.length < 100) {
+      return people;
+    }
+  }
 }
 
 // ─── Pages ─────────────────────────────────────────────────────────
