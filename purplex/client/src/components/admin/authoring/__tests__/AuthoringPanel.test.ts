@@ -723,7 +723,7 @@ describe('text that students do not see', () => {
   it('the bug hints', async () => {
     const { at, open } = await openPanel('debug_fix', stored('debug_fix'))
     await open('bug')
-    expect(at('bug-hints-unseen').text()).toBe('Students do not see these hints.')
+    expect(at('bug-hints-unseen').text()).toBe('The student page does not show these hints yet.')
   })
 })
 
