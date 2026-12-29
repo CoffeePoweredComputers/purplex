@@ -521,9 +521,12 @@ class RefuteProblemAdmin(admin.ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         # programming_language is locked after submissions; change it via the API.
+        # claim_predicate is a Python expression the server evaluates: it is
+        # shown here but edited only through the API, which checks it.
         return [
             "slug",
             "programming_language",
+            "claim_predicate",
             "created_by",
             "created_at",
             "updated_at",

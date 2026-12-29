@@ -102,3 +102,28 @@ def test_problem_autocomplete(admin_client):
 
     assert response.status_code == 200
     assert [row["id"] for row in response.json()["results"]] == [str(problem.pk)]
+
+
+def test_claim_predicate_cannot_be_edited_in_the_admin(admin_client):
+    """It is a Python expression the server evaluates; only the API checks it."""
+    problem = RefuteProblemFactory()
+    page = admin_client.get(
+        reverse("admin:problems_app_refuteproblem_change", args=[problem.pk])
+    )
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert 'name="claim_text"' in html
+    assert 'name="claim_predicate"' not in html
+
+
+def test_bug_hints_are_not_in_what_students_are_sent():
+    """The hint texts name the bug, and the handler config goes to students."""
+    import json
+
+    from purplex.problems_app.handlers import get_handler
+
+    problem = DebugFixProblemFactory(
+        bug_hints=[{"level": 1, "text": "SECRET the loop starts at one"}]
+    )
+    config = get_handler("debug_fix").get_problem_config(problem)
+    assert "SECRET" not in json.dumps(config)

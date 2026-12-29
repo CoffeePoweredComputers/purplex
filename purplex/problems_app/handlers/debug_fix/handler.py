@@ -154,7 +154,9 @@ class DebugFixHandler(ActivityHandler):
             },
             "hints": {
                 "available": ["bug_hint"],  # Progressive bug hints
-                "bug_hints": getattr(problem, "bug_hints", []),
+                # The hint texts name the bug, and this config is sent to
+                # students. No student page shows them yet, so they stay on
+                # the server; authoring reads them from the problem itself.
                 "enabled": True,
             },
             "feedback": {
