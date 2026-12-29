@@ -1,12 +1,13 @@
 /**
  * E2E: an LTI embed on a mock Canvas course page (e2e/embed/ltiPlatform.ts):
  * login, launch and session, consent inside the embed, graded work, relaunch,
- * and the launches that must open nothing.
+ * grades in the course site, and the launches that must open nothing.
  *
  * Prerequisites are those of demo.spec.ts plus LTI_EMBED_ENABLED=true,
- * LTI_ALLOW_HTTP_PLATFORMS=true, LTI_TOOL_BASE_URL=http://localhost:5173 and
- * the platform itself: `node e2e/embed/ltiPlatform.ts`. seed_e2e_embeds
- * registers the platform and creates the embeds.
+ * LTI_ALLOW_HTTP_PLATFORMS=true, LTI_TOOL_BASE_URL=http://localhost:5173, an
+ * LTI_TOOL_PRIVATE_KEY (`python manage.py lti_generate_key <file>`) and the
+ * platform itself: `node e2e/embed/ltiPlatform.ts`. seed_e2e_embeds registers
+ * the platform and creates the embeds.
  *
  * embed-firefox blocks third-party cookies: there the platform's storage is
  * what proves who started a login.
@@ -23,6 +24,8 @@ import {
   newUser,
   openCourse,
   receivedSubjects,
+  refuseScores,
+  scoresOf,
 } from './ltiMock';
 
 const GRADING_TIMEOUT = 60_000;
@@ -35,6 +38,26 @@ const FIXED_SUM_TO_N = [
   '        total += i',
   '    return total',
 ].join('\n');
+
+const BUGGY_SUM_TO_N = FIXED_SUM_TO_N.replace('n + 1', 'n');
+
+/** Submit a Debug-fix answer; `failing`: how many tests it must fail. */
+async function submitCode(frame: Frame, code: string, failing: string | RegExp): Promise<void> {
+  await setAceEditorValue(frame, '#codeEditor', code);
+  const graded = frame
+    .page()
+    .waitForResponse((response) => response.url().includes('/api/submit/'));
+  await frame.locator('#submitButton').click();
+  expect((await graded).ok()).toBe(true);
+  await expect(frame.locator(codeFeedback.summaryBar)).toContainText(failing, {
+    timeout: GRADING_TIMEOUT,
+  });
+}
+
+/** The line that says whether the course site has the grade. */
+async function expectGradeLine(frame: Frame, text: string | RegExp): Promise<void> {
+  await expect(frame.locator('.embed-grade')).toHaveText(text, { timeout: 15_000 });
+}
 
 async function expectRefused(frame: Frame): Promise<void> {
   await expect(frame.getByRole('alert')).toHaveText(NOT_CONFIRMED, { timeout: 15_000 });
@@ -117,6 +140,98 @@ test.describe('LTI embed on a course page', () => {
       role: 'instructor',
     });
     await answerConsent(frame);
+  });
+});
+
+test.describe('grades in the course site', () => {
+  const link = EMBEDS.ltiDebugfix;
+
+  test('the best score arrives, and stays when later work is worse', async ({ page }) => {
+    const user = newUser();
+    const frame = await openCourse(page, link, { user });
+    await answerConsent(frame);
+    await expect(frame.locator('.embed-grade')).toHaveCount(0);
+
+    await submitCode(frame, BUGGY_SUM_TO_N, /[1-9]\d* Failing/);
+    await expectGradeLine(frame, /^Your course site has your best score so far: \d{1,2}%\.$/);
+    const first = await scoresOf(user);
+    expect(first.received).toHaveLength(1);
+    const score = first.received[0].body.scoreGiven as number;
+    expect(score).toBeLessThan(100);
+    await expectGradeLine(frame, `Your course site has your best score so far: ${score}%.`);
+    expect(first.received[0].body).toEqual({
+      userId: `sub-${user}`,
+      scoreGiven: score,
+      scoreMaximum: 100,
+      activityProgress: 'Completed',
+      gradingProgress: 'FullyGraded',
+      timestamp: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/),
+      // Canvas dates the attempt by it.
+      submission: { submittedAt: expect.stringMatching(/Z$/) },
+    });
+
+    await submitCode(frame, FIXED_SUM_TO_N, '0 Failing');
+    await expectGradeLine(frame, 'Your course site has your best score so far: 100%.');
+
+    await submitCode(frame, BUGGY_SUM_TO_N, /[1-9]\d* Failing/);
+    await expectGradeLine(frame, 'Your course site has your best score so far: 100%.');
+
+    const { received, gradebook } = await scoresOf(user);
+    expect(received.map(({ status, body }) => [status, body.scoreGiven])).toEqual([
+      [200, score],
+      [200, 100],
+    ]);
+    // A better score is not another attempt.
+    expect(gradebook[link]).toMatchObject({ score: 100, attempts: 1 });
+
+    // And on the next visit.
+    const again = await openCourse(page, link, { user });
+    await expectProblem(again);
+    await expectGradeLine(again, 'Your course site has your best score so far: 100%.');
+  });
+
+  test('a course site that is down gets it later', async ({ page }) => {
+    const user = newUser();
+    await refuseScores(user, 503, 1);
+    const frame = await openCourse(page, link, { user });
+    await answerConsent(frame);
+    await submitCode(frame, FIXED_SUM_TO_N, '0 Failing');
+    await expectGradeLine(
+      frame,
+      'Your score has not reached your course site yet. It will be sent again automatically.',
+    );
+    // This stack runs no beat, so the next submission is what sends it: the
+    // best score, though this answer is worse.
+    await submitCode(frame, BUGGY_SUM_TO_N, /[1-9]\d* Failing/);
+    await expectGradeLine(frame, 'Your course site has your best score so far: 100%.');
+    const { received } = await scoresOf(user);
+    expect(received.map(({ status, body }) => [status, body.scoreGiven])).toEqual([
+      [503, 100],
+      [200, 100],
+    ]);
+  });
+
+  test('a course site that refuses it for good: the student is told', async ({ page }) => {
+    const user = newUser();
+    await refuseScores(user, 422, 1);
+    const frame = await openCourse(page, link, { user });
+    await answerConsent(frame);
+    await submitCode(frame, FIXED_SUM_TO_N, '0 Failing');
+    await expectGradeLine(
+      frame,
+      'Your course site did not accept your score. Your work is saved here; tell your instructor.',
+    );
+    expect((await scoresOf(user)).gradebook).toEqual({});
+  });
+
+  test('an instructor only previews it', async ({ page }) => {
+    const user = newUser('teacher');
+    const frame = await openCourse(page, link, { user, role: 'instructor' });
+    await answerConsent(frame);
+    await expectGradeLine(frame, 'Preview: no score is sent to your course site.');
+    await submitCode(frame, FIXED_SUM_TO_N, '0 Failing');
+    await expectGradeLine(frame, 'Preview: no score is sent to your course site.');
+    expect((await scoresOf(user)).received).toEqual([]);
   });
 });
 

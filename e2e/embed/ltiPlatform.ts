@@ -1,5 +1,6 @@
 /**
- * A mock LTI 1.3 platform for e2e/embed/lti.spec.ts, shaped like Canvas.
+ * A mock LTI 1.3 platform for e2e/embed/lti.spec.ts and
+ * e2e/embed-worker/lti-grade.spec.ts, shaped like Canvas.
  *
  *   node e2e/embed/ltiPlatform.ts        (Node 22.18 or later runs it as it is)
  *
@@ -7,25 +8,30 @@
  *
  * - COURSE_ORIGIN, the institution's Canvas: a course page that opens an
  *   embed in an iframe through Purplex's login address and grows the iframe
- *   when asked (lti.frameResize).
+ *   when asked (lti.frameResize); and the gradebook, which takes scores (AGS).
  * - SSO_ORIGIN, the shared sign-in host (sso.canvaslms.com): authorises the
- *   launch, publishes the key set, and serves the hidden frame that keeps the
- *   tool's login state (LTI Platform Storage).
+ *   launch, publishes the key set, gives access tokens to who signs with the
+ *   key Purplex publishes, and serves the hidden frame that keeps the tool's
+ *   login state (LTI Platform Storage).
  *
  * `python manage.py seed_e2e_embeds` registers it with Purplex. Its key lives
  * as long as the process: after a restart Purplex fetches the new one, at the
  * earliest a minute after it fetched the old one.
  *
  * GET COURSE_ORIGIN/course takes what the page should do (LaunchOptions in
- * e2e/embed/ltiMock.ts). Nothing here receives grades yet: the line item in
- * the launch names an address that does not exist.
+ * e2e/embed/ltiMock.ts). For the tests only, /test/scores?user= lists the
+ * scores sent for a person, taken or not, and /test/refuse makes the next ones
+ * fail (scoresOf and refuseScores there).
  */
 import {
   createHash,
   createPublicKey,
   generateKeyPairSync,
   type KeyObject,
+  randomBytes,
   sign,
+  verify,
+  type webcrypto,
 } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 
@@ -42,6 +48,10 @@ const DEPLOYMENT_ID = '1:mock';
 
 const LOGIN_URL = `${APP_ORIGIN}/embed/lti/login/`;
 const LAUNCH_URL = `${APP_ORIGIN}/embed/lti/launch/`;
+const TOOL_KEYS_URL = `${APP_ORIGIN}/embed/lti/jwks/`;
+const TOKEN_URL = `${SSO_ORIGIN}/token`;
+const SCORE_SCOPE = 'https://purl.imsglobal.org/spec/lti-ags/scope/score';
+const CANVAS_SUBMISSION = 'https://canvas.instructure.com/lti/submission';
 const STORAGE_FRAME = 'post_message_forwarding';
 const CLAIM = 'https://purl.imsglobal.org/spec/lti/claim';
 const ROLES: Record<string, string> = {
@@ -95,8 +105,9 @@ function launchClaims(launch: Launch, nonce: string): Record<string, unknown> {
     [`${CLAIM}/target_link_uri`]: `${APP_ORIGIN}/embed/${launch.embed}/?theme=light&lang=en`,
     [`${CLAIM}/resource_link`]: { id: launch.link },
     [`${CLAIM}/roles`]: [ROLES[launch.role]],
+    [`${CLAIM}/tool_platform`]: { guid: 'mock', product_family_code: 'canvas' },
     'https://purl.imsglobal.org/spec/lti-ags/claim/endpoint': {
-      scope: ['https://purl.imsglobal.org/spec/lti-ags/scope/score'],
+      scope: [SCORE_SCOPE],
       lineitem: `${COURSE_ORIGIN}/api/lti/courses/1/line_items/${launch.link}`,
     },
   };
@@ -144,6 +155,130 @@ async function launchPost(launch: Launch, state: string, nonce: string): Promise
   };
   lastPost.set(launch.user, post);
   return post;
+}
+
+// ─── Grades ────────────────────────────────────────────────────────
+
+class Refusal extends Error {
+  readonly status: number;
+  readonly body: unknown;
+
+  constructor(status: number, body: unknown) {
+    super(JSON.stringify(body));
+    this.status = status;
+    this.body = body;
+  }
+}
+
+const accessTokens = new Set<string>();
+
+interface Jwt {
+  header: { kid?: string; alg?: string };
+  claims: Record<string, unknown>;
+}
+
+function readJwt(token: string): Jwt {
+  const [header, claims] = token
+    .split('.', 2)
+    .map((part) => JSON.parse(Buffer.from(part, 'base64url').toString()));
+  return { header, claims };
+}
+
+/** The client-credentials grant: an access token for whoever signs the
+ *  assertion with the key the tool publishes. */
+async function grantToken(form: URLSearchParams): Promise<unknown> {
+  const invalid = (why: string) =>
+    new Refusal(400, { error: 'invalid_client', error_description: why });
+  if (form.get('grant_type') !== 'client_credentials' || form.get('scope') !== SCORE_SCOPE) {
+    throw new Refusal(400, { error: 'invalid_request' });
+  }
+  const assertion = form.get('client_assertion') ?? '';
+  const { header, claims } = readJwt(assertion);
+  const { keys } = (await (await fetch(TOOL_KEYS_URL)).json()) as {
+    keys: (webcrypto.JsonWebKey & { kid: string })[];
+  };
+  const jwk = keys.find((key) => key.kid === header.kid);
+  if (!jwk || header.alg !== 'RS256') {
+    throw invalid('unknown key');
+  }
+  const dot = assertion.lastIndexOf('.');
+  const isSigned = verify(
+    'RSA-SHA256',
+    Buffer.from(assertion.slice(0, dot)),
+    createPublicKey({ key: jwk, format: 'jwk' }),
+    Buffer.from(assertion.slice(dot + 1), 'base64url'),
+  );
+  const now = Date.now() / 1000;
+  if (!isSigned) {
+    throw invalid('bad signature');
+  }
+  if (claims.iss !== CLIENT_ID || claims.sub !== CLIENT_ID || claims.aud !== TOKEN_URL || !claims.jti) {
+    throw invalid('wrong claims');
+  }
+  if ((claims.exp as number) < now || (claims.iat as number) > now + 60) {
+    throw invalid('wrong dates');
+  }
+  const accessToken = randomBytes(24).toString('base64url');
+  accessTokens.add(accessToken);
+  return { access_token: accessToken, token_type: 'Bearer', expires_in: 3600, scope: SCORE_SCOPE };
+}
+
+type ScoreBody = Record<string, unknown> & {
+  userId: string;
+  scoreGiven: number;
+  timestamp: string;
+  submission?: { submittedAt?: string };
+};
+
+/** A score that was sent, with the status it was answered with. */
+interface ReceivedScore {
+  link: string;
+  status: number;
+  body: ScoreBody;
+}
+const receivedScores: ReceivedScore[] = [];
+const refusals = new Map<string, number[]>();
+
+/** What the gradebook shows for one person and assignment. */
+interface GradebookEntry {
+  score: number;
+  attempts: number;
+  submittedAt: string;
+  updatedAt: number;
+}
+const gradebook = new Map<string, GradebookEntry>();
+
+/** POST <line item>/scores, with the rules of Canvas that matter to a tool. */
+function takeScore(link: string, request: IncomingMessage, text: string): unknown {
+  const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1] ?? '';
+  const refuse = (status: number, message: string) =>
+    new Refusal(status, { errors: { type: 'error', message } });
+  if (!accessTokens.has(token)) {
+    throw refuse(401, 'Invalid access token');
+  }
+  if (request.headers['content-type'] !== 'application/vnd.ims.lis.v1.score+json') {
+    throw refuse(415, 'Wrong content type');
+  }
+  const body = JSON.parse(text) as ScoreBody;
+  const key = `${link} ${body.userId}`;
+  const entry = gradebook.get(key);
+  const moment = Date.parse(body.timestamp);
+  const status =
+    refusals.get(body.userId)?.shift() ?? (entry && moment <= entry.updatedAt ? 400 : 200);
+  receivedScores.push({ link, status, body });
+  if (status !== 200) {
+    throw refuse(status, 'Refused by the test');
+  }
+  const extension = body[CANVAS_SUBMISSION] as { new_submission?: boolean } | undefined;
+  const submittedAt = body.submission?.submittedAt ?? body.timestamp;
+  const isNewAttempt = extension?.new_submission !== false && submittedAt !== entry?.submittedAt;
+  gradebook.set(key, {
+    score: body.scoreGiven,
+    attempts: (entry?.attempts ?? 0) + (isNewAttempt ? 1 : 0),
+    submittedAt: isNewAttempt || !entry ? submittedAt : entry.submittedAt,
+    updatedAt: moment,
+  });
+  return { resultUrl: `${COURSE_ORIGIN}/api/lti/courses/1/line_items/${link}/results/1` };
 }
 
 // ─── Pages ─────────────────────────────────────────────────────────
@@ -282,34 +417,87 @@ async function authorize(query: URLSearchParams, response: ServerResponse): Prom
   );
 }
 
-type Handler = (query: URLSearchParams, response: ServerResponse) => void | Promise<void>;
+const json = (response: ServerResponse, status: number, body: unknown) =>
+  send(response, status, 'application/json', JSON.stringify(body));
 
-function serve(port: number, routes: Record<string, Handler>): void {
+async function readBody(request: IncomingMessage): Promise<string> {
+  let body = '';
+  for await (const chunk of request) {
+    body += String(chunk);
+  }
+  return body;
+}
+
+/** `match`: what the pattern captured of the path. */
+type Handler = (
+  query: URLSearchParams,
+  response: ServerResponse,
+  request: IncomingMessage,
+  match: string[],
+) => void | Promise<void>;
+
+function serve(port: number, routes: [RegExp, Handler][]): void {
   createServer((request: IncomingMessage, response) => {
     const url = new URL(request.url ?? '/', `http://127.0.0.1:${port}`);
-    const handler = routes[url.pathname];
-    if (!handler) {
+    const handle = async () => {
+      for (const [path, handler] of routes) {
+        const match = path.exec(url.pathname);
+        if (match) {
+          await handler(url.searchParams, response, request, match.slice(1));
+          return;
+        }
+      }
       send(response, 404, 'text/plain', 'Not found');
-      return;
-    }
-    Promise.resolve(handler(url.searchParams, response)).catch((error: unknown) => {
+    };
+    handle().catch((error: unknown) => {
+      if (error instanceof Refusal) {
+        json(response, error.status, error.body);
+        return;
+      }
       console.error(`${url.pathname}: ${String(error)}`);
       send(response, 500, 'text/plain', String(error));
     });
   }).listen(port, '127.0.0.1', () => console.log(`Mock LTI platform on 127.0.0.1:${port}`));
 }
 
-serve(COURSE_PORT, {
-  '/course': (query, response) => send(response, 200, html, coursePage(query)),
-});
-serve(SSO_PORT, {
-  '/authorize': authorize,
-  '/storage': (_query, response) => send(response, 200, html, STORAGE_PAGE),
-  '/jwks': (_query, response) =>
-    send(
-      response,
-      200,
-      'application/json',
-      JSON.stringify({ keys: [{ ...publicJwk, kid: keyId, alg: 'RS256', use: 'sig' }] }),
-    ),
-});
+serve(COURSE_PORT, [
+  [/^\/course$/, (query, response) => send(response, 200, html, coursePage(query))],
+  [
+    /^\/api\/lti\/courses\/1\/line_items\/([^/]+)\/scores$/,
+    async (_query, response, request, [link]) =>
+      json(response, 200, takeScore(link, request, await readBody(request))),
+  ],
+  [
+    /^\/test\/scores$/,
+    (query, response) => {
+      const userId = `sub-${query.get('user')}`;
+      const entries = [...gradebook].filter(([key]) => key.endsWith(` ${userId}`));
+      json(response, 200, {
+        received: receivedScores.filter((score) => score.body.userId === userId),
+        gradebook: Object.fromEntries(entries.map(([key, entry]) => [key.split(' ')[0], entry])),
+      });
+    },
+  ],
+  [
+    /^\/test\/refuse$/,
+    (query, response) => {
+      const statuses = Array<number>(Number(query.get('times'))).fill(Number(query.get('status')));
+      refusals.set(`sub-${query.get('user')}`, statuses);
+      json(response, 200, {});
+    },
+  ],
+]);
+serve(SSO_PORT, [
+  [/^\/authorize$/, authorize],
+  [
+    /^\/token$/,
+    async (_query, response, request) =>
+      json(response, 200, await grantToken(new URLSearchParams(await readBody(request)))),
+  ],
+  [/^\/storage$/, (_query, response) => send(response, 200, html, STORAGE_PAGE)],
+  [
+    /^\/jwks$/,
+    (_query, response) =>
+      json(response, 200, { keys: [{ ...publicJwk, kid: keyId, alg: 'RS256', use: 'sig' }] }),
+  ],
+]);

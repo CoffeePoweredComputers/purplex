@@ -69,3 +69,21 @@ export async function receivedSubjects(page: Page): Promise<string[]> {
     () => (window as unknown as { __host: { subjects: string[] } }).__host.subjects,
   );
 }
+
+/** What the platform was sent for one person, and what its gradebook shows,
+ *  by assignment (LaunchOptions.link). */
+export interface Scores {
+  received: { link: string; status: number; body: Record<string, unknown> }[];
+  gradebook: Record<string, { score: number; attempts: number; submittedAt: string }>;
+}
+
+export async function scoresOf(user: string): Promise<Scores> {
+  const response = await fetch(`${COURSE_ORIGIN}/test/scores?${new URLSearchParams({ user })}`);
+  return (await response.json()) as Scores;
+}
+
+/** Have the platform refuse the next `times` scores of `user`. */
+export async function refuseScores(user: string, status: number, times: number): Promise<void> {
+  const query = new URLSearchParams({ user, status: String(status), times: String(times) });
+  await fetch(`${COURSE_ORIGIN}/test/refuse?${query}`);
+}
