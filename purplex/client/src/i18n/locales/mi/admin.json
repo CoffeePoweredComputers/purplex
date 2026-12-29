@@ -161,7 +161,7 @@
           "signature": "Ka whakaaturia te waitohu i ngā wā katoa, nō reira kaua e whakawhirinaki ki te huna ingoa, momo rānei.",
           "discoverable": "Me āhei te ākonga ki te whakatau i ia mea rangirua mā te pātai. Tirohia mēnā ka kitea te rerekētanga i tētahi tāuru, ā, uhia ki te whakamātautau."
         },
-        "descriptionUnseen": "Kāore ngā ākonga e kite i te whakaahuatanga i tēnei momo rapanga."
+        "descriptionUnseen": "Kāore te whārangi ākonga e whakaatu i te whakaahuatanga i tēnei momo rapanga. Kaua e tuhi i tētahi mea muna ki roto."
       },
       "tests": {
         "add": "+ Tāpiri whakamātautau",
@@ -282,7 +282,7 @@
           "2": "2 Waenga",
           "3": "3 Hāngai"
         },
-        "hintsUnseen": "Kāore ngā ākonga e kite i ēnei tīwhiri."
+        "hintsUnseen": "Kāore anō te whārangi ākonga kia whakaatu i ēnei tīwhiri."
       },
       "claim": {
         "predicateLanguageNote": "He Python expression te claim predicate i ngā problem Java me C hoki. Ka tae atu te result me ngā argument o te function hei uara Python: ko te true he True, ko te array he list.",

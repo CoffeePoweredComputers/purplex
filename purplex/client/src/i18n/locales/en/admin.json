@@ -679,7 +679,7 @@
           "signature": "The function signature is always shown, so do not count on hiding names or types.",
           "discoverable": "A student must be able to settle each open point with a question. Check that some input shows the difference, and cover it with a test case."
         },
-        "descriptionUnseen": "Students do not see the description in this type of problem."
+        "descriptionUnseen": "The student page does not show the description for this type of problem. Do not put anything secret in it."
       },
       "tests": {
         "add": "+ Add test",
@@ -800,7 +800,7 @@
           "2": "2 Moderate",
           "3": "3 Specific"
         },
-        "hintsUnseen": "Students do not see these hints."
+        "hintsUnseen": "The student page does not show these hints yet."
       },
       "claim": {
         "useAbsoluteTerms": "Consider using absolute terms like \"always\", \"never\", \"for all\", or \"every\" to make the claim easier to disprove.",

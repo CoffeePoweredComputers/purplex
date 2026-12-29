@@ -679,7 +679,7 @@
           "signature": "La firma de la función siempre se muestra, así que no cuentes con ocultar nombres ni tipos.",
           "discoverable": "El estudiante debe poder resolver cada punto abierto con una pregunta. Comprueba que alguna entrada muestra la diferencia y cúbrela con un caso de prueba."
         },
-        "descriptionUnseen": "Los estudiantes no ven la descripción en este tipo de problema."
+        "descriptionUnseen": "La página del estudiante no muestra la descripción en este tipo de problema. No pongas nada secreto en ella."
       },
       "tests": {
         "add": "+ Añadir prueba",
@@ -800,7 +800,7 @@
           "2": "2 Moderada",
           "3": "3 Específica"
         },
-        "hintsUnseen": "Los estudiantes no ven estas pistas."
+        "hintsUnseen": "La página del estudiante todavía no muestra estas pistas."
       },
       "claim": {
         "useAbsoluteTerms": "Considera usar términos absolutos como \"siempre\", \"nunca\", \"para todo\" o \"cada\" para hacer la afirmación más fácil de refutar.",
