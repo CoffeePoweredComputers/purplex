@@ -214,6 +214,13 @@ with its own key) is kept in the cache until a minute before it expires.
 - Research exports include an LTI account exactly when its latest
   `RESEARCH_USE` record is a grant, without the platform's name, email or ID.
   A person's own data export contains them, and the grades that were sent.
+- Work in Canvas belongs to no Purplex course. One export still finds it by
+  course: the administrators' progress history
+  (`/api/admin/research/progress-history/?course=`) takes everything done in
+  the course's problem sets. If the set behind a Canvas link is also linked to
+  a Purplex course, that export has the Canvas students who agreed to research
+  use too, with their `lti_...` usernames. To keep them apart, use a set
+  linked to no course for Canvas.
 - The demo purge does not touch these accounts. Deleting the user removes the
   `LtiAccount`, its launches and its grades here; a grade that was sent stays
   in the course site.
