@@ -33,8 +33,6 @@ export interface UseFunctionSignatureReturn {
   returnTypeSpec: Ref<TypeSpec>;
   /** Parse a function signature string */
   parse: (signature: string) => void;
-  /** Get the number of parameters */
-  getParameterCount: () => number;
   /** Get placeholder text for a parameter type */
   getParameterPlaceholder: (type: string) => string;
   /** Extract function name from code */
@@ -69,13 +67,6 @@ export const useFunctionSignature = (): UseFunctionSignatureReturn => {
     });
     returnType.value = parsed?.returns || 'Any';
     returnTypeSpec.value = parseTypeAnnotation(returnType.value);
-  };
-
-  /**
-   * Get the number of parameters (minimum 1 for display purposes)
-   */
-  const getParameterCount = (): number => {
-    return functionParameters.value.length || 1;
   };
 
   /**
@@ -134,7 +125,6 @@ export const useFunctionSignature = (): UseFunctionSignatureReturn => {
     returnType,
     returnTypeSpec,
     parse,
-    getParameterCount,
     getParameterPlaceholder,
     extractFunctionName,
     extractSignature,

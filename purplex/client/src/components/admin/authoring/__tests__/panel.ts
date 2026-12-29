@@ -4,8 +4,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { vi } from 'vitest'
 import debugFix from '../../../../../../../tests/integration/snapshots/activity_types/debug_fix.json'
 import eipl from '../../../../../../../tests/integration/snapshots/activity_types/eipl.json'
+import mcq from '../../../../../../../tests/integration/snapshots/activity_types/mcq.json'
 import probeableCode from '../../../../../../../tests/integration/snapshots/activity_types/probeable_code.json'
 import probeableSpec from '../../../../../../../tests/integration/snapshots/activity_types/probeable_spec.json'
+import prompt from '../../../../../../../tests/integration/snapshots/activity_types/prompt.json'
 import refute from '../../../../../../../tests/integration/snapshots/activity_types/refute.json'
 import { useDirtyState } from '../../../../composables/admin/useDirtyState'
 import { useProblemEditor } from '../../../../composables/admin/useProblemEditor'
@@ -16,10 +18,10 @@ import type { ProblemDetailed } from '../../../../types'
 import AuthoringPanel from '../AuthoringPanel.vue'
 import type { AuthoringDeclaration } from '../types'
 
-export const TYPES = [eipl, debugFix, probeableCode, probeableSpec, refute]
+export const TYPES = [eipl, debugFix, probeableCode, probeableSpec, refute, prompt, mcq]
 
-/** The types the panel draws. */
-export type Kind = 'eipl' | 'debug_fix' | 'probeable_code' | 'probeable_spec' | 'refute'
+export type Kind =
+  'eipl' | 'debug_fix' | 'probeable_code' | 'probeable_spec' | 'refute' | 'prompt' | 'mcq'
 
 const PROBES = {
   probe_mode: 'cooldown',
@@ -50,6 +52,26 @@ const OWN_FIELDS: Record<Kind, object> = {
     claim_text: 'The result is always larger than k',
     claim_predicate: 'result > k',
     expected_counterexample: { nums: [], k: 2 },
+  },
+  prompt: {
+    display_mode: 'function_table',
+    display_data: { schema_version: 1, calls: [{ args: [[1, 2], 3], return_value: 6 }, { args: [[], 1], return_value: 1 }] },
+    image_url: '',
+    image_alt_text: '',
+  },
+  mcq: {
+    function_name: '',
+    function_signature: '',
+    reference_solution: '',
+    test_cases: [],
+    question_text: 'Which are even?',
+    options: [
+      { id: 'a', text: '2', is_correct: true, explanation: 'Two is even.' },
+      { id: 'b', text: '3', is_correct: false, explanation: 'Three is odd.' },
+      { id: 'c', text: '4', is_correct: true, explanation: '' },
+    ],
+    allow_multiple: true,
+    shuffle_options: true,
   },
 }
 

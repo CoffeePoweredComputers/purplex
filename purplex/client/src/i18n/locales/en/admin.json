@@ -29,8 +29,6 @@
       "failedToUpdateRole": "Failed to update user role. Please try again."
     },
     "problems": {
-      "create": "Create Problem",
-      "edit": "Edit Problem",
       "addNew": "Add New Problem",
       "noProblems": "No Problems",
       "emptyInstructor": "You haven't created any problems yet. Create your first one!",
@@ -47,7 +45,6 @@
         "probeable_spec": "Probeable Problem (Explanation)",
         "refute": "Refute: Find Counterexample"
       },
-      "selectType": "Select the type of problem to create",
       "typeLockedHint": "Problem type cannot be changed after creation",
       "saveProblem": "Save Problem",
       "saving": "Saving...",
@@ -433,76 +430,14 @@
       "backToProblemSets": "Back to Problem Sets"
     },
     "editors": {
-      "basicInfo": "Basic Information",
-      "titleLabel": "Title *",
-      "titlePlaceholder": "Enter problem title",
-      "descriptionLabel": "Description *",
       "descriptionPlaceholder": "Enter problem description",
-      "tagsLabel": "Tags",
       "addTagPlaceholder": "Add tag and press Enter",
-      "testCases": "Test Cases",
-      "runningTests": "Running tests...",
-      "addTest": "+ Add Test",
-      "testAllCases": "Test All Cases",
-      "testing": "Testing...",
-      "noParameters": "No parameters",
-      "output": "output",
       "decreaseFontSize": "Decrease font size",
       "increaseFontSize": "Increase font size",
-      "testAllCasesHint": "Test your reference solution against all test cases",
-      "currentlyLoading": "Currently loading...",
-      "functionSignatureRequired": "Function signature required",
-      "referenceSolutionRequired": "Reference solution required",
       "eipl": {
         "subgoalTitle": "Subgoal title",
         "subgoalExplanation": "Explanation of this subgoal",
         "suggestedCallPlaceholder": "e.g., function_name([1, 2, 3], 'example')"
-      },
-      "mcq": {
-        "questionAndOptions": "Question & Options",
-        "questionLabel": "Question *",
-        "questionPlaceholder": "Enter the question that students will see",
-        "optionsDescription": "Add 2-6 answer options. Mark one as the correct answer and optionally add explanations.",
-        "correctAnswer": "Correct Answer",
-        "removeOption": "Remove option",
-        "optionTextPlaceholder": "Enter option text",
-        "explanationPlaceholder": "Explanation (shown when this option is selected)",
-        "addOption": "+ Add Option",
-        "markCorrectAnswer": "Please mark one option as the correct answer"
-      },
-      "prompt": {
-        "displayMode": "Display Mode",
-        "displayModeDescription": "Choose how the problem stimulus is presented to students.",
-        "displayModeImage": "Image",
-        "displayModeTerminal": "Terminal Interaction",
-        "displayModeFunctionTable": "Function Call Table",
-        "imageUrlLabel": "Image URL *",
-        "invalidUrl": "Please enter a valid URL",
-        "altTextLabel": "Alt Text",
-        "altTextPlaceholder": "Describe the image for accessibility",
-        "altTextHint": "Describe the image content for screen readers",
-        "preview": "Preview",
-        "imageLoadError": "Failed to load image. Please check the URL.",
-        "enterImageUrl": "Enter an image URL above to see a preview",
-        "imagePreviewAlt": "Prompt image preview",
-        "runLabel": "Run",
-        "interactionOutput": "Output",
-        "interactionInput": "Input",
-        "interactionText": "Text content",
-        "addInteraction": "+ Add Line",
-        "addRun": "+ Add Run",
-        "terminalPreview": "Terminal Preview",
-        "callArgs": "Arguments (comma-separated)",
-        "callArgsPlaceholder": "e.g., 5, 3",
-        "callReturnValue": "Return Value",
-        "callReturnPlaceholder": "e.g., 25",
-        "addCall": "+ Add Call",
-        "tablePreview": "Table Preview",
-        "codeSolution": "Code Solution",
-        "codeSolutionDescription": "The reference solution that the stimulus represents.",
-        "functionSignatureLabel": "Function Signature (with type hints) *",
-        "functionSignaturePlaceholder": "e.g., def calculate_sum(numbers: list[int]) -> int:",
-        "referenceSolutionLabel": "Reference Solution *"
       },
       "hintsValidation": {
         "invalidFunctionCall": "Invalid function call format. Expected: function_name(args)",
@@ -527,16 +462,13 @@
       "signatureForm": {
         "functionName": "Function name",
         "functionNamePlaceholder": "e.g., countEvens",
-        "parameters": "Parameters",
         "parameterName": "Name of parameter {index}",
         "parameterNamePlaceholder": "Parameter name",
         "parameterType": "Type of parameter {index}",
         "chooseType": "Choose a type",
-        "remove": "Remove",
         "removeParameter": "Remove parameter {index}",
         "addParameter": "+ Add parameter",
         "returnType": "Return type",
-        "studentsSee": "Signature students see in {language}",
         "notRenderedYet": "Complete the fields above to see the signature",
         "starterComment": "write the solution here",
         "errors": {
@@ -627,7 +559,15 @@
         "claim_text": "Claim",
         "claim_predicate": "The claim as a check",
         "expected_counterexample": "Counterexample",
-        "default_probe": "First question students see (optional)"
+        "default_probe": "First question students see (optional)",
+        "display_mode": "Students are shown",
+        "display_data": "What students are shown",
+        "image_url": "Image address",
+        "image_alt_text": "Description for screen readers",
+        "question_text": "Question",
+        "options": "Options",
+        "allow_multiple": "Allow more than one correct answer",
+        "shuffle_options": "Shuffle options for each student"
       },
       "issues": {
         "missing": "{field} is missing."
@@ -656,7 +596,9 @@
         "levels": "Levels",
         "bug": "Bug",
         "probes": "Questions",
-        "claim": "Claim"
+        "claim": "Claim",
+        "stimulus": "What students see",
+        "question": "Question"
       },
       "needs": {
         "buildsOn": "Builds on",
@@ -680,11 +622,16 @@
         "missing": "{count} thing missing | {count} things missing",
         "notStarted": "Not started",
         "check": "Check: {part}",
-        "claimSet": "Claim set"
+        "claimSet": "Claim set",
+        "imageSet": "Image set",
+        "callsShown": "{count} call shown | {count} calls shown",
+        "runsShown": "{count} run shown | {count} runs shown",
+        "options": "{count} option | {count} options"
       },
       "pane": {
         "titles": {
-          "function": "The function"
+          "function": "The function",
+          "student_preview": "What students see"
         },
         "show": "Show: {name}",
         "hide": "Hide",
@@ -923,6 +870,71 @@
         "answersFromReference": "The client answers from your reference.",
         "addAsTest": "Add as a test",
         "useAsFirst": "Use as first question"
+      },
+      "stimulus": {
+        "modes": {
+          "function_table": "Function call table",
+          "terminal": "Terminal session",
+          "image": "Image"
+        },
+        "preview": "As students see it",
+        "addCall": "+ Add call",
+        "copyCalls": "Copy calls from tests",
+        "fill": "Fill returns from reference",
+        "needsReference": "Needs a reference solution.",
+        "fillFailed": "No value for call {number}: {error}",
+        "call": "Call {number}",
+        "returns": "Returns",
+        "removeCall": "Remove call {number}",
+        "noCalls": "Add at least one call.",
+        "run": "Run {number}",
+        "addRun": "+ Add run",
+        "removeRun": "Remove run",
+        "removeRunNumber": "Remove run {number}",
+        "noRuns": "Add at least one run.",
+        "addLine": "+ Add line",
+        "line": "Run {run}, line {line}",
+        "removeLine": "Remove line {line} of run {run}",
+        "noLines": "Run {number} has no lines.",
+        "lineEmpty": "Line {line} of run {run} is empty.",
+        "kind": "Kind",
+        "output": "Program prints",
+        "input": "User types",
+        "altPlaceholder": "What the image shows",
+        "imageAlt": "The image students see",
+        "noImage": "The image appears here once it has an address.",
+        "imageFailed": "The image does not load. Check its address.",
+        "notAnAddress": "This is not a web address. Start it with https://."
+      },
+      "mcq": {
+        "questionPlaceholder": "Enter the question",
+        "correct": "Correct",
+        "optionColumn": "Option",
+        "explanation": "Explanation shown with the result",
+        "option": "Option {letter}",
+        "isCorrect": "Option {letter} is correct",
+        "explanationOf": "Explanation of option {letter}",
+        "optionPlaceholder": "Enter option text",
+        "explanationPlaceholder": "Why this is right or wrong",
+        "explanationNote": "Students see the explanation of each correct answer, when the problem set shows answers.",
+        "addOption": "+ Add option",
+        "removeOption": "Remove option {letter}",
+        "count": "{count} of {max} options",
+        "correctAnswer": "Correct answer",
+        "markCorrect": "Mark the correct answer.",
+        "severalCorrect": "Several options are marked. Leave one, or allow more than one correct answer."
+      },
+      "preview": {
+        "answering": "While answering",
+        "result": "With the result",
+        "noTitle": "Title of the problem",
+        "noResult": "The result appears here once an option is marked correct.",
+        "chooseOne": "Students choose one option.",
+        "chooseSeveral": "Students can choose several options.",
+        "inOrder": "Everyone sees this order.",
+        "shuffled": "Each student sees them in a different order.",
+        "yourAnswer": "The result of your answer, when the problem set shows answers.",
+        "rightAnswer": "The result of a correct answer. Choose an option in the other view to see its result."
       }
     }
   }

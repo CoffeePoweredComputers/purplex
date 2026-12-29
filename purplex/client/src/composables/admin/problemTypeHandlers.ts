@@ -8,7 +8,7 @@
 
 import type { ProblemDetailed } from '@/types';
 import type { UseMcqOptionsReturn } from './useMcqOptions';
-import type { UsePromptConfigReturn } from './usePromptConfig';
+import type { PromptConfig, UsePromptConfigReturn } from './usePromptConfig';
 import type { UseDebugFixConfigReturn } from './useDebugFixConfig';
 import type { UseProbeableCodeConfigReturn } from './useProbeableCodeConfig';
 import type { UseProbeableSpecConfigReturn } from './useProbeableSpecConfig';
@@ -50,18 +50,8 @@ export interface ProblemTypeHandler {
  */
 export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
   mcq: {
-    load: (data, c) => {
-      if (data.options) {
-        c.mcqOptions.setOptions(data.options);
-      }
-      if (data.question_text !== undefined) {
-        c.mcqOptions.setQuestionText(data.question_text);
-      }
-    },
-    save: (c) => ({
-      options: c.mcqOptions.getOptionsForApi(),
-      question_text: c.mcqOptions.questionText.value,
-    }),
+    load: (data, c) => c.mcqOptions.load(data),
+    save: (c) => ({ ...c.mcqOptions.getFieldsForApi() }),
   },
 
   eipl: {
@@ -70,23 +60,8 @@ export const problemTypeHandlers: Record<string, ProblemTypeHandler> = {
   },
 
   prompt: {
-    load: (data, c) => {
-      // Load from either nested prompt_config or top-level fields
-      if (data.prompt_config) {
-        c.promptConfig.loadConfig(data.prompt_config);
-      } else {
-        c.promptConfig.loadConfig({
-          display_mode: data.display_mode || 'image',
-          display_data: data.display_data || {},
-          image_url: data.image_url || '',
-          image_alt_text: data.image_alt_text || '',
-        });
-      }
-    },
-    save: (c) => ({
-      // Spread directly - backend expects fields at top level
-      ...c.promptConfig.getConfigForApi(),
-    }),
+    load: (data, c) => c.promptConfig.loadConfig(data as Partial<PromptConfig>),
+    save: (c) => ({ ...c.promptConfig.getConfigForApi() }),
   },
 
   debug_fix: {

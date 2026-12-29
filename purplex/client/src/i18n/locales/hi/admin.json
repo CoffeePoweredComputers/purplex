@@ -41,7 +41,15 @@
         "claim_text": "दावा",
         "claim_predicate": "जाँच के रूप में दावा",
         "expected_counterexample": "प्रति-उदाहरण",
-        "default_probe": "छात्रों को दिखने वाला पहला प्रश्न (वैकल्पिक)"
+        "default_probe": "छात्रों को दिखने वाला पहला प्रश्न (वैकल्पिक)",
+        "display_mode": "छात्रों को दिखाया जाता है",
+        "display_data": "छात्रों को क्या दिखाया जाता है",
+        "image_url": "चित्र का पता",
+        "image_alt_text": "स्क्रीन रीडर के लिए विवरण",
+        "question_text": "प्रश्न",
+        "options": "विकल्प",
+        "allow_multiple": "एक से अधिक सही उत्तर की अनुमति दें",
+        "shuffle_options": "हर छात्र के लिए विकल्पों का क्रम बदलें"
       },
       "issues": {
         "missing": "{field} भरना बाकी है।"
@@ -70,7 +78,9 @@
         "levels": "स्तर",
         "bug": "त्रुटि",
         "probes": "प्रश्न",
-        "claim": "दावा"
+        "claim": "दावा",
+        "stimulus": "छात्र क्या देखते हैं",
+        "question": "प्रश्न"
       },
       "needs": {
         "buildsOn": "इस पर आधारित:",
@@ -94,11 +104,16 @@
         "missing": "{count} चीज़ें बाकी",
         "notStarted": "शुरू नहीं हुआ",
         "check": "जाँचें: {part}",
-        "claimSet": "दावा तय है"
+        "claimSet": "दावा तय है",
+        "imageSet": "चित्र तय है",
+        "callsShown": "{count} कॉल दिखाया जाता है | {count} कॉल दिखाए जाते हैं",
+        "runsShown": "{count} रन दिखाया जाता है | {count} रन दिखाए जाते हैं",
+        "options": "{count} विकल्प | {count} विकल्प"
       },
       "pane": {
         "titles": {
-          "function": "फ़ंक्शन"
+          "function": "फ़ंक्शन",
+          "student_preview": "छात्र क्या देखते हैं"
         },
         "show": "दिखाएँ: {name}",
         "hide": "छिपाएँ",
@@ -337,6 +352,71 @@
         "answersFromReference": "ग्राहक आपके संदर्भ से उत्तर देता है।",
         "addAsTest": "परीक्षण के रूप में जोड़ें",
         "useAsFirst": "पहले प्रश्न के रूप में लें"
+      },
+      "stimulus": {
+        "modes": {
+          "function_table": "फ़ंक्शन कॉल तालिका",
+          "terminal": "टर्मिनल सत्र",
+          "image": "चित्र"
+        },
+        "preview": "जैसा छात्र इसे देखते हैं",
+        "addCall": "+ कॉल जोड़ें",
+        "copyCalls": "परीक्षणों से कॉल कॉपी करें",
+        "fill": "संदर्भ से लौटाए गए मान भरें",
+        "needsReference": "संदर्भ समाधान चाहिए।",
+        "fillFailed": "कॉल {number} के लिए कोई मान नहीं: {error}",
+        "call": "कॉल {number}",
+        "returns": "लौटाता है",
+        "removeCall": "कॉल {number} हटाएँ",
+        "noCalls": "कम से कम एक कॉल जोड़ें।",
+        "run": "रन {number}",
+        "addRun": "+ रन जोड़ें",
+        "removeRun": "रन हटाएँ",
+        "removeRunNumber": "रन {number} हटाएँ",
+        "noRuns": "कम से कम एक रन जोड़ें।",
+        "addLine": "+ पंक्ति जोड़ें",
+        "line": "रन {run}, पंक्ति {line}",
+        "removeLine": "रन {run} की पंक्ति {line} हटाएँ",
+        "noLines": "रन {number} में कोई पंक्ति नहीं है।",
+        "lineEmpty": "रन {run} की पंक्ति {line} खाली है।",
+        "kind": "प्रकार",
+        "output": "प्रोग्राम छापता है",
+        "input": "उपयोगकर्ता लिखता है",
+        "altPlaceholder": "चित्र में क्या दिखता है",
+        "imageAlt": "छात्रों को दिखने वाला चित्र",
+        "noImage": "पता देने पर चित्र यहाँ दिखेगा।",
+        "imageFailed": "चित्र लोड नहीं हो रहा। उसका पता जाँचें।",
+        "notAnAddress": "यह वेब पता नहीं है। इसे https:// से शुरू करें।"
+      },
+      "mcq": {
+        "questionPlaceholder": "प्रश्न लिखें",
+        "correct": "सही",
+        "optionColumn": "विकल्प",
+        "explanation": "परिणाम के साथ दिखाई जाने वाली व्याख्या",
+        "option": "विकल्प {letter}",
+        "isCorrect": "विकल्प {letter} सही है",
+        "explanationOf": "विकल्प {letter} की व्याख्या",
+        "optionPlaceholder": "विकल्प का पाठ लिखें",
+        "explanationPlaceholder": "यह सही या गलत क्यों है",
+        "explanationNote": "जब समस्या सेट उत्तर दिखाता है, तो छात्र हर सही उत्तर की व्याख्या देखते हैं।",
+        "addOption": "+ विकल्प जोड़ें",
+        "removeOption": "विकल्प {letter} हटाएँ",
+        "count": "{max} में से {count} विकल्प",
+        "correctAnswer": "सही उत्तर",
+        "markCorrect": "सही उत्तर चिह्नित करें।",
+        "severalCorrect": "कई विकल्प चिह्नित हैं। एक रखें, या एक से अधिक सही उत्तर की अनुमति दें।"
+      },
+      "preview": {
+        "answering": "उत्तर देते समय",
+        "result": "परिणाम के साथ",
+        "noTitle": "समस्या का शीर्षक",
+        "noResult": "किसी विकल्प को सही चिह्नित करने पर परिणाम यहाँ दिखेगा।",
+        "chooseOne": "छात्र एक विकल्प चुनते हैं।",
+        "chooseSeveral": "छात्र कई विकल्प चुन सकते हैं।",
+        "inOrder": "सभी यही क्रम देखते हैं।",
+        "shuffled": "हर छात्र इन्हें अलग क्रम में देखता है।",
+        "yourAnswer": "आपके उत्तर का परिणाम, जब समस्या सेट उत्तर दिखाता है।",
+        "rightAnswer": "सही उत्तर का परिणाम। किसी विकल्प का परिणाम देखने के लिए दूसरे दृश्य में उसे चुनें।"
       }
     }
   }

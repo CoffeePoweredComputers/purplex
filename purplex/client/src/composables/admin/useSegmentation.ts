@@ -61,14 +61,6 @@ export interface UseSegmentationReturn {
   isEnabled: ComputedRef<boolean>;
   /** Current threshold */
   threshold: ComputedRef<number>;
-  /** Relational example segments (text array) */
-  relationalSegments: ComputedRef<string[]>;
-  /** Relational example code lines (parallel array) */
-  relationalCodeLines: ComputedRef<number[][]>;
-  /** Multi-structural example segments (text array) */
-  multiStructuralSegments: ComputedRef<string[]>;
-  /** Multi-structural example code lines (parallel array) */
-  multiStructuralCodeLines: ComputedRef<number[][]>;
 
   /** Set enabled state */
   setEnabled: (enabled: boolean) => void;
@@ -85,8 +77,6 @@ export interface UseSegmentationReturn {
   removeRelationalSegment: (index: number) => void;
   /** Update relational segment text */
   updateRelationalSegmentText: (index: number, text: string) => void;
-  /** Update relational segment code lines */
-  updateRelationalSegmentCodeLines: (index: number, codeLines: number[]) => void;
 
   /** Add a multi-structural segment */
   addMultiStructuralSegment: () => void;
@@ -94,8 +84,6 @@ export interface UseSegmentationReturn {
   removeMultiStructuralSegment: (index: number) => void;
   /** Update multi-structural segment text */
   updateMultiStructuralSegmentText: (index: number, text: string) => void;
-  /** Update multi-structural segment code lines */
-  updateMultiStructuralSegmentCodeLines: (index: number, codeLines: number[]) => void;
 
   /** The code lines of a segment as the author is typing them, or as stored */
   codeLinesText: (example: SegmentationExampleName, index: number) => string;
@@ -163,10 +151,6 @@ export const useSegmentation = (): UseSegmentationReturn => {
 
   const isEnabled = computed(() => state.enabled);
   const threshold = computed(() => state.threshold);
-  const relationalSegments = computed(() => state.examples.relational.segments);
-  const relationalCodeLines = computed(() => state.examples.relational.code_lines);
-  const multiStructuralSegments = computed(() => state.examples.multi_structural.segments);
-  const multiStructuralCodeLines = computed(() => state.examples.multi_structural.code_lines);
 
   // ===== Basic Setters =====
 
@@ -205,12 +189,6 @@ export const useSegmentation = (): UseSegmentationReturn => {
     }
   };
 
-  const updateRelationalSegmentCodeLines = (index: number, codeLines: number[]): void => {
-    if (index >= 0 && index < state.examples.relational.code_lines.length) {
-      state.examples.relational.code_lines[index] = codeLines;
-    }
-  };
-
   // ===== Multi-Structural Segments =====
 
   const addMultiStructuralSegment = (): void => {
@@ -227,12 +205,6 @@ export const useSegmentation = (): UseSegmentationReturn => {
   const updateMultiStructuralSegmentText = (index: number, text: string): void => {
     if (index >= 0 && index < state.examples.multi_structural.segments.length) {
       state.examples.multi_structural.segments[index] = text;
-    }
-  };
-
-  const updateMultiStructuralSegmentCodeLines = (index: number, codeLines: number[]): void => {
-    if (index >= 0 && index < state.examples.multi_structural.code_lines.length) {
-      state.examples.multi_structural.code_lines[index] = codeLines;
     }
   };
 
@@ -440,10 +412,6 @@ export const useSegmentation = (): UseSegmentationReturn => {
     config: readonly(state),
     isEnabled,
     threshold,
-    relationalSegments,
-    relationalCodeLines,
-    multiStructuralSegments,
-    multiStructuralCodeLines,
     setEnabled,
     setThreshold,
     setRelationalPrompt,
@@ -451,11 +419,9 @@ export const useSegmentation = (): UseSegmentationReturn => {
     addRelationalSegment,
     removeRelationalSegment,
     updateRelationalSegmentText,
-    updateRelationalSegmentCodeLines,
     addMultiStructuralSegment,
     removeMultiStructuralSegment,
     updateMultiStructuralSegmentText,
-    updateMultiStructuralSegmentCodeLines,
     codeLinesText,
     setCodeLinesText,
     settleCodeLinesText,

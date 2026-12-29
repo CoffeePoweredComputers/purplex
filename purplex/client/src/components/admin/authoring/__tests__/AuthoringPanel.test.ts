@@ -22,10 +22,10 @@ afterEach(() => {
 })
 
 const WITH_TESTS = ['eipl', 'debug_fix', 'probeable_code', 'probeable_spec'] as const
-const KINDS = [...WITH_TESTS, 'refute'] as const
+const KINDS = [...WITH_TESTS, 'refute', 'prompt', 'mcq'] as const
 
 describe('registry', () => {
-  it('has a component for each part the migrated types declare', () => {
+  it('has a component for each part the types declare', () => {
     for (const { authoring } of TYPES) {
       expect(PANE_COMPONENTS).toHaveProperty(authoring.pane.slot)
       if (authoring.pane.foot) {
@@ -46,7 +46,9 @@ describe('opening a problem', () => {
       await tab.trigger('click')
       await flushPromises()
     }
-    await at('signature-edit').trigger('click')
+    if (kind !== 'mcq') {
+      await at('signature-edit').trigger('click')
+    }
     await open('basics')
     expect(dirty.isDirty.value).toBe(false)
 
@@ -54,6 +56,14 @@ describe('opening a problem', () => {
     expect(wrapper.emitted('save')).toHaveLength(1)
     await editor.saveProblem()
     expect(api.updateProblem.mock.calls[0][1]).toEqual(before)
+  })
+
+  it('shows why the server refuses another language under the selector', async () => {
+    const { editor, open, wrapper } = await openPanel('debug_fix', stored('debug_fix'))
+    await open('basics')
+    editor.languageError.value = 'This problem has 3 student submission(s).'
+    await flushPromises()
+    expect(wrapper.find('#programming_language ~ [role="alert"]').text()).toBe('This problem has 3 student submission(s).')
   })
 
   it.each([

@@ -1,10 +1,9 @@
 /**
- * useMcqOptions - Manages MCQ options for the admin editor.
+ * useMcqOptions - a multiple choice question: its text, its options and how
+ * students choose from them.
  *
- * This composable handles multiple choice question options including:
- * - Adding/removing options (2-6 options)
- * - Setting the correct answer
- * - Managing explanation text
+ * The options are kept as the server sent them, with their ids: a student's
+ * answer is stored as the ids of the chosen options.
  */
 
 import { computed, type ComputedRef, type Ref, ref } from 'vue';
@@ -14,146 +13,143 @@ import { computed, type ComputedRef, type Ref, ref } from 'vue';
 export interface McqOption {
   id: string;
   text: string;
-  is_correct: boolean;
-  explanation: string;
+  is_correct?: boolean;
+  explanation?: string;
 }
+
+/** What is stored. */
+export interface McqQuestion {
+  question_text: string;
+  options: McqOption[];
+  allow_multiple: boolean;
+  shuffle_options: boolean;
+}
+
+export type McqQuestionApi = Pick<McqQuestion, 'question_text' | 'shuffle_options'> & Partial<McqQuestion>;
 
 export interface UseMcqOptionsReturn {
-  /** MCQ options array */
-  options: Ref<McqOption[]>;
-  /** The question text shown to students */
   questionText: Ref<string>;
-  /** Whether there is a correct answer selected */
-  hasCorrectAnswer: ComputedRef<boolean>;
-  /** Whether more options can be added (max 6) */
+  options: Ref<McqOption[]>;
+  /** Whether a student may choose several options */
+  allowMultiple: Ref<boolean>;
+  shuffleOptions: Ref<boolean>;
+  correctOptions: ComputedRef<McqOption[]>;
+  /**
+   * Whether options are marked correct one by one. Also while several are
+   * marked and only one may be: the author chooses which one stays.
+   */
+  marksSeveral: ComputedRef<boolean>;
   canAddMore: ComputedRef<boolean>;
-  /** Whether options can be removed (min 2) */
   canRemove: ComputedRef<boolean>;
+  /** Whether the options, or how many may be chosen, are not the stored ones */
+  areOptionsEdited: ComputedRef<boolean>;
 
-  /** Add a new option */
   addOption: () => void;
-  /** Remove an option by index */
   removeOption: (index: number) => void;
-  /** Set the correct answer by index */
-  setCorrect: (index: number) => void;
-  /** Set all options */
-  setOptions: (newOptions: McqOption[]) => void;
-  /** Set the question text */
-  setQuestionText: (text: string) => void;
-  /** Get options for API (filtered) */
-  getOptionsForApi: () => McqOption[];
-  /** Reset to initial state */
+  /** Mark an option, instead of the marked one unless several can be */
+  markCorrect: (index: number) => void;
+
+  load: (question: Partial<McqQuestion> | null | undefined) => void;
+  /** Get fields for API; the options only once they changed */
+  getFieldsForApi: () => McqQuestionApi;
+  /** What was sent is now what is stored */
+  markSaved: () => void;
   reset: () => void;
 }
+
+// ===== CONSTANTS =====
+
+export const MIN_OPTIONS = 2;
+export const MAX_OPTIONS = 6;
+
+const emptyOption = (id: string): McqOption => ({ id, text: '', is_correct: false, explanation: '' });
+
+const emptyOptions = (): McqOption[] => [emptyOption('1'), emptyOption('2')];
 
 // ===== COMPOSABLE =====
 
 export const useMcqOptions = (): UseMcqOptionsReturn => {
-  const options = ref<McqOption[]>([
-    { id: '1', text: '', is_correct: false, explanation: '' },
-  ]);
+  const questionText = ref('');
+  const options = ref<McqOption[]>(emptyOptions());
+  const allowMultiple = ref(false);
+  const shuffleOptions = ref(false);
+  /** The options as last loaded or saved; null for a new problem */
+  const stored = ref<string | null>(null);
 
-  const questionText = ref<string>('');
+  const optionsKey = (): string => JSON.stringify([options.value, allowMultiple.value]);
 
-  /**
-   * Check if there is a correct answer
-   */
-  const hasCorrectAnswer = computed<boolean>(() => {
-    return options.value.some(opt => opt.is_correct);
-  });
+  const correctOptions = computed(() => options.value.filter(option => option.is_correct));
+  const marksSeveral = computed(() => allowMultiple.value || correctOptions.value.length > 1);
+  const canAddMore = computed(() => options.value.length < MAX_OPTIONS);
+  const canRemove = computed(() => options.value.length > MIN_OPTIONS);
+  const areOptionsEdited = computed(() => stored.value !== optionsKey());
 
-  /**
-   * Check if more options can be added (max 6)
-   */
-  const canAddMore = computed<boolean>(() => {
-    return options.value.length < 6;
-  });
-
-  /**
-   * Check if options can be removed (min 2)
-   */
-  const canRemove = computed<boolean>(() => {
-    return options.value.length > 2;
-  });
-
-  /**
-   * Add a new option
-   */
-  const addOption = (): void => {
-    if (!canAddMore.value) {return;}
-
-    options.value.push({
-      id: String(Date.now()),
-      text: '',
-      is_correct: false,
-      explanation: '',
-    });
+  /** Never the id of an option that was removed: answers were stored under it. */
+  const newId = (): string => {
+    let id = Date.now();
+    while (options.value.some(option => String(option.id) === String(id))) {id++;}
+    return String(id);
   };
 
-  /**
-   * Remove an option by index
-   */
-  const removeOption = (index: number): void => {
-    if (!canRemove.value) {return;}
-
-    options.value.splice(index, 1);
+  const markSaved = (): void => {
+    stored.value = optionsKey();
   };
 
-  /**
-   * Set the correct answer by index
-   */
-  const setCorrect = (index: number): void => {
-    // Unset all others first
-    options.value.forEach((opt, i) => {
-      opt.is_correct = i === index;
-    });
-  };
-
-  /**
-   * Set all options (used when loading)
-   */
-  const setOptions = (newOptions: McqOption[]): void => {
-    options.value = newOptions.length > 0 ? newOptions : [
-      { id: '1', text: '', is_correct: false, explanation: '' },
-    ];
-  };
-
-  /**
-   * Set the question text (used when loading)
-   */
-  const setQuestionText = (text: string): void => {
-    questionText.value = text;
-  };
-
-  /**
-   * Get options for API (filter out empty options)
-   */
-  const getOptionsForApi = (): McqOption[] => {
-    return options.value.filter(opt => opt.text.trim());
-  };
-
-  /**
-   * Reset to initial state
-   */
   const reset = (): void => {
-    options.value = [
-      { id: '1', text: '', is_correct: false, explanation: '' },
-    ];
     questionText.value = '';
+    options.value = emptyOptions();
+    allowMultiple.value = false;
+    shuffleOptions.value = false;
+    stored.value = null;
   };
 
   return {
-    options,
     questionText,
-    hasCorrectAnswer,
+    options,
+    allowMultiple,
+    shuffleOptions,
+    correctOptions,
+    marksSeveral,
     canAddMore,
     canRemove,
-    addOption,
-    removeOption,
-    setCorrect,
-    setOptions,
-    setQuestionText,
-    getOptionsForApi,
+    areOptionsEdited,
+    addOption: () => {
+      if (canAddMore.value) {
+        options.value.push(emptyOption(newId()));
+      }
+    },
+    removeOption: (index) => {
+      if (canRemove.value) {
+        options.value.splice(index, 1);
+      }
+    },
+    markCorrect: (index) => {
+      if (marksSeveral.value) {
+        options.value[index].is_correct = !options.value[index].is_correct;
+      } else {
+        options.value.forEach((option, i) => {
+          option.is_correct = i === index;
+        });
+      }
+    },
+    load: (question) => {
+      reset();
+      questionText.value = question?.question_text ?? '';
+      if (question?.options?.length) {
+        options.value = question.options.map(option => ({ ...option }));
+      }
+      allowMultiple.value = question?.allow_multiple ?? false;
+      shuffleOptions.value = question?.shuffle_options ?? false;
+      markSaved();
+    },
+    getFieldsForApi: () => ({
+      question_text: questionText.value,
+      shuffle_options: shuffleOptions.value,
+      ...(areOptionsEdited.value
+        ? { options: options.value, allow_multiple: allowMultiple.value }
+        : {}),
+    }),
+    markSaved,
     reset,
   };
 };

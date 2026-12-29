@@ -17,7 +17,7 @@
 import { computed, type ComputedRef, type Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import axios from 'axios';
-import type { AuthoringDeclaration } from '../../components/admin/authoring/types';
+import type { AuthoringDeclaration, SectionName } from '../../components/admin/authoring/types';
 import type {
   ClaimCheckResult,
   ProblemDetailed,
@@ -28,7 +28,6 @@ import type {
 import { problemService } from '@/services/problemService';
 import type { ContentApiService } from '@/services/contentService';
 import { log } from '@/utils/logger';
-import { starterFunction } from '../../utils/signatureForm';
 import {
   DEFAULT_PROGRAMMING_LANGUAGE,
   languagesForProblemType,
@@ -58,13 +57,6 @@ export interface ActivityTypeConfig {
   type: string;
   label: string;
   has_pipeline: boolean;
-  admin_config?: {
-    hidden_sections?: string[];
-    required_fields?: string[];
-    optional_fields?: string[];
-    type_specific_section?: string | null;
-    supports?: Record<string, boolean>;
-  };
   /** The type's authoring panel; absent from the offline fallback list */
   authoring?: AuthoringDeclaration;
 }
@@ -88,8 +80,6 @@ export interface UseProblemEditorReturn {
 
   // Activity type state
   availableTypes: Ref<ActivityTypeConfig[]>;
-  loadingTypes: Ref<boolean>;
-  typeConfig: ComputedRef<ActivityTypeConfig['admin_config'] | undefined>;
   /** What the problem's type declares about its authoring panel */
   declaration: ComputedRef<AuthoringDeclaration | undefined>;
 
@@ -127,16 +117,10 @@ export interface UseProblemEditorReturn {
   isSignatureEdited: ComputedRef<boolean>;
   /** Whether the hints are the author's own: a new problem's, or changed ones */
   areHintsEdited: ComputedRef<boolean>;
-  /**
-   * Placeholder for the code editors: a starter function with the rendered
-   * signature for a language other than Python ('' for Python).
-   */
-  codePlaceholder: ComputedRef<string>;
 
   // High-level operations
   loadProblem: (slug: string) => Promise<void>;
   saveProblem: () => Promise<ProblemDetailed>;
-  testProblem: () => Promise<TestExecutionResult | undefined>;
   /** Run code against test cases: by default the reference solution and all of them */
   runCode: (run?: { code?: string; testCases?: object[] }) => Promise<TestExecutionResult>;
   /** Call the reference solution with `inputs` and evaluate the claim's predicate */
@@ -151,7 +135,6 @@ export interface UseProblemEditorReturn {
   loadActivityTypes: () => Promise<void>;
 
   // Utility
-  shouldShowSection: (section: string) => boolean;
   /** The function of the reference solution that tests and calls run */
   extractFunctionName: () => string;
   reset: () => void;
@@ -197,7 +180,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   const mcqOptions = useMcqOptions();
   const segmentation = useSegmentation();
   const categories = useCategoryManager();
-  const promptConfig = usePromptConfig();
+  const promptConfig = usePromptConfig({ signature, language: programmingLanguage });
   const editorSettings = useEditorSettings();
   const debugFixConfig = useDebugFixConfig();
   // What the values of a call are written in
@@ -222,7 +205,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
   // Activity type state
   const availableTypes = ref<ActivityTypeConfig[]>([]);
-  const loadingTypes = ref(false);
 
   // Current problem slug
   const currentSlug = ref<string | null>(null);
@@ -235,14 +217,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
   const isDefaultLanguage = computed(
     () => languageKey.value === DEFAULT_PROGRAMMING_LANGUAGE
-  );
-
-  const codePlaceholder = computed(() =>
-    starterFunction(
-      form.form.function_signature,
-      languageKey.value,
-      t('admin.editors.signatureForm.starterComment'),
-    )
   );
 
   const setProgrammingLanguage = (language: string | null): void => {
@@ -262,20 +236,16 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     }
   };
 
-  const typeConfig = computed(() => {
-    const currentType = availableTypes.value.find(
-      t => t.type === form.form.problem_type
-    );
-    return currentType?.admin_config;
-  });
-
   const declaration = computed(() =>
     availableTypes.value.find(type => type.type === form.form.problem_type)?.authoring
   );
 
+  /** Whether the type has the tab. A type that is not known yet may have any. */
+  const hasTab = (section: SectionName): boolean =>
+    !declaration.value || declaration.value.tabs.some(tab => tab.section === section);
+
   /** Hints have their own request; a type without a hints tab leaves them alone. */
-  const authorsHints = (): boolean =>
-    !declaration.value || declaration.value.tabs.some(tab => tab.section === 'hints');
+  const authorsHints = (): boolean => hasTab('hints');
 
   const isSignatureEdited = computed(() =>
     savedSignature.value === null ||
@@ -300,7 +270,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   // ===== Activity Types =====
 
   const loadActivityTypes = async (): Promise<void> => {
-    loadingTypes.value = true;
     try {
       const response = await axios.get('/api/activity-types/');
       availableTypes.value = response.data.types || [];
@@ -316,16 +285,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
         { type: 'probeable_spec', label: t('admin.problems.activityTypes.probeable_spec'), has_pipeline: true },
         { type: 'refute', label: t('admin.problems.activityTypes.refute'), has_pipeline: true },
       ];
-    } finally {
-      loadingTypes.value = false;
     }
-  };
-
-  // ===== Section Visibility =====
-
-  const shouldShowSection = (section: string): boolean => {
-    const hiddenSections = typeConfig.value?.hidden_sections || [];
-    return !hiddenSections.includes(section);
   };
 
   // ===== Extract Function Name =====
@@ -455,9 +415,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   // ===== Save Problem =====
 
   const buildPayload = (): Record<string, unknown> => {
-    // Get handler config for this problem type (used for capability checks)
-    const config = typeConfig.value;
-
     // Build problem data with universal fields
     const problemData: Record<string, unknown> = {
       title: form.getApiSafeString(form.form.title),
@@ -482,7 +439,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     // Test cases - use composable's conversion (single source of truth).
     // Pass the declared signature so values are converted against the author's
     // declared types, not guessed from text (see #136).
-    if (config?.supports?.test_cases !== false) {
+    if (hasTab('tests')) {
       problemData.test_cases = testCases.convertForBackend(
         signature.functionParameters.value,
         signature.returnType.value,
@@ -507,6 +464,9 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       segmentation.invalidCodeLines.value,
       [probeableCodeConfig.defaultQuestion, probeableSpecConfig.defaultQuestion, refuteConfig.counterexample]
         .map(call => call.cells.value),
+      promptConfig.displayMode.value === 'function_table'
+        ? promptConfig.calls.testCases.value.map(call => [call.inputs, call.expected_output])
+        : null,
     ],
   });
 
@@ -546,7 +506,8 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       };
 
       loadTestCases(savedProblem, normalized.function_signature);
-      [refuteConfig, probeableCodeConfig, probeableSpecConfig].forEach(config => config.markSaved());
+      [mcqOptions, promptConfig, refuteConfig, probeableCodeConfig, probeableSpecConfig]
+        .forEach(config => config.markSaved());
 
       // Save hints (for both new and existing problems)
       if (currentSlug.value && authorsHints()) {
@@ -600,14 +561,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     return api ? api.checkClaim(data) : problemService.checkClaim(data);
   };
 
-  const testProblem = (): Promise<TestExecutionResult | undefined> => {
-    return ui.executeAction('test problem', async () => {
-      const results = await runCode();
-      ui.setTestResults(results);
-      return results;
-    });
-  };
-
   // ===== Reset =====
 
   const reset = (): void => {
@@ -633,7 +586,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     failedSave.value = null;
     languageError.value = null;
     ui.clearError();
-    ui.clearTestResults();
   };
 
   return {
@@ -655,8 +607,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
     // Activity type state
     availableTypes,
-    loadingTypes,
-    typeConfig,
     declaration,
 
     // Editing state
@@ -671,12 +621,10 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     serverErrors,
     isSignatureEdited,
     areHintsEdited,
-    codePlaceholder,
 
     // High-level operations
     loadProblem,
     saveProblem,
-    testProblem,
     runCode,
     checkClaim,
     buildPayload,
@@ -684,7 +632,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     loadActivityTypes,
 
     // Utility
-    shouldShowSection,
     extractFunctionName,
     reset,
   };

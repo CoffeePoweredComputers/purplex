@@ -15,10 +15,10 @@ describe('useSegmentation', () => {
     })
 
     it('should initialize with empty examples', () => {
-      expect(segmentation.relationalSegments.value).toHaveLength(0)
-      expect(segmentation.relationalCodeLines.value).toHaveLength(0)
-      expect(segmentation.multiStructuralSegments.value).toHaveLength(0)
-      expect(segmentation.multiStructuralCodeLines.value).toHaveLength(0)
+      expect(segmentation.config.examples.relational.segments).toHaveLength(0)
+      expect(segmentation.config.examples.relational.code_lines).toHaveLength(0)
+      expect(segmentation.config.examples.multi_structural.segments).toHaveLength(0)
+      expect(segmentation.config.examples.multi_structural.code_lines).toHaveLength(0)
     })
   })
 
@@ -123,10 +123,10 @@ describe('useSegmentation', () => {
 
       expect(segmentation.isEnabled.value).toBe(true)
       expect(segmentation.threshold.value).toBe(4)
-      expect(segmentation.relationalSegments.value).toEqual(['Segment 1', 'Segment 2'])
-      expect(segmentation.relationalCodeLines.value).toEqual([[1, 2], [3, 4, 5]])
-      expect(segmentation.multiStructuralSegments.value).toEqual(['MS Segment 1'])
-      expect(segmentation.multiStructuralCodeLines.value).toEqual([[6, 7]])
+      expect(segmentation.config.examples.relational.segments).toEqual(['Segment 1', 'Segment 2'])
+      expect(segmentation.config.examples.relational.code_lines).toEqual([[1, 2], [3, 4, 5]])
+      expect(segmentation.config.examples.multi_structural.segments).toEqual(['MS Segment 1'])
+      expect(segmentation.config.examples.multi_structural.code_lines).toEqual([[6, 7]])
     })
 
     it('should handle null config gracefully', () => {
@@ -149,8 +149,8 @@ describe('useSegmentation', () => {
       segmentation.loadConfig(config)
 
       expect(segmentation.isEnabled.value).toBe(true)
-      expect(segmentation.relationalSegments.value).toEqual([])
-      expect(segmentation.multiStructuralSegments.value).toEqual([])
+      expect(segmentation.config.examples.relational.segments).toEqual([])
+      expect(segmentation.config.examples.multi_structural.segments).toEqual([])
     })
   })
 
@@ -218,8 +218,8 @@ describe('useSegmentation', () => {
       segmentation.addRelationalSegment()
       segmentation.addRelationalSegment()
 
-      expect(segmentation.relationalSegments.value).toHaveLength(2)
-      expect(segmentation.relationalCodeLines.value).toHaveLength(2)
+      expect(segmentation.config.examples.relational.segments).toHaveLength(2)
+      expect(segmentation.config.examples.relational.code_lines).toHaveLength(2)
     })
 
     it('should remove segments and code_lines in parallel', () => {
@@ -227,13 +227,13 @@ describe('useSegmentation', () => {
       segmentation.addRelationalSegment()
       segmentation.updateRelationalSegmentText(0, 'First')
       segmentation.updateRelationalSegmentText(1, 'Second')
-      segmentation.updateRelationalSegmentCodeLines(0, [1, 2])
-      segmentation.updateRelationalSegmentCodeLines(1, [3, 4])
+      segmentation.setCodeLinesText('relational', 0, '1-2')
+      segmentation.setCodeLinesText('relational', 1, '3-4')
 
       segmentation.removeRelationalSegment(0)
 
-      expect(segmentation.relationalSegments.value).toEqual(['Second'])
-      expect(segmentation.relationalCodeLines.value).toEqual([[3, 4]])
+      expect(segmentation.config.examples.relational.segments).toEqual(['Second'])
+      expect(segmentation.config.examples.relational.code_lines).toEqual([[3, 4]])
     })
   })
 
@@ -248,7 +248,7 @@ describe('useSegmentation', () => {
 
       expect(segmentation.isEnabled.value).toBe(false)
       expect(segmentation.threshold.value).toBe(3)
-      expect(segmentation.relationalSegments.value).toHaveLength(0)
+      expect(segmentation.config.examples.relational.segments).toHaveLength(0)
     })
   })
 

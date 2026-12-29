@@ -146,6 +146,13 @@ export const useAuthoringState = (
         const { claimText, claimPredicate, counterexample } = editor.refuteConfig;
         return JSON.stringify([claimText.value, claimPredicate.value, counterexample.cells.value]);
       }
+      case 'stimulus': {
+        const { displayMode, imageUrl, altText, runs, calls } = editor.promptConfig;
+        return JSON.stringify([
+          displayMode.value, imageUrl.value, altText.value, runs.value,
+          calls.testCases.value.map(row => [row.inputs, row.expected_output]),
+        ]);
+      }
       default:
         return '';
     }
@@ -250,12 +257,12 @@ export const useAuthoringState = (
   ];
 
   const insertParameter = (index: number): void => {
-    editor.testCases.insertInput(index);
+    [editor.testCases, editor.promptConfig.calls].forEach(table => table.insertInput(index));
     calls.forEach(call => call.insertParameter(index));
   };
 
   const removeParameter = (index: number): void => {
-    editor.testCases.removeInput(index);
+    [editor.testCases, editor.promptConfig.calls].forEach(table => table.removeInput(index));
     calls.forEach(call => call.removeParameter(index));
   };
 

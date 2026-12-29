@@ -2,7 +2,7 @@
  * useReferenceRunner - every run of the author's code from the editor: the
  * tests against the reference solution, expected values from the reference
  * solution, the tests against the buggy code, a question to the reference
- * solution, and a claim against a counterexample.
+ * solution, a claim against a counterexample, and the calls students are shown.
  *
  * A result is stored with what produced it, so it is no longer shown once the
  * code, the signature, the language or the test changes.
@@ -10,12 +10,18 @@
 
 import { computed, type ComputedRef, type Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { ClaimCheckResult, TestExecutionResult, TestResult } from '../../types';
+import type {
+  ClaimCheckResult,
+  TestCaseDisplay,
+  TestExecutionResult,
+  TestResult,
+} from '../../types';
 import { normalizeSignatureType } from '../../utils/signatureForm';
 import type { UseArgValuesReturn } from './useArgValues';
 import type { UseProblemEditorReturn } from './useProblemEditor';
+import type { UseTestCasesReturn } from './useTestCases';
 
-export type RunKind = 'tests' | 'fill' | 'bug' | 'ask' | 'claim';
+export type RunKind = 'tests' | 'fill' | 'returns' | 'bug' | 'ask' | 'claim';
 
 export interface BugCheckResult {
   failed: number;
@@ -44,6 +50,9 @@ export interface UseReferenceRunnerReturn {
   /** Put the pending values in the tests */
   confirmFill: () => void;
   discardFill: () => void;
+
+  /** Put what the reference returns in the calls that show no return value */
+  fillReturns: () => Promise<void>;
 
   checkBug: () => Promise<void>;
   bugResult: ComputedRef<BugCheckResult | null>;
@@ -84,11 +93,11 @@ export const useReferenceRunner = (
   const setting = (): unknown[] => [
     editor.languageKey.value, editor.form.form.function_signature,
   ];
-  const inputsKey = (index: number): string => JSON.stringify([
-    ...setting(), editor.form.form.reference_solution, rows.value[index]?.inputs,
+  const inputsKey = (row?: TestCaseDisplay): string => JSON.stringify([
+    ...setting(), editor.form.form.reference_solution, row?.inputs,
   ]);
   const rowKey = (index: number): string => JSON.stringify([
-    inputsKey(index), rows.value[index]?.expected_output,
+    inputsKey(rows.value[index]), rows.value[index]?.expected_output,
   ]);
   const bugKey = (): string => JSON.stringify([
     ...setting(), editor.debugFixConfig.buggyCode.value,
@@ -134,43 +143,64 @@ export const useReferenceRunner = (
     return { passed, notRun, failed: all.length - passed - notRun };
   });
 
-  const fillExpected = (): Promise<void> => run('fill', async () => {
+  /** Run the rows that have their inputs and no output yet; each gets what the reference gave. */
+  const runWithoutOutput = async (table: UseTestCasesReturn) => {
     const parameters = editor.signature.functionParameters.value;
     const returnType = editor.signature.returnType.value;
-    const wanted = rows.value
+    const wanted = table.testCases.value
       .map((row, index) => ({ row, index }))
       .filter(({ row }) =>
-        isBlank(row.expected_output) && parameters.every((_, i) => !isBlank(row.inputs?.[i])))
-      .map(({ index }) => index);
-    if (wanted.length === 0) {return;}
+        isBlank(row.expected_output) && parameters.every((_, i) => !isBlank(row.inputs?.[i])));
+    if (wanted.length === 0) {return [];}
 
-    const keys = wanted.map(inputsKey);
-    const cases = editor.testCases.convertForBackend(parameters, returnType);
+    const keys = wanted.map(({ row }) => inputsKey(row));
+    const cases = table.convertForBackend(parameters, returnType);
     const { results: ran }: TestExecutionResult = await editor.runCode({
-      testCases: wanted.map(index => ({
+      testCases: wanted.map(({ index }) => ({
         ...cases[index], expected_output: emptyValueOf(returnType),
       })),
     });
-    const values: Record<string, string> = {};
-    ran.forEach((result, i) => {
-      if (!result.error) {
-        values[keys[i]] = editor.testCases.formatForInput(result.actual_output);
-      }
-    });
-    pending.value = values;
-    const failed = ran.findIndex(result => result.error);
-    if (failed !== -1) {
+    return ran.map((result, i) => ({ ...wanted[i], key: keys[i], result }));
+  };
+
+  /** Say which row gave no value, if any. */
+  const reportFailed = (
+    kind: RunKind, message: string, ran: { index: number; result: TestResult }[],
+  ): void => {
+    const failed = ran.find(({ result }) => result.error);
+    if (failed) {
       errors.value = {
         ...errors.value,
-        fill: t('admin.authoring.tests.fillFailed', {
-          number: wanted[failed] + 1, error: ran[failed].error,
-        }),
+        [kind]: t(message, { number: failed.index + 1, error: failed.result.error }),
       };
     }
+  };
+
+  const fillExpected = (): Promise<void> => run('fill', async () => {
+    const ran = await runWithoutOutput(editor.testCases);
+    if (ran.length === 0) {return;}
+    pending.value = Object.fromEntries(ran
+      .filter(({ result }) => !result.error)
+      .map(({ key, result }) => [key, editor.testCases.formatForInput(result.actual_output)]));
+    reportFailed('fill', 'admin.authoring.tests.fillFailed', ran);
+  });
+
+  const fillReturns = (): Promise<void> => run('returns', async () => {
+    const { calls } = editor.promptConfig;
+    const ran = await runWithoutOutput(calls);
+    ran.forEach(({ row, key, result }) => {
+      // Not over what the author wrote or changed meanwhile
+      if (!result.error && isBlank(row.expected_output) && inputsKey(row) === key) {
+        calls.updateExpected(row, calls.formatForInput(result.actual_output));
+      }
+    });
+    reportFailed('returns', 'admin.authoring.stimulus.fillFailed', ran);
   });
 
   const pendingFor = (index: number): string | null =>
-    isBlank(rows.value[index]?.expected_output) ? pending.value[inputsKey(index)] ?? null : null;
+    isBlank(rows.value[index]?.expected_output)
+      ? pending.value[inputsKey(rows.value[index])] ?? null
+      : null;
 
   const pendingCount = computed(() =>
     rows.value.filter((_, index) => pendingFor(index) !== null).length
@@ -247,6 +277,7 @@ export const useReferenceRunner = (
     discardFill: () => {
       pending.value = {};
     },
+    fillReturns,
     checkBug,
     bugResult,
     ask,

@@ -41,7 +41,15 @@
         "claim_text": "断言",
         "claim_predicate": "断言的检查式",
         "expected_counterexample": "反例",
-        "default_probe": "学生首先看到的问题（可选）"
+        "default_probe": "学生首先看到的问题（可选）",
+        "display_mode": "向学生展示",
+        "display_data": "向学生展示的内容",
+        "image_url": "图片地址",
+        "image_alt_text": "供屏幕阅读器使用的描述",
+        "question_text": "题目",
+        "options": "选项",
+        "allow_multiple": "允许多个正确答案",
+        "shuffle_options": "为每位学生打乱选项顺序"
       },
       "issues": {
         "missing": "缺少{field}。"
@@ -70,7 +78,9 @@
         "levels": "层次",
         "bug": "错误",
         "probes": "提问",
-        "claim": "断言"
+        "claim": "断言",
+        "stimulus": "学生看到的内容",
+        "question": "题目"
       },
       "needs": {
         "buildsOn": "基于",
@@ -94,11 +104,16 @@
         "missing": "缺少 {count} 项",
         "notStarted": "未开始",
         "check": "检查：{part}",
-        "claimSet": "断言已填写"
+        "claimSet": "断言已填写",
+        "imageSet": "图片已设置",
+        "callsShown": "展示 {count} 个调用 | 展示 {count} 个调用",
+        "runsShown": "展示 {count} 次运行 | 展示 {count} 次运行",
+        "options": "{count} 个选项 | {count} 个选项"
       },
       "pane": {
         "titles": {
-          "function": "函数"
+          "function": "函数",
+          "student_preview": "学生看到的内容"
         },
         "show": "显示：{name}",
         "hide": "隐藏",
@@ -337,6 +352,71 @@
         "answersFromReference": "客户根据你的参考答案作答。",
         "addAsTest": "添加为测试",
         "useAsFirst": "用作首个问题"
+      },
+      "stimulus": {
+        "modes": {
+          "function_table": "函数调用表",
+          "terminal": "终端会话",
+          "image": "图片"
+        },
+        "preview": "学生看到的样子",
+        "addCall": "+ 添加调用",
+        "copyCalls": "从测试复制调用",
+        "fill": "用参考答案填充返回值",
+        "needsReference": "需要参考答案。",
+        "fillFailed": "调用 {number} 没有值：{error}",
+        "call": "调用 {number}",
+        "returns": "返回值",
+        "removeCall": "删除调用 {number}",
+        "noCalls": "请至少添加一个调用。",
+        "run": "运行 {number}",
+        "addRun": "+ 添加运行",
+        "removeRun": "删除运行",
+        "removeRunNumber": "删除运行 {number}",
+        "noRuns": "请至少添加一次运行。",
+        "addLine": "+ 添加行",
+        "line": "运行 {run}，第 {line} 行",
+        "removeLine": "删除运行 {run} 的第 {line} 行",
+        "noLines": "运行 {number} 没有任何行。",
+        "lineEmpty": "运行 {run} 的第 {line} 行为空。",
+        "kind": "类型",
+        "output": "程序输出",
+        "input": "用户输入",
+        "altPlaceholder": "图片显示的内容",
+        "imageAlt": "学生看到的图片",
+        "noImage": "填写地址后，图片会显示在这里。",
+        "imageFailed": "图片无法加载。请检查地址。",
+        "notAnAddress": "这不是网址。请以 https:// 开头。"
+      },
+      "mcq": {
+        "questionPlaceholder": "输入题目",
+        "correct": "正确",
+        "optionColumn": "选项",
+        "explanation": "随结果显示的解释",
+        "option": "选项 {letter}",
+        "isCorrect": "选项 {letter} 正确",
+        "explanationOf": "选项 {letter} 的解释",
+        "optionPlaceholder": "输入选项文本",
+        "explanationPlaceholder": "为什么正确或错误",
+        "explanationNote": "当题目集显示答案时，学生会看到每个正确答案的解释。",
+        "addOption": "+ 添加选项",
+        "removeOption": "删除选项 {letter}",
+        "count": "{count}/{max} 个选项",
+        "correctAnswer": "正确答案",
+        "markCorrect": "请标记正确答案。",
+        "severalCorrect": "已标记多个选项。请只保留一个，或允许多个正确答案。"
+      },
+      "preview": {
+        "answering": "作答时",
+        "result": "显示结果时",
+        "noTitle": "题目标题",
+        "noResult": "标记正确选项后，结果会显示在这里。",
+        "chooseOne": "学生选择一个选项。",
+        "chooseSeveral": "学生可以选择多个选项。",
+        "inOrder": "所有人看到的顺序相同。",
+        "shuffled": "每位学生看到的顺序不同。",
+        "yourAnswer": "题目集显示答案时，你的作答结果。",
+        "rightAnswer": "正确作答的结果。在另一视图中选择一个选项即可查看其结果。"
       }
     }
   }

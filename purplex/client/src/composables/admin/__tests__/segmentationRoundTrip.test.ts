@@ -120,7 +120,7 @@ describe.each(['eipl', 'probeable_spec'])('comprehension levels of %s', (problem
   it('does not carry the levels of one problem over to the next', async () => {
     const editor = await open(STORED[2][1], true)
     editor.segmentation.loadFromProblem({ ...STORED[1][1], segmentation_enabled: false } as unknown as ProblemDetailed)
-    expect(editor.segmentation.relationalSegments.value).toEqual([])
+    expect(editor.segmentation.config.examples.relational.segments).toEqual([])
     expect(editor.segmentation.getFieldsForApi()).toEqual(STORED[1][1])
   })
 })

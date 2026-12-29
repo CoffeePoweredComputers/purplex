@@ -6,7 +6,7 @@
     <AuthoringHeader
       :editor="editor"
       :authoring="authoring"
-      :has-language="known.pane.slot === 'function'"
+      :has-language="hasFunction"
       :dirty="dirty"
       :saving="saving"
       @save="emit('save')"
@@ -18,11 +18,10 @@
       :inert="saving"
     >
       <PaneFrame
-        v-if="paneComponent"
         :title="t(`admin.authoring.pane.titles.${known.pane.slot}`)"
         :state="paneState"
         :pane="authoring.pane"
-        :settings="editor.editorSettings"
+        :settings="hasFunction ? editor.editorSettings : undefined"
       >
         <component
           :is="paneComponent"
@@ -99,8 +98,10 @@ const known = computed<AuthoringDeclaration>(() => ({
 const authoring = useAuthoringState(props.editor, known)
 
 const paneComponent = computed(() => PANE_COMPONENTS[known.value.pane.slot])
+const hasFunction = computed(() => known.value.pane.slot === 'function')
+/** The student preview is not a step: it has nothing to fill in. */
 const paneState = computed(() =>
-  authoring.steps.value.find(step => step.name === 'function')?.state ?? 'ok')
+  authoring.steps.value.find(step => step.name === 'function')?.state ?? 'view')
 </script>
 
 <style scoped>

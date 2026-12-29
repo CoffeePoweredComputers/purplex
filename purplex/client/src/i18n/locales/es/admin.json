@@ -29,8 +29,6 @@
       "failedToUpdateRole": "No se pudo actualizar el rol del usuario. Inténtalo de nuevo."
     },
     "problems": {
-      "create": "Crear Problema",
-      "edit": "Editar Problema",
       "addNew": "Agregar Nuevo Problema",
       "noProblems": "Sin Problemas",
       "emptyInstructor": "Aún no has creado ningún problema. ¡Crea el primero!",
@@ -47,7 +45,6 @@
         "probeable_spec": "Problema Sondeable (Explicación)",
         "refute": "Refutar: Encontrar Contraejemplo"
       },
-      "selectType": "Selecciona el tipo de problema a crear",
       "typeLockedHint": "El tipo de problema no puede cambiarse después de la creación",
       "saveProblem": "Guardar Problema",
       "saving": "Guardando...",
@@ -433,76 +430,14 @@
       "backToProblemSets": "Volver a Conjuntos de Problemas"
     },
     "editors": {
-      "basicInfo": "Información Básica",
-      "titleLabel": "Título *",
-      "titlePlaceholder": "Ingresa el título del problema",
-      "descriptionLabel": "Descripción *",
       "descriptionPlaceholder": "Ingresa la descripción del problema",
-      "tagsLabel": "Etiquetas",
       "addTagPlaceholder": "Agregar etiqueta y presionar Enter",
-      "testCases": "Casos de Prueba",
-      "runningTests": "Ejecutando pruebas...",
-      "addTest": "+ Agregar Prueba",
-      "testAllCases": "Probar Todos los Casos",
-      "testing": "Probando...",
-      "noParameters": "Sin parámetros",
-      "output": "salida",
       "decreaseFontSize": "Reducir tamaño de fuente",
       "increaseFontSize": "Aumentar tamaño de fuente",
-      "testAllCasesHint": "Prueba tu solución de referencia contra todos los casos de prueba",
-      "currentlyLoading": "Cargando...",
-      "functionSignatureRequired": "Se requiere la firma de la función",
-      "referenceSolutionRequired": "Se requiere la solución de referencia",
       "eipl": {
         "subgoalTitle": "Título del subobjetivo",
         "subgoalExplanation": "Explicación de este subobjetivo",
         "suggestedCallPlaceholder": "ej., nombre_funcion([1, 2, 3], 'ejemplo')"
-      },
-      "mcq": {
-        "questionAndOptions": "Pregunta y Opciones",
-        "questionLabel": "Pregunta *",
-        "questionPlaceholder": "Ingresa la pregunta que verán los estudiantes",
-        "optionsDescription": "Agrega de 2 a 6 opciones de respuesta. Marca una como correcta y opcionalmente agrega explicaciones.",
-        "correctAnswer": "Respuesta Correcta",
-        "removeOption": "Eliminar opción",
-        "optionTextPlaceholder": "Ingresa el texto de la opción",
-        "explanationPlaceholder": "Explicación (se muestra cuando se selecciona esta opción)",
-        "addOption": "+ Agregar Opción",
-        "markCorrectAnswer": "Por favor, marca una opción como respuesta correcta"
-      },
-      "prompt": {
-        "displayMode": "Modo de Visualización",
-        "displayModeDescription": "Elige cómo se presenta el estímulo del problema a los estudiantes.",
-        "displayModeImage": "Imagen",
-        "displayModeTerminal": "Interacción de Terminal",
-        "displayModeFunctionTable": "Tabla de Llamadas a Función",
-        "imageUrlLabel": "URL de la Imagen *",
-        "invalidUrl": "Por favor, ingresa una URL válida",
-        "altTextLabel": "Texto Alternativo",
-        "altTextPlaceholder": "Describe la imagen para accesibilidad",
-        "altTextHint": "Describe el contenido de la imagen para lectores de pantalla",
-        "preview": "Vista Previa",
-        "imageLoadError": "No se pudo cargar la imagen. Por favor, verifica la URL.",
-        "enterImageUrl": "Ingresa una URL de imagen arriba para ver la vista previa",
-        "imagePreviewAlt": "Vista previa de imagen del prompt",
-        "runLabel": "Ejecución",
-        "interactionOutput": "Salida",
-        "interactionInput": "Entrada",
-        "interactionText": "Contenido del texto",
-        "addInteraction": "+ Agregar Línea",
-        "addRun": "+ Agregar Ejecución",
-        "terminalPreview": "Vista Previa de Terminal",
-        "callArgs": "Argumentos (separados por comas)",
-        "callArgsPlaceholder": "ej., 5, 3",
-        "callReturnValue": "Valor de Retorno",
-        "callReturnPlaceholder": "ej., 25",
-        "addCall": "+ Agregar Llamada",
-        "tablePreview": "Vista Previa de Tabla",
-        "codeSolution": "Solución de Código",
-        "codeSolutionDescription": "La solución de referencia que el estímulo representa.",
-        "functionSignatureLabel": "Firma de la Función (con anotaciones de tipo) *",
-        "functionSignaturePlaceholder": "ej., def calcular_suma(numeros: list[int]) -> int:",
-        "referenceSolutionLabel": "Solución de Referencia *"
       },
       "hintsValidation": {
         "invalidFunctionCall": "Formato de llamada a función inválido. Esperado: nombre_funcion(args)",
@@ -527,16 +462,13 @@
       "signatureForm": {
         "functionName": "Nombre de la función",
         "functionNamePlaceholder": "ej., countEvens",
-        "parameters": "Parámetros",
         "parameterName": "Nombre del parámetro {index}",
         "parameterNamePlaceholder": "Nombre del parámetro",
         "parameterType": "Tipo del parámetro {index}",
         "chooseType": "Elige un tipo",
-        "remove": "Quitar",
         "removeParameter": "Quitar el parámetro {index}",
         "addParameter": "+ Añadir parámetro",
         "returnType": "Tipo de retorno",
-        "studentsSee": "Firma que ven los estudiantes en {language}",
         "notRenderedYet": "Completa los campos de arriba para ver la firma",
         "starterComment": "escribe la solución aquí",
         "errors": {
@@ -627,7 +559,15 @@
         "claim_text": "Afirmación",
         "claim_predicate": "La afirmación como comprobación",
         "expected_counterexample": "Contraejemplo",
-        "default_probe": "Primera pregunta que ven los estudiantes (opcional)"
+        "default_probe": "Primera pregunta que ven los estudiantes (opcional)",
+        "display_mode": "Se muestra a los estudiantes",
+        "display_data": "Lo que se muestra a los estudiantes",
+        "image_url": "Dirección de la imagen",
+        "image_alt_text": "Descripción para lectores de pantalla",
+        "question_text": "Pregunta",
+        "options": "Opciones",
+        "allow_multiple": "Permitir más de una respuesta correcta",
+        "shuffle_options": "Mezclar las opciones para cada estudiante"
       },
       "issues": {
         "missing": "Falta: {field}."
@@ -656,7 +596,9 @@
         "levels": "Niveles",
         "bug": "Error",
         "probes": "Preguntas",
-        "claim": "Afirmación"
+        "claim": "Afirmación",
+        "stimulus": "Lo que ven los estudiantes",
+        "question": "Pregunta"
       },
       "needs": {
         "buildsOn": "Se basa en",
@@ -680,11 +622,16 @@
         "missing": "Falta {count} cosa | Faltan {count} cosas",
         "notStarted": "Sin empezar",
         "check": "Revisar: {part}",
-        "claimSet": "Afirmación lista"
+        "claimSet": "Afirmación lista",
+        "imageSet": "Imagen lista",
+        "callsShown": "{count} llamada mostrada | {count} llamadas mostradas",
+        "runsShown": "{count} ejecución mostrada | {count} ejecuciones mostradas",
+        "options": "{count} opción | {count} opciones"
       },
       "pane": {
         "titles": {
-          "function": "La función"
+          "function": "La función",
+          "student_preview": "Lo que ven los estudiantes"
         },
         "show": "Mostrar: {name}",
         "hide": "Ocultar",
@@ -923,6 +870,71 @@
         "answersFromReference": "El cliente responde según tu referencia.",
         "addAsTest": "Añadir como prueba",
         "useAsFirst": "Usar como primera pregunta"
+      },
+      "stimulus": {
+        "modes": {
+          "function_table": "Tabla de llamadas a la función",
+          "terminal": "Sesión de terminal",
+          "image": "Imagen"
+        },
+        "preview": "Como lo ven los estudiantes",
+        "addCall": "+ Añadir llamada",
+        "copyCalls": "Copiar llamadas de las pruebas",
+        "fill": "Completar resultados con la referencia",
+        "needsReference": "Necesita una solución de referencia.",
+        "fillFailed": "Sin valor para la llamada {number}: {error}",
+        "call": "Llamada {number}",
+        "returns": "Devuelve",
+        "removeCall": "Quitar la llamada {number}",
+        "noCalls": "Añade al menos una llamada.",
+        "run": "Ejecución {number}",
+        "addRun": "+ Añadir ejecución",
+        "removeRun": "Quitar ejecución",
+        "removeRunNumber": "Quitar la ejecución {number}",
+        "noRuns": "Añade al menos una ejecución.",
+        "addLine": "+ Añadir línea",
+        "line": "Ejecución {run}, línea {line}",
+        "removeLine": "Quitar la línea {line} de la ejecución {run}",
+        "noLines": "La ejecución {number} no tiene líneas.",
+        "lineEmpty": "La línea {line} de la ejecución {run} está vacía.",
+        "kind": "Tipo",
+        "output": "El programa imprime",
+        "input": "El usuario escribe",
+        "altPlaceholder": "Lo que muestra la imagen",
+        "imageAlt": "La imagen que ven los estudiantes",
+        "noImage": "La imagen aparece aquí cuando tiene una dirección.",
+        "imageFailed": "La imagen no se carga. Revisa su dirección.",
+        "notAnAddress": "Esto no es una dirección web. Empieza con https://."
+      },
+      "mcq": {
+        "questionPlaceholder": "Escribe la pregunta",
+        "correct": "Correcta",
+        "optionColumn": "Opción",
+        "explanation": "Explicación que se muestra con el resultado",
+        "option": "Opción {letter}",
+        "isCorrect": "La opción {letter} es correcta",
+        "explanationOf": "Explicación de la opción {letter}",
+        "optionPlaceholder": "Escribe el texto de la opción",
+        "explanationPlaceholder": "Por qué es correcta o incorrecta",
+        "explanationNote": "Los estudiantes ven la explicación de cada respuesta correcta cuando el conjunto de problemas muestra las respuestas.",
+        "addOption": "+ Añadir opción",
+        "removeOption": "Quitar la opción {letter}",
+        "count": "{count} de {max} opciones",
+        "correctAnswer": "Respuesta correcta",
+        "markCorrect": "Marca la respuesta correcta.",
+        "severalCorrect": "Hay varias opciones marcadas. Deja una o permite más de una respuesta correcta."
+      },
+      "preview": {
+        "answering": "Al responder",
+        "result": "Con el resultado",
+        "noTitle": "Título del problema",
+        "noResult": "El resultado aparece aquí cuando se marca una opción como correcta.",
+        "chooseOne": "Los estudiantes eligen una opción.",
+        "chooseSeveral": "Los estudiantes pueden elegir varias opciones.",
+        "inOrder": "Todos ven este orden.",
+        "shuffled": "Cada estudiante las ve en un orden distinto.",
+        "yourAnswer": "El resultado de tu respuesta, cuando el conjunto de problemas muestra las respuestas.",
+        "rightAnswer": "El resultado de una respuesta correcta. Elige una opción en la otra vista para ver su resultado."
       }
     }
   }

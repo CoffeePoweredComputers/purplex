@@ -29,24 +29,26 @@
       />
       <h2>{{ title }}</h2>
       <div class="au-bar au-push tools">
-        <button
-          type="button"
-          class="au-button small"
-          data-testid="authoring-font-smaller"
-          :aria-label="t('admin.editors.decreaseFontSize')"
-          @click="settings.decreaseFontSize"
-        >
-          {{ t('admin.authoring.pane.fontSmaller') }}
-        </button>
-        <button
-          type="button"
-          class="au-button small"
-          data-testid="authoring-font-larger"
-          :aria-label="t('admin.editors.increaseFontSize')"
-          @click="settings.increaseFontSize"
-        >
-          {{ t('admin.authoring.pane.fontLarger') }}
-        </button>
+        <template v-if="settings">
+          <button
+            type="button"
+            class="au-button small"
+            data-testid="authoring-font-smaller"
+            :aria-label="t('admin.editors.decreaseFontSize')"
+            @click="settings.decreaseFontSize"
+          >
+            {{ t('admin.authoring.pane.fontSmaller') }}
+          </button>
+          <button
+            type="button"
+            class="au-button small"
+            data-testid="authoring-font-larger"
+            :aria-label="t('admin.editors.increaseFontSize')"
+            @click="settings.increaseFontSize"
+          >
+            {{ t('admin.authoring.pane.fontLarger') }}
+          </button>
+        </template>
         <button
           id="authoring_pane_hide"
           type="button"
@@ -92,9 +94,10 @@ import StateIcon from './parts/StateIcon.vue'
 
 const props = defineProps<{
   title: string
-  state: StepState
+  state: StepState | 'view'
   pane: UsePaneLayoutReturn
-  settings: UseEditorSettingsReturn
+  /** Of the code in the pane, if there is any */
+  settings?: UseEditorSettingsReturn
 }>()
 const { t } = useI18n()
 

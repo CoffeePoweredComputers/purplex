@@ -10,7 +10,7 @@
   text-align: left;
 }
 
-.authoring input:not([type="checkbox"]),
+.authoring input:not([type="checkbox"], [type="radio"]),
 .authoring select,
 .authoring textarea {
   width: 100%;
@@ -28,7 +28,7 @@
   resize: none;
 }
 
-.authoring input[type="checkbox"] {
+.authoring input:is([type="checkbox"], [type="radio"]) {
   flex: none;
   width: 18px;
   height: 18px;

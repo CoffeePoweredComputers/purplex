@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { ref } from 'vue'
 import { type ComposableBundle, problemTypeHandlers } from '../problemTypeHandlers'
 import { useMcqOptions } from '../useMcqOptions'
 import { usePromptConfig } from '../usePromptConfig'
+import { useFunctionSignature } from '../useFunctionSignature'
 import { useDebugFixConfig } from '../useDebugFixConfig'
 import { useProbeableCodeConfig } from '../useProbeableCodeConfig'
 import { useProbeableSpecConfig } from '../useProbeableSpecConfig'
@@ -21,7 +23,7 @@ describe('problemTypeHandlers', () => {
     // Create fresh composable instances for each test (inside Vue app context for i18n)
     composables = withSetup(() => ({
       mcqOptions: useMcqOptions(),
-      promptConfig: usePromptConfig(),
+      promptConfig: usePromptConfig({ signature: useFunctionSignature(), language: ref(null) }),
       debugFixConfig: useDebugFixConfig(),
       probeableCodeConfig: useProbeableCodeConfig(),
       probeableSpecConfig: useProbeableSpecConfig(),
@@ -66,11 +68,11 @@ describe('problemTypeHandlers', () => {
     })
 
     it('should save MCQ state back to API format', () => {
-      composables.mcqOptions.setQuestionText('Test question')
-      composables.mcqOptions.setOptions([
+      composables.mcqOptions.questionText.value = 'Test question'
+      composables.mcqOptions.options.value = [
         { id: '1', text: 'Option A', is_correct: true, explanation: '' },
         { id: '2', text: 'Option B', is_correct: false, explanation: '' },
-      ])
+      ]
 
       const saved = problemTypeHandlers.mcq.save(composables)
 
@@ -92,8 +94,8 @@ describe('problemTypeHandlers', () => {
       problemTypeHandlers.mcq.load(originalData, composables)
 
       // Edit
-      composables.mcqOptions.setQuestionText('Modified question')
-      composables.mcqOptions.setCorrect(1)
+      composables.mcqOptions.questionText.value = 'Modified question'
+      composables.mcqOptions.markCorrect(1)
 
       // Save
       const saved = problemTypeHandlers.mcq.save(composables)
@@ -122,7 +124,7 @@ describe('problemTypeHandlers', () => {
 
       expect(composables.segmentation.isEnabled.value).toBe(true)
       expect(composables.segmentation.threshold.value).toBe(4)
-      expect(composables.segmentation.relationalSegments.value).toEqual(['Seg 1'])
+      expect(composables.segmentation.config.examples.relational.segments).toEqual(['Seg 1'])
     })
 
     it('should save EiPL state with requires_highlevel_comprehension', () => {
@@ -141,10 +143,9 @@ describe('problemTypeHandlers', () => {
     it('should load prompt config with image URL', () => {
       const mockData = {
         problem_type: 'prompt',
-        prompt_config: {
-          image_url: 'https://example.com/image.png',
-          image_alt_text: 'Test image',
-        },
+        display_mode: 'image',
+        image_url: 'https://example.com/image.png',
+        image_alt_text: 'Test image',
       } as unknown as ProblemDetailed
 
       problemTypeHandlers.prompt.load(mockData, composables)
@@ -283,7 +284,7 @@ describe('problemTypeHandlers', () => {
 
       // Segmentation
       expect(composables.segmentation.isEnabled.value).toBe(true)
-      expect(composables.segmentation.relationalSegments.value).toEqual(['Test'])
+      expect(composables.segmentation.config.examples.relational.segments).toEqual(['Test'])
     })
 
     it('should save both probe config and segmentation', () => {

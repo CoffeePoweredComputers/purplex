@@ -10,15 +10,18 @@
  */
 
 import type { AuthoringDeclaration, SectionName } from '../../components/admin/authoring/types';
+import type { TestCaseDisplay } from '../../types';
 import { log } from '../../utils/logger';
 import { chosenType, parseDefSignature, validateSignatureForm } from '../../utils/signatureForm';
 import { parseSignatureText } from '../../utils/signatureText';
 import { getLanguageInfo, supportsSuggestedTrace } from '../useProgrammingLanguages';
 import type { UseArgValuesReturn } from './useArgValues';
 import type { HintTabType } from './useHintsConfig';
+import { MIN_OPTIONS } from './useMcqOptions';
 import type { UseProbeConfigReturn } from './useProbeConfig';
 import type { UseProblemEditorReturn } from './useProblemEditor';
 import type { UseReferenceRunnerReturn } from './useReferenceRunner';
+import type { UseTestCasesReturn } from './useTestCases';
 
 type Translate = (key: string, params?: Record<string, unknown>, plural?: number) => string;
 
@@ -53,6 +56,10 @@ interface RuleContext {
 
 const isBlank = (value: unknown): boolean => !String(value ?? '').trim();
 
+/** Whether nothing was written in a row of values yet. */
+export const isBlankRow = (row: TestCaseDisplay): boolean =>
+  isBlank(row.expected_output) && (row.inputs ?? []).every(isBlank);
+
 /** For each field a type may require: whether it is empty. */
 const EMPTY: Record<string, (editor: UseProblemEditorReturn) => boolean> = {
   title: editor => isBlank(editor.form.form.title),
@@ -63,6 +70,10 @@ const EMPTY: Record<string, (editor: UseProblemEditorReturn) => boolean> = {
   buggy_code: editor => !editor.debugFixConfig.hasBuggyCode.value,
   claim_text: editor => isBlank(editor.refuteConfig.claimText.value),
   claim_predicate: editor => isBlank(editor.refuteConfig.claimPredicate.value),
+  // A new problem starts with one
+  display_mode: () => false,
+  question_text: editor => isBlank(editor.mcqOptions.questionText.value),
+  options: editor => editor.mcqOptions.options.value.length < MIN_OPTIONS,
 };
 
 /** The question settings of the problem's type. */
@@ -83,6 +94,8 @@ const FOCUS_IDS: Record<string, string> = {
   bug_hints: 'bug_hint_add',
   default_probe: 'default_probe_0',
   expected_counterexample: 'counterexample_0',
+  display_data: 'display_mode',
+  options: 'option_add',
 };
 
 const focusIdOf = (field: string): string => FOCUS_IDS[field] ?? field;
@@ -140,25 +153,38 @@ function signatureIssues({ editor, t }: RuleContext): StepIssue[] {
     }));
 }
 
-function testIssues({ editor, t }: RuleContext): StepIssue[] {
-  const { testCases, signature } = editor;
-  const parameters = signature.functionParameters.value;
-  const returnType = signature.returnType.value;
+interface CallRows {
+  table: UseTestCasesReturn;
+  field: string;
+  /** The cells have the ids `<prefix>_<row>_input_<i>` and `<prefix>_<row>_expected` */
+  idPrefix: string;
+  /** What a row is called, by its number */
+  rowLabel: string;
+  /** What the value after the inputs is called */
+  outputLabel: string;
+}
 
-  return testCases.testCases.value.flatMap((row, index) => {
-    const label = t('admin.authoring.tests.testNumber', { number: index + 1 });
+/** Problems of rows with a value per parameter and one the function returns. */
+function rowIssues(
+  { editor, t }: RuleContext, { table, field, idPrefix, rowLabel, outputLabel }: CallRows,
+): StepIssue[] {
+  const parameters = editor.signature.functionParameters.value;
+  const returnType = editor.signature.returnType.value;
+
+  return table.testCases.value.flatMap((row, index) => {
+    const label = t(rowLabel, { number: index + 1 });
     const issue = (
       kind: StepIssue['kind'], blocking: boolean, message: string, focusId: string,
-    ): StepIssue => ({ field: 'test_cases', kind, blocking, label, message, focusId });
+    ): StepIssue => ({ field, kind, blocking, label, message, focusId });
     const found: StepIssue[] = [];
 
     parameters.forEach((parameter, i) => {
-      const focusId = `test_${index}_input_${i}`;
+      const focusId = `${idPrefix}_${index}_input_${i}`;
       // A stored row may be shorter than the signature: nothing was typed there
-      const isShown = row.id === undefined || i < (row.inputs?.length ?? 0);
-      const message = testCases.getParameterValidationError(row, i, parameters);
+      const isShown = !row.stored || i < (row.inputs?.length ?? 0);
+      const message = table.getParameterValidationError(row, i, parameters);
       if (message) {
-        found.push(issue('error', !testCases.isStoredInput(row, i, parameter.type), message, focusId));
+        found.push(issue('error', !table.isStoredInput(row, i, parameter.type), message, focusId));
       } else if (isShown && isBlank(row.inputs?.[i])) {
         found.push(issue(
           'missing', true,
@@ -167,23 +193,31 @@ function testIssues({ editor, t }: RuleContext): StepIssue[] {
       }
     });
 
-    const focusId = `test_${index}_expected`;
-    const message = testCases.getOutputValidationError(row, returnType);
+    const focusId = `${idPrefix}_${index}_expected`;
+    const message = table.getOutputValidationError(row, returnType);
     if (message) {
-      found.push(issue('error', !testCases.isStoredOutput(row, returnType), message, focusId));
+      found.push(issue('error', !table.isStoredOutput(row, returnType), message, focusId));
     } else if (isBlank(row.expected_output)) {
       found.push(issue(
         'missing', true,
-        t('admin.authoring.issues.missing', { field: t('admin.authoring.tests.expected') }), focusId,
+        t('admin.authoring.issues.missing', { field: t(outputLabel) }), focusId,
       ));
     }
 
-    for (const text of testCases.getServerErrors(index)) {
-      found.push(issue('error', false, text, `test_${index}_input_0`));
+    for (const text of table.getServerErrors(index)) {
+      found.push(issue('error', false, text, `${idPrefix}_${index}_input_0`));
     }
     return found;
   });
 }
+
+const testIssues = (context: RuleContext): StepIssue[] => rowIssues(context, {
+  table: context.editor.testCases,
+  field: 'test_cases',
+  idPrefix: 'test',
+  rowLabel: 'admin.authoring.tests.testNumber',
+  outputLabel: 'admin.authoring.tests.expected',
+});
 
 const referenceLineCount = (editor: UseProblemEditorReturn): number =>
   editor.form.form.reference_solution.trimEnd().split('\n').length;
@@ -347,6 +381,85 @@ function claimIssues({ editor, t }: RuleContext): StepIssue[] {
   return found;
 }
 
+/** The chosen mode decides what students must be shown. */
+function stimulusIssues(context: RuleContext): StepIssue[] {
+  const { editor, t } = context;
+  const config = editor.promptConfig;
+  const needed = (label: string, message: string, focusId: string): StepIssue => ({
+    field: 'display_data', kind: 'missing', blocking: config.isDataEdited.value, label, message, focusId,
+  });
+
+  if (config.displayMode.value === 'image') {
+    if (isBlank(config.imageUrl.value)) {
+      return [{ ...missing('image_url', t), blocking: config.isImageEdited.value }];
+    }
+    return config.isValidUrl.value ? [] : [{
+      ...missing('image_url', t),
+      kind: 'error',
+      blocking: config.isImageEdited.value,
+      message: t('admin.authoring.stimulus.notAnAddress'),
+    }];
+  }
+
+  if (config.displayMode.value === 'terminal') {
+    if (config.runs.value.length === 0) {
+      return [needed(
+        t('admin.authoring.stimulus.run', { number: 1 }), t('admin.authoring.stimulus.noRuns'), 'run_add',
+      )];
+    }
+    return config.runs.value.flatMap(({ interactions }, r) => {
+      const label = t('admin.authoring.stimulus.run', { number: r + 1 });
+      if (interactions.length === 0) {
+        return [needed(label, t('admin.authoring.stimulus.noLines', { number: r + 1 }), `run_${r}_add`)];
+      }
+      return interactions.flatMap(({ text }, l) => isBlank(text)
+        ? [needed(
+          label,
+          t('admin.authoring.stimulus.lineEmpty', { run: r + 1, line: l + 1 }),
+          `run_${r}_line_${l}`,
+        )]
+        : []);
+    });
+  }
+
+  if (config.calls.testCases.value.length === 0) {
+    return [needed(
+      t('admin.authoring.stimulus.call', { number: 1 }), t('admin.authoring.stimulus.noCalls'), 'call_add',
+    )];
+  }
+  return rowIssues(context, {
+    table: config.calls,
+    field: 'display_data',
+    idPrefix: 'call',
+    rowLabel: 'admin.authoring.stimulus.call',
+    outputLabel: 'admin.authoring.stimulus.returns',
+  });
+}
+
+/** The letter students see before an option. */
+export const optionLetter = (index: number): string => String.fromCharCode(65 + index);
+
+function questionIssues({ editor, t }: RuleContext): StepIssue[] {
+  const { options, correctOptions, allowMultiple, areOptionsEdited } = editor.mcqOptions;
+  const issue = (
+    kind: StepIssue['kind'], label: string, message: string, focusId: string,
+  ): StepIssue => ({ field: 'options', kind, blocking: areOptionsEdited.value, label, message, focusId });
+
+  const found = options.value.flatMap(({ text }, index) => {
+    const label = t('admin.authoring.mcq.option', { letter: optionLetter(index) });
+    return isBlank(text)
+      ? [issue('missing', label, t('admin.authoring.issues.missing', { field: label }), `option_${index}_text`)]
+      : [];
+  });
+  const correct = t('admin.authoring.mcq.correctAnswer');
+  if (correctOptions.value.length === 0) {
+    found.push(issue('missing', correct, t('admin.authoring.mcq.markCorrect'), 'option_0_correct'));
+  } else if (correctOptions.value.length > 1 && !allowMultiple.value) {
+    found.push(issue('error', correct, t('admin.authoring.mcq.severalCorrect'), 'allow_multiple'));
+  }
+  return found;
+}
+
 const STEP_RULES: Partial<Record<StepName, (context: RuleContext) => StepIssue[]>> = {
   function: signatureIssues,
   tests: testIssues,
@@ -355,6 +468,8 @@ const STEP_RULES: Partial<Record<StepName, (context: RuleContext) => StepIssue[]
   bug: bugIssues,
   probes: probeIssues,
   claim: claimIssues,
+  stimulus: stimulusIssues,
+  question: questionIssues,
 };
 
 // ===== STEPS =====
@@ -428,6 +543,18 @@ const STARTED: Partial<Record<StepName, (editor: UseProblemEditorReturn) => bool
   claim: editor =>
     !EMPTY.claim_text(editor) || !EMPTY.claim_predicate(editor) ||
     !editor.refuteConfig.counterexample.isBlank.value,
+  stimulus: ({ promptConfig }) => {
+    switch (promptConfig.displayMode.value) {
+      case 'image':
+        return !isBlank(promptConfig.imageUrl.value);
+      case 'terminal':
+        return promptConfig.runs.value.some(run => run.interactions.some(({ text }) => !isBlank(text)));
+      default:
+        return promptConfig.calls.testCases.value.some(row => !isBlankRow(row));
+    }
+  },
+  question: editor =>
+    !EMPTY.question_text(editor) || editor.mcqOptions.options.value.some(({ text }) => !isBlank(text)),
 };
 
 export const isStarted = (step: StepName, editor: UseProblemEditorReturn): boolean =>
@@ -460,4 +587,15 @@ export const READY_TEXT: Partial<Record<
   probes: (editor, _runner, t) =>
     t(`admin.authoring.probes.modes.${probeConfigOf(editor).probeMode.value}.label`),
   claim: (_editor, _runner, t) => t('admin.authoring.status.claimSet'),
+  stimulus: ({ promptConfig }, _runner, t) => {
+    if (promptConfig.displayMode.value === 'image') {
+      return t('admin.authoring.status.imageSet');
+    }
+    const [key, { length: count }] = promptConfig.displayMode.value === 'terminal'
+      ? ['runsShown', promptConfig.runs.value]
+      : ['callsShown', promptConfig.calls.testCases.value];
+    return t(`admin.authoring.status.${key}`, { count }, count);
+  },
+  question: ({ mcqOptions: { options: { value: { length: count } } } }, _runner, t) =>
+    t('admin.authoring.status.options', { count }, count),
 };

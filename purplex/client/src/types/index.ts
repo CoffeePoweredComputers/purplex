@@ -70,7 +70,6 @@ export interface StoredTestValue {
 
 export interface TestCaseDisplay extends TestCaseInput {
   readonly id?: number;
-  error?: string | null;
   /** The stored values behind the editor's texts; null once the author edits one */
   stored?: {
     inputs: (StoredTestValue | null)[];
