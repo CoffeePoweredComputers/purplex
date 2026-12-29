@@ -104,17 +104,25 @@ export function assignmentOf(embed: string): number {
 }
 
 /** Another assignment for `embed`, for a test that changes it. */
-export async function newAssignment(
+export function newAssignment(
   embed: string,
+  settings: Record<string, unknown> = {},
+): Promise<number> {
+  return newAssignmentAt(`${provision().purplex_url}/embed/${embed}/`, settings);
+}
+
+/** An assignment with `address` pasted as its External Tool URL. */
+export async function newAssignmentAt(
+  address: string,
   settings: Record<string, unknown> = {},
 ): Promise<number> {
   const { id } = await canvasApi<{ id: number }>('POST', `${course()}/assignments`, {
     assignment: {
-      name: `Purplex, one test only (${embed})`,
+      name: `Purplex, one test only (${new URL(address).pathname.split('/')[2]})`,
       points_possible: 10,
       submission_types: ['external_tool'],
       external_tool_tag_attributes: {
-        url: `${provision().purplex_url}/embed/${embed}/`,
+        url: address,
         new_tab: false,
       },
       published: true,

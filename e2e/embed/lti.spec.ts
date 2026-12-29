@@ -14,6 +14,7 @@
  */
 
 import { expect, test } from '@playwright/test';
+import { getCanvasLink } from '../helpers/canvasLink';
 import { codeFeedback } from '../helpers/selectors';
 import { APP_ORIGIN, EMBEDS, embedIframe, expectFrameBlocked, iframeHeight, openHost } from './host';
 import {
@@ -45,6 +46,7 @@ test.describe('LTI embed on a course page', () => {
     await expect(frame.getByText('recorded under your course site account')).toBeVisible({
       timeout: 15_000,
     });
+    await expect(frame.getByText('Your best score is sent to your course site.')).toBeVisible();
     await expect(frame.getByText('not used for research')).toHaveCount(0);
     await expect(frame.getByText('PrairieLearn')).toHaveCount(0);
     // Debug-fix needs no AI: only the optional research question is asked.
@@ -95,7 +97,10 @@ test.describe('LTI embed on a course page', () => {
     await expect(ai).toBeVisible({ timeout: 15_000 });
     const proceed = frame.getByRole('button', { name: 'Continue' });
     await expect(proceed).toBeDisabled();
+    const needed = frame.getByText('Tick the AI analysis box to continue.');
+    await expect(needed).toBeVisible();
     await ai.check();
+    await expect(needed).toHaveCount(0);
     await proceed.click();
     await expectProblem(frame);
   });
@@ -105,7 +110,29 @@ test.describe('LTI embed on a course page', () => {
       user: newUser('teacher'),
       role: 'instructor',
     });
+    // The card they get first makes no promise about a score either.
+    await expect(frame.locator('.embed-consent')).toContainText(
+      'Preview: no score is sent to your course site.',
+      { timeout: 15_000 },
+    );
+    await expect(frame.getByText('Your best score is sent')).toHaveCount(0);
     await answerConsent(frame);
+  });
+
+  test('the address an instructor gets in Purplex opens the problem', async ({
+    page,
+    browser,
+  }) => {
+    const link = () =>
+      getCanvasLink(browser, 'e2e-basics', 'What is a variable?', 'E2E mock Canvas');
+    const address = await link();
+    // The same one every time.
+    expect(await link()).toBe(address);
+
+    const publicId = new URL(address).pathname.split('/')[2];
+    const frame = await openCourse(page, publicId, { user: newUser() });
+    await answerConsent(frame);
+    await expect(frame.locator('.mcq-option').first()).toBeVisible();
   });
 });
 

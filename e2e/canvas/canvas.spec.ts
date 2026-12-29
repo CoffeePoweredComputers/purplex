@@ -28,12 +28,14 @@ import {
   HALF_RIGHT_SUM_TO_N,
   submitCode,
 } from '../embed/ltiFrame';
+import { getCanvasLink } from '../helpers/canvasLink';
 import {
   adminRows,
   assignmentOf,
   expectPoints,
   gradebook,
   newAssignment,
+  newAssignmentAt,
   newStudent,
   openAssignment,
   openPurplexAdmin,
@@ -200,6 +202,15 @@ test.describe('grades in the gradebook', () => {
   });
 });
 
+test('from the link an instructor gets in Purplex to a grade', async ({ page, browser }) => {
+  const address = await getCanvasLink(browser, 'e2e-basics', 'What is a variable?', 'Local Canvas');
+  const assignment = await newAssignmentAt(address);
+  const { student, frame } = await studentAt(page, assignment);
+  await whenGrade('sent', frame, () => answerMcq(frame, RIGHT, 'Score: 100%'));
+  await expectGradeLine(frame, sent(100));
+  await expectPoints(student, assignment, 10);
+});
+
 test.describe('the assignment page', () => {
   test('a reload opens the same account with its last submission @browsers', async ({ page }) => {
     const { frame } = await studentAt(page, assignmentOf(DEBUGFIX));
@@ -255,6 +266,11 @@ test.describe('the assignment page', () => {
 
 test.describe('launches that open nothing', () => {
   const LAUNCH = '**/embed/lti/launch/';
+  /** Purplex's answer to the launch; Canvas's page may take its time first. */
+  const launchAnswer = (page: Page) =>
+    page.waitForResponse((response) => response.url().includes('/embed/lti/launch/'), {
+      timeout: 60_000,
+    });
 
   test('an id_token sent a second time', async ({ page }) => {
     let first = '';
@@ -267,7 +283,7 @@ test.describe('launches that open nothing', () => {
 
     await page.unroute(LAUNCH);
     await page.route(LAUNCH, (route) => route.continue({ postData: first }));
-    const answer = page.waitForResponse((response) => response.url().includes('/embed/lti/launch/'));
+    const answer = launchAnswer(page);
     const { frame } = await openAssignment(page, assignmentOf(MCQ));
     expect((await answer).status()).toBe(403);
     await expectRefused(frame);
@@ -281,7 +297,7 @@ test.describe('launches that open nothing', () => {
     });
     const student = await newStudent();
     await signIn(page, student);
-    const answer = page.waitForResponse((response) => response.url().includes('/embed/lti/launch/'));
+    const answer = launchAnswer(page);
     const { frame } = await openAssignment(page, assignmentOf(MCQ));
     const refusal = await answer;
     expect(refusal.status()).toBe(403);
