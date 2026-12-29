@@ -169,6 +169,56 @@ class TestInstructorProblemSetCreate:
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
 
 
+class TestInstructorProblemSetCreateWithProblems:
+    """The new-set page sends the chosen problems with the set itself."""
+
+    def _detail(self, client, slug):
+        return client.get(ps_detail_url(slug)).data["problems_detail"]
+
+    def test_chosen_problems_are_saved_in_order(self, instructor_client):
+        first, second = EiplProblemFactory(), McqProblemFactory()
+        resp = instructor_client.post(
+            ps_list_url(),
+            {"title": "Week 1", "problem_slugs": [second.slug, first.slug]},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_201_CREATED
+        assert resp.data["problems_count"] == 2
+        assert resp.data["problems_added"] == 2
+        saved = self._detail(instructor_client, resp.data["slug"])
+        assert [p["problem"]["slug"] for p in saved] == [second.slug, first.slug]
+
+    def test_unknown_problem_is_reported_and_the_rest_saved(self, instructor_client):
+        problem = EiplProblemFactory()
+        resp = instructor_client.post(
+            ps_list_url(),
+            {"title": "Week 2", "problem_slugs": [problem.slug, "no-such-problem"]},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_201_CREATED
+        assert resp.data["problems_count"] == 1
+        assert resp.data["warnings"] == ["Problems not found: no-such-problem"]
+
+    def test_a_list_that_is_not_a_list_creates_nothing(self, instructor_client):
+        resp = instructor_client.post(
+            ps_list_url(),
+            {"title": "Week 3", "problem_slugs": {"slug": "x"}},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert "problem_slugs" in resp.data
+        titles = [ps["title"] for ps in instructor_client.get(ps_list_url()).data]
+        assert "Week 3" not in titles
+
+    def test_no_problems_still_creates_an_empty_set(self, instructor_client):
+        resp = instructor_client.post(
+            ps_list_url(), {"title": "Week 4", "problem_slugs": []}, format="json"
+        )
+        assert resp.status_code == status.HTTP_201_CREATED
+        assert resp.data["problems_count"] == 0
+        assert "problems_added" not in resp.data
+
+
 class TestInstructorProblemSetDetail:
     """GET/PUT/DELETE /api/instructor/problem-sets/{slug}/"""
 

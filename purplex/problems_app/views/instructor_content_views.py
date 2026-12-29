@@ -5,6 +5,7 @@ Ownership-scoped CRUD operations for problems, problem sets, and courses.
 
 import logging
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from rest_framework import status
 from rest_framework.response import Response
@@ -309,12 +310,34 @@ class InstructorProblemSetListView(APIView):
 
     def post(self, request):
         serializer = ProblemSetSerializer(data=request.data)
-        if serializer.is_valid():
-            problem_set = serializer.save(created_by=request.user)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        # The page sends the chosen problems with the new set. The set and its
+        # problems are saved together, so a refused list leaves no empty set.
+        problem_slugs = request.data.get("problem_slugs")
+        result = {}
+        try:
+            with transaction.atomic():
+                problem_set = serializer.save(created_by=request.user)
+                if problem_slugs:
+                    result = AdminProblemService.create_problem_set_with_problems(
+                        problem_set, problem_slugs
+                    )
+        except ValidationError as e:
             return Response(
-                ProblemSetSerializer(problem_set).data, status=status.HTTP_201_CREATED
+                {"problem_slugs": e.messages}, status=status.HTTP_400_BAD_REQUEST
             )
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        response_data = ProblemSetSerializer(problem_set).data
+        if problem_slugs:
+            response_data["problems_added"] = result.get("problems_added", 0)
+            missing = result.get("missing_problems", [])
+            if missing:
+                response_data["warnings"] = [
+                    f"Problems not found: {', '.join(missing)}"
+                ]
+        return Response(response_data, status=status.HTTP_201_CREATED)
 
 
 class InstructorProblemSetDetailView(APIView):
