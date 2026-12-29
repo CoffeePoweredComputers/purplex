@@ -40,6 +40,10 @@ class LtiRepository:
         return LtiRegistration.objects.filter(pk=registration_id, active=True).first()
 
     @staticmethod
+    def get_active_registrations() -> list[LtiRegistration]:
+        return list(LtiRegistration.objects.filter(active=True))
+
+    @staticmethod
     def get_registration(reference: str) -> LtiRegistration | None:
         """The registration with this client ID or primary key, active or not."""
         registrations = LtiRegistration.objects.order_by("-active", "id")

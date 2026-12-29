@@ -1,5 +1,10 @@
 from django.urls import path
 
+from purplex.embed.instructor_views import (
+    InstructorCourseSitesView,
+    InstructorLtiEmbedView,
+)
+
 from .course_views import (  # Admin course views; Instructor course views; Student course views
     AdminAvailableProblemSetsView,
     AdminCourseAvailableProblemSetsView,
@@ -484,6 +489,16 @@ urlpatterns = [
         "instructor/problem-sets/<slug:slug>/",
         InstructorProblemSetDetailView.as_view(),
         name="instructor_problem_set_detail",
+    ),
+    path(
+        "instructor/lti-registrations/",
+        InstructorCourseSitesView.as_view(),
+        name="instructor_lti_registrations",
+    ),
+    path(
+        "instructor/problem-sets/<slug:slug>/problems/<slug:problem_slug>/lti-embed/",
+        InstructorLtiEmbedView.as_view(),
+        name="instructor_lti_embed",
     ),
     path(
         "instructor/courses/<str:course_id>/problem-sets/manage/",
