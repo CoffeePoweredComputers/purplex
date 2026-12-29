@@ -369,6 +369,7 @@
         "returns": "返回值",
         "removeCall": "删除调用 {number}",
         "noCalls": "请至少添加一个调用。",
+        "extraValues": "学生还会看到 {values}，但没有参数接收它。要更正，请删除该调用并重新添加。",
         "run": "运行 {number}",
         "addRun": "+ 添加运行",
         "removeRun": "删除运行",

@@ -332,7 +332,14 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     const messages: Record<string, string[]> = {};
     for (const [field, value] of Object.entries(details)) {
       if (Array.isArray(value)) {
-        messages[field] = value.map(item => typeof item === 'string' ? item : JSON.stringify(item));
+        messages[field] = value.flatMap((item, index) => {
+          if (typeof item === 'string') {return [item];}
+          // A list's items are named by position; one without problems is {}
+          const found = Object.values(item ?? {}).flat();
+          return field === 'test_cases'
+            ? found.map(text => `Test ${index + 1}: ${text}`)
+            : found.length > 0 ? [JSON.stringify(item)] : [];
+        });
       } else if (typeof value === 'string' && field in payload) {
         messages[field] = [value];
       }

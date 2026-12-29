@@ -381,6 +381,28 @@ function claimIssues({ editor, t }: RuleContext): StepIssue[] {
   return found;
 }
 
+/**
+ * Stored calls with more values than the signature has parameters: those have
+ * no cell, yet students see them. After a `*args` there may be any number.
+ */
+function extraValueIssues({ editor, t }: RuleContext): StepIssue[] {
+  const parameters = editor.signature.functionParameters.value;
+  if (parameters.some(({ name }) => name.startsWith('*'))) {
+    return [];
+  }
+  return editor.promptConfig.calls.testCases.value.flatMap(({ inputs = [] }, index) =>
+    inputs.length > parameters.length ? [{
+      field: 'display_data',
+      kind: 'error' as const,
+      blocking: false,
+      label: t('admin.authoring.stimulus.call', { number: index + 1 }),
+      message: t('admin.authoring.stimulus.extraValues', {
+        values: inputs.slice(parameters.length).join(', '),
+      }),
+      focusId: `call_${index}_remove`,
+    }] : []);
+}
+
 /** The chosen mode decides what students must be shown. */
 function stimulusIssues(context: RuleContext): StepIssue[] {
   const { editor, t } = context;
@@ -427,13 +449,16 @@ function stimulusIssues(context: RuleContext): StepIssue[] {
       t('admin.authoring.stimulus.call', { number: 1 }), t('admin.authoring.stimulus.noCalls'), 'call_add',
     )];
   }
-  return rowIssues(context, {
-    table: config.calls,
-    field: 'display_data',
-    idPrefix: 'call',
-    rowLabel: 'admin.authoring.stimulus.call',
-    outputLabel: 'admin.authoring.stimulus.returns',
-  });
+  return [
+    ...rowIssues(context, {
+      table: config.calls,
+      field: 'display_data',
+      idPrefix: 'call',
+      rowLabel: 'admin.authoring.stimulus.call',
+      outputLabel: 'admin.authoring.stimulus.returns',
+    }),
+    ...extraValueIssues(context),
+  ];
 }
 
 /** The letter students see before an option. */

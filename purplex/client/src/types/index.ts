@@ -62,8 +62,8 @@ export interface StoredTestValue {
   type: string;
   language: string | null;
   /**
-   * Whether the parameter is no longer at the position the server has the
-   * value at. The value still stands, but it must be sent.
+   * Whether the server does not have the value at this position: the parameter
+   * moved, or the value was filled in or copied. It stands, but it must be sent.
    */
   moved?: boolean;
 }

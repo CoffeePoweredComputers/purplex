@@ -117,6 +117,7 @@
         </div>
         <div role="cell">
           <button
+            :id="`call_${index}_remove`"
             type="button"
             class="au-button square"
             :data-testid="`call-${index}-remove`"
@@ -189,14 +190,18 @@ async function addCall() {
 
 // ===== FROM THE TESTS =====
 
-const valuesOf = (row: { inputs?: unknown[]; expected_output?: unknown }): string =>
-  JSON.stringify([row.inputs, row.expected_output])
-
-/** Complete tests that students may see and that are not shown yet. */
+/**
+ * Complete tests that students may see and that are not shown yet. Compared by
+ * value: the same list may be written with other spaces.
+ */
 const copyable = computed(() => {
-  const present = new Set(rows.value.map(valuesOf))
-  return props.editor.testCases.testCases.value.filter(row =>
-    !row.is_hidden && !present.has(valuesOf(row)) &&
+  const { testCases, convertForBackend } = props.editor.testCases
+  const present = new Set(functionCalls.value.map(call =>
+    JSON.stringify([call.args, call.return_value])))
+  const values = convertForBackend(parameters.value, returnType.value)
+    .map(test => JSON.stringify([test.inputs, test.expected_output]))
+  return testCases.value.filter((row, index) =>
+    !row.is_hidden && !present.has(values[index]) && values.indexOf(values[index]) === index &&
     [...parameters.value.map((_, i) => row.inputs?.[i]), row.expected_output]
       .every(value => String(value ?? '').trim()))
 })
@@ -205,8 +210,17 @@ function copyFromTests() {
   if (copyable.value.length === 0) {
     return
   }
-  const copied = copyable.value.map(({ inputs, expected_output }) => ({
-    inputs: [...inputs ?? []], expected_output, description: '', is_hidden: false, is_sample: false,
+  const copied = copyable.value.map(({ inputs, expected_output, stored }) => ({
+    inputs: [...inputs ?? []],
+    expected_output,
+    description: '',
+    is_hidden: false,
+    is_sample: false,
+    // The values themselves, where the text cannot tell them
+    stored: stored && {
+      inputs: stored.inputs.map(value => value && { ...value, moved: true }),
+      expected_output: stored.expected_output && { ...stored.expected_output, moved: true },
+    },
   }))
   calls.setTestCases([...rows.value.filter(row => !isBlankRow(row)), ...copied]
     .map((row, order) => ({ ...row, order })))

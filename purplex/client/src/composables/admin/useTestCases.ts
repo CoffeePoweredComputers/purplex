@@ -89,6 +89,11 @@ export interface UseTestCasesReturn {
   getExpectedDisplay: (testCase: TestCaseDisplay) => string;
   /** Update expected output */
   updateExpected: (testCase: TestCaseDisplay, value: string) => void;
+  /**
+   * Set the expected output to a value the server gave. It is kept beside its
+   * text, which cannot tell None from "None" in a str.
+   */
+  setExpectedValue: (testCase: TestCaseDisplay, value: unknown, returnType: string) => void;
   /** Get validation error for output */
   getOutputValidationError: (testCase: TestCaseDisplay, returnType: string) => string | null;
   /** Get placeholder for output input */
@@ -405,6 +410,14 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     forgetServerErrors(testCase);
   };
 
+  const setExpectedValue: UseTestCasesReturn['setExpectedValue'] = (testCase, value, returnType) => {
+    updateExpected(testCase, formatForInput(value));
+    testCase.stored = {
+      inputs: testCase.stored?.inputs ?? (testCase.inputs ?? []).map(() => null),
+      expected_output: { value, type: returnType, language: typedLanguage(), moved: true },
+    };
+  };
+
   /**
    * Get validation error for output
    */
@@ -467,8 +480,10 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
   const isStoredInput: UseTestCasesReturn['isStoredInput'] = (testCase, paramIndex, declaredType) =>
     isKept(testCase.stored?.inputs[paramIndex], declaredType);
 
-  const isStoredOutput: UseTestCasesReturn['isStoredOutput'] = (testCase, returnType) =>
-    isKept(testCase.stored?.expected_output, returnType);
+  const isStoredOutput: UseTestCasesReturn['isStoredOutput'] = (testCase, returnType) => {
+    const stored = testCase.stored?.expected_output;
+    return isKept(stored, returnType) && !stored.moved;
+  };
 
   /** The value of a field, by its declared type; an empty field is null. */
   const fieldValue = (rawValue: unknown, declaredType: string): unknown => {
@@ -512,14 +527,13 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
           return stored !== null && !stored.moved;
         });
       const storedOutput = tc.stored?.expected_output;
-      const keepsOutput = isKept(storedOutput, returnType);
 
       return {
         inputs: inputs.map((rawValue, i) => {
           const stored = storedInput(i);
           return stored ? stored.value : fieldValue(rawValue, typeOf(i));
         }),
-        expected_output: keepsOutput
+        expected_output: isKept(storedOutput, returnType)
           ? storedOutput.value
           : fieldValue(tc.expected_output, returnType),
         description: tc.description || '',
@@ -529,7 +543,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
         ...(tc.id === undefined ? {} : {
           id: tc.id,
           kept_inputs: keptInputs,
-          kept_expected_output: keepsOutput,
+          kept_expected_output: isStoredOutput(tc, returnType),
         }),
       };
     });
@@ -577,6 +591,7 @@ export const useTestCases = (options: UseTestCasesOptions = {}): UseTestCasesRet
     getParameterPlaceholder,
     getExpectedDisplay,
     updateExpected,
+    setExpectedValue,
     getOutputValidationError,
     getOutputPlaceholder,
     convertForBackend,

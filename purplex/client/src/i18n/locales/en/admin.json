@@ -887,6 +887,7 @@
         "returns": "Returns",
         "removeCall": "Remove call {number}",
         "noCalls": "Add at least one call.",
+        "extraValues": "Students also see {values}, which no parameter takes. To correct this, remove the call and add it again.",
         "run": "Run {number}",
         "addRun": "+ Add run",
         "removeRun": "Remove run",

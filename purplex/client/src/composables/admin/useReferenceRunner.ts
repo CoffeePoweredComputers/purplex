@@ -82,7 +82,7 @@ export const useReferenceRunner = (
   const running = ref<RunKind | null>(null);
   const errors = ref<Partial<Record<RunKind, string>>>({});
   const results = ref<Record<string, TestResult>>({});
-  const pending = ref<Record<string, string>>({});
+  const pending = ref<Record<string, { value: unknown }>>({});
   const asked = ref<{ key: string; value: unknown } | null>(null);
   const claimRun = ref<{ key: string; result: ClaimCheckResult } | null>(null);
   const bugRun = ref<{ key: string; failed: number; total: number } | null>(null);
@@ -181,7 +181,7 @@ export const useReferenceRunner = (
     if (ran.length === 0) {return;}
     pending.value = Object.fromEntries(ran
       .filter(({ result }) => !result.error)
-      .map(({ key, result }) => [key, editor.testCases.formatForInput(result.actual_output)]));
+      .map(({ key, result }) => [key, { value: result.actual_output }]));
     reportFailed('fill', 'admin.authoring.tests.fillFailed', ran);
   });
 
@@ -191,16 +191,21 @@ export const useReferenceRunner = (
     ran.forEach(({ row, key, result }) => {
       // Not over what the author wrote or changed meanwhile
       if (!result.error && isBlank(row.expected_output) && inputsKey(row) === key) {
-        calls.updateExpected(row, calls.formatForInput(result.actual_output));
+        calls.setExpectedValue(row, result.actual_output, editor.signature.returnType.value);
       }
     });
     reportFailed('returns', 'admin.authoring.stimulus.fillFailed', ran);
   });
 
-  const pendingFor = (index: number): string | null =>
+  const pendingValue = (index: number): { value: unknown } | null =>
     isBlank(rows.value[index]?.expected_output)
       ? pending.value[inputsKey(rows.value[index])] ?? null
       : null;
+
+  const pendingFor = (index: number): string | null => {
+    const found = pendingValue(index);
+    return found && editor.testCases.formatForInput(found.value);
+  };
 
   const pendingCount = computed(() =>
     rows.value.filter((_, index) => pendingFor(index) !== null).length
@@ -208,9 +213,9 @@ export const useReferenceRunner = (
 
   const confirmFill = (): void => {
     rows.value.forEach((row, index) => {
-      const value = pendingFor(index);
-      if (value !== null) {
-        editor.testCases.updateExpected(row, value);
+      const found = pendingValue(index);
+      if (found) {
+        editor.testCases.setExpectedValue(row, found.value, editor.signature.returnType.value);
       }
     });
     pending.value = {};

@@ -141,6 +141,81 @@ describe('calls', () => {
     expect(valueOf('call-1-return')).toBe('1')
   })
 
+  it.each(['python', 'java'])('keep None from a function that returns a str (%s)', async (language) => {
+    const { api, at, editor, preview, type } = await openStimulus(stored('prompt', {
+      programming_language: language,
+      function_signature: 'def evens(nums: list[int], k: int) -> str:',
+      display_data: { schema_version: 1, calls: [{ args: [[1], 1], return_value: 'None' }] },
+    }))
+    const none = language === 'python' ? 'None' : 'null'
+    api.testProblem.mockResolvedValue({ results: [{ isSuccessful: false, actual_output: null }] })
+    await type('call-0-return', '')
+    await at('calls-fill').trigger('click')
+    await flushPromises()
+    expect(preview()).toContain(none)
+    expect(preview()).not.toMatch(/["']None["']|["']null["']/)
+    expect(editor.buildPayload()).toMatchObject({
+      display_data: { calls: [{ args: [[1], 1], return_value: null }] },
+    })
+    // What the author types there is text again
+    await type('call-0-return', 'None')
+    expect(editor.promptConfig.functionCalls.value[0].return_value).toBe('None')
+  })
+
+  it('copy None from a test, not its text', async () => {
+    const { at, editor } = await openStimulus(stored('prompt', {
+      function_signature: 'def evens(nums: list[int], k: int) -> str:',
+      test_cases: [{ id: 1, inputs: [[1], 1], expected_output: null, description: '', is_hidden: false, is_sample: true, order: 0 }],
+      display_data: { schema_version: 1, calls: [{ args: [[9], 9], return_value: 'x' }] },
+    }))
+    await at('calls-copy').trigger('click')
+    await flushPromises()
+    expect(editor.promptConfig.functionCalls.value[1]).toEqual({ args: [[1], 1], return_value: null })
+  })
+
+  it('are not copied again when they are only written differently', async () => {
+    const { at, editor, type } = await openStimulus()
+    // The first call shows the same values as the first test
+    expect(at('calls-copy').attributes('aria-disabled')).toBe('true')
+    await type('call-0-input-0', '[1,   2]')
+    expect(at('calls-copy').attributes('aria-disabled')).toBe('true')
+    await type('call-0-input-0', '[1, 5]')
+    expect(at('calls-copy').attributes('aria-disabled')).toBe('false')
+    // Two equal tests give one call
+    const tests = editor.testCases
+    tests.addTestCase(2)
+    const added = tests.testCases.value[2]
+    tests.updateParameterValue(added, 0, '[1,  2]')
+    tests.updateParameterValue(added, 1, '3')
+    tests.updateExpected(added, '6')
+    await at('calls-copy').trigger('click')
+    await flushPromises()
+    expect(editor.promptConfig.functionCalls.value).toHaveLength(3)
+  })
+
+  it('say when students see a value that has no parameter, without blocking', async () => {
+    const calls = [{ args: [[1], 2, 'x'], return_value: 3 }, { args: [[1], 2], return_value: 3 }]
+    const { at, editor, isBlocked, stateOf } = await openStimulus(stored('prompt', {
+      display_data: { schema_version: 1, calls },
+    }))
+    expect(at('call-row-0').text()).toContain('"x"')
+    expect(at('call-row-1').text()).not.toContain('"x"')
+    expect(stateOf('stimulus')).toBe('error')
+    expect(isBlocked()).toBe(false)
+    expect(editor.buildPayload()).not.toHaveProperty('display_data')
+    await at('call-0-remove').trigger('click')
+    await flushPromises()
+    expect(stateOf('stimulus')).toBe('ok')
+  })
+
+  it('may have any number of values for *args', async () => {
+    const { stateOf } = await openStimulus(stored('prompt', {
+      function_signature: 'def evens(nums, *rest)',
+      display_data: { schema_version: 1, calls: [{ args: [[1], 2, 3, 4], return_value: 3 }] },
+    }))
+    expect(stateOf('stimulus')).toBe('ok')
+  })
+
   it('say why the reference gave no value', async () => {
     const { api, at, type, valueOf } = await openStimulus()
     api.testProblem.mockResolvedValue({ results: [{ isSuccessful: false, error: 'boom', actual_output: null }] })

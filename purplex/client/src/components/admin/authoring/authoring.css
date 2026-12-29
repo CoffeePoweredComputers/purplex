@@ -221,7 +221,8 @@
   background: var(--color-info-bg);
 }
 
-.authoring .au-bar {
+/* :where() lets a section's own scoped rule set another gap */
+.authoring :where(.au-bar) {
   display: flex;
   flex: none;
   flex-wrap: wrap;

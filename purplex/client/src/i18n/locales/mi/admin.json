@@ -369,6 +369,7 @@
         "returns": "Whakahoki",
         "removeCall": "Tango i te karanga {number}",
         "noCalls": "Tāpirihia kia kotahi te karanga i te iti rawa.",
+        "extraValues": "Ka kite hoki ngā ākonga i te {values}, kāore he tawhā mōna. Hei whakatika, tangohia te karanga ka tāpiri anō.",
         "run": "Whakahaerenga {number}",
         "addRun": "+ Tāpiri whakahaerenga",
         "removeRun": "Tango whakahaerenga",

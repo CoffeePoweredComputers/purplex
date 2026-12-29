@@ -314,6 +314,38 @@ describe('tests', () => {
     expect(at('authoring-save').attributes('aria-disabled')).toBe('false')
     expect(editor.testCases.getExpectedDisplay(editor.testCases.testCases.value[0])).toBe('6')
   })
+
+  it('puts in None from a function that returns a str, not the text "None"', async () => {
+    const { api, at, editor, open, type } = await openPanel('eipl', stored('eipl', {
+      function_signature: 'def evens(nums: list[int], k: int) -> str:',
+    }))
+    api.testProblem.mockResolvedValue({ results: [{ isSuccessful: false, actual_output: null }] })
+    await open('tests')
+    await type('test-0-expected', '')
+    await at('tests-fill').trigger('click')
+    await flushPromises()
+    await at('tests-fill-confirm').trigger('click')
+    await flushPromises()
+    expect((at('test-0-expected').element as HTMLInputElement).value).toBe('None')
+    // Not the stored value: the server must judge this one
+    expect(editor.buildPayload()).toMatchObject({
+      test_cases: [{ id: 1, expected_output: null, kept_expected_output: false, kept_inputs: [0, 1] }, { id: 2 }],
+    })
+  })
+
+  it('says at its row which value of a test the server refuses', async () => {
+    const { api, at, editor, open, type } = await openPanel('eipl', stored('eipl'))
+    api.updateProblem.mockRejectedValue({
+      details: { test_cases: [{}, { expected_output: ['This field may not be null.'] }] },
+    })
+    await open('tests')
+    await type('test-1-expected', '5')
+    await expect(editor.saveProblem()).rejects.toBeTruthy()
+    await flushPromises()
+    expect(at('test-row-1').text()).toContain('Test 2: This field may not be null.')
+    expect(at('test-row-0').text()).not.toContain('may not be null')
+    expect(at('authoring-section-tests').text()).not.toContain('{')
+  })
 })
 
 describe('hints', () => {
