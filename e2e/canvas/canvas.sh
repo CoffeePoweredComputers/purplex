@@ -11,18 +11,23 @@
 #   e2e/canvas/canvas.sh reset    # delete the database and state, keep images,
 #                                 # gems, node modules and compiled assets
 #   e2e/canvas/canvas.sh token    # mint an admin API token into the state file
+#   e2e/canvas/canvas.sh provision  # register Purplex, make a course with
+#                                 # assignments (Purplex must be running)
 #   e2e/canvas/canvas.sh runner FILE.rb  # run a Ruby file inside Canvas
 #
 # Canvas is cloned outside this repository, from the official repository only.
-# Generated passwords and tokens go to the state file (gitignored, mode 600)
-# and are never printed.
+# Generated passwords and tokens go to the state directory next to the clone
+# (mode 700, files 600) and are never printed: every checkout of this repository
+# uses the same Canvas, so none of them holds its state.
 #
 # Canvas serves on http://127.0.0.1:8900. Open Purplex on http://localhost:5173:
 # the browser then treats the two as different sites, as in production.
 #
 # Environment (all optional):
 #   CANVAS_HOME       where the clone lives (~/.cache/purplex-canvas)
-#   CANVAS_STATE_DIR  where the state file is (.state next to this script)
+#   CANVAS_STATE_DIR  where the state files are ($CANVAS_HOME/state)
+#   PURPLEX_URL       provision only: Purplex as browsers open it
+#                     (http://localhost:5173)
 set -euo pipefail
 
 CANVAS_REPO="https://github.com/instructure/canvas-lms"
@@ -37,7 +42,7 @@ CANVAS_DIR="$CANVAS_HOME/canvas-lms"
 CANVAS_DOMAIN="127.0.0.1:8900" # also the published port in docker-compose.purplex.yml
 CANVAS_URL="http://$CANVAS_DOMAIN"
 PROJECT="purplex-canvas"
-STATE_DIR="${CANVAS_STATE_DIR:-$HERE/.state}"
+STATE_DIR="${CANVAS_STATE_DIR:-$CANVAS_HOME/state}"
 STATE_FILE="$STATE_DIR/canvas.env"
 ADMIN_EMAIL="admin@canvas.invalid"
 
@@ -232,7 +237,7 @@ reset() {
   if docker volume inspect "${PROJECT}_pg_data" > /dev/null 2>&1; then
     docker volume rm "${PROJECT}_pg_data" > /dev/null
   fi
-  rm -f "$STATE_FILE"
+  rm -f "$STATE_FILE" "$STATE_DIR/provision.json"
   say "database and state deleted. Next: $0 build"
 }
 
@@ -252,6 +257,12 @@ mint_token() {
   say "admin API token written to $STATE_FILE as CANVAS_ADMIN_TOKEN"
 }
 
+provision() {
+  check_source
+  answers || die "$CANVAS_URL does not answer; run '$0 start' first"
+  CANVAS_STATE_DIR="$STATE_DIR" python3 "$HERE/provision.py"
+}
+
 case "${1:-}" in
   build) build ;;
   start) start ;;
@@ -259,9 +270,10 @@ case "${1:-}" in
   stop) stop ;;
   reset) reset ;;
   token) mint_token ;;
+  provision) provision ;;
   runner) shift; run_ruby "$@" ;;
   *)
-    echo "usage: $0 build|start|status|stop|reset|token|runner FILE.rb" >&2
+    echo "usage: $0 build|start|status|stop|reset|token|provision|runner FILE.rb" >&2
     exit 2
     ;;
 esac
