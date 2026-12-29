@@ -34,7 +34,7 @@ For specific tasks, see the relevant category below.
 | [NEW_PROBLEM_TYPE_GUIDE.md](./development/NEW_PROBLEM_TYPE_GUIDE.md) | Step-by-step guide to adding new problem types |
 | [AUTHORING_DECLARATIONS.md](./development/AUTHORING_DECLARATIONS.md) | What a problem type and a language declare for the authoring panel |
 | [JAVA_C_PROBLEMS.md](./development/JAVA_C_PROBLEMS.md) | Authoring Java and C problems: types, conventions, limits |
-| [ADMIN_PANEL_GUIDE.md](./development/ADMIN_PANEL_GUIDE.md) | Admin interface development and registry pattern |
+| [ADMIN_PANEL_GUIDE.md](./development/ADMIN_PANEL_GUIDE.md) | The authoring panel for problems: its parts, state and rules, and how to add a section |
 | [FIELD_NAMING_GUIDE.md](./development/FIELD_NAMING_GUIDE.md) | Database field naming conventions |
 | [TESTING_QUICK_REFERENCE.md](./development/TESTING_QUICK_REFERENCE.md) | Testing commands cheatsheet |
 

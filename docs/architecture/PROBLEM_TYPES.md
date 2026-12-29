@@ -443,10 +443,6 @@ class ActivityHandler(ABC):
         self, submission: 'Submission', *, show_hidden: bool = False
     ) -> Dict[str, Any]:
         """Serialize submission result for API response."""
-
-    @abstractmethod
-    def get_admin_config(self) -> Dict[str, Any]:
-        """Return admin UI configuration."""
 ```
 
 ## Hidden Tests

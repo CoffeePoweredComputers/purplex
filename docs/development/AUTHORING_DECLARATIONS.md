@@ -3,9 +3,9 @@
 Each problem type declares its authoring panel on its backend handler, in
 `AUTHORING`, beside `SUPPORTED_LANGUAGES`. `GET /api/activity-types/` serves it
 under `authoring`. The authoring panel
-(`purplex/client/src/components/admin/authoring/`) is drawn from it. A type
-listed in `components/admin/editors/index.ts` still has its old editor, which
-does not read it; those go type by type (issue #339).
+(`purplex/client/src/components/admin/authoring/`) is drawn from it, for every
+type and for admins and instructors alike.
+[ADMIN_PANEL_GUIDE.md](./ADMIN_PANEL_GUIDE.md) describes the panel itself.
 
 It is not a form builder. A name in a declaration stands for one hand-written
 frontend component. The declaration says which components a type uses, in what
@@ -66,7 +66,8 @@ Defined in `purplex/problems_app/handlers/authoring.py`.
 | Checks | `claim_can_fail`, `tests_catch_bug` |
 
 `hints` has no fields: hints are saved by their own request, not by the
-problem serializer. Adding a name means adding its component.
+problem serializer. Adding a name means adding its component
+([how](./ADMIN_PANEL_GUIDE.md#adding-a-section)).
 
 ## What CI checks
 
@@ -80,8 +81,8 @@ problem serializer. Adding a name means adding its component.
   equals `tests/integration/snapshots/activity_types/<type>.json`. The failure
   message prints the new entry to paste.
 
-`get_admin_config()` is separate and still hand-written: the current editor
-uses its `supports.test_cases`. It goes when the old editors go.
+The declaration also decides what a save sends: `test_cases` only for a type
+with a `tests` tab, and the hints request only for one with a `hints` tab.
 
 ## Declaring a language
 

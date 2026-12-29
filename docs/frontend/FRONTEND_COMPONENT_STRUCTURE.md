@@ -290,41 +290,14 @@ InputSelector / FeedbackSelector
 EiplInput / McqInput / PromptInput
 ```
 
-## Admin Editor Components
+## Authoring Panel
 
-Only MCQ and Prompt still have an editor of their own. The other types are
-written in the authoring panel (`components/admin/authoring/`), which is drawn
-from the type's declaration on its backend handler: see
-[Authoring Declarations](../development/AUTHORING_DECLARATIONS.md). This registry holds the
-types that still have an old editor; each one moves to the panel in turn
-(issue #339).
-
-The old editors follow a similar pattern in `components/admin/editors/`:
-
-```typescript
-// Admin editor registry (see ADMIN_PANEL_GUIDE.md for details)
-const PROBLEM_EDITORS: ProblemEditorRegistry = {
-  mcq: {
-    editor: () => import('./McqProblemEditor.vue'),
-    label: 'Multiple Choice Question',
-    description: 'Multiple choice questions with explanations',
-  },
-  prompt: {
-    editor: () => import('./PromptProblemEditor.vue'),
-    label: 'Prompt Problem',
-    description: 'Image-based explanation problems',
-  },
-}
-```
-
-The admin editor registry also provides helper functions:
-- `getProblemEditor(type)` - Get the editor component loader
-- `getProblemEditorDefinition(type)` - Get the full definition (editor, label, description)
-- `isProblemTypeRegistered(type)` - Check if a type has a registered editor
-- `getRegisteredProblemTypes()` - Get all registered type names
-- `getProblemEditorRegistry()` - Get a copy of the full registry
-
-See [ADMIN_PANEL_GUIDE.md](../development/ADMIN_PANEL_GUIDE.md) for detailed admin editor documentation.
+Problems of every type are written in one panel, `components/admin/authoring/`,
+drawn from the type's declaration on its backend handler. `registry.ts` maps the
+declared names to components. See
+[AUTHORING_DECLARATIONS.md](../development/AUTHORING_DECLARATIONS.md) for the
+declaration and [ADMIN_PANEL_GUIDE.md](../development/ADMIN_PANEL_GUIDE.md) for
+the panel.
 
 ## Adding a New Activity Type
 
@@ -337,7 +310,7 @@ See [ADMIN_PANEL_GUIDE.md](../development/ADMIN_PANEL_GUIDE.md) for detailed adm
      feedback: () => import('./feedback/NewTypeFeedback.vue'),
    }
    ```
-4. **Create Admin Editor** (if needed): `admin/editors/NewTypeEditor.vue`
+4. **Declare its authoring panel** on the backend handler: see [NEW_PROBLEM_TYPE_GUIDE.md](../development/NEW_PROBLEM_TYPE_GUIDE.md#step-9-declare-the-authoring-panel)
 
 ## Types
 

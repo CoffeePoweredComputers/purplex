@@ -220,7 +220,7 @@ client/src/
 │   │   ├── inputs/      # Input components
 │   │   └── styles/      # Activity styles
 │   ├── admin/           # Admin panel components
-│   │   └── editors/     # Problem editors
+│   │   └── authoring/   # The panel problems are written in
 │   ├── hints/           # Hint display components
 │   ├── instructor/      # Instructor-specific components
 │   ├── segmentation/    # Prompt segmentation components

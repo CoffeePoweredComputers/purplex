@@ -39,10 +39,8 @@ Originally Generated: 2024-11-28
 ### 3. Frontend: Oversized Components (Partially Addressed)
 - **Location**: Multiple Vue components
 - **Current State**:
-  - `AdminProblemEditor.vue`: REFACTORED into modular editor system:
-    - `AdminProblemEditorShell.vue` (414 lines) - orchestrator
-    - Type-specific editors in `admin/editors/` (~200-400 lines each)
-    - Shared sections in `admin/editors/shared/` for reuse
+  - `AdminProblemEditor.vue`: REPLACED by the authoring panel in `admin/authoring/`,
+    one component per section
   - `ProblemSet.vue`: 2,888 lines (7x limit) - still needs refactoring
   - `Feedback.vue`: 1,472 lines (3.6x limit) - reduced from 1,773
 - **Impact**: Maintainability improved for admin editor, other components still large
@@ -53,7 +51,7 @@ Originally Generated: 2024-11-28
 - **Location**: Originally 106 instances across 26 files
 - **Current State**: ~20 instances across 7 files
   - `.ts` files: 10 instances (4 files) - mostly test files and composables
-  - `.vue` files: 10 instances (3 files) - AdminSubmissions, EiplProblemEditor, PromptProblemEditor
+  - `.vue` files: mostly AdminSubmissions
 - **Resolution**: Reduced by ~81% from original count
 - **Remaining**: Legitimate use cases for mocking in tests and gradual typing in admin components
 - **Status**: Considered acceptable technical debt

@@ -176,11 +176,6 @@ class ActivityHandler(ABC):
         """Serialize submission result for API response."""
         pass
 
-    @abstractmethod
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return configuration for admin UI rendering."""
-        pass
-
     # ─── Submission Execution ────────────────────────────────────
 
     @abstractmethod
@@ -261,23 +256,10 @@ The `get_problem_config()` method returns configuration for the frontend:
 }
 ```
 
-### Admin Config (Editor)
+### Authoring Panel
 
-The `get_admin_config()` method returns configuration for the admin editor:
-
-```python
-{
-    'hidden_sections': list,           # Sections to hide in editor (e.g., ['code_solution', 'test_cases'])
-    'required_fields': list,           # Fields that must be filled
-    'optional_fields': list,           # Optional field names
-    'type_specific_section': str|None, # Component name for type-specific input (e.g., 'options', 'refute_config')
-    'supports': {
-        'hints': bool,                 # Whether type supports hints
-        'segmentation': bool,          # Whether type supports segmentation
-        'test_cases': bool,            # Whether type uses test cases
-    }
-}
-```
+What the editor of a type looks like is not a method but a class attribute,
+`AUTHORING`: see [AUTHORING_DECLARATIONS.md](../development/AUTHORING_DECLARATIONS.md).
 
 ## Handler Usage
 

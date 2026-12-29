@@ -10,9 +10,10 @@ Step-by-step instructions for implementing new problem types in Purplex. Covers 
 2. [Directory Structure](#directory-structure)
 3. [Backend Implementation](#backend-implementation)
 4. [Frontend Implementation](#frontend-implementation)
-5. [Testing](#testing)
-6. [Problem Type Specifications](#problem-type-specifications)
-7. [Checklist](#checklist)
+5. [Authoring Panel](#authoring-panel)
+6. [Testing](#testing)
+7. [Problem Type Specifications](#problem-type-specifications)
+8. [Checklist](#checklist)
 
 ---
 
@@ -397,20 +398,6 @@ class {TypeName}Handler(ActivityHandler):
             "score": submission.score,
             "is_correct": submission.passed_all_tests,
             "test_results": self.extract_test_results(submission, submission.problem),
-        }
-
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return configuration for admin UI."""
-        return {
-            "hidden_sections": ["mcq_options"],
-            "required_fields": ["title", "description"],
-            "optional_fields": ["tags", "categories"],
-            "type_specific_section": None,
-            "supports": {
-                "hints": False,
-                "segmentation": False,
-                "test_cases": True,
-            },
         }
 
     # ─── Submission Execution ─────────────────────────────────────
@@ -844,9 +831,44 @@ Existing interfaces you can reuse:
 
 ---
 
+## Authoring Panel
+
+### Step 9: Declare the Authoring Panel
+
+There is no editor to write for a type. Instructors and admins author every
+type in one panel, which is drawn from the handler's `AUTHORING`: which tabs it
+has, in what order, which fields each one holds and which must be filled in.
+
+```python
+from ..authoring import (
+    BASICS, COMPLETION_FIELDS, SYSTEM_FIELDS, TESTS, Authoring, function_pane,
+)
+
+class {TypeName}Handler(ActivityHandler):
+    AUTHORING = Authoring(
+        pane=function_pane(width=500),
+        tabs=(BASICS, TESTS),
+        not_authored={**SYSTEM_FIELDS, **COMPLETION_FIELDS},
+    )
+```
+
+1. Every writable field of the type's admin serializer needs a place: in a tab,
+   in the pane, or in `not_authored` with a reason. A test fails otherwise.
+2. Add the type to `composables/admin/problemTypeHandlers.ts` when it has
+   fields of its own: `load` puts them in a composable, `save` returns them.
+   Send a stored value only once it changed (JSON has no 2.0), so that saving a
+   problem unchanged changes nothing.
+3. Fields that no existing section can hold need a new section. That is a
+   component, not a declaration: see
+   [Adding a Section](./ADMIN_PANEL_GUIDE.md#adding-a-section).
+
+The names and rules are in [AUTHORING_DECLARATIONS.md](./AUTHORING_DECLARATIONS.md).
+
+---
+
 ## Testing
 
-### Step 9: Unit Tests for Handler
+### Step 10: Unit Tests for Handler
 
 **File**: `tests/unit/handlers/test_{type_name}_handler.py`
 
@@ -958,7 +980,7 @@ class TestProblemConfig:
         assert 'max_length' in config['input']
 ```
 
-### Step 10: Integration Tests (Optional for Async Types)
+### Step 11: Integration Tests (Optional for Async Types)
 
 **File**: `tests/integration/test_{type_name}_pipeline.py`
 
@@ -1043,7 +1065,7 @@ class TestPipeline:
         assert result1['submission_id'] == result2['submission_id']
 ```
 
-### Step 11: Generate Migration
+### Step 12: Generate Migration
 
 ```bash
 python manage.py makemigrations problems_app -n add_{type_name}_type
@@ -1273,9 +1295,8 @@ Use this when implementing a new problem type:
   - `count_passing_variations()`
   - `get_problem_config()`
   - `serialize_result()`
-  - `get_admin_config()`
   - `submit()` - choose sync or async pattern
-- [ ] Declare the authoring panel in `AUTHORING` ([AUTHORING_DECLARATIONS.md](./AUTHORING_DECLARATIONS.md))
+- [ ] Declare the authoring panel in `AUTHORING` ([Step 9](#step-9-declare-the-authoring-panel))
 - [ ] Add handler import to `handlers/__init__.py`
 - [ ] (Async only) Create pipeline task in `tasks/pipeline.py`
 - [ ] Generate and run migrations
@@ -1285,10 +1306,14 @@ Use this when implementing a new problem type:
 - [ ] Create feedback component in `purplex/client/src/components/activities/feedback/` (or reuse existing)
 - [ ] Register components in `purplex/client/src/components/activities/index.ts`
 - [ ] Add type-specific interfaces to `types.ts` if needed
+- [ ] Add the type to `problemTypeHandlers.ts`: which of its fields the editor loads and saves
+- [ ] (New section only) Add its component, rules and texts ([ADMIN_PANEL_GUIDE.md](./ADMIN_PANEL_GUIDE.md#adding-a-section))
 
 ### Testing
 - [ ] Write handler unit tests in `tests/unit/handlers/`
 - [ ] (Async only) Write pipeline integration tests in `tests/integration/`
+- [ ] Add the type's snapshot in `tests/integration/snapshots/activity_types/`
+- [ ] E2E: author a problem in the panel, and save a stored one unchanged (`e2e/instructor/test-case-round-trip.spec.ts`)
 - [ ] Manual test: create problem via admin
 - [ ] Manual test: load problem in frontend
 - [ ] Manual test: submit and verify feedback
