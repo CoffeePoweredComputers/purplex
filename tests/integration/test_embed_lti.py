@@ -977,6 +977,15 @@ class TestAdmin:
         page = admin.get(f"/django-admin/embed/embed/{embed.pk}/change/")
         assert f"{TOOL_URL}/embed/{embed.public_id}/" in page.content.decode()
 
+    def test_the_add_form_shows_no_id_or_address(self, admin, lti_platform):
+        """The id on an unsaved form is not the one that gets saved."""
+        form = admin.get("/django-admin/embed/embed/add/")
+        assert form.status_code == 200
+        html = form.content.decode()
+        assert "field-mode" in html
+        assert "field-public_id" not in html
+        assert "field-lti_address" not in html
+
     @pytest.mark.parametrize(
         "model", ["ltiregistration", "ltiaccount", "ltiresourcelink", "ltilaunch"]
     )

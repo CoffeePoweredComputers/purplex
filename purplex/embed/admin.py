@@ -37,6 +37,13 @@ class EmbedAdmin(admin.ModelAdmin):
     )
     raw_id_fields = ("problem", "problem_set")
 
+    def get_readonly_fields(self, request, obj=None):
+        # The add form has an id of its own, which is not the one saved.
+        fields = super().get_readonly_fields(request, obj)
+        if obj is None:
+            return [f for f in fields if f not in ("public_id", "lti_address")]
+        return fields
+
     @admin.display(description="Address for the course site")
     def lti_address(self, obj):
         """What the instructor pastes into the assignment (LTI embeds)."""
