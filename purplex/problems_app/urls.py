@@ -59,6 +59,7 @@ from .views.hint_views import (
 from .views.instructor_analytics_views import (
     InstructorCourseAnalyticsView,
     InstructorCourseExportView,
+    InstructorProbeResearchExportView,
     InstructorProblemAnalyticsView,
     InstructorProblemExportView,
     InstructorProblemSetActivityView,
@@ -438,6 +439,11 @@ urlpatterns = [
         "instructor/courses/<str:course_id>/export/",
         InstructorCourseExportView.as_view(),
         name="instructor_course_export",
+    ),
+    path(
+        "instructor/courses/<str:course_id>/research-export/",
+        InstructorProbeResearchExportView.as_view(),
+        name="instructor_probe_research_export",
     ),
     path(
         "instructor/courses/<str:course_id>/problem-sets/<slug:problem_set_slug>/activity/",

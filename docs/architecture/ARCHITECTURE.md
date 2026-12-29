@@ -152,6 +152,7 @@ purplex/
 │   │   ├── instructor_analytics_service.py # Instructor analytics
 │   │   ├── probe_service.py              # Probe functionality
 │   │   ├── progress_service.py           # Progress tracking
+│   │   ├── probe_research_export_service.py # Per-course probe research export
 │   │   ├── research_export_service.py    # Research data export
 │   │   ├── segmentation_service.py       # Prompt segmentation
 │   │   ├── student_service.py            # Student operations

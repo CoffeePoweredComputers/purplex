@@ -54,6 +54,11 @@ class ProblemRepository(BaseRepository):
         return Problem.objects.filter(id=problem_id).first()
 
     @classmethod
+    def get_problems_by_ids(cls, problem_ids: set[int]) -> dict[int, Problem]:
+        """Get problems (as their own types) keyed by id."""
+        return {p.id: p for p in Problem.objects.filter(id__in=problem_ids)}
+
+    @classmethod
     def get_all_problems(cls) -> list[Problem]:
         """Get all problems with optimizations."""
         queryset = (

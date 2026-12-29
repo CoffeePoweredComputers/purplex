@@ -2,7 +2,7 @@
 API views for instructor analytics.
 """
 
-from django.http import HttpResponse
+from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
@@ -21,8 +21,16 @@ from purplex.problems_app.services.course_export_service import CourseExportServ
 from purplex.problems_app.services.instructor_analytics_service import (
     InstructorAnalyticsService,
 )
-from purplex.users_app.permissions import IsCourseInstructor
+from purplex.problems_app.services.probe_research_export_service import (
+    ProbeResearchExportService,
+)
+from purplex.users_app.permissions import (
+    IsAdmin,
+    IsCourseInstructor,
+    IsPrimaryCourseInstructor,
+)
 from purplex.users_app.repositories.user_repository import UserRepository
+from purplex.users_app.utils.request_helpers import get_client_ip
 
 
 class InstructorCourseAnalyticsView(APIView):
@@ -236,6 +244,38 @@ class InstructorCourseExportView(APIView):
         filename = f"course_{course.course_id}_progress_{timezone.now().strftime('%Y%m%d_%H%M%S')}.csv"
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
 
+        return response
+
+
+class InstructorProbeResearchExportView(APIView):
+    """
+    Export a course's probe research data: a zip of events.csv and summaries.csv.
+
+    Pseudonymised, and only students who consented (see
+    ProbeResearchExportService and docs/reference/PROBE_RESEARCH_EXPORT.md).
+
+    Requires: a primary instructor of the course, or an admin. The site-wide
+    research export is for admins only, so TAs do not get this one.
+    """
+
+    permission_classes = [IsPrimaryCourseInstructor | IsAdmin]
+
+    def get(self, request, course_id):
+        """Stream the zip."""
+        course = CourseRepository.get_course_by_id(course_id)
+        if not course:
+            return Response(
+                {"error": "Course not found"}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        self.check_object_permissions(request, course)
+
+        chunks = ProbeResearchExportService.export_course(
+            course, accessor=request.user, ip_address=get_client_ip(request)
+        )
+        response = StreamingHttpResponse(chunks, content_type="application/zip")
+        filename = f"course_{course.course_id}_probe_research_{timezone.now().strftime('%Y%m%d_%H%M%S')}.zip"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
         return response
 
 

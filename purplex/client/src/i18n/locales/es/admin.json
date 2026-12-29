@@ -767,7 +767,10 @@
       "avgScoreLabel": "Puntaje Prom.",
       "completed": "Completado",
       "inProgress": "En progreso",
-      "notStarted": "Sin comenzar"
+      "notStarted": "Sin comenzar",
+      "researchExport": "Descargar datos de investigación",
+      "researchExportHint": "Preguntas y entregas de los problemas sondeables de este curso, en dos archivos CSV. Solo estudiantes que aceptaron el seguimiento y la investigación, con seudónimos.",
+      "researchExportFailed": "No se pudieron descargar los datos de investigación"
     },
     "instructorNav": {
       "skipToContent": "Saltar al contenido principal",

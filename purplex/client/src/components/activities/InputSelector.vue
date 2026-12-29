@@ -29,8 +29,9 @@
  * Loads the appropriate input component based on the activity type.
  * Renders the component directly without any wrapper - parent provides the container.
  */
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 import { getActivityInput, isActivityTypeRegistered } from './index'
+import { PROBE_COURSE_ID } from './inputs/shared/probeCourse'
 import type { ProbeReminderOutcome } from './inputs/shared/useAskFirstReminder'
 import type { ActivityProblem } from './types'
 
@@ -41,6 +42,8 @@ interface Props {
   modelValue: string
   /** Current problem data */
   problem: ActivityProblem
+  /** Course the problem is opened in, if any */
+  courseId?: string | null
   /** Whether input is disabled */
   disabled?: boolean
   /** Whether draft has been saved */
@@ -48,6 +51,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  courseId: null,
   disabled: false,
   draftSaved: false,
 })
@@ -57,6 +61,9 @@ const emit = defineEmits<{
   /** Probeable types also say what happened with the ask-first reminder */
   (e: 'submit', probeReminder?: ProbeReminderOutcome): void
 }>()
+
+// Only the probeable inputs need the course, so it is not a prop of every input
+provide(PROBE_COURSE_ID, computed(() => props.courseId))
 
 // Computed property for v-model binding
 const inputValue = computed({

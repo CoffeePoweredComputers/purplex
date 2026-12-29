@@ -21,6 +21,11 @@
     "courseProblemSets": {
       "orderSaved": "క్రమం save అయింది",
       "orderNotSaved": "క్రమం save కాలేదు"
+    },
+    "courseOverview": {
+      "researchExport": "Research data డౌన్‌లోడ్ చేయండి",
+      "researchExportHint": "ఈ course లోని probeable problems లో అడిగిన ప్రశ్నలు మరియు submissions, రెండు CSV files గా. Tracking మరియు research కు అంగీకరించిన విద్యార్థులు మాత్రమే, pseudonyms తో.",
+      "researchExportFailed": "Research data డౌన్‌లోడ్ కాలేదు"
     }
   }
 }

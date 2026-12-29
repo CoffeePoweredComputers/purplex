@@ -21,6 +21,11 @@
     "courseProblemSets": {
       "orderSaved": "Kua tiakina te raupapa",
       "orderNotSaved": "Kāore i taea te raupapa te tiaki"
+    },
+    "courseOverview": {
+      "researchExport": "Tikiake raraunga rangahau",
+      "researchExportHint": "Ngā pātai me ngā submissions i ngā probeable problems o tēnei course, hei CSV files e rua. Ko ngā ākonga anake i whakaae ki te tracking me te rangahau, me ngā pseudonyms.",
+      "researchExportFailed": "Kāore i taea te tikiake i ngā raraunga rangahau"
     }
   }
 }

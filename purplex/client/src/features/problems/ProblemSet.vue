@@ -333,6 +333,7 @@
             v-model="promptEditorValue"
             :activity-type="getCurrentProblem()?.problem_type || 'eipl'"
             :problem="getCurrentProblem()"
+            :course-id="courseId"
             :disabled="isCurrentProblemSubmitting(getCurrentProblem()?.slug)"
             :draft-saved="draftSaved"
             @submit="submit"
