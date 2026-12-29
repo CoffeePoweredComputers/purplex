@@ -108,7 +108,19 @@
       "deleteConfirmMessage": "¿Estás seguro de que quieres eliminar \"{title}\"? Esto no eliminará los problemas contenidos.",
       "deleting": "Eliminando...",
       "moveUp": "Mover arriba",
-      "moveDown": "Mover abajo"
+      "moveDown": "Mover abajo",
+      "canvasLink": {
+        "button": "Enlace para Canvas",
+        "saveFirst": "Guarda primero el conjunto de problemas",
+        "courseSite": "Sitio del curso",
+        "chooseCourseSite": "Elige un sitio del curso",
+        "address": "Dirección para el sitio del curso",
+        "instruction": "En Canvas: nueva tarea, tipo de entrega Herramienta externa (External Tool), pega esta dirección.",
+        "copy": "Copiar",
+        "copied": "Copiado",
+        "switchedOff": "Un administrador desactivó este enlace. Pídele que lo active de nuevo.",
+        "failed": "No se pudo obtener el enlace. Inténtalo de nuevo."
+      }
     },
     "instructor": {
       "loadingCourses": "Cargando tus cursos...",

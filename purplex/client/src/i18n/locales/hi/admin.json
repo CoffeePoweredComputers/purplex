@@ -16,7 +16,19 @@
     "problemSets": {
       "revealMcqAnswers": "हर multiple-choice submission के बाद सही उत्तर दिखाएँ",
       "answersShownElsewhere": "Students इनमें से कुछ multiple-choice उत्तर यहाँ अब भी देख सकते हैं: {sets}",
-      "anotherPublicSet": "एक और public problem set"
+      "anotherPublicSet": "एक और public problem set",
+      "canvasLink": {
+        "button": "Canvas link",
+        "saveFirst": "पहले problem set save करें",
+        "courseSite": "Course site",
+        "chooseCourseSite": "एक course site चुनें",
+        "address": "Course site के लिए address",
+        "instruction": "Canvas में: नया assignment, Submission Type External Tool, यह address paste करें।",
+        "copy": "Copy करें",
+        "copied": "Copy हो गया",
+        "switchedOff": "किसी administrator ने यह link बंद कर दिया है। उनसे इसे फिर से चालू करने को कहें।",
+        "failed": "Link नहीं मिल सका। कृपया फिर से कोशिश करें।"
+      }
     },
     "courseProblemSets": {
       "orderSaved": "क्रम save हो गया",

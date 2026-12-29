@@ -15,6 +15,7 @@ const api = {
   getProblemSet: vi.fn(),
   createProblemSet: vi.fn(),
   updateProblemSet: vi.fn(),
+  getLtiRegistrations: vi.fn().mockResolvedValue([]),
 }
 
 vi.mock('vue-router', () => ({ useRoute: () => ({ params }) }))
