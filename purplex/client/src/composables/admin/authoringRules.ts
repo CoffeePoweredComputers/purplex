@@ -12,7 +12,7 @@
 import type { AuthoringDeclaration, SectionName } from '../../components/admin/authoring/types';
 import type { TestCaseDisplay } from '../../types';
 import { log } from '../../utils/logger';
-import { chosenType, parseDefSignature, validateSignatureForm } from '../../utils/signatureForm';
+import { chosenType, isStub, parseDefSignature, validateSignatureForm } from '../../utils/signatureForm';
 import { parseSignatureText } from '../../utils/signatureText';
 import { getLanguageInfo, supportsSuggestedTrace } from '../useProgrammingLanguages';
 import type { UseArgValuesReturn } from './useArgValues';
@@ -151,6 +151,18 @@ function signatureIssues({ editor, t }: RuleContext): StepIssue[] {
         ? `signature_${target}`
         : `signature_param_${target.param}`,
     }));
+}
+
+function functionIssues(context: RuleContext): StepIssue[] {
+  const { editor, t } = context;
+  const { function_signature: signature, reference_solution: code } = editor.form.form;
+  const found = signatureIssues(context);
+  if (isStub(code, signature, editor.languageKey.value)) {
+    found.push({
+      ...missing('reference_solution', t), blocking: editor.isReferenceEdited.value,
+    });
+  }
+  return found;
 }
 
 interface CallRows {
@@ -486,7 +498,7 @@ function questionIssues({ editor, t }: RuleContext): StepIssue[] {
 }
 
 const STEP_RULES: Partial<Record<StepName, (context: RuleContext) => StepIssue[]>> = {
-  function: signatureIssues,
+  function: functionIssues,
   tests: testIssues,
   hints: hintIssues,
   levels: levelIssues,
@@ -585,16 +597,52 @@ const STARTED: Partial<Record<StepName, (editor: UseProblemEditorReturn) => bool
 export const isStarted = (step: StepName, editor: UseProblemEditorReturn): boolean =>
   STARTED[step]?.(editor) ?? true;
 
+export interface StepVerdict {
+  state: 'todo' | 'stale' | 'error';
+  status: string;
+}
+
+/**
+ * What is not right about a step that has everything it needs. Advice: it never
+ * blocks a save, because a run comes and goes and the server takes the values.
+ */
+export const VERDICTS: Partial<Record<
+  StepName,
+  (editor: UseProblemEditorReturn, runner: UseReferenceRunnerReturn, t: Translate) => StepVerdict | null
+>> = {
+  tests: (editor, { summary: { value: { failed } } }, t) => failed > 0 ? {
+    state: 'error',
+    status: t('admin.authoring.status.testsFail', {
+      count: editor.testCases.testCases.value.length, failed,
+    }),
+  } : null,
+  claim: (_editor, { claimResult: { value: result } }, t) => {
+    if (result && (!result.ok || result.predicate_error)) {
+      return { state: 'error', status: t('admin.authoring.status.problems', { count: 1 }, 1) };
+    }
+    return result?.ok && result.claim_holds
+      ? { state: 'stale', status: t('admin.authoring.status.claimHolds') }
+      : null;
+  },
+  // Grading uses an example only when it has both an explanation and segments
+  levels: ({ segmentation: { config, isEnabled } }, _runner, t) => {
+    const count = Object.values(config.examples).filter(({ prompt, segments }) =>
+      isBlank(prompt) || segments.every(isBlank)).length;
+    return isEnabled.value && count > 0
+      ? { state: 'todo', status: t('admin.authoring.status.examplesEmpty', { count }, count) }
+      : null;
+  },
+};
+
 /** What a finished step says under its name; others say "Ready". */
 export const READY_TEXT: Partial<Record<
   StepName,
   (editor: UseProblemEditorReturn, runner: UseReferenceRunnerReturn, t: Translate) => string
 >> = {
   function: (_editor, _runner, t) => t('admin.authoring.status.matchesSignature'),
-  tests: (editor, { summary: { value: { failed, notRun } } }, t) => {
+  tests: (editor, { summary: { value: { notRun } } }, t) => {
     const count = editor.testCases.testCases.value.length;
-    const outcome = failed > 0 ? 'testsFail' : notRun > 0 ? 'testsNotRun' : 'testsPass';
-    return t(`admin.authoring.status.${outcome}`, { count, failed }, count);
+    return t(`admin.authoring.status.${notRun > 0 ? 'testsNotRun' : 'testsPass'}`, { count }, count);
   },
   hints: (editor, _runner, t) => {
     const { hints } = editor.hints;

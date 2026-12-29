@@ -161,6 +161,11 @@ describe('a new problem', () => {
     // The stub follows the signature until the author writes in it
     await type('signature-name', 'summed')
     expect(code('reference_solution').element.value).toContain('def summed(')
+    // Which is not a solution yet
+    expect(stateOf('function')).toBe('todo')
+    expect(at('authoring-missing-reference_solution').exists()).toBe(true)
+    await code('reference_solution').setValue('def summed(nums: list[int]) -> int:\n    return sum(nums)\n')
+    expect(stateOf('function')).toBe('ok')
 
     await open('tests')
     await at('tests-add').trigger('click')
@@ -208,6 +213,55 @@ describe('a new problem', () => {
     expect(code('reference_solution').element.value).toContain(header)
   })
 
+  it('puts the focus in the code after inserting the stub', async () => {
+    const { at, code, type } = await openPanel('eipl')
+    expect(at('reference-status').text()).toBe('Complete the signature and a stub appears here.')
+    await type('signature-name', 'one')
+    await type('signature-return', 'int')
+    await at('insert-stub').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(code('reference_solution').element)
+    expect(at('reference-status').text()).toContain('This is the stub')
+  })
+
+  it.each([
+    ['with its comment', 'def evens(nums: list[int], k: int) -> int:\n    # Write it here\n    pass'],
+    ['without it', 'def evens(nums: list[int], k: int) -> int:\n    pass\n'],
+  ])('a stored stub %s saves unchanged, and blocks once it is new', async (_, stub) => {
+    const { api, at, code, editor, stateOf, type } = await openPanel(
+      'eipl', stored('eipl', { reference_solution: stub }),
+    )
+    const isBlocked = () => at('authoring-save').attributes('aria-disabled') === 'true'
+    expect(stateOf('function')).toBe('todo')
+    await type('authoring-field-title', 'Another')
+    expect(isBlocked()).toBe(false)
+    await editor.saveProblem()
+    expect(api.updateProblem.mock.calls[0][1].reference_solution).toBe(stub)
+    await code('reference_solution').setValue(`${stub}\n\n`)
+    expect(isBlocked()).toBe(true)
+  })
+
+  it('counts what is missing as the tab does', async () => {
+    const { at, open, type, wrapper } = await openPanel('eipl', stored('eipl'))
+    const listed = () => at('authoring-missing-test_cases').text()
+    const inTab = () => at('authoring-tab-tests').find('.status').text()
+    await open('tests')
+    await at('tests-add').trigger('click')
+    expect(listed()).toBe('Test 3 (3)')
+    expect(inTab()).toBe('3 things missing')
+    await at('tests-add').trigger('click')
+    expect(listed()).toBe('Tests (6)')
+    expect(inTab()).toBe('6 things missing')
+    // What is wrong comes first, in both
+    await type('test-3-input-1', 'x')
+    expect(listed()).toBe('Test 4')
+    expect(inTab()).toBe('1 problem')
+    await at('authoring-save').trigger('click')
+    await flushPromises()
+    expect(document.activeElement?.id).toBe('test_3_input_1')
+    expect(wrapper.emitted('save')).toBeUndefined()
+  })
+
   it('a blocked Save sends nothing and goes to what is missing', async () => {
     const { at, open, wrapper } = await openPanel('debug_fix')
     await open('tests')
@@ -235,6 +289,27 @@ describe('the pane', () => {
     await at('authoring-pane-show').trigger('click')
     await flushPromises()
     expect(document.activeElement).toBe(at('authoring-pane-hide').element)
+  })
+
+  it.each([['eipl'], ['prompt']] as const)('is where the Function tab leads (%s)', async (kind) => {
+    const { at, code, open } = await openPanel(kind, stored(kind))
+    const isCurrent = (section: string) =>
+      at(`authoring-tab-${section}`).attributes('aria-current') === 'step'
+    await open('function')
+    await flushPromises()
+    expect(at('authoring-pane').attributes('style')).not.toContain('display: none')
+    expect(document.activeElement).toBe(code('reference_solution').element)
+    expect(at('authoring-pane').classes()).toContain('current')
+    expect([isCurrent('function'), isCurrent('basics')]).toEqual([true, false])
+
+    // Within the pane it stays
+    ;(at('signature-edit').element as HTMLElement).focus()
+    await flushPromises()
+    expect(isCurrent('function')).toBe(true)
+    ;(at('authoring-field-title').element as HTMLElement).focus()
+    await flushPromises()
+    expect(at('authoring-pane').classes()).not.toContain('current')
+    expect([isCurrent('function'), isCurrent('basics')]).toEqual([false, true])
   })
 
   it('offers to update a first line that no longer fits', async () => {
@@ -297,6 +372,67 @@ describe('tests', () => {
     await type('test-0-expected', '8')
     expect(at('test-0-result').text()).toBe('Not run')
     expect(at('test-1-result').text()).toBe('Fail')
+  })
+
+  it('a failing test is not a finished step, and does not stop a save', async () => {
+    const { api, at, open, stateOf } = await openPanel('eipl', stored('eipl'))
+    api.testProblem.mockResolvedValue({ results: [
+      { isSuccessful: true, actual_output: 6 }, { isSuccessful: false, actual_output: 7 },
+    ] })
+    await open('tests')
+    await at('tests-run').trigger('click')
+    await flushPromises()
+    expect(stateOf('tests')).toBe('error')
+    expect(at('authoring-tab-tests').text()).toContain('1 of 2 fail')
+    expect(at('authoring-save-status').text()).toBe('1 tab to check')
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('false')
+  })
+
+  it('results stay after a save that changed nothing', async () => {
+    const { api, at, editor, open, type } = await openPanel('debug_fix', stored('debug_fix'))
+    api.testProblem.mockResolvedValue({ results: [{ isSuccessful: true }, { isSuccessful: false }] })
+    await open('tests')
+    // The server gives it back as [1,2]
+    await type('test-0-input-0', '[1,  2]')
+    await at('tests-run').trigger('click')
+    await flushPromises()
+    await open('bug')
+    await at('bug-check').trigger('click')
+    await flushPromises()
+    expect(at('bug-check-result').text()).toContain('fails 1 of 2')
+
+    await editor.saveProblem()
+    await flushPromises()
+    expect(at('bug-check-result').text()).toContain('fails 1 of 2')
+    await open('tests')
+    expect((at('test-0-input-0').element as HTMLInputElement).value).toBe('[1,2]')
+    expect([at('test-0-result').text(), at('test-1-result').text()]).toEqual(['Pass', 'Fail'])
+    await type('test-0-input-0', '[1, 3]')
+    expect(at('test-0-result').text()).toBe('Not run')
+  })
+
+  it('computes nothing for an input that does not fit, until it is corrected', async () => {
+    const { api, at, open, type } = await openPanel('eipl', stored('eipl'))
+    const valueOf = (id: string) => (at(id).element as HTMLInputElement).value
+    await open('tests')
+    await type('test-0-expected', '')
+    await type('test-0-input-0', '[4, 4, 1, 10')
+    expect(at('tests-fill').attributes('aria-disabled')).toBe('true')
+
+    await type('test-1-expected', '')
+    api.testProblem.mockResolvedValue({ results: [{ isSuccessful: false, actual_output: 0 }] })
+    await at('tests-fill').trigger('click')
+    await flushPromises()
+    expect(api.testProblem.mock.calls[0][0].test_cases).toMatchObject([{ inputs: [[], 0] }])
+    expect([valueOf('test-0-expected'), valueOf('test-1-expected')]).toEqual(['', '0'])
+    await at('tests-fill-confirm').trigger('click')
+
+    await type('test-0-input-0', '[4, 4, 1, 10]')
+    api.testProblem.mockResolvedValue({ results: [{ isSuccessful: false, actual_output: 22 }] })
+    await at('tests-fill').trigger('click')
+    await flushPromises()
+    expect(api.testProblem.mock.calls[1][0].test_cases).toMatchObject([{ inputs: [[4, 4, 1, 10], 3] }])
+    expect(valueOf('test-0-expected')).toBe('22')
   })
 
   it('puts computed values in only when they are confirmed', async () => {
@@ -426,6 +562,25 @@ describe('hints', () => {
 })
 
 describe('levels', () => {
+  it.each(['eipl', 'probeable_spec'] as const)('says that examples are empty, without blocking (%s)', async (kind) => {
+    const { at, open, stateOf, type } = await openPanel(kind, stored(kind, {
+      segmentation_enabled: true, segmentation_config: { enabled: true },
+    }))
+    const status = () => at('authoring-tab-levels').find('.status').text()
+    expect([stateOf('levels'), status()]).toEqual(['todo', '2 examples empty'])
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('false')
+    await open('levels')
+    for (const short of ['high', 'line']) {
+      await type(`levels-${short}-prompt`, 'It adds them up')
+      await at(`levels-${short}-add`).trigger('click')
+      await flushPromises()
+      const [text] = at(`levels-${short}-segment-0`).findAll('input')
+      expect(document.activeElement).toBe(text.element)
+      await text.setValue('adds them up')
+    }
+    expect([stateOf('levels'), status()]).toEqual(['ok', 'On'])
+  })
+
   it('keeps what is typed as code lines and says when it is none', async () => {
     const { at, editor, open } = await openPanel('eipl', stored('eipl'))
     await open('levels')
@@ -498,6 +653,22 @@ describe('bug', () => {
     await code('buggy_code').setValue(problem.reference_solution)
     await flushPromises()
     expect(at('authoring-missing-buggy_code').exists()).toBe(true)
+  })
+})
+
+describe('text that students do not see', () => {
+  it.each([
+    ['eipl', true], ['refute', true], ['prompt', true], ['mcq', true],
+    ['debug_fix', false], ['probeable_code', false], ['probeable_spec', false],
+  ] as const)('the description of %s: %s', async (kind, isUnseen) => {
+    const { at } = await openPanel(kind, stored(kind))
+    expect(at('basics-description-unseen').exists()).toBe(isUnseen)
+  })
+
+  it('the bug hints', async () => {
+    const { at, open } = await openPanel('debug_fix', stored('debug_fix'))
+    await open('bug')
+    expect(at('bug-hints-unseen').text()).toBe('Students do not see these hints.')
   })
 })
 

@@ -35,6 +35,15 @@
           :editor="editor"
           :authoring="authoring"
         />
+        <p
+          v-else-if="known.pane.foot"
+          class="au-note"
+          data-testid="authoring-foot-later"
+        >
+          {{ t('admin.authoring.pane.footLater', {
+            name: t(FOOT_TITLES[known.pane.foot]), done: t('admin.authoring.signature.done'),
+          }) }}
+        </p>
       </PaneFrame>
       <div class="work">
         <AuthoringTabs :authoring="authoring" />
@@ -69,7 +78,7 @@ import AuthoringHeader from './AuthoringHeader.vue'
 import AuthoringTabs from './AuthoringTabs.vue'
 import NeedsLine from './NeedsLine.vue'
 import PaneFrame from './PaneFrame.vue'
-import { FOOT_COMPONENTS, PANE_COMPONENTS, SECTION_COMPONENTS } from './registry'
+import { FOOT_COMPONENTS, FOOT_TITLES, PANE_COMPONENTS, SECTION_COMPONENTS } from './registry'
 import type { AuthoringDeclaration } from './types'
 import './authoring.css'
 

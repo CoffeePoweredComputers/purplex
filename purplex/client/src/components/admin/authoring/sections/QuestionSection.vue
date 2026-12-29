@@ -67,7 +67,7 @@
           v-model="option.explanation"
           :data-testid="`option-${index}-explanation`"
           :aria-label="t('admin.authoring.mcq.explanationOf', { letter: optionLetter(index) })"
-          :placeholder="t('admin.authoring.mcq.explanationPlaceholder')"
+          :placeholder="t(`admin.authoring.mcq.${option.is_correct ? 'explanationPlaceholder' : 'explanationUnseen'}`)"
         />
         <button
           type="button"

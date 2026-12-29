@@ -18,6 +18,7 @@ import {
   READY_TEXT,
   type StepName,
   stepsOf,
+  VERDICTS,
 } from './authoringRules';
 import { useArgValues, type UseArgValuesReturn } from './useArgValues';
 import { usePaneLayout, type UsePaneLayoutReturn } from './usePaneLayout';
@@ -183,6 +184,7 @@ export const useAuthoringState = (
     const errors = own.filter(issue => issue.kind === 'error').length;
     const missing = own.length - errors;
     const changed = changedNeeds(step);
+    const verdict = VERDICTS[step.name]?.(editor, runner, t);
 
     let state: StepState = 'ok';
     let status = READY_TEXT[step.name]?.(editor, runner, t) ?? t('admin.authoring.status.ready');
@@ -195,6 +197,8 @@ export const useAuthoringState = (
       status = started
         ? t('admin.authoring.status.missing', { count: missing }, missing)
         : t('admin.authoring.status.notStarted');
+    } else if (verdict) {
+      ({ state, status } = verdict);
     } else if (changed.length > 0) {
       state = 'stale';
       status = t('admin.authoring.status.check', { part: t(`admin.authoring.sections.${changed[0]}`) });
@@ -279,6 +283,7 @@ export const useAuthoringState = (
 
   const openPane = (id: string): Promise<void> => {
     pane.show();
+    pane.enter();
     if (id.startsWith('signature_')) {
       signatureOpen.value = true;
     }
@@ -291,6 +296,7 @@ export const useAuthoringState = (
       void openPane(isUnsigned ? 'signature_name' : 'reference_solution');
       return;
     }
+    pane.leave();
     if (activeTab.value !== name) {
       activeTab.value = name;
       litLines.value = [];

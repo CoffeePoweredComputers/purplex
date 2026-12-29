@@ -6,6 +6,7 @@ import {
   headerFor,
   headerMatches,
   isLanguageIdentifier,
+  isStub,
   languageValueIssue,
   normalizeSignatureType,
   parseDefSignature,
@@ -231,6 +232,17 @@ describe("the reference's first line", () => {
       .toBe('public static int f(int[] xs) {\n    // here\n}')
     expect(stubFor('def f(xs: list[int]) -> int:', 'c', 'here'))
       .toBe('int f(const int* xs, int xs_len) {\n    // here\n}')
+  })
+
+  it.each(['python', 'java', 'c'])('knows its own stub in %s, until there is a body', (language) => {
+    const signature = 'def f(xs: list[int]) -> int:'
+    const stub = stubFor(signature, language, 'escribe aquí')
+    expect(isStub(stub, signature, language)).toBe(true)
+    expect(isStub(`${stub}\n\n`, signature, language)).toBe(true)
+    const written = language === 'python'
+      ? stub.replace('pass', 'return 1') : stub.replace('// escribe aquí', 'return 1;')
+    expect(isStub(written, signature, language)).toBe(false)
+    expect(isStub('', '', language)).toBe(false)
   })
 
   it.each([

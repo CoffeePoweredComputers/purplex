@@ -60,7 +60,8 @@ A section is only needed when a type has fields that no existing one can hold.
    `snapshot()` for text that is not a value yet.
 5. `authoringRules.ts`: add the declared required fields to `EMPTY`, and where
    needed what is wrong (`STEP_RULES`), whether the author began (`STARTED`) and
-   the text of a finished step (`READY_TEXT`).
+   the text of a finished step (`READY_TEXT`), or a reason that it is not
+   finished which does not block a save (`VERDICTS`).
 6. `useAuthoringState.ts`: add its content to `contentOf`, which tells when it
    may be out of date. A section with a value per parameter must also follow the
    signature, in `insertParameter` and `removeParameter`.

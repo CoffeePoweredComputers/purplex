@@ -626,7 +626,9 @@
         "imageSet": "Image set",
         "callsShown": "{count} call shown | {count} calls shown",
         "runsShown": "{count} run shown | {count} runs shown",
-        "options": "{count} option | {count} options"
+        "options": "{count} option | {count} options",
+        "examplesEmpty": "{count} example empty | {count} examples empty",
+        "claimHolds": "Claim not disproved"
       },
       "pane": {
         "titles": {
@@ -638,7 +640,8 @@
         "hideNamed": "Hide: {name}",
         "fontSmaller": "A−",
         "fontLarger": "A+",
-        "resize": "Width of the pane"
+        "resize": "Width of the pane",
+        "footLater": "\"{name}\" appears here after you press \"{done}\"."
       },
       "signature": {
         "done": "Done",
@@ -650,7 +653,7 @@
       },
       "reference": {
         "updateFirstLine": "Update the first line",
-        "nameFirst": "Name the function and a stub appears here.",
+        "nameFirst": "Complete the signature and a stub appears here.",
         "empty": "Empty. Insert the stub, then write the body.",
         "isStub": "This is the stub. It follows the signature until you write the body.",
         "matches": "The first line matches the signature.",
@@ -675,7 +678,8 @@
           "leaveOut": "Leave out decisions the client would have to make: edge cases, ties, empty or invalid input, order, rounding.",
           "signature": "The function signature is always shown, so do not count on hiding names or types.",
           "discoverable": "A student must be able to settle each open point with a question. Check that some input shows the difference, and cover it with a test case."
-        }
+        },
+        "descriptionUnseen": "Students do not see the description in this type of problem."
       },
       "tests": {
         "add": "+ Add test",
@@ -795,7 +799,8 @@
           "1": "1 Vague",
           "2": "2 Moderate",
           "3": "3 Specific"
-        }
+        },
+        "hintsUnseen": "Students do not see these hints."
       },
       "claim": {
         "useAbsoluteTerms": "Consider using absolute terms like \"always\", \"never\", \"for all\", or \"every\" to make the claim easier to disprove.",
@@ -916,14 +921,15 @@
         "isCorrect": "Option {letter} is correct",
         "explanationOf": "Explanation of option {letter}",
         "optionPlaceholder": "Enter option text",
-        "explanationPlaceholder": "Why this is right or wrong",
+        "explanationPlaceholder": "Why this is right",
         "explanationNote": "Students see the explanation of each correct answer, when the problem set shows answers.",
         "addOption": "+ Add option",
         "removeOption": "Remove option {letter}",
         "count": "{count} of {max} options",
         "correctAnswer": "Correct answer",
         "markCorrect": "Mark the correct answer.",
-        "severalCorrect": "Several options are marked. Leave one, or allow more than one correct answer."
+        "severalCorrect": "Several options are marked. Leave one, or allow more than one correct answer.",
+        "explanationUnseen": "Not shown: this option is not marked correct"
       },
       "preview": {
         "answering": "While answering",

@@ -63,7 +63,7 @@
       type="button"
       class="au-button small au-push"
       data-testid="insert-stub"
-      @click="editor.form.updateReferenceSolution(stub)"
+      @click="insertStub"
     >
       {{ t('admin.authoring.signature.insertStub') }}
     </button>
@@ -77,7 +77,7 @@
     :font-size="editor.editorSettings.fontSize.value"
     :lines="markedLines"
     :line-kind="showsBug ? 'differs' : 'lit'"
-    :state="reference.trim() ? null : 'missing'"
+    :state="reference.trim() && !isUnwritten ? null : 'missing'"
     :placeholder="stub"
     tab-target-id="authoring_pane_hide"
     @update:model-value="editor.form.updateReferenceSolution($event)"
@@ -110,7 +110,7 @@ import { useI18n } from 'vue-i18n'
 import type { UseAuthoringStateReturn } from '../../../../composables/admin/useAuthoringState'
 import type { UseProblemEditorReturn } from '../../../../composables/admin/useProblemEditor'
 import { differingLines } from '../../../../utils/lineDiff'
-import { signatureForDisplay, stubFor, updateHeader } from '../../../../utils/signatureForm'
+import { isStub, signatureForDisplay, stubFor, updateHeader } from '../../../../utils/signatureForm'
 import { buildSignatureText, emptySignatureText, parseSignatureText } from '../../../../utils/signatureText'
 import CodeBox from '../parts/CodeBox.vue'
 import SignatureForm from '../parts/SignatureForm.vue'
@@ -167,8 +167,14 @@ const stub = computed(() => {
     ? stubFor(signature.value, language.value, t('admin.editors.signatureForm.starterComment'))
     : ''
 })
-const isStub = computed(() => stub.value !== '' && reference.value === stub.value)
+const isUnwritten = computed(() => isStub(reference.value, signature.value, language.value))
 const canInsertStub = computed(() => !reference.value.trim())
+
+function insertStub() {
+  props.editor.form.updateReferenceSolution(stub.value)
+  // To write the body: the button is gone
+  props.authoring.openNeed('reference')
+}
 
 // A stub the author has not written in yet follows the signature. There is no
 // stub while the signature is incomplete, so the last one is remembered.
@@ -197,7 +203,7 @@ const banner = computed((): { kind: 'ok' | 'warn' | 'info'; text: string } | nul
   if (!reference.value.trim()) {
     return { kind: 'warn', text: t('admin.authoring.reference.empty') }
   }
-  if (isStub.value) {
+  if (isUnwritten.value) {
     return { kind: 'info', text: t('admin.authoring.reference.isStub') }
   }
   switch (props.authoring.firstLineMatches.value) {

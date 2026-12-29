@@ -42,3 +42,9 @@ export const FOOT_COMPONENTS: Record<NonNullable<AuthoringDeclaration['pane']['f
   claim_check: ClaimCheckFoot,
   try_question: TryQuestionFoot,
 }
+
+/** The text key of a foot's title, to say where it is while there is no room for it. */
+export const FOOT_TITLES: Record<NonNullable<AuthoringDeclaration['pane']['foot']>, string> = {
+  claim_check: 'admin.authoring.claim.canBeDisproved',
+  try_question: 'admin.authoring.question.title',
+}

@@ -168,12 +168,15 @@ describe('checking the claim', () => {
     [{ ...RESULT, claim_holds: null }, 'info', 'No check written, so this input cannot be judged.'],
     [{ ok: false, error: 'IndexError: list index out of range' }, 'wrong', 'IndexError: list index out of range'],
   ])('shows %j', async (result, kind, text) => {
-    const { api, at } = await openPanel('refute', stored('refute'))
+    const { api, at, stateOf } = await openPanel('refute', stored('refute'))
     api.checkClaim.mockResolvedValue(result)
     await at('claim-check').trigger('click')
     await flushPromises()
     expect(at('claim-check-result').classes()).toContain(kind)
     expect(at('claim-check-result').text()).toBe(text)
+    // Said in the tab too, as advice
+    expect(stateOf('claim')).toBe({ warn: 'stale', wrong: 'error', info: 'ok' }[kind])
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('false')
   })
 
   it('shows why the server refused, until the call changes', async () => {

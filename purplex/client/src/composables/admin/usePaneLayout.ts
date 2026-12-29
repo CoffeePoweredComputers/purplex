@@ -14,6 +14,10 @@ export interface UsePaneLayoutReturn {
   hidden: Ref<boolean>;
   show: () => void;
   hide: () => void;
+  /** Whether a tab or a link took the author there, until the focus leaves it */
+  isCurrent: Ref<boolean>;
+  enter: () => void;
+  leave: () => void;
   /** In CSS pixels */
   width: Ref<number>;
   /** Set the width, within what leaves room for the tabs in `available` pixels. */
@@ -24,6 +28,7 @@ export interface UsePaneLayoutReturn {
 
 export const usePaneLayout = (): UsePaneLayoutReturn => {
   const hidden = ref(false);
+  const isCurrent = ref(false);
   const width = ref(MIN_PANE_WIDTH);
 
   return {
@@ -34,6 +39,13 @@ export const usePaneLayout = (): UsePaneLayoutReturn => {
     hide: () => {
       hidden.value = true;
     },
+    isCurrent,
+    enter: () => {
+      isCurrent.value = true;
+    },
+    leave: () => {
+      isCurrent.value = false;
+    },
     width,
     resize: (wanted, available) => {
       const max = Math.max(MIN_PANE_WIDTH, available - MIN_TABS_WIDTH);
@@ -41,6 +53,7 @@ export const usePaneLayout = (): UsePaneLayoutReturn => {
     },
     apply: (pane) => {
       hidden.value = pane.hidden;
+      isCurrent.value = false;
       width.value = pane.width;
     },
   };

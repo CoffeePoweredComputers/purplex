@@ -53,6 +53,13 @@
           @input="editor.form.updateField('description', ($event.target as HTMLTextAreaElement).value)"
         />
         <p
+          v-if="WITHOUT_DESCRIPTION.has(form.problem_type)"
+          class="au-note"
+          data-testid="basics-description-unseen"
+        >
+          {{ t('admin.authoring.basics.descriptionUnseen') }}
+        </p>
+        <p
           v-for="message in serverErrors.description"
           :key="message"
           class="au-message wrong"
@@ -212,7 +219,7 @@ import {
   DEFAULT_PROGRAMMING_LANGUAGE,
   languageOptionsForProblemType,
 } from '../../../../composables/useProgrammingLanguages'
-import type { DifficultyLevel } from '../../../../types'
+import type { DifficultyLevel, ProblemType } from '../../../../types'
 
 const props = defineProps<{
   editor: UseProblemEditorReturn
@@ -221,6 +228,12 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const DIFFICULTIES: DifficultyLevel[] = ['easy', 'beginner', 'intermediate', 'advanced']
+
+/**
+ * The types whose students never get the description: ProblemSet.vue and
+ * EmbedProblem.vue show the code, the stimulus or the question in its place.
+ */
+const WITHOUT_DESCRIPTION = new Set<ProblemType>(['eipl', 'refute', 'prompt', 'mcq'])
 
 const form = computed(() => props.editor.form.form)
 const serverErrors = computed(() => props.editor.serverErrors.value)

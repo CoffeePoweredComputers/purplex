@@ -17,10 +17,11 @@
   <!-- Kept while hidden: its code editor keeps its undo history -->
   <section
     v-show="!pane.hidden.value"
-    class="pane"
+    :class="['pane', { current: pane.isCurrent.value }]"
     data-testid="authoring-pane"
     :aria-label="title"
     :style="{ '--pane-width': `${pane.width.value}px` }"
+    @focusout="leave"
   >
     <div class="pane-title">
       <StateIcon
@@ -109,6 +110,13 @@ async function hide() {
   showButton.value?.focus()
 }
 
+/** The focus moved, and not to another part of the pane. */
+function leave(event: FocusEvent) {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+    props.pane.leave()
+  }
+}
+
 async function show() {
   props.pane.show()
   await nextTick()
@@ -182,6 +190,11 @@ function endDrag() {
   padding: 10px 14px 12px 16px;
   overflow-y: auto;
   background: var(--color-bg-panel);
+}
+
+.pane.current {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: -3px;
 }
 
 .pane-title {

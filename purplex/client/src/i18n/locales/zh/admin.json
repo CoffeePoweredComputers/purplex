@@ -108,7 +108,9 @@
         "imageSet": "图片已设置",
         "callsShown": "展示 {count} 个调用 | 展示 {count} 个调用",
         "runsShown": "展示 {count} 次运行 | 展示 {count} 次运行",
-        "options": "{count} 个选项 | {count} 个选项"
+        "options": "{count} 个选项 | {count} 个选项",
+        "examplesEmpty": "{count} 个示例为空",
+        "claimHolds": "断言未被推翻"
       },
       "pane": {
         "titles": {
@@ -120,7 +122,8 @@
         "hideNamed": "隐藏：{name}",
         "fontSmaller": "A−",
         "fontLarger": "A+",
-        "resize": "面板宽度"
+        "resize": "面板宽度",
+        "footLater": "按“{done}”后，“{name}”会显示在此处。"
       },
       "signature": {
         "done": "完成",
@@ -132,7 +135,7 @@
       },
       "reference": {
         "updateFirstLine": "更新第一行",
-        "nameFirst": "为函数命名后，此处会出现框架。",
+        "nameFirst": "填写完签名后，此处会出现框架。",
         "empty": "为空。先插入框架，再编写函数体。",
         "isStub": "这是框架。在您编写函数体之前，它会随签名变化。",
         "matches": "第一行与签名一致。",
@@ -157,7 +160,8 @@
           "leaveOut": "省略应由客户决定的内容：边界情况、并列、空输入或无效输入、顺序、舍入。",
           "signature": "函数签名始终可见，因此不要指望隐藏名称或类型。",
           "discoverable": "学生必须能通过提问弄清每个未定之处。请确认某个输入能体现差别，并用测试用例覆盖它。"
-        }
+        },
+        "descriptionUnseen": "在这种题型中，学生看不到描述。"
       },
       "tests": {
         "add": "+ 添加测试",
@@ -277,7 +281,8 @@
           "1": "1 模糊",
           "2": "2 适中",
           "3": "3 具体"
-        }
+        },
+        "hintsUnseen": "学生看不到这些提示。"
       },
       "claim": {
         "predicateLanguageNote": "在 Java 和 C 题目中，claim predicate 也是 Python 表达式。函数的结果和参数以 Python 值的形式传给它：true 是 True，array 是 list。",
@@ -398,14 +403,15 @@
         "isCorrect": "选项 {letter} 正确",
         "explanationOf": "选项 {letter} 的解释",
         "optionPlaceholder": "输入选项文本",
-        "explanationPlaceholder": "为什么正确或错误",
+        "explanationPlaceholder": "为什么正确",
         "explanationNote": "当题目集显示答案时，学生会看到每个正确答案的解释。",
         "addOption": "+ 添加选项",
         "removeOption": "删除选项 {letter}",
         "count": "{count}/{max} 个选项",
         "correctAnswer": "正确答案",
         "markCorrect": "请标记正确答案。",
-        "severalCorrect": "已标记多个选项。请只保留一个，或允许多个正确答案。"
+        "severalCorrect": "已标记多个选项。请只保留一个，或允许多个正确答案。",
+        "explanationUnseen": "不会显示：此选项未标为正确"
       },
       "preview": {
         "answering": "作答时",

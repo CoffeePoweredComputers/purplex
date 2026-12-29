@@ -415,6 +415,23 @@ export function stubFor(
   return header ? starterCode(header, language, comment) : ''
 }
 
+/**
+ * Whether code is still the stub: its first line and a body that does nothing.
+ * Comments do not count, so a stub in another interface language is one too.
+ */
+export function isStub(
+  code: string,
+  signature: string | null | undefined,
+  language: string,
+): boolean {
+  const withoutComments = (text: string) => text.split('\n')
+    .map(line => line.trimEnd())
+    .filter(line => !/^\s*(#|\/\/|$)/.test(line))
+    .join('\n')
+  const stub = stubFor(signature, language, '')
+  return stub !== '' && withoutComments(code) === withoutComments(stub)
+}
+
 interface CodeHeader {
   /** Parameter names, in order. */
   params: string[]

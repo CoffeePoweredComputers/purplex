@@ -91,20 +91,31 @@ const languageLabel = computed(() => {
   return props.hasLanguage ? getLanguageInfo(key)?.label ?? key : ''
 })
 
-/** The first problem of each field. */
+/**
+ * One entry per field: its problem, or how many it has. As in the tabs, what is
+ * wrong comes before what is missing.
+ */
 const blockers = computed(() => {
-  const byField = new Map<string, AuthoringIssue>()
+  const byField = new Map<string, AuthoringIssue[]>()
   for (const issue of props.authoring.blockingIssues.value) {
-    if (!byField.has(issue.field)) {
-      byField.set(issue.field, issue)
-    }
+    byField.set(issue.field, [...byField.get(issue.field) ?? [], issue])
   }
-  return [...byField.values()]
+  return [...byField].map(([field, issues]) => {
+    const wrong = issues.filter(({ kind }) => kind === 'error')
+    const listed = wrong.length > 0 ? wrong : issues
+    const [first] = listed
+    if (listed.length === 1) {
+      return first
+    }
+    const isOneThing = listed.every(({ label }) => label === first.label)
+    const label = isOneThing ? first.label : t(`admin.authoring.fields.${field}`)
+    return { ...first, label: `${label} (${listed.length})` }
+  })
 })
 const isBlocked = computed(() => blockers.value.length > 0)
 
 const toCheck = computed(() =>
-  props.authoring.steps.value.filter(step => step.state === 'stale').length)
+  props.authoring.steps.value.filter(({ state }) => state === 'stale' || state === 'error').length)
 
 const statusText = computed(() => {
   const parts: string[] = []

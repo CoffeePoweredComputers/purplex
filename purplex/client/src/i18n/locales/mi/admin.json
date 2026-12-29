@@ -108,7 +108,9 @@
         "imageSet": "Kua tautuhia te atahanga",
         "callsShown": "{count} karanga e whakaaturia ana | {count} karanga e whakaaturia ana",
         "runsShown": "{count} whakahaerenga e whakaaturia ana | {count} whakahaerenga e whakaaturia ana",
-        "options": "{count} kōwhiringa | {count} kōwhiringa"
+        "options": "{count} kōwhiringa | {count} kōwhiringa",
+        "examplesEmpty": "{count} tauira piako",
+        "claimHolds": "Kāore te kerēme i whakahētia"
       },
       "pane": {
         "titles": {
@@ -120,7 +122,8 @@
         "hideNamed": "Huna: {name}",
         "fontSmaller": "A−",
         "fontLarger": "A+",
-        "resize": "Te whānui o te pae"
+        "resize": "Te whānui o te pae",
+        "footLater": "Ka puta te \"{name}\" ki konei i muri i tō pēhi i te \"{done}\"."
       },
       "signature": {
         "done": "Kua oti",
@@ -132,7 +135,7 @@
       },
       "reference": {
         "updateFirstLine": "Whakahou i te rārangi tuatahi",
-        "nameFirst": "Tapaina te taumahi, ā, ka puta he tauira ki konei.",
+        "nameFirst": "Whakaotihia te waitohu, ā, ka puta he tauira ki konei.",
         "empty": "Piako. Kōkuhuna te tauira, kātahi ka tuhi i te tinana.",
         "isStub": "Ko te tauira tēnei. Ka whai i te waitohu kia tuhi rā anō koe i te tinana.",
         "matches": "E ōrite ana te rārangi tuatahi ki te waitohu.",
@@ -157,7 +160,8 @@
           "leaveOut": "Waiho atu ngā whakatau mā te kiritaki: ngā take tapa, ngā ōritenga, te tāuru wātea, muhu rānei, te raupapa, te whakaawhiwhi.",
           "signature": "Ka whakaaturia te waitohu i ngā wā katoa, nō reira kaua e whakawhirinaki ki te huna ingoa, momo rānei.",
           "discoverable": "Me āhei te ākonga ki te whakatau i ia mea rangirua mā te pātai. Tirohia mēnā ka kitea te rerekētanga i tētahi tāuru, ā, uhia ki te whakamātautau."
-        }
+        },
+        "descriptionUnseen": "Kāore ngā ākonga e kite i te whakaahuatanga i tēnei momo rapanga."
       },
       "tests": {
         "add": "+ Tāpiri whakamātautau",
@@ -277,7 +281,8 @@
           "1": "1 Rehurehu",
           "2": "2 Waenga",
           "3": "3 Hāngai"
-        }
+        },
+        "hintsUnseen": "Kāore ngā ākonga e kite i ēnei tīwhiri."
       },
       "claim": {
         "predicateLanguageNote": "He Python expression te claim predicate i ngā problem Java me C hoki. Ka tae atu te result me ngā argument o te function hei uara Python: ko te true he True, ko te array he list.",
@@ -398,14 +403,15 @@
         "isCorrect": "He tika te kōwhiringa {letter}",
         "explanationOf": "Whakamārama mō te kōwhiringa {letter}",
         "optionPlaceholder": "Tāurua te kupu kōwhiringa",
-        "explanationPlaceholder": "He aha i tika ai, i hē ai rānei",
+        "explanationPlaceholder": "He aha i tika ai",
         "explanationNote": "Ka kite ngā ākonga i te whakamārama o ia whakautu tika, ina whakaatu te huinga rapanga i ngā whakautu.",
         "addOption": "+ Tāpiri kōwhiringa",
         "removeOption": "Tango i te kōwhiringa {letter}",
         "count": "{count} o te {max} kōwhiringa",
         "correctAnswer": "Whakautu tika",
         "markCorrect": "Tohua te whakautu tika.",
-        "severalCorrect": "He maha ngā kōwhiringa kua tohua. Waiho kia kotahi, tukua rānei kia nui ake i te kotahi te whakautu tika."
+        "severalCorrect": "He maha ngā kōwhiringa kua tohua. Waiho kia kotahi, tukua rānei kia nui ake i te kotahi te whakautu tika.",
+        "explanationUnseen": "Kāore e whakaaturia: kāore tēnei kōwhiringa i tohua he tika"
       },
       "preview": {
         "answering": "I te wā whakautu",

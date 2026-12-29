@@ -71,6 +71,12 @@
         {{ t('admin.authoring.bug.addHint') }}
       </button>
     </div>
+    <p
+      class="au-note"
+      data-testid="bug-hints-unseen"
+    >
+      {{ t('admin.authoring.bug.hintsUnseen') }}
+    </p>
     <div
       v-if="config.bugHints.value.length > 0"
       class="hints"

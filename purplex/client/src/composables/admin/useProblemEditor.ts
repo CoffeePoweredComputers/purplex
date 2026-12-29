@@ -115,6 +115,8 @@ export interface UseProblemEditorReturn {
    * was changed (or read in another language) since the problem was loaded
    */
   isSignatureEdited: ComputedRef<boolean>;
+  /** Whether the reference solution is the author's own: a new problem's, or a changed one */
+  isReferenceEdited: ComputedRef<boolean>;
   /** Whether the hints are the author's own: a new problem's, or changed ones */
   areHintsEdited: ComputedRef<boolean>;
 
@@ -251,6 +253,10 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     savedSignature.value === null ||
     form.form.function_signature !== savedSignature.value ||
     languageKey.value !== resolveLanguageKey(savedLanguage.value)
+  );
+
+  const isReferenceEdited = computed(() =>
+    savedFunction.value?.reference !== form.form.reference_solution
   );
 
   const areHintsEdited = computed(() =>
@@ -627,6 +633,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     languageError,
     serverErrors,
     isSignatureEdited,
+    isReferenceEdited,
     areHintsEdited,
 
     // High-level operations

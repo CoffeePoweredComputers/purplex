@@ -198,7 +198,12 @@ describe('trying a question', () => {
   it('makes room for the signature form', async () => {
     const { at } = await openPanel('probeable_code', stored('probeable_code'))
     expect(at('try-question').exists()).toBe(true)
+    expect(at('authoring-foot-later').exists()).toBe(false)
     await at('signature-edit').trigger('click')
     expect(at('try-question').exists()).toBe(false)
+    // And says where it is
+    expect(at('authoring-foot-later').text()).toBe('"Try a question" appears here after you press "Done".')
+    await at('signature-done').trigger('click')
+    expect(at('try-question').exists()).toBe(true)
   })
 })

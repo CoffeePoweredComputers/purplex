@@ -626,7 +626,9 @@
         "imageSet": "Imagen lista",
         "callsShown": "{count} llamada mostrada | {count} llamadas mostradas",
         "runsShown": "{count} ejecución mostrada | {count} ejecuciones mostradas",
-        "options": "{count} opción | {count} opciones"
+        "options": "{count} opción | {count} opciones",
+        "examplesEmpty": "{count} ejemplo vacío | {count} ejemplos vacíos",
+        "claimHolds": "Afirmación sin refutar"
       },
       "pane": {
         "titles": {
@@ -638,7 +640,8 @@
         "hideNamed": "Ocultar: {name}",
         "fontSmaller": "A−",
         "fontLarger": "A+",
-        "resize": "Ancho del panel"
+        "resize": "Ancho del panel",
+        "footLater": "«{name}» aparece aquí después de pulsar «{done}»."
       },
       "signature": {
         "done": "Listo",
@@ -650,7 +653,7 @@
       },
       "reference": {
         "updateFirstLine": "Actualizar la primera línea",
-        "nameFirst": "Ponle nombre a la función y aquí aparecerá un esqueleto.",
+        "nameFirst": "Completa la firma y aquí aparecerá un esqueleto.",
         "empty": "Vacía. Inserta el esqueleto y escribe el cuerpo.",
         "isStub": "Este es el esqueleto. Sigue a la firma hasta que escribas el cuerpo.",
         "matches": "La primera línea coincide con la firma.",
@@ -675,7 +678,8 @@
           "leaveOut": "Omite decisiones que tendría que tomar el cliente: casos límite, empates, entradas vacías o no válidas, orden, redondeo.",
           "signature": "La firma de la función siempre se muestra, así que no cuentes con ocultar nombres ni tipos.",
           "discoverable": "El estudiante debe poder resolver cada punto abierto con una pregunta. Comprueba que alguna entrada muestra la diferencia y cúbrela con un caso de prueba."
-        }
+        },
+        "descriptionUnseen": "Los estudiantes no ven la descripción en este tipo de problema."
       },
       "tests": {
         "add": "+ Añadir prueba",
@@ -795,7 +799,8 @@
           "1": "1 Vaga",
           "2": "2 Moderada",
           "3": "3 Específica"
-        }
+        },
+        "hintsUnseen": "Los estudiantes no ven estas pistas."
       },
       "claim": {
         "useAbsoluteTerms": "Considera usar términos absolutos como \"siempre\", \"nunca\", \"para todo\" o \"cada\" para hacer la afirmación más fácil de refutar.",
@@ -916,14 +921,15 @@
         "isCorrect": "La opción {letter} es correcta",
         "explanationOf": "Explicación de la opción {letter}",
         "optionPlaceholder": "Escribe el texto de la opción",
-        "explanationPlaceholder": "Por qué es correcta o incorrecta",
+        "explanationPlaceholder": "Por qué es correcta",
         "explanationNote": "Los estudiantes ven la explicación de cada respuesta correcta cuando el conjunto de problemas muestra las respuestas.",
         "addOption": "+ Añadir opción",
         "removeOption": "Quitar la opción {letter}",
         "count": "{count} de {max} opciones",
         "correctAnswer": "Respuesta correcta",
         "markCorrect": "Marca la respuesta correcta.",
-        "severalCorrect": "Hay varias opciones marcadas. Deja una o permite más de una respuesta correcta."
+        "severalCorrect": "Hay varias opciones marcadas. Deja una o permite más de una respuesta correcta.",
+        "explanationUnseen": "No se muestra: esta opción no está marcada como correcta"
       },
       "preview": {
         "answering": "Al responder",

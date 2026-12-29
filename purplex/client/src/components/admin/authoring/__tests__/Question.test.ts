@@ -69,6 +69,26 @@ describe('a multiple choice question', () => {
     expect(payload).not.toHaveProperty('test_cases')
   })
 
+  it('says which explanations students get', async () => {
+    const { at, open } = await openPanel('mcq', stored('mcq'))
+    await open('question')
+    const placeholder = (i: number) => at(`option-${i}-explanation`).attributes('placeholder')
+    expect(placeholder(0)).toBe('Why this is right')
+    expect(placeholder(1)).toBe('Not shown: this option is not marked correct')
+    await at('option-1-correct').setValue(true)
+    expect(placeholder(1)).toBe('Why this is right')
+  })
+
+  it('counts several problems with the options in one entry', async () => {
+    const { at, open, type } = await openPanel('mcq', stored('mcq'))
+    await open('question')
+    await type('option-0-text', '')
+    expect(at('authoring-missing-options').text()).toBe('Option A')
+    await type('option-1-text', '')
+    expect(at('authoring-missing-options').text()).toBe('Options (2)')
+    expect(at('authoring-tab-question').text()).toContain('2 things missing')
+  })
+
   it('blocks on an empty option and goes to it', async () => {
     const panel = await openPanel('mcq', stored('mcq'))
     await panel.open('question')

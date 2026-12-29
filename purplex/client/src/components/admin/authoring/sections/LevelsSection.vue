@@ -117,7 +117,7 @@
             type="button"
             class="au-button small"
             :data-testid="`levels-${short}-add`"
-            @click="edit(name).add()"
+            @click="addSegment(name)"
           >
             {{ t('admin.authoring.levels.addSegment') }}
           </button>
@@ -132,7 +132,7 @@
  * How explanations are classified by level: how many segments a high-level
  * one may have, and an example of each level with the lines it covers.
  */
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UseAuthoringStateReturn } from '../../../../composables/admin/useAuthoringState'
 import type { UseProblemEditorReturn } from '../../../../composables/admin/useProblemEditor'
@@ -192,6 +192,12 @@ function light(name: SegmentationExampleName, index: number) {
 function setLines(name: SegmentationExampleName, index: number, text: string) {
   levels.setCodeLinesText(name, index, text)
   light(name, index)
+}
+
+async function addSegment(name: SegmentationExampleName) {
+  edit(name).add()
+  await nextTick()
+  document.getElementById(`levels_${name}_${levels.config.examples[name].segments.length - 1}_text`)?.focus()
 }
 
 function removeSegment(name: SegmentationExampleName, index: number) {

@@ -7,8 +7,8 @@
       v-for="step in authoring.steps.value"
       :key="step.name"
       type="button"
-      :class="['tab', { open: step.name === authoring.activeTab.value, pin: step.name === 'function' }]"
-      :aria-current="step.name === authoring.activeTab.value ? 'step' : undefined"
+      :class="['tab', { open: step.name === current, pin: step.name === 'function' }]"
+      :aria-current="step.name === current ? 'step' : undefined"
       :data-testid="`authoring-tab-${step.name}`"
       :data-state="step.state"
       :title="step.status"
@@ -32,12 +32,17 @@
 
 <script setup lang="ts">
 /** The steps in the order they build on each other; the function is in the pane. */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { UseAuthoringStateReturn } from '../../../composables/admin/useAuthoringState'
 import StateIcon from './parts/StateIcon.vue'
 
-defineProps<{ authoring: UseAuthoringStateReturn }>()
+const props = defineProps<{ authoring: UseAuthoringStateReturn }>()
 const { t } = useI18n()
+
+/** Where the author is: the open tab, or the pane after going there. */
+const current = computed(() =>
+  props.authoring.pane.isCurrent.value ? 'function' : props.authoring.activeTab.value)
 </script>
 
 <style scoped>
