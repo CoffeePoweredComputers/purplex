@@ -186,15 +186,6 @@ class TestPromptConfig:
 
         assert config["hints"] == {"available": [], "enabled": False}
 
-    def test_get_admin_config_display_mode_is_optional(self, handler):
-        """Admin config should list display_mode and image_url as optional."""
-        config = handler.get_admin_config()
-
-        assert "display_mode" in config["optional_fields"]
-        assert "display_data" in config["optional_fields"]
-        assert "image_url" in config["optional_fields"]
-        assert config["type_specific_section"] == "prompt_image"
-
     def test_get_problem_config_terminal_mode(self, handler):
         """Display config should set terminal flags for terminal mode."""
         problem = MagicMock()

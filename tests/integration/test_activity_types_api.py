@@ -48,7 +48,6 @@ def test_response_keeps_its_shape(authenticated_client):
             "type",
             "label",
             "has_pipeline",
-            "admin_config",
             "authoring",
         }
 

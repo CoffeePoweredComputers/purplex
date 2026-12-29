@@ -2,30 +2,6 @@
   "type": "debug_fix",
   "label": "Debug and Fix Code",
   "has_pipeline": true,
-  "admin_config": {
-    "hidden_sections": [
-      "mcq_options",
-      "image_config"
-    ],
-    "required_fields": [
-      "title",
-      "function_signature",
-      "reference_solution",
-      "buggy_code"
-    ],
-    "optional_fields": [
-      "description",
-      "tags",
-      "categories",
-      "bug_hints"
-    ],
-    "type_specific_section": "debug_fix_config",
-    "supports": {
-      "hints": true,
-      "segmentation": false,
-      "test_cases": true
-    }
-  },
   "authoring": {
     "pane": {
       "slot": "function",

@@ -310,20 +310,6 @@ class TestDebugFixConfig:
         assert config["feedback"]["show_segmentation"] is False
         assert config["feedback"]["show_test_results"] is True
 
-    def test_get_admin_config_structure(self, handler):
-        config = handler.get_admin_config()
-        assert "hidden_sections" in config
-        assert "required_fields" in config
-        assert "optional_fields" in config
-        assert "type_specific_section" in config
-        assert "supports" in config
-
-    def test_get_admin_config_supports(self, handler):
-        config = handler.get_admin_config()
-        assert config["supports"]["hints"] is True
-        assert config["supports"]["segmentation"] is False
-        assert config["supports"]["test_cases"] is True
-
 
 class TestDebugFixSerializeResult:
     """Tests for Debug Fix result serialization."""

@@ -250,20 +250,6 @@ class ActivityHandler(ABC):
         """
         return {}
 
-    @abstractmethod
-    def get_admin_config(self) -> dict[str, Any]:
-        """
-        Return configuration for admin UI rendering.
-
-        Returns dict with:
-        - hidden_sections: List of section names to hide (e.g., ['code_solution', 'test_cases'])
-        - required_fields: List of required field names
-        - optional_fields: List of optional field names
-        - type_specific_section: Component name for type-specific input (or None)
-        - supports: Dict of feature flags (hints, segmentation, test_cases, etc.)
-        """
-        pass
-
     # ─── Submission Execution ────────────────────────────────────
 
     @abstractmethod

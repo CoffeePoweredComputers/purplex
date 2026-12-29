@@ -160,21 +160,6 @@ class TestHandlerConfigConsistency:
             assert "hints" in config, f"{type_key} config missing 'hints'"
             assert "feedback" in config, f"{type_key} config missing 'feedback'"
 
-    def test_all_handlers_have_get_admin_config(self, all_handlers):
-        """All handlers should implement get_admin_config."""
-        for type_key, handler in all_handlers.items():
-            # Should not raise
-            config = handler.get_admin_config()
-
-            # Should have required structure
-            assert "hidden_sections" in config, (
-                f"{type_key} admin config missing 'hidden_sections'"
-            )
-            assert "required_fields" in config, (
-                f"{type_key} admin config missing 'required_fields'"
-            )
-            assert "supports" in config, f"{type_key} admin config missing 'supports'"
-
     def test_feedback_config_has_show_segmentation(self, all_handlers):
         """All handler feedback configs should have show_segmentation field."""
         from unittest.mock import MagicMock
@@ -207,22 +192,6 @@ class TestHandlerConfigConsistency:
             assert "show_segmentation" in config["feedback"], (
                 f"{type_key} feedback config missing 'show_segmentation'"
             )
-
-    def test_admin_config_supports_structure(self, all_handlers):
-        """All handler admin configs should have consistent supports structure."""
-        expected_keys = {"hints", "segmentation", "test_cases"}
-
-        for type_key, handler in all_handlers.items():
-            config = handler.get_admin_config()
-            supports = config["supports"]
-
-            for key in expected_keys:
-                assert key in supports, (
-                    f"{type_key} admin config 'supports' missing '{key}'"
-                )
-                assert isinstance(supports[key], bool), (
-                    f"{type_key} admin config 'supports.{key}' should be boolean"
-                )
 
 
 class TestHandlerSupportedLanguages:

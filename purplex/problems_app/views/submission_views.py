@@ -302,7 +302,6 @@ class ActivityTypesView(APIView):
                         type_name, type_name
                     ),
                     "has_pipeline": True,  # All registered handlers have submit()
-                    "admin_config": handler.get_admin_config(),
                     "authoring": handler.AUTHORING.as_dict(),
                 }
             )

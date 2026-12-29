@@ -312,32 +312,6 @@ class ProbeableSpecHandler(ActivityHandler):
 
         return result
 
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for Probeable Spec problems."""
-        return {
-            "hidden_sections": ["mcq_options", "image_config", "buggy_code"],
-            "required_fields": ["title", "function_signature", "reference_solution"],
-            "optional_fields": [
-                "description",
-                "tags",
-                "categories",
-                "segmentation_config",
-                "probe_mode",
-                "max_probes",
-                "refill_seconds",
-                "cooldown_attempts",
-                "cooldown_refill",
-                "probe_first_reminder",
-                "default_probe",
-            ],
-            "type_specific_section": "probeable_spec_config",
-            "supports": {
-                "hints": False,  # No traditional hints - probing is the discovery
-                "segmentation": True,  # Uses comprehension analysis
-                "test_cases": True,  # Uses test cases for code submission
-            },
-        }
-
     # --- Submission Execution ---
 
     def requires_ai_consent(self) -> bool:

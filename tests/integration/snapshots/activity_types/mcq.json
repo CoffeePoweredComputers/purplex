@@ -2,30 +2,6 @@
   "type": "mcq",
   "label": "Multiple Choice Question",
   "has_pipeline": true,
-  "admin_config": {
-    "hidden_sections": [
-      "code_solution",
-      "test_cases",
-      "segmentation"
-    ],
-    "required_fields": [
-      "title",
-      "question_text",
-      "options"
-    ],
-    "optional_fields": [
-      "tags",
-      "categories",
-      "allow_multiple",
-      "shuffle_options"
-    ],
-    "type_specific_section": "options",
-    "supports": {
-      "hints": false,
-      "segmentation": false,
-      "test_cases": false
-    }
-  },
   "authoring": {
     "pane": {
       "slot": "student_preview",

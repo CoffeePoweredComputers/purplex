@@ -883,27 +883,6 @@ class RefuteHandler(ActivityHandler):
             "error": None,
         }
 
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for Refute problems."""
-        return {
-            "hidden_sections": ["mcq_options", "segmentation"],
-            "required_fields": [
-                "title",
-                "question_text",
-                "claim_text",
-                "claim_predicate",
-                "reference_solution",
-                "function_signature",
-            ],
-            "optional_fields": ["tags", "categories", "expected_counterexample"],
-            "type_specific_section": "refute_config",
-            "supports": {
-                "hints": True,
-                "segmentation": False,
-                "test_cases": False,
-            },
-        }
-
     # --- Submission Execution ---
 
     def submit(

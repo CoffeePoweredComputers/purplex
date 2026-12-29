@@ -2,31 +2,6 @@
   "type": "refute",
   "label": "Refute: Find Counterexample",
   "has_pipeline": true,
-  "admin_config": {
-    "hidden_sections": [
-      "mcq_options",
-      "segmentation"
-    ],
-    "required_fields": [
-      "title",
-      "question_text",
-      "claim_text",
-      "claim_predicate",
-      "reference_solution",
-      "function_signature"
-    ],
-    "optional_fields": [
-      "tags",
-      "categories",
-      "expected_counterexample"
-    ],
-    "type_specific_section": "refute_config",
-    "supports": {
-      "hints": true,
-      "segmentation": false,
-      "test_cases": false
-    }
-  },
   "authoring": {
     "pane": {
       "slot": "function",

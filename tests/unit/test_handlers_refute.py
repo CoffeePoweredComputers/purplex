@@ -726,19 +726,6 @@ class TestRefuteConfig:
         config = handler.get_problem_config(problem)
         assert config["hints"] == {"available": [], "enabled": False}
 
-    def test_get_admin_config_structure(self, handler):
-        config = handler.get_admin_config()
-        assert "hidden_sections" in config
-        assert "required_fields" in config
-        assert "claim_predicate" in config["required_fields"]
-        assert config["type_specific_section"] == "refute_config"
-
-    def test_get_admin_config_supports(self, handler):
-        config = handler.get_admin_config()
-        assert config["supports"]["hints"] is True
-        assert config["supports"]["segmentation"] is False
-        assert config["supports"]["test_cases"] is False
-
 
 class TestRefuteSerializeResult:
     """Tests for Refute result serialization."""

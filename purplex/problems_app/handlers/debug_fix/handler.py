@@ -216,30 +216,6 @@ class DebugFixHandler(ActivityHandler):
 
         return result
 
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for Debug Fix problems."""
-        return {
-            "hidden_sections": ["mcq_options", "image_config"],
-            "required_fields": [
-                "title",
-                "function_signature",
-                "reference_solution",
-                "buggy_code",
-            ],
-            "optional_fields": [
-                "description",
-                "tags",
-                "categories",
-                "bug_hints",
-            ],
-            "type_specific_section": "debug_fix_config",
-            "supports": {
-                "hints": True,  # Bug hints
-                "segmentation": False,  # No comprehension analysis
-                "test_cases": True,
-            },
-        }
-
     # --- Submission Execution ---
 
     def submit(

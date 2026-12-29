@@ -281,32 +281,6 @@ class PromptHandler(ActivityHandler):
 
         return result
 
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for prompt problems."""
-        return {
-            "hidden_sections": [],
-            "required_fields": [
-                "title",
-                "function_signature",
-                "reference_solution",
-            ],
-            "optional_fields": [
-                "display_mode",
-                "display_data",
-                "image_url",
-                "image_alt_text",
-                "tags",
-                "categories",
-                "segmentation_config",
-            ],
-            "type_specific_section": "prompt_image",
-            "supports": {
-                "hints": True,
-                "segmentation": True,
-                "test_cases": True,
-            },
-        }
-
     # --- Submission Execution ---
 
     def requires_ai_consent(self) -> bool:

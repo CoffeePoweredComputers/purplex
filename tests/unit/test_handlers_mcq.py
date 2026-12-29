@@ -477,45 +477,6 @@ class TestMCQConfig:
         assert config["feedback"]["show_segmentation"] is False
         assert config["feedback"]["show_correct_answer"] is True
 
-    def test_get_admin_config_structure(self, handler):
-        """Admin config should have expected structure."""
-        config = handler.get_admin_config()
-
-        assert "hidden_sections" in config
-        assert "required_fields" in config
-        assert "optional_fields" in config
-        assert "type_specific_section" in config
-        assert "supports" in config
-
-    def test_get_admin_config_hidden_sections(self, handler):
-        """Admin config should hide irrelevant sections for MCQ."""
-        config = handler.get_admin_config()
-
-        assert "code_solution" in config["hidden_sections"]
-        assert "test_cases" in config["hidden_sections"]
-        assert "segmentation" in config["hidden_sections"]
-
-    def test_get_admin_config_required_fields(self, handler):
-        """Admin config should require MCQ-specific fields."""
-        config = handler.get_admin_config()
-
-        assert "title" in config["required_fields"]
-        assert "options" in config["required_fields"]
-
-    def test_get_admin_config_type_specific_section(self, handler):
-        """Admin config should specify options as type-specific section."""
-        config = handler.get_admin_config()
-
-        assert config["type_specific_section"] == "options"
-
-    def test_get_admin_config_supports(self, handler):
-        """Admin config should indicate MCQ doesn't support hints/segmentation."""
-        config = handler.get_admin_config()
-
-        assert config["supports"]["hints"] is False
-        assert config["supports"]["segmentation"] is False
-        assert config["supports"]["test_cases"] is False
-
 
 class TestMCQShuffleOptions:
     """Tests for MCQ option shuffling behavior."""

@@ -409,25 +409,6 @@ class MCQHandler(ActivityHandler):
 
         return result
 
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for MCQ problems."""
-        return {
-            "hidden_sections": ["code_solution", "test_cases", "segmentation"],
-            "required_fields": ["title", "question_text", "options"],
-            "optional_fields": [
-                "tags",
-                "categories",
-                "allow_multiple",
-                "shuffle_options",
-            ],
-            "type_specific_section": "options",
-            "supports": {
-                "hints": False,
-                "segmentation": False,
-                "test_cases": False,
-            },
-        }
-
     # ─── Submission Execution ─────────────────────────────────────
 
     def submit(
