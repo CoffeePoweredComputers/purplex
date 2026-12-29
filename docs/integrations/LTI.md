@@ -2,12 +2,11 @@
 
 An LMS such as Canvas opens a Purplex problem inside an assignment, and says
 who the student is. The student works under an account of their own without a
-Purplex login. Purplex is an LTI 1.3 *tool*; Canvas is the *platform*.
+Purplex login, and their best score goes to the assignment's gradebook column.
+Purplex is an LTI 1.3 *tool*; Canvas is the *platform*.
 
 The feature is off unless `LTI_EMBED_ENABLED=true` (and `DEMO_EMBED_ENABLED`,
-the switch of all embeds). **Grades are not sent to the platform yet**: Purplex
-records what it needs for that (the assignment's gradebook column) and nothing
-else.
+the switch of all embeds).
 
 One assignment is one problem. An instructor pastes the embed's address into
 the assignment; there is no picker inside Canvas (no deep linking).
@@ -16,6 +15,8 @@ Code: `purplex/embed/lti_views.py` (what a platform calls),
 `services/lti_service.py` (login, launch, session), `services/lti_oidc.py`
 (state and id_token checks), `services/lti_http.py` (every request to a
 platform), `services/lti_keys.py` (the tool's own key),
+`services/lti_grade_service.py` (which grade is sent, when, and what if it is
+refused), `services/lti_ags.py` (how it is sent), `purplex/embed/tasks.py`,
 `services/identified_service.py` (sessions and consent, shared with
 PrairieLearn), `purplex/client/public/lti-login.js` and
 `src/embed/ltiPlatformStorage.ts` (the browser's part). No LTI library is used:
@@ -24,12 +25,14 @@ PyJWT, `cryptography` and `requests` were already dependencies.
 - [How it works](#how-it-works)
 - [Why the login state is kept in the platform](#why-the-login-state-is-kept-in-the-platform)
 - [What is checked](#what-is-checked)
+- [Grades](#grades)
 - [Threat model](#threat-model)
 - [Accounts, consent and research export](#accounts-consent-and-research-export)
 - [Setting up](#setting-up)
 - [For instructors](#for-instructors)
 - [Switching off and rotating the key](#switching-off-and-rotating-the-key)
 - [When a launch is refused](#when-a-launch-is-refused)
+- [When a grade does not arrive](#when-a-grade-does-not-arrive)
 - [Testing](#testing)
 - [Known gaps](#known-gaps)
 
@@ -51,6 +54,8 @@ All of this happens inside the assignment's iframe.
    state back from the platform's storage, and trades both for a visitor token
    (`POST /api/embed/session/`; the cookie goes with that request). From here
    on it is an embed like any other: consent, problem, submission, result.
+4. **Grade.** Once a submission is graded, Purplex sends the score from server
+   to server ([Grades](#grades)). Nothing about it passes through the browser.
 
 A reload of the course page is a new launch of the same person. Their consent
 is not asked again, and their latest answer and its result are shown.
@@ -106,6 +111,53 @@ keeps them for a day in case the platform does not answer. A token signed with
 a key it does not know makes it ask sooner, at most once a minute. One request
 at a time asks; others that need the answer wait for it, three seconds at most.
 
+## Grades
+
+**What is sent** is the best score the student was *shown* so far, out of 100,
+for work done in launches of that assignment. It never goes down. A first 0 is
+sent too, so the gradebook shows that work was handed in. Purplex has no
+penalties, no attempt limits and no deadlines of its own, and sends nothing
+that would make one.
+
+**When.** Grading a submission marks the grade (`LtiGrade`, one row per person
+and gradebook column) in the same database transaction, and a Celery task
+(`embed.post_lti_grade`) sends it a moment later, but only when the score is
+better than what the course site has. The beat task `embed.send_due_lti_grades`
+looks every minute for grades that are due: refused earlier, or left behind by
+a worker that stopped. So **both a Celery worker and beat must run**, with the
+same `LTI_*` settings as the web process.
+
+**What is not sent**: work of anyone who is not a learner of the course
+(instructors, assistants, designers), and work in launches without a gradebook
+column or without permission to post scores. The page says so.
+
+**When the platform refuses it.** After a timeout, a 408, 429 or 5xx, a
+throttled 403 (Canvas's usual answer to too many requests), a 401 that a new
+access token does not cure, or when no access token is given, Purplex tries
+again after 1, 5, 15, 60, 180 and 360 minutes and then every 12 hours, for
+about a week. Any other refusal is final: the row keeps the reason. The
+student's next graded submission sends the grade again in either case, and so
+does *Resend* in the admin.
+
+**In Canvas.**
+
+- The first score creates the submission, dated when the student did the work,
+  not when it was sent. It is the one Canvas attempt Purplex uses: a better
+  score later only changes the grade (`new_submission: false`), so it cannot
+  run into an *Allowed Attempts* limit.
+- Because of that, **an assignment's late policy goes by the first graded
+  submission.** Better work after the due date still raises the grade, and
+  Canvas does not mark it late. To stop that, use the assignment's *Until* date:
+  Canvas then no longer opens the tool (a page that is open already goes on
+  working).
+- **A grade typed in by hand is replaced** when Purplex next sends a better
+  score of its own. Purplex does not read the gradebook, so it cannot tell. It
+  compares only with what it sent before.
+- Points: Canvas scales the score to the assignment's points.
+
+The access token (OAuth 2.0 client credentials; Purplex signs the request for it
+with its own key) is kept in the cache until a minute before it expires.
+
 ## Threat model
 
 | Threat | Mitigation |
@@ -117,7 +169,9 @@ at a time asks; others that need the answer wait for it, three seconds at most.
 | Another site frames the problem or the login pages | `frame-ancestors` names the registration's course page origins; nobody may frame a page whose platform is not known. |
 | Another page reads or plants the state | Messages go to, and are taken from, the platform's own origin only. |
 | Purplex is made to send requests to an address of an attacker's choice (SSRF) | `lti_http` sends only to the registration's own origins, follows no redirect, limits time and size, and needs https (`LTI_ALLOW_HTTP_PLATFORMS` is for development; production refuses to start with it). An architecture test fails when another module sends requests. |
-| Secrets in logs | Tokens, states, nonces and codes are never logged. The Sentry event of a launch or session request is sent without the request's body, its query and the local variables of the stack, which also hold the name and email. The code travels after the `#`, which browsers do not send. |
+| A student sends themselves a grade | Nothing in the browser can: the score comes from Purplex's own submissions, and the page can only ask how far it is. |
+| A launch names an address of an attacker's as gradebook column | It would have to be signed by the platform, and `lti_http` sends to the registration's own origins only. |
+| Secrets in logs | Tokens, states, nonces, codes and what a platform says when it refuses a grade are never logged (the last is on the grade's admin page). The Sentry event of a launch or session request is sent without the request's body, its query and the local variables of the stack, which also hold the name and email; an event from the LTI services in a worker without the local variables. The code travels after the `#`, which browsers do not send. |
 | Someone with access to the server's settings | They can sign as Purplex, not as a student: identities are signed by the platform. Rotate the key (below). |
 
 ## Accounts, consent and research export
@@ -127,6 +181,7 @@ at a time asks; others that need the answer wait for it, three seconds at most.
   verified launch: `account_kind="lti"`, no password, no Firebase account,
   placeholder email `<uuid>@lti.invalid`. It is **never merged** with any other
   account, whatever name or email the platform sends.
+- The consent screen says that the best score is sent to the course site.
 - The name and email are kept on the `LtiAccount` when the platform sends them
   (that is up to its administrator: the *privacy level* in Canvas), and
   updated at each launch.
@@ -136,9 +191,10 @@ at a time asks; others that need the answer wait for it, three seconds at most.
   [PRAIRIELEARN.md](PRAIRIELEARN.md#accounts-consent-and-research-export).
 - Research exports include an LTI account exactly when its latest
   `RESEARCH_USE` record is a grant, without the platform's name, email or ID.
-  A person's own data export contains them.
+  A person's own data export contains them, and the grades that were sent.
 - The demo purge does not touch these accounts. Deleting the user removes the
-  `LtiAccount` and its launches.
+  `LtiAccount`, its launches and its grades here; a grade that was sent stays
+  in the course site.
 - As for PrairieLearn students, there are no demo caps and no demo queue; the
   normal limits apply.
 
@@ -209,6 +265,18 @@ set containing it (submissions are recorded under it; use one linked to no
 course). After saving, **Address for the course site** shows what to give to
 the instructor.
 
+### 5. Check it
+
+```bash
+python manage.py lti_check <client ID>
+```
+
+checks the settings, the registration, the platform's key set and that the
+platform gives Purplex an access token for posting scores. It sends no grade.
+If the token is refused, compare the token URL and the client ID, and see that
+the developer key is on and has the scope *Can create and update submission
+results for assignments associated with the tool*.
+
 ## For instructors
 
 1. In Canvas: **Assignments → + Assignment**.
@@ -216,6 +284,10 @@ the instructor.
    (`https://purplex.org/embed/…/`) as the External Tool URL. Leave **Load This
    Tool In A New Tab** unticked.
 3. Save and publish. "Student View" shows what a student sees.
+
+Students' best scores then appear in the gradebook by themselves. When you open
+the problem as the instructor it says *Preview: no score is sent to your course
+site.*
 
 The address takes the options of every embed (`?lang=es`, `?theme=dark`; see
 [EMBED.md](EMBED.md)). The frame's height is set by Purplex.
@@ -228,7 +300,8 @@ The address takes the options of every embed (`?lang=es`, `?theme=dark`; see
 - **A new tool key:** run `lti_generate_key` again, replace the line in the
   environment file and restart the web and Celery processes. The key's ID
   changes with it, and platforms fetch the new key from `/embed/lti/jwks/`.
-  Nothing has to change in Canvas. Launches do not use this key.
+  Nothing has to change in Canvas. Only grades use this key; one that the
+  platform refuses before it has fetched the new key is sent again.
 
 ## When a launch is refused
 
@@ -253,14 +326,36 @@ The visitor sees one sentence; the log has the reason
 A frame that stays empty, or a browser's own "refused to connect" page, means
 that the course page's origin is missing in **Allowed origins**.
 
+## When a grade does not arrive
+
+The student sees one sentence above the results. Staff find the rest in the
+Django admin under **LTI grades**: the status, the last reason and when it is
+tried again. *Resend* sends the chosen grades at once.
+
+| Reason | Meaning |
+|---|---|
+| no row at all | the person is not a learner, or the assignment has no gradebook column (an External Tool link in a module or page has none), or nothing was graded yet |
+| "To be sent" for more than a minute or two | no Celery worker or no beat is running, the registration is inactive, or LTI is switched off |
+| `No access token: 400 ...` | the developer key is off or lacks the scope, or the platform cannot fetch `/embed/lti/jwks/`; run `lti_check` |
+| `401 Invalid Developer Key` | the developer key was switched off after a token was given |
+| `404` | the assignment was deleted |
+| `422` | Canvas says why: the assignment is not published, the course has ended, or the person is not a student (any more) |
+| not on an origin of the registration | the gradebook column is on an address missing in **Allowed origins** |
+| `LTI_TOOL_PRIVATE_KEY is not set` | the Celery worker runs without the setting |
+
 ## Testing
 
 - `tests/unit/test_lti_oidc.py`, `test_lti_keys_and_http.py`: every check of
   the state and the id_token, the key cache, the requests to a platform.
+- `tests/unit/test_lti_ags.py`: the signed request for a token, the score, the
+  token cache, how refusals are read.
 - `tests/unit/test_lti_architecture.py`: only `lti_http` sends requests.
 - `tests/integration/test_embed_lti.py`: login, launch, session, accounts,
   consent, submissions, framing, logs and flags, against `FakePlatform`
   (`tests/lti_platform.py`, fixture `lti_platform`).
+- `tests/integration/test_embed_lti_grades.py`: from a launch to the gradebook
+  for every activity type, which score is sent, refusals and retries, the
+  sweeper, the admin and `lti_check`.
 - `tests/integration/test_embed_url_denial.py` walks every URL with an LTI
   visitor's token too.
 - `src/embed/__tests__/ltiPlatformStorage.test.ts`: the login page's script and
@@ -277,13 +372,17 @@ that the course page's origin is missing in **Allowed origins**.
 
   `http://127.0.0.1:9002/course?embed=e2e-lti-mcq&user=ada` is its course page.
   Restarting it makes a new key, which Purplex accepts a minute after it last
-  fetched one.
+  fetched one. `http://127.0.0.1:9002/test/scores?user=ada` lists the scores it
+  was sent. Purplex needs an `LTI_TOOL_PRIVATE_KEY` for that (`lti_generate_key`).
+- `e2e/embed-worker/lti-grade.spec.ts`: one grade sent by a real Celery worker.
 
 Playwright's WebKit is not Safari: try Safari by hand before students use this.
 
 ## Known gaps
 
-- **No grades in the platform yet.**
+- **Changing which problem an assignment opens** keeps the grade it has: the
+  best score of the assignment's column stays, whatever problem it was for. Make
+  a new assignment instead.
 - **A whole class behind one address.** nginx allows 10 requests a second per
   client address, with a burst of 20 (zone `general`,
   `nginx/sites-available/app.conf`), and a first launch takes four of them:
