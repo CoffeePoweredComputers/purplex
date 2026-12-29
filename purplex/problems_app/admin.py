@@ -161,7 +161,8 @@ class ProblemAdmin(PolymorphicParentModelAdmin):
         "categories",
         "created_at",
     ]
-    search_fields = ["title", "slug", "description", "function_name"]
+    # Fields of the base model only: function_name is on the type's own model
+    search_fields = ["title", "slug", "description"]
 
     # Make all fields read-only (editing via Vue admin)
     def get_readonly_fields(self, request, obj=None):
@@ -431,6 +432,103 @@ class PromptProblemAdmin(admin.ModelAdmin):
             "version",
         ]
         return readonly
+
+
+_PROBE_SETTINGS_FIELDSET = (
+    "Questions to the client",
+    {
+        "fields": (
+            "probe_mode",
+            "max_probes",
+            "refill_seconds",
+            "cooldown_attempts",
+            "cooldown_refill",
+            "probe_first_reminder",
+            "default_probe",
+        ),
+    },
+)
+
+
+@admin.register(DebugFixProblem)
+class DebugFixProblemAdmin(EiplProblemAdmin):
+    """Standalone admin for Debug-fix problems."""
+
+    list_filter = ["difficulty", "is_active"]
+
+    fieldsets = (
+        EiplProblemAdmin.fieldsets[0],
+        ("Buggy Code", {"fields": ("buggy_code", "bug_hints")}),
+        EiplProblemAdmin.fieldsets[1],
+        EiplProblemAdmin.fieldsets[-1],
+    )
+
+
+@admin.register(ProbeableCodeProblem)
+class ProbeableCodeProblemAdmin(EiplProblemAdmin):
+    """Standalone admin for Probeable Code problems."""
+
+    list_filter = ["difficulty", "is_active", "probe_mode"]
+
+    fieldsets = (
+        EiplProblemAdmin.fieldsets[0],
+        _PROBE_SETTINGS_FIELDSET,
+        EiplProblemAdmin.fieldsets[1],
+        EiplProblemAdmin.fieldsets[-1],
+    )
+
+
+@admin.register(ProbeableSpecProblem)
+class ProbeableSpecProblemAdmin(EiplProblemAdmin):
+    """Standalone admin for Probeable Spec problems."""
+
+    list_filter = ["difficulty", "is_active", "probe_mode"]
+
+    fieldsets = (
+        EiplProblemAdmin.fieldsets[0],
+        _PROBE_SETTINGS_FIELDSET,
+        *EiplProblemAdmin.fieldsets[1:],
+    )
+
+
+@admin.register(RefuteProblem)
+class RefuteProblemAdmin(admin.ModelAdmin):
+    """Standalone admin for Refute problems (no test cases)."""
+
+    list_display = ["title", "slug", "difficulty", "is_active", "created_at"]
+    list_filter = ["difficulty", "is_active"]
+    search_fields = ["title", "slug", "description", "claim_text"]
+    filter_horizontal = ["categories"]
+
+    fieldsets = (
+        EiplProblemAdmin.fieldsets[0],
+        (
+            "Claim",
+            {"fields": ("claim_text", "claim_predicate", "expected_counterexample")},
+        ),
+        (
+            "Code Execution",
+            {
+                "fields": (
+                    "programming_language",
+                    "reference_solution",
+                    "function_signature",
+                ),
+            },
+        ),
+        EiplProblemAdmin.fieldsets[-1],
+    )
+
+    def get_readonly_fields(self, request, obj=None):
+        # programming_language is locked after submissions; change it via the API.
+        return [
+            "slug",
+            "programming_language",
+            "created_by",
+            "created_at",
+            "updated_at",
+            "version",
+        ]
 
 
 @admin.register(TestCase)
