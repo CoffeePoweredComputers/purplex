@@ -26,7 +26,7 @@
       "submitSolution": "Solution submit చేయండి",
       "submittingWait": "Solution submit అవుతోంది, దయచేసి వేచి ఉండండి",
       "draftSaved": "Draft save అయింది",
-      "minLength": "Submit చేయడానికి కనీసం 10 అక్షరాలు రాయండి",
+      "minLength": "Submit చేయడానికి కనీసం {count} అక్షరాలు రాయండి",
       "testSolution": "Solution ని test చేయండి",
       "testingWait": "Code test అవుతోంది, దయచేసి వేచి ఉండండి",
       "codeTooShort": "Code కనీసం 10 అక్షరాలు ఉండాలి",
@@ -42,7 +42,9 @@
       "sectionLabel": "Code ని ఇక్కడ వివరించండి"
     },
     "prompt": {
-      "sectionLabel": "చిత్రాన్ని ఇక్కడ వివరించండి"
+      "sectionLabel": "చిత్రాన్ని ఇక్కడ వివరించండి",
+      "sectionLabelTerminal": "Program ఏమి చేస్తుందో వివరించండి",
+      "sectionLabelFunctionTable": "Function ఏమి చేస్తుందో వివరించండి"
     },
     "mcq": {
       "sectionLabel": "మీ సమాధానాన్ని ఎంచుకోండి",
@@ -112,6 +114,7 @@
         "int32Range": "-2147483648, 2147483647 మధ్య ఉండాలి",
         "float": "సంఖ్య అయి ఉండాలి (ఉదా. 1.5)",
         "bool": "true లేదా false అయి ఉండాలి",
+        "pythonBool": "True లేదా False అయి ఉండాలి",
         "list": "list అయి ఉండాలి, ఉదా. [1, 2, 3]",
         "array": "array అయి ఉండాలి, ఉదా. {example}",
         "arrayItems": "ప్రతి item {kind} అయి ఉండాలి, ఉదా. {example}",

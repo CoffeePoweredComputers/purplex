@@ -172,6 +172,21 @@ class TestPromptConfig:
         assert config["display"]["image_url"] == "https://example.com/image.png"
         assert config["display"]["image_alt_text"] == "A flowchart"
 
+    @pytest.mark.parametrize(
+        "display_mode, label",
+        [
+            ("image", "Describe the image here"),
+            ("terminal", "Describe what the program does"),
+            ("function_table", "Describe what the function does"),
+        ],
+    )
+    def test_section_label_fits_what_is_shown(
+        self, handler, mock_problem, display_mode, label
+    ):
+        mock_problem.display_mode = display_mode
+        config = handler.get_problem_config(mock_problem)
+        assert config["display"]["section_label"] == label
+
     def test_get_problem_config_input(self, handler, mock_problem):
         """Input config should have expected fields (same as EiPL)."""
         config = handler.get_problem_config(mock_problem)

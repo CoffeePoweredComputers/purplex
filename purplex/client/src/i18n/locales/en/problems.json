@@ -133,7 +133,7 @@
       "submitSolution": "Submit Solution",
       "submittingWait": "Submitting solution, please wait",
       "draftSaved": "Draft saved",
-      "minLength": "Enter at least 10 characters to submit",
+      "minLength": "Enter at least {count} characters to submit",
       "testSolution": "Test Solution",
       "testingWait": "Testing code, please wait",
       "codeTooShort": "Code must be at least 10 characters",
@@ -149,7 +149,9 @@
       "sectionLabel": "Describe the code here"
     },
     "prompt": {
-      "sectionLabel": "Describe the image here"
+      "sectionLabel": "Describe the image here",
+      "sectionLabelTerminal": "Describe what the program does",
+      "sectionLabelFunctionTable": "Describe what the function does"
     },
     "mcq": {
       "sectionLabel": "Select your answer",
@@ -219,6 +221,7 @@
         "int32Range": "Must be between -2147483648 and 2147483647",
         "float": "Must be a number (e.g. 1.5)",
         "bool": "Must be true or false",
+        "pythonBool": "Must be True or False",
         "list": "Must be a list, e.g. [1, 2, 3]",
         "array": "Must be an array, e.g. {example}",
         "arrayItems": "Every item must be {kind}, e.g. {example}",

@@ -37,6 +37,13 @@ class PromptHandler(ActivityHandler):
     MIN_INPUT_LENGTH = 10
     MAX_INPUT_LENGTH = 1000
 
+    #: Heading of the answer box, by display mode (what the student looks at)
+    SECTION_LABELS = {
+        "image": "Describe the image here",
+        "terminal": "Describe what the program does",
+        "function_table": "Describe what the function does",
+    }
+
     @property
     def type_name(self) -> str:
         return "prompt"
@@ -186,7 +193,9 @@ class PromptHandler(ActivityHandler):
                 or "Problem image",
                 "code_read_only": True,
                 "show_function_signature": True,
-                "section_label": "Describe the image here",
+                "section_label": self.SECTION_LABELS.get(
+                    display_mode, self.SECTION_LABELS["image"]
+                ),
             },
             "input": {
                 "type": "textarea",

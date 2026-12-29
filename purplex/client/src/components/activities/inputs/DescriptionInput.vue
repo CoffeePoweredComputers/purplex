@@ -27,12 +27,18 @@
         :wrap="true"
       />
     </div>
+    <p
+      v-if="tooShort && !disabled"
+      class="min-length-note"
+    >
+      {{ $t('problems.submission.minLength', { count: minLength }) }}
+    </p>
     <button
       id="submitButton"
       class="submit-button"
       :disabled="disabled || !isValid"
       :aria-busy="disabled"
-      :aria-label="disabled ? $t('problems.submission.submittingWait') : (isValid ? $t('problems.submission.submitSolution') : $t('problems.submission.minLength'))"
+      :aria-label="disabled ? $t('problems.submission.submittingWait') : (isValid ? $t('problems.submission.submitSolution') : $t('problems.submission.minLength', { count: minLength }))"
       @click="handleSubmit"
     >
       <span
@@ -106,11 +112,13 @@ const inputValue = computed({
 })
 
 // Validation: check if input meets length requirements
+const minLength = computed(() => props.problem?.input_config?.min_length ?? 10)
+const answerLength = computed(() => (props.modelValue?.trim() || '').length)
+const tooShort = computed(() => answerLength.value < minLength.value)
+
 const isValid = computed(() => {
-  const minLength = props.problem?.input_config?.min_length ?? 10
   const maxLength = props.problem?.input_config?.max_length ?? 1000
-  const value = props.modelValue?.trim() || ''
-  return value.length >= minLength && value.length <= maxLength
+  return !tooShort.value && answerLength.value <= maxLength
 })
 
 function handleSubmit() {
@@ -185,6 +193,14 @@ function handleSubmit() {
 
 .prompt-editor-wrapper:hover {
   border-color: var(--color-accent);
+}
+
+/* How long the answer must be, while it is too short to submit */
+.min-length-note {
+  margin: var(--spacing-sm) var(--spacing-xl) 0;
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  text-align: left;
 }
 
 /* Submit Button */

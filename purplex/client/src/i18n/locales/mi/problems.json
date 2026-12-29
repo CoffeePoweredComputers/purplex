@@ -26,7 +26,7 @@
       "submitSolution": "Submit i te Otinga",
       "submittingWait": "E submit ana i te otinga, tatari koa",
       "draftSaved": "Kua tiakina te draft",
-      "minLength": "Whakauruhia kia 10 pūāhua neke atu kia taea ai te submit",
+      "minLength": "Whakauruhia kia {count} pūāhua neke atu kia taea ai te submit",
       "testSolution": "Whakamātauria te Otinga",
       "testingWait": "E whakamātau ana i te code, tatari koa",
       "codeTooShort": "Kia 10 pūāhua neke atu te roa o te code",
@@ -42,7 +42,9 @@
       "sectionLabel": "Whakamāramahia te code ki konei"
     },
     "prompt": {
-      "sectionLabel": "Whakamāramahia te whakaahua ki konei"
+      "sectionLabel": "Whakamāramahia te whakaahua ki konei",
+      "sectionLabelTerminal": "Whakamāramahia ngā mahi a te program",
+      "sectionLabelFunctionTable": "Whakamāramahia ngā mahi a te function"
     },
     "mcq": {
       "sectionLabel": "Kōwhiria tō whakautu",
@@ -112,6 +114,7 @@
         "int32Range": "Me noho i waenga i te -2147483648 me te 2147483647",
         "float": "Me noho hei tau (hei tauira 1.5)",
         "bool": "Me noho hei true, hei false rānei",
+        "pythonBool": "Me noho hei True, hei False rānei",
         "list": "Me noho hei list, pērā i [1, 2, 3]",
         "array": "Me noho hei array, pērā i {example}",
         "arrayItems": "Me noho ia tūemi hei {kind}, pērā i {example}",
