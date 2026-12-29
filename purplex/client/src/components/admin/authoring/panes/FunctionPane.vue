@@ -176,17 +176,22 @@ function insertStub() {
   props.authoring.openNeed('reference')
 }
 
-// A stub the author has not written in yet follows the signature. There is no
-// stub while the signature is incomplete, so the last one is remembered.
-let lastStub = stub.value
+// A stub without a body yet follows the signature, and keeps the comments the
+// author wrote in it. There is no stub while the signature is incomplete, so
+// what the last one was made from is remembered.
+const stubSource = () => ({
+  text: stub.value, signature: signature.value, language: language.value,
+})
+let last = stubSource()
 watch(stub, (next) => {
   if (!next) {
     return
   }
-  if (lastStub && reference.value === lastStub) {
-    props.editor.form.updateReferenceSolution(next)
+  if (last.text && isStub(reference.value, last.signature, last.language)) {
+    props.editor.form.updateReferenceSolution(
+      reference.value === last.text ? next : updatedReference.value)
   }
-  lastStub = next
+  last = stubSource()
 })
 
 const updatedReference = computed(() =>

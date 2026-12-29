@@ -224,6 +224,34 @@ describe('a new problem', () => {
     expect(at('reference-status').text()).toContain('This is the stub')
   })
 
+  it('stays in the pane when the button that led there goes away', async () => {
+    const { at, type } = await openPanel('eipl')
+    await type('signature-name', 'one')
+    await type('signature-return', 'int')
+    // A browser says that the focus left the pane when it removes the button
+    ;(at('insert-stub').element as HTMLElement).click()
+    at('authoring-pane').element.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    await flushPromises()
+    expect(at('authoring-pane').classes()).toContain('current')
+    expect(at('authoring-tab-function').attributes('aria-current')).toBe('step')
+  })
+
+  it.each([
+    ['without its comment', '    pass\n'],
+    ['with a comment of the author', '    # First sort them\n    pass'],
+  ])('a stub %s follows the signature too', async (_, body) => {
+    const { at, code, open, stateOf, type } = await openPanel('eipl', stored('eipl'))
+    await code('reference_solution').setValue(`def evens(nums: list[int], k: int) -> int:\n${body}`)
+    await at('signature-edit').trigger('click')
+    await type('signature-name', 'odds')
+    expect(code('reference_solution').element.value)
+      .toBe(`def odds(nums: list[int], k: int) -> int:\n${body}`)
+    expect(stateOf('function')).toBe('todo')
+    expect(at('authoring-missing-reference_solution').exists()).toBe(true)
+    await open('basics')
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('true')
+  })
+
   it.each([
     ['with its comment', 'def evens(nums: list[int], k: int) -> int:\n    # Write it here\n    pass'],
     ['without it', 'def evens(nums: list[int], k: int) -> int:\n    pass\n'],
@@ -435,6 +463,23 @@ describe('tests', () => {
     expect(valueOf('test-0-expected')).toBe('22')
   })
 
+  it.each([
+    ['list', '[4, 4', '[4, 4]'], ['List', '[4, 4', '[4, 4]'], ['tuple', '(4, 4', '(4, 4)'], ['dict', '{"a": 4', '{"a": 4}'],
+  ])('knows an input that does not fit a plain %s', async (annotation, wrong, right) => {
+    const { at, open, type } = await openPanel('eipl', stored('eipl', {
+      function_signature: `def evens(nums: ${annotation}, k: int) -> int:`,
+      test_cases: [{ id: 1, inputs: ['kept', 3], expected_output: 6, description: '', order: 0 }],
+    }))
+    await open('tests')
+    // A stored value stays, whatever it is
+    expect(at('authoring-save').attributes('aria-disabled')).toBe('false')
+    await type('test-0-expected', '')
+    await type('test-0-input-0', wrong)
+    expect(at('tests-fill').attributes('aria-disabled')).toBe('true')
+    await type('test-0-input-0', right)
+    expect(at('tests-fill').attributes('aria-disabled')).toBe('false')
+  })
+
   it('puts computed values in only when they are confirmed', async () => {
     const { api, at, editor, open, type } = await openPanel('eipl', stored('eipl'))
     api.testProblem.mockResolvedValue({ results: [{ isSuccessful: false, actual_output: 6 }] })
@@ -579,6 +624,16 @@ describe('levels', () => {
       await text.setValue('adds them up')
     }
     expect([stateOf('levels'), status()]).toEqual(['ok', 'On'])
+  })
+
+  it('still says that the reference changed when an example is empty', async () => {
+    const { at, code, stateOf } = await openPanel('probeable_spec', stored('probeable_spec'))
+    expect(stateOf('levels')).toBe('todo')
+    await code('reference_solution').setValue(
+      'def evens(nums: list[int], k: int) -> int:\n    total = k + sum(nums)\n    return total\n')
+    expect(stateOf('levels')).toBe('stale')
+    expect(at('authoring-tab-levels').find('.status').text()).toBe('Check: Reference')
+    expect(at('authoring-save-status').text()).toContain('2 tabs to check')
   })
 
   it('keeps what is typed as code lines and says when it is none', async () => {

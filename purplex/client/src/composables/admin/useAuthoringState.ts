@@ -197,7 +197,8 @@ export const useAuthoringState = (
       status = started
         ? t('admin.authoring.status.missing', { count: missing }, missing)
         : t('admin.authoring.status.notStarted');
-    } else if (verdict) {
+    } else if (verdict && !(verdict.state === 'todo' && changed.length > 0)) {
+      // What is only unfinished may stay so: it does not hide a change
       ({ state, status } = verdict);
     } else if (changed.length > 0) {
       state = 'stale';
@@ -281,13 +282,14 @@ export const useAuthoringState = (
     control?.focus();
   };
 
-  const openPane = (id: string): Promise<void> => {
+  const openPane = async (id: string): Promise<void> => {
     pane.show();
-    pane.enter();
     if (id.startsWith('signature_')) {
       signatureOpen.value = true;
     }
-    return focus(id);
+    await focus(id);
+    // Last: the control that led here may be gone, which counts as leaving
+    pane.enter();
   };
 
   const openStep = (name: StepName): void => {
