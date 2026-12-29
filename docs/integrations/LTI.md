@@ -34,6 +34,9 @@ PyJWT, `cryptography` and `requests` were already dependencies.
 - [When a launch is refused](#when-a-launch-is-refused)
 - [When a grade does not arrive](#when-a-grade-does-not-arrive)
 - [Testing](#testing)
+- [A local Canvas](#a-local-canvas)
+- [Observed on Canvas](#observed-on-canvas)
+- [Before the first real course](#before-the-first-real-course)
 - [Known gaps](#known-gaps)
 
 ---
@@ -85,8 +88,8 @@ when the launch arrives: whoever finished a launch in their own browser could
 otherwise pass its code to somebody else's.
 
 The browser tries for up to three seconds on each page, because the storage
-frame may still be loading. Canvas keeps at most 4,096 characters and 500
-entries for a tool per page load and counts every message, so Purplex sends
+frame may still be loading. Canvas keeps at most 4,096 characters per page load,
+for all tools on the page together, and counts every message, so Purplex sends
 few.
 
 ## What is checked
@@ -234,23 +237,78 @@ LTI_TOOL_BASE_URL=https://purplex.org
 LTI on and one of the other two missing. Afterwards
 `https://purplex.org/embed/lti/config.json` and `.../embed/lti/jwks/` answer.
 
-### 2. Canvas: the developer key
+### 2. Canvas: the developer key and the app
 
-By a Canvas administrator, under **Admin → Developer Keys → Add → LTI Key**:
+By an administrator of the whole account (the *root account*). The names are
+those of `release/2026-05-20.143`; Canvas is moving this from *Developer Keys*
+to *Apps*. On a local Canvas we clicked through pasting the JSON, making the app
+available everywhere, and the instructor's steps below. The exception for one
+course and the privacy level were set through Canvas's API, and **Enter URL**
+needs https, so it was not tried.
 
-1. Method **Paste JSON** (or **Enter URL**) with the contents (or the address)
-   of `https://purplex.org/embed/lti/config.json`.
-2. **Redirect URIs** must be `https://purplex.org/embed/lti/launch/`. Canvas
-   takes it from the JSON's `target_link_uri` when nothing is entered; check it.
-3. Privacy level: the JSON asks for `anonymous`, so that only the opaque ID is
-   sent. To have the students' names and emails in Purplex too, set it to
-   `public`.
-4. Save, switch the key **on**, and note its number: the **client ID**.
-5. Install the app by client ID, once, for the whole account or a sub-account
-   (**Settings → Apps → + App → By Client ID**), and note its **deployment ID**
-   (*Deployment Id* in the app's gear menu). Every installation has an ID of its
-   own that Purplex refuses until it is registered (step 3), so installing it
-   course by course means a line in Purplex for each course.
+What the administrator needs from us is one address,
+`https://purplex.org/embed/lti/config.json`. It holds the rest:
+
+| In Canvas | Value |
+|---|---|
+| Redirect URI, Target Link URI | `https://purplex.org/embed/lti/launch/` |
+| OpenID Connect Initiation URL | `https://purplex.org/embed/lti/login/` |
+| Public JWK URL | `https://purplex.org/embed/lti/jwks/` |
+| Domain | `purplex.org` |
+| Permission (scope) | *Can create and update submission results for assignments associated with the tool*, nothing else |
+| Privacy level | anonymous |
+| Placements | none |
+
+The JSON at that address:
+
+```json
+{
+  "title": "Purplex",
+  "description": "Programming problems with automatic feedback",
+  "oidc_initiation_url": "https://purplex.org/embed/lti/login/",
+  "target_link_uri": "https://purplex.org/embed/lti/launch/",
+  "public_jwk_url": "https://purplex.org/embed/lti/jwks/",
+  "scopes": [
+    "https://purl.imsglobal.org/spec/lti-ags/scope/score"
+  ],
+  "extensions": [
+    {
+      "platform": "canvas.instructure.com",
+      "tool_id": "purplex",
+      "domain": "purplex.org",
+      "privacy_level": "anonymous",
+      "settings": {
+        "placements": []
+      }
+    }
+  ],
+  "custom_fields": {}
+}
+```
+
+1. **Admin → Developer Keys → + Developer Key → + LTI Key.** Method **Paste
+   JSON** with the contents of that address, or **Enter URL** with the address
+   itself. Canvas fills in the redirect URI. Give the key a name and save. It is
+   on at once, and its number under *Details* is the **client ID**.
+2. **Admin → Apps → Manage → Purplex.** Canvas has installed the app for the
+   whole account, but as **Not Available**: until that changes, students who
+   open the assignment land on the course's home page. The pencil next to it
+   makes it *Available* everywhere. To try it in one course first, leave it and
+   use **Add Exception** for that course.
+3. Note the **Deployment ID** on the same page. It stays the same when the app
+   goes from one course to all of them.
+4. Leave the app *locked*, as it is. Unlocked, it can also be installed in a
+   single course by client ID, and each such installation has a deployment ID of
+   its own that Purplex refuses until it is registered (step 3).
+5. Only if Purplex should have the students' names and emails: **Configuration
+   → Edit → Data Sharing**, privacy level *public*. Otherwise it gets an opaque
+   ID.
+
+A Canvas without the *Apps* page should have the older way (not tried here):
+**Settings → Apps → + App → By Client ID**, once for the account, with the
+deployment ID in the app's gear menu. Installing a *locked* app by client ID is
+refused (*This app has been locked by an administrator*), for administrators
+too.
 
 ### 3. Purplex: the registration
 
@@ -264,7 +322,7 @@ Django admin, **LTI registrations → Add**. For a Canvas hosted by Instructure:
 | Token URL | `https://sso.canvaslms.com/login/oauth2/token` |
 | Key set URL | `https://sso.canvaslms.com/api/lti/security/jwks` |
 | Allowed origins | every address students open that Canvas at, one per line (`https://canvas.example.edu`) |
-| Deployments | the deployment ID from step 2; one line per installation |
+| Deployments | the deployment ID from step 2; one line per installation, usually a single one |
 
 A self-hosted Canvas uses its own issuer and host for all of them.
 
@@ -297,7 +355,8 @@ results for assignments associated with the tool*.
 2. **Submission Type: External Tool**, and paste the address you were given
    (`https://purplex.org/embed/…/`) as the External Tool URL. Leave **Load This
    Tool In A New Tab** unticked.
-3. Save and publish. "Student View" shows what a student sees.
+3. **Save & Publish.** *View as Student* shows what a student sees; answers
+   given there are graded and go to Canvas's *Test Student*.
 
 Students' best scores then appear in the gradebook by themselves. When you open
 the problem as the instructor it says *Preview: no score is sent to your course
@@ -319,7 +378,11 @@ The address takes the options of every embed (`?lang=es`, `?theme=dark`; see
 
 ## When a launch is refused
 
-The visitor sees one sentence; the log has the reason
+When Canvas shows the course's **home page** instead of the problem, Purplex was
+never asked: the app is off, or not available to that course (step 2 of
+[Setting up](#setting-up)).
+
+Otherwise the visitor sees one sentence; the log has the reason
 (`LTI launch refused: registration=<id> reason=<code>`):
 
 | Reason | Meaning |
@@ -390,8 +453,115 @@ tried again. *Resend* sends the chosen grades at once.
   fetched one. `http://127.0.0.1:9002/test/scores?user=ada` lists the scores it
   was sent. Purplex needs an `LTI_TOOL_PRIVATE_KEY` for that (`lti_generate_key`).
 - `e2e/embed-worker/lti-grade.spec.ts`: one grade sent by a real Celery worker.
+- `e2e/canvas/canvas.spec.ts`: a real Canvas, by hand only (next section).
 
-Playwright's WebKit is not Safari: try Safari by hand before students use this.
+## A local Canvas
+
+`e2e/canvas/canvas.sh` runs the open-source Canvas LMS in Docker, at one pinned
+release, on `http://127.0.0.1:8900`. It is not in CI: the first build takes
+about 15 minutes and 12 GB. The clone, the generated passwords and the API token
+are under `~/.cache/purplex-canvas/`, outside this repository, so that every
+checkout uses the same Canvas.
+
+```bash
+e2e/canvas/canvas.sh build && e2e/canvas/canvas.sh start    # once
+e2e/canvas/canvas.sh token
+```
+
+Purplex must run on `http://localhost:5173` (another site than `127.0.0.1`, so
+the browser's rules for third parties apply), with a **real worker and beat**:
+
+```bash
+python manage.py lti_generate_key /path/to/key-file       # once
+set -a; . /path/to/key-file; set +a
+export DEMO_EMBED_ENABLED=true LTI_EMBED_ENABLED=true LTI_ALLOW_HTTP_PLATFORMS=true
+export LTI_TOOL_BASE_URL=http://localhost:5173
+export USE_MOCK_FIREBASE=true USE_MOCK_OPENAI=true CELERY_EAGER=false
+python manage.py migrate && python manage.py create_test_users && python manage.py seed_e2e_data
+python manage.py runserver &
+celery -A purplex.celery_simple worker -l info --pool=gevent --concurrency=4 &
+celery -A purplex.celery_simple beat -l info &
+(cd purplex/client && npx vite --host localhost) &
+
+e2e/canvas/canvas.sh provision     # registers Purplex, makes a course
+python manage.py seed_e2e_lti ~/.cache/purplex-canvas/state/provision.json
+python manage.py lti_check <the client ID that provision printed>
+
+npx playwright test --project=canvas            # Chromium, about 8 minutes
+npx playwright test --project=canvas-firefox    # third-party cookies blocked
+npx playwright test --project=canvas-webkit
+```
+
+`provision` can be run again at any time; do so after making a new tool key.
+Its state file has the logins of a teacher and two students, for trying things
+by hand. `canvas.sh stop` keeps everything, `canvas.sh reset` deletes the users
+and courses.
+
+This Canvas is given Purplex's key itself, not its address (`public_jwk`
+instead of `public_jwk_url`): from inside its container it cannot reach
+Purplex, and it refuses a key address on plain http.
+
+## Observed on Canvas
+
+On `release/2026-05-20.143` in Docker, 2026-12-28, in Chromium and in Firefox
+with third-party cookies blocked. WebKit was not run. "By its source" means read
+in Canvas's code, not seen. "Mock" is `e2e/embed/ltiPlatform.ts`, which stands
+in for Canvas in CI.
+
+| What | Canvas | Mock |
+|---|---|---|
+| `iss` | `https://canvas.instructure.com`, also when self-hosted (unless configured) | its own |
+| Login request | form post into the frame, with `lti_storage_target=post_message_forwarding` and an `lti_message_hint` of about 480 characters that is good for 5 minutes (by its source) | same, short hint |
+| Authorization | the first request arrives without Canvas's own cookie; Canvas repeats it by itself | answers at once |
+| Login hints used twice | posts `error=launch_no_longer_valid` and no id_token | not imitated (integration test) |
+| Key set | three 2,048-bit keys, may be cached for 10 days | one key |
+| Platform Storage | one store for all tools of that Canvas; 4,096 characters per page load, every value sent counts (our state takes 289) | same |
+| Frame that keeps it | on Canvas's own origin here, on `sso.canvaslms.com` when hosted by Instructure (by its source) | another origin |
+| Privacy level anonymous / public | no name or email / both; `sub` is the same | as the test asks |
+| Roles | teachers get a gradebook column and the permission to post scores too, so a preview is decided by role | same |
+| *View as Student* | a learner with the extra role `TestUser`; scores are taken | not imitated |
+| *Load This Tool In A New Tab* | works, by the cookie (`proof=cookie`) | not imitated |
+| App off or not available | the student is sent to the course's home page, Purplex is not called | not imitated |
+| Access token | valid for an hour; still given while the app is off | valid for an hour |
+| Score with the app off | `401 Invalid Developer Key`, taken again once it is on | as the test asks |
+| Score for an unpublished assignment | 422, taken after publishing | as the test asks |
+| Score lower than the one before | **taken**: only Purplex keeps the best | taken |
+| Score with an earlier timestamp | 400; an equal one is taken | both 400 |
+| First score / better score | one attempt, dated by `submittedAt` / no further attempt, also where one is allowed | same |
+| Same first score twice (the answer was lost) | still one attempt | same |
+| Canvas frozen (`docker pause`) | no answer in 10 s; it still books the score when it goes on, and the one Purplex sends again changes nothing | not imitated (integration test) |
+| `lti.frameResize` with a height only | followed | followed |
+
+## Before the first real course
+
+What neither the mock nor a local Canvas can show. Do it with the university's
+Canvas in a course without students:
+
+- [ ] The developer key with **Enter URL**: Canvas reads `config.json` and
+  Purplex's key set over https.
+- [ ] `lti_check` is all `ok`. It is the first use of the hosted sign-in host
+  and of our key set's address.
+- [ ] A student's launch in Chrome, Firefox and **Safari on a Mac and an
+  iPhone**, with Safari's *Prevent cross-site tracking* on. The log says
+  `proof=storage`. Playwright's WebKit is not Safari.
+- [ ] The same in Canvas's own student app, or tell instructors that it needs a
+  browser.
+- [ ] A wrong, a right and a wrong answer: the gradebook has full points and one
+  attempt. If the grade is refused as "not on an origin of the registration",
+  the gradebook column is on another address of that Canvas: add it to
+  **Allowed origins**.
+- [ ] Every address students use for that Canvas opens the problem (a custom
+  domain and the `*.instructure.com` one).
+- [ ] The teacher gets the preview, *View as Student* a grade for *Test
+  Student*.
+- [ ] An assignment with a due date and a late policy: better work after the due
+  date does what the instructor expects ([Grades](#grades)).
+- [ ] The app is switched off and on again: grades of that time arrive within
+  minutes.
+- [ ] The names and emails in **LTI accounts** are as agreed with the
+  university: none at privacy level anonymous.
+- [ ] nginx's limit is high enough for a class that starts at once ([Known
+  gaps](#known-gaps)).
 
 ## Known gaps
 
