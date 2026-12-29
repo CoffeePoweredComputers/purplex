@@ -33,9 +33,16 @@
       "aiRequired": "Necesario para calificar este problema.",
       "researchOptional": "Opcional: tu trabajo y tu puntuación cuentan de todos modos."
     },
+    "consent": {
+      "aiProcessing": "Permitir el análisis de mis respuestas con IA",
+      "aiProcessingDetail": "Tus respuestas pueden enviarse a OpenAI para análisis de comprensión y generación de retroalimentación.",
+      "aiNeeded": "Marca la casilla del análisis con IA para continuar. Si no quieres permitirlo, habla con tu docente."
+    },
     "lti": {
       "noLaunch": "Abre este problema desde su página en el sitio de tu curso.",
-      "consentBody": "Tus respuestas y puntuaciones se registran con tu cuenta del sitio del curso, y tu mejor puntuación se envía al sitio del curso. Si el sitio del curso envía tu nombre o tu correo electrónico, se guardan junto con ella.",
+      "consentBody": "Tus respuestas y puntuaciones se registran con tu cuenta del sitio del curso. Si el sitio del curso envía tu nombre o tu correo electrónico, se guardan junto con ella.",
+      "scoreSent": "Tu mejor puntuación se envía al sitio del curso.",
+      "researchOptional": "Opcional: el problema funciona igual de todos modos.",
       "grade": {
         "preview": "Vista previa: no se envía ninguna puntuación al sitio del curso.",
         "unavailable": "Esta página no está vinculada a una calificación, así que no se envía ninguna puntuación al sitio del curso.",

@@ -186,10 +186,18 @@ describe('EmbedApp in a PrairieLearn embed', () => {
     expect(wrapper.find('input[name="ai_processing"]').exists()).toBe(true)
     expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
     const button = wrapper.find('button[type="submit"]')
-    // AI processing is needed for this problem: Continue waits for it.
+    // AI processing is needed for this problem: Continue waits for it, and
+    // the card says so.
     expect(button.attributes('disabled')).toBeDefined()
+    const needed = 'Tick the AI analysis box to continue.'
+    expect(wrapper.text()).toContain(needed)
+    // An explanation is not code.
+    expect(wrapper.text()).toContain('Allow AI analysis of my answers')
+    expect(wrapper.text()).not.toMatch(/code/i)
 
     await wrapper.find('input[name="ai_processing"]').setValue(true)
+    expect(button.attributes('disabled')).toBeUndefined()
+    expect(wrapper.text()).not.toContain(needed)
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
@@ -338,22 +346,40 @@ describe('EmbedApp in an LTI embed', () => {
     expect(useEmbedBridge).toHaveBeenLastCalledWith({ acceptLaunch: false, splice: false })
   })
 
+  const undecided = () =>
+    vi.fn().mockResolvedValue({ ...answered, research_use: { granted: false, decided: false } })
+  const gradeIs = (state: string) => vi.fn().mockResolvedValue({ state, score: null })
+  const SCORE_SENT = 'Your best score is sent to your course site.'
+
   it('asks for consent in words that name no platform', async () => {
-    const wrapper = mountLti(
-      {},
-      {
-        consentStatus: vi.fn().mockResolvedValue({
-          ...answered,
-          research_use: { granted: false, decided: false },
-        }),
-      }
-    )
+    const wrapper = mountLti({}, { consentStatus: undecided(), ltiGrade: gradeIs('none') })
     await flushPromises()
     expect(wrapper.text()).toContain('recorded under your course site account')
-    expect(wrapper.text()).toContain('your best score is sent to your course site')
+    expect(wrapper.text()).toContain(SCORE_SENT)
     expect(wrapper.text()).toContain('sends your name or email')
     expect(wrapper.text()).not.toContain('PrairieLearn')
     expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
+  })
+
+  it.each([
+    ['preview', 'Preview: no score is sent to your course site.'],
+    ['unavailable', 'no score is sent to your course site.'],
+  ])('claims no score where none is sent (%s)', async (state, text) => {
+    const wrapper = mountLti({}, { consentStatus: undecided(), ltiGrade: gradeIs(state) })
+    await flushPromises()
+    expect(wrapper.text()).toContain('recorded under your course site account')
+    expect(wrapper.text()).toContain(text)
+    expect(wrapper.text()).not.toContain(SCORE_SENT)
+    expect(wrapper.text()).not.toContain('score count')
+    expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
+  })
+
+  it('says nothing about scores when it cannot know', async () => {
+    const ltiGrade = vi.fn().mockRejectedValue(new Error('down'))
+    const wrapper = mountLti({}, { consentStatus: undecided(), ltiGrade })
+    await flushPromises()
+    expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('sent to your course site')
   })
 
   it('says where to open it when no course site opened it', async () => {

@@ -33,9 +33,16 @@
       "waiting": "PrairieLearn से connect हो रहा है...",
       "noLaunch": "यह समस्या इसके PrairieLearn page से खोलें।"
     },
+    "consent": {
+      "aiProcessing": "मेरे जवाबों के AI analysis की अनुमति दें",
+      "aiProcessingDetail": "आपके जवाब comprehension analysis और feedback बनाने के लिए OpenAI को भेजे जा सकते हैं।",
+      "aiNeeded": "आगे बढ़ने के लिए AI analysis वाले box पर tick करें। अगर आप इसकी अनुमति नहीं देना चाहते, तो अपने instructor से बात करें।"
+    },
     "lti": {
       "noLaunch": "यह समस्या अपनी course site पर इसके page से खोलें।",
-      "consentBody": "आपके जवाब और score आपके course site account के तहत record होते हैं, और आपका सबसे अच्छा score आपकी course site को भेजा जाता है। अगर आपकी course site आपका नाम या email भेजती है, तो वे भी उसके साथ store किए जाते हैं।",
+      "consentBody": "आपके जवाब और score आपके course site account के तहत record होते हैं। अगर आपकी course site आपका नाम या email भेजती है, तो वे भी उसके साथ store किए जाते हैं।",
+      "scoreSent": "आपका सबसे अच्छा score आपकी course site को भेजा जाता है।",
+      "researchOptional": "वैकल्पिक: समस्या दोनों ही स्थितियों में एक जैसी चलती है।",
       "grade": {
         "preview": "Preview: आपकी course site को कोई score नहीं भेजा जाता।",
         "unavailable": "यह page किसी grade से जुड़ा नहीं है, इसलिए आपकी course site को कोई score नहीं भेजा जाता।",

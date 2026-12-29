@@ -34,6 +34,12 @@
         <p class="embed-notice-body">
           {{ $t(HOST_TEXT_KEYS[host].consentBody) }}
         </p>
+        <p
+          v-if="consent.scoreText"
+          class="embed-notice-body"
+        >
+          {{ $t(consent.scoreText) }}
+        </p>
         <label
           v-if="consent.askAi"
           class="embed-consent-item"
@@ -44,8 +50,8 @@
             name="ai_processing"
           >
           <span>
-            {{ $t('auth.consent.aiProcessing') }}
-            <small class="embed-consent-detail">{{ $t('auth.consent.aiProcessingDetail') }}</small>
+            {{ $t('embed.consent.aiProcessing') }}
+            <small class="embed-consent-detail">{{ $t('embed.consent.aiProcessingDetail') }}</small>
             <small class="embed-consent-detail">{{ $t('embed.pl.aiRequired') }}</small>
           </span>
         </label>
@@ -61,9 +67,15 @@
           <span>
             {{ $t('auth.consent.researchUse') }}
             <small class="embed-consent-detail">{{ $t('auth.consent.researchUseDetail') }}</small>
-            <small class="embed-consent-detail">{{ $t('embed.pl.researchOptional') }}</small>
+            <small class="embed-consent-detail">{{ $t(consent.optionalText) }}</small>
           </span>
         </label>
+        <p
+          v-if="consent.askAi && !consent.ai"
+          class="embed-notice-body"
+        >
+          {{ $t('embed.consent.aiNeeded') }}
+        </p>
         <button
           class="embed-start"
           type="submit"
@@ -167,7 +179,12 @@ import EmbedProblem from './EmbedProblem.vue'
 import { EMBED_MESSAGE_KEYS, embedProblemKind, type EmbedProblemKind } from './embedErrors'
 import { DEFAULT_FRAME_HEIGHT } from './embedLayout'
 import { isEmbeddableType } from './embedResults'
-import { type EmbedConsentStatus, type EmbedSession, PROBLEM_URL } from './embedSession'
+import {
+  type EmbedConsentStatus,
+  type EmbedSession,
+  type LtiGrade,
+  PROBLEM_URL,
+} from './embedSession'
 import type { LtiLaunch } from './ltiPlatformStorage'
 
 type IdentifiedSession = Pick<
@@ -234,6 +251,9 @@ const consent = ref<{
   askResearch: boolean
   ai: boolean
   research: boolean
+  /** Whether the course site gets a score; "" when that is not known. */
+  scoreText: string
+  optionalText: string
 } | null>(null)
 let launchTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -281,14 +301,42 @@ async function start(): Promise<void> {
   }
 }
 
+/** Where an LTI visitor's grade is, or null when that cannot be had. */
+async function gradeState(): Promise<LtiGrade['state'] | null> {
+  try {
+    return (await props.session.ltiGrade?.())?.state ?? null
+  } catch (error) {
+    log.warn('Embed: grade status unavailable', error)
+    return null
+  }
+}
+
+/**
+ * What the consent screen says about scores. Those of a teacher's preview, and
+ * of a page without a grade, stay here.
+ */
+async function scoreTexts() {
+  const state = props.mode === 'lti' ? await gradeState() : null
+  if (state === 'preview' || state === 'unavailable') {
+    return {
+      scoreText: `embed.lti.grade.${state}`,
+      optionalText: 'embed.lti.researchOptional',
+    }
+  }
+  return {
+    scoreText: state ? 'embed.lti.scoreSent' : '',
+    optionalText: 'embed.pl.researchOptional',
+  }
+}
+
 /** What the consent screen must still ask, or null when nothing. */
-function consentToAsk(status: EmbedConsentStatus) {
+async function consentToAsk(status: EmbedConsentStatus) {
   const askAi = status.ai_processing.required && !status.ai_processing.granted
   const askResearch = !status.research_use.decided
   if (!askAi && !askResearch) {
     return null
   }
-  return { askAi, askResearch, ai: false, research: false }
+  return { askAi, askResearch, ai: false, research: false, ...(await scoreTexts()) }
 }
 
 async function startIdentified(...launch: Parameters<EmbedSession['setLaunch']>): Promise<void> {
@@ -300,7 +348,7 @@ async function startIdentified(...launch: Parameters<EmbedSession['setLaunch']>)
   try {
     props.session.setLaunch?.(...launch)
     const status = await props.session.consentStatus!()
-    consent.value = consentToAsk(status)
+    consent.value = await consentToAsk(status)
     if (consent.value) {
       screen.value = 'consent'
       return

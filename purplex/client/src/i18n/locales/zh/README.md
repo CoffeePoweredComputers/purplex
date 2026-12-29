@@ -9,10 +9,10 @@ the set that `src/i18n/__tests__/embedLocales.test.ts` traces from
 `src/embed-main.ts` (282 keys on 2026-12-19, plus the 12 strings of the
 PrairieLearn embed's consent and launch screens, added when that merged).
 Every other key falls back to English (vue-i18n `fallbackLocale`).
-`admin.json` has one string, the note about the Refute claim predicate in Java
-and C problems, and `auth.json` holds only the four consent strings the
-PrairieLearn screen reuses; the files mirror `../es/` so the locale loads like
-any other.
+`admin.json` has only the strings added to the instructor pages since then, and
+`auth.json` the main app's four consent strings, of which the embed reuses the
+two about research; the files mirror `../es/` so the locale loads like any
+other.
 
 Placeholders (`{count}`), the escaped braces in `problems.probe.invalidType.dict`
 and `.array`,
