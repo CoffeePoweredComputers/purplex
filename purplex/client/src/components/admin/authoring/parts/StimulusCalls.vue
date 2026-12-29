@@ -179,7 +179,11 @@ const columns = computed(() => [
   ...parameters.value.map(({ type }) => type), returnType.value,
 ].map(type => `minmax(56px, ${weightOf(type)}fr)`).join(' ') + ' 34px')
 
-const shown = computed(() => functionCalls.value.filter((_, index) => !isBlankRow(rows.value[index])))
+/** The complete ones: an empty field would look like None. */
+const shown = computed(() => functionCalls.value.filter((_, index) => {
+  const { inputs = [], expected_output: returned } = rows.value[index]
+  return [...inputs, returned].every(value => String(value ?? '').trim())
+}))
 
 async function addCall() {
   calls.addTestCase(parameters.value.length)
@@ -230,9 +234,7 @@ function copyFromTests() {
 
 const hasReference = computed(() => props.editor.form.form.reference_solution.trim() !== '')
 const canFill = computed(() =>
-  runner.running.value === null && hasReference.value && rows.value.some(row =>
-    !calls.getExpectedDisplay(row).trim() &&
-    parameters.value.every((_, i) => calls.getParameterDisplayValue(row, i).trim())))
+  runner.running.value === null && hasReference.value && runner.canFillReturns.value)
 
 // ===== WHAT IS WRONG =====
 

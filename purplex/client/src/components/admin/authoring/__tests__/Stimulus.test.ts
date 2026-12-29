@@ -128,6 +128,27 @@ describe('calls', () => {
     expect(editor.testCases.testCases.value[0].expected_output).toBe('6')
   })
 
+  it('are shown to students once they are complete', async () => {
+    const { at, preview, type } = await openStimulus()
+    await type('call-0-return', '')
+    expect(preview()).not.toContain('None')
+    expect(preview()).not.toContain('k=3')
+    await at('calls-add').trigger('click')
+    await type('call-2-input-0', '[7]')
+    expect(preview()).not.toContain('None')
+    await type('call-0-return', '6')
+    expect(preview()).toContain('evens(nums=[1, 2], k=3)')
+  })
+
+  it('compute nothing for an input that does not fit', async () => {
+    const { at, type } = await openStimulus()
+    await type('call-0-return', '')
+    await type('call-0-input-0', '[1, 2')
+    expect(at('calls-fill').attributes('aria-disabled')).toBe('true')
+    await type('call-0-input-0', '[1, 2]')
+    expect(at('calls-fill').attributes('aria-disabled')).toBe('false')
+  })
+
   it('get their empty return values from the reference', async () => {
     const { api, at, type, valueOf } = await openStimulus()
     expect(at('calls-fill').attributes('aria-disabled')).toBe('true')

@@ -319,9 +319,7 @@ const canRun = computed(() =>
   isIdle.value && hasReference.value && rows.value.length > 0 &&
   !props.authoring.blockingIssues.value.some(issue => issue.field === 'test_cases'))
 const canFill = computed(() =>
-  isIdle.value && hasReference.value && rows.value.some(row =>
-    !String(row.expected_output ?? '').trim() &&
-    parameters.value.every((_, i) => tests.getParameterDisplayValue(row, i).trim())))
+  isIdle.value && hasReference.value && runner.canFillExpected.value)
 const runError = computed(() => runner.errors.value.tests ?? runner.errors.value.fill)
 
 function resultOf(index: number): { kind: string; text: string } {

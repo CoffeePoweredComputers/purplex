@@ -42,6 +42,8 @@ export interface UseReferenceRunnerReturn {
   /** Counts of the tests as they are now */
   summary: ComputedRef<{ passed: number; failed: number; notRun: number }>;
 
+  /** Whether a test has fitting inputs and no expected value yet */
+  canFillExpected: ComputedRef<boolean>;
   /** Ask the reference for the expected values that are empty */
   fillExpected: () => Promise<void>;
   /** The value the reference gave for the test at `index`, not confirmed yet */
@@ -51,6 +53,8 @@ export interface UseReferenceRunnerReturn {
   confirmFill: () => void;
   discardFill: () => void;
 
+  /** Whether a call has fitting inputs and no return value yet */
+  canFillReturns: ComputedRef<boolean>;
   /** Put what the reference returns in the calls that show no return value */
   fillReturns: () => Promise<void>;
 
@@ -93,15 +97,31 @@ export const useReferenceRunner = (
   const setting = (): unknown[] => [
     editor.languageKey.value, editor.form.form.function_signature,
   ];
-  const inputsKey = (row?: TestCaseDisplay): string => JSON.stringify([
-    ...setting(), editor.form.form.reference_solution, row?.inputs,
+  // The values, not how they are typed: a save writes [1, 2] as [1,2]. An empty
+  // field and None are the same value, so an empty one is told apart.
+  const valuesOf = (table: UseTestCasesReturn): { inputs: unknown[]; expected: unknown }[] => {
+    const told = (text: unknown, value: unknown): unknown => isBlank(text) ? [] : [value];
+    return table.convertForBackend(
+      editor.signature.functionParameters.value, editor.signature.returnType.value,
+    ).map(({ inputs, expected_output }, index) => {
+      const row = table.testCases.value[index];
+      return {
+        inputs: inputs.map((value, i) => told(row.inputs?.[i], value)),
+        expected: told(row.expected_output, expected_output),
+      };
+    });
+  };
+  const testValues = computed(() => valuesOf(editor.testCases));
+  const inputsKey = (inputs?: unknown[]): string => JSON.stringify([
+    ...setting(), editor.form.form.reference_solution, inputs,
   ]);
+  const testInputsKey = (index: number): string => inputsKey(testValues.value[index]?.inputs);
   const rowKey = (index: number): string => JSON.stringify([
-    inputsKey(rows.value[index]), rows.value[index]?.expected_output,
+    testInputsKey(index), testValues.value[index]?.expected,
   ]);
   const bugKey = (): string => JSON.stringify([
     ...setting(), editor.debugFixConfig.buggyCode.value,
-    rows.value.map(row => [row.inputs, row.expected_output]),
+    testValues.value,
   ]);
 
   const callKey = (call: UseArgValuesReturn, ...rest: unknown[]): string => JSON.stringify([
@@ -143,17 +163,27 @@ export const useReferenceRunner = (
     return { passed, notRun, failed: all.length - passed - notRun };
   });
 
+  /** A row to ask the reference about: no output yet, and inputs of their types. */
+  const isFillable = (table: UseTestCasesReturn, row: TestCaseDisplay): boolean => {
+    const parameters = editor.signature.functionParameters.value;
+    return isBlank(row.expected_output) && parameters.every(({ type }, i) =>
+      !isBlank(row.inputs?.[i]) &&
+      (table.isStoredInput(row, i, type) || !table.getParameterValidationError(row, i, parameters)));
+  };
+  const canFill = (table: UseTestCasesReturn): boolean =>
+    table.testCases.value.some(row => isFillable(table, row));
+
   /** Run the rows that have their inputs and no output yet; each gets what the reference gave. */
   const runWithoutOutput = async (table: UseTestCasesReturn) => {
     const parameters = editor.signature.functionParameters.value;
     const returnType = editor.signature.returnType.value;
     const wanted = table.testCases.value
       .map((row, index) => ({ row, index }))
-      .filter(({ row }) =>
-        isBlank(row.expected_output) && parameters.every((_, i) => !isBlank(row.inputs?.[i])));
+      .filter(({ row }) => isFillable(table, row));
     if (wanted.length === 0) {return [];}
 
-    const keys = wanted.map(({ row }) => inputsKey(row));
+    const values = valuesOf(table);
+    const keys = wanted.map(({ index }) => inputsKey(values[index].inputs));
     const cases = table.convertForBackend(parameters, returnType);
     const { results: ran }: TestExecutionResult = await editor.runCode({
       testCases: wanted.map(({ index }) => ({
@@ -188,9 +218,11 @@ export const useReferenceRunner = (
   const fillReturns = (): Promise<void> => run('returns', async () => {
     const { calls } = editor.promptConfig;
     const ran = await runWithoutOutput(calls);
+    const values = valuesOf(calls);
     ran.forEach(({ row, key, result }) => {
+      const now = values[calls.testCases.value.indexOf(row)];
       // Not over what the author wrote or changed meanwhile
-      if (!result.error && isBlank(row.expected_output) && inputsKey(row) === key) {
+      if (!result.error && now && isBlank(row.expected_output) && inputsKey(now.inputs) === key) {
         calls.setExpectedValue(row, result.actual_output, editor.signature.returnType.value);
       }
     });
@@ -199,7 +231,7 @@ export const useReferenceRunner = (
 
   const pendingValue = (index: number): { value: unknown } | null =>
     isBlank(rows.value[index]?.expected_output)
-      ? pending.value[inputsKey(rows.value[index])] ?? null
+      ? pending.value[testInputsKey(index)] ?? null
       : null;
 
   const pendingFor = (index: number): string | null => {
@@ -275,6 +307,7 @@ export const useReferenceRunner = (
     runTests,
     resultFor,
     summary,
+    canFillExpected: computed(() => canFill(editor.testCases)),
     fillExpected,
     pendingFor,
     pendingCount,
@@ -282,6 +315,7 @@ export const useReferenceRunner = (
     discardFill: () => {
       pending.value = {};
     },
+    canFillReturns: computed(() => canFill(editor.promptConfig.calls)),
     fillReturns,
     checkBug,
     bugResult,
