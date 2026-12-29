@@ -37,6 +37,13 @@ class LtiEmbedSwitchedOff(EmbedRefusal):
     code = ErrorCode.EMBED_INACTIVE
 
 
+class LtiProblemInactive(EmbedRefusal):
+    """The problem is inactive: an embed of it opens for nobody."""
+
+    status = 409
+    code = ErrorCode.PROBLEM_INACTIVE
+
+
 def course_sites() -> list:
     """The registrations an address can be made for; none while LTI is off."""
     if not lti_service.enabled() or not settings.LTI_TOOL_BASE_URL:
@@ -73,10 +80,17 @@ def get_or_create_address(
             set does not contain the problem.
         RegistrationNotChosen: There are several course sites and none was
             named, or the one named is not among them.
+        LtiProblemInactive: The problem is inactive.
         LtiEmbedSwitchedOff: The problem's embed is inactive.
     """
     registration = _chosen(registration_id)
     problem = ProblemRepository.get_problem_by_slug(problem_slug)
+    if (
+        problem
+        and not problem.is_active
+        and ProblemRepository.problem_in_set(problem, problem_set)
+    ):
+        raise LtiProblemInactive("This problem is inactive.")
     found = problem and EmbedRepository.get_or_create_lti_embed(
         problem=problem,
         problem_set=problem_set,

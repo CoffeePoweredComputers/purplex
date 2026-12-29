@@ -119,6 +119,7 @@
         "copy": "Copy",
         "copied": "Copied",
         "switchedOff": "An administrator has switched this link off. Ask them to switch it on again.",
+        "problemInactive": "This problem is inactive, so students cannot open it. Ask an administrator to make it active.",
         "failed": "Could not get the link. Please try again."
       }
     },

@@ -380,7 +380,8 @@ The first time, it creates an LTI embed for the problem, the problem set (the
 submissions are recorded under it) and the registration; after that it finds
 it. Only the set's owner gets it, and only while LTI is on and there is an
 active registration: otherwise the page has no such button. An embed that an
-administrator made inactive stays so, and the instructor is told.
+administrator made inactive stays so, and the instructor is told. An inactive
+problem gets no address either, because it would not open for students.
 
 **The administrator's alternative**, for a set of somebody else's say: Django
 admin, **Embeds → Add**, with mode `LTI 1.3`, the registration, the problem and

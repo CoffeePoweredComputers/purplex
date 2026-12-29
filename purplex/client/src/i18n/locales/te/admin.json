@@ -27,6 +27,7 @@
         "copy": "Copy చేయండి",
         "copied": "Copy అయింది",
         "switchedOff": "ఒక administrator ఈ link ని ఆపేశారు. దాన్ని మళ్ళీ on చేయమని వారిని అడగండి.",
+        "problemInactive": "ఈ సమస్య inactive గా ఉంది, కాబట్టి students దీన్ని open చేయలేరు. దీన్ని active చేయమని ఒక administrator ని అడగండి.",
         "failed": "Link పొందలేకపోయాము. దయచేసి మళ్ళీ ప్రయత్నించండి."
       }
     },

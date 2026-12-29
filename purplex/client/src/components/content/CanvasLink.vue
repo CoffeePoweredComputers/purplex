@@ -71,6 +71,12 @@ import type { LtiRegistration } from '@/services/contentService';
 import type { APIError } from '@/types';
 import { log } from '@/utils/logger';
 
+/** Why the server gives no address, by the code of its answer. */
+const REFUSALS: Record<string, string> = {
+  embed_inactive: 'admin.problemSets.canvasLink.switchedOff',
+  problem_inactive: 'admin.problemSets.canvasLink.problemInactive',
+};
+
 const props = defineProps<{
   problemSetSlug: string;
   problemSlug: string;
@@ -101,9 +107,7 @@ async function load(): Promise<void> {
   } catch (err) {
     log.error('Failed to get the Canvas link', { error: err });
     if (asked === site.value) {
-      error.value = (err as APIError).code === 'embed_inactive'
-        ? t('admin.problemSets.canvasLink.switchedOff')
-        : t('admin.problemSets.canvasLink.failed');
+      error.value = t(REFUSALS[(err as APIError).code ?? ''] ?? 'admin.problemSets.canvasLink.failed');
     }
   }
 }

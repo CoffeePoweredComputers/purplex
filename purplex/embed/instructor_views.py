@@ -40,7 +40,8 @@ class InstructorLtiEmbedView(APIView):
     For the owner of the problem set. ``registration`` is needed only when
     there are several course sites. 201 when the embed was created, 200 when
     it was there; 404 while LTI is not available or when the problem is not in
-    the set; 409 ``embed_inactive`` when an administrator switched it off.
+    the set; 409 ``embed_inactive`` when an administrator switched it off,
+    ``problem_inactive`` when the problem itself is inactive.
     """
 
     permission_classes = [IsInstructorAndOwner]

@@ -27,6 +27,7 @@
         "copy": "Tāruatia",
         "copied": "Kua tāruatia",
         "switchedOff": "Kua whakawetohia tēnei hono e tētahi kaiwhakahaere. Tonoa kia whakakāngia anō.",
+        "problemInactive": "Kāore tēnei rapanga i te hohe, nō reira kāore e taea e ngā ākonga te huaki. Tonoa tētahi kaiwhakahaere kia whakahohea.",
         "failed": "Kāore i taea te tiki i te hono. Whakamātauria anō."
       }
     },

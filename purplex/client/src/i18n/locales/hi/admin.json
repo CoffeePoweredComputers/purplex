@@ -27,6 +27,7 @@
         "copy": "Copy करें",
         "copied": "Copy हो गया",
         "switchedOff": "किसी administrator ने यह link बंद कर दिया है। उनसे इसे फिर से चालू करने को कहें।",
+        "problemInactive": "यह समस्या inactive है, इसलिए छात्र इसे नहीं खोल सकते। किसी administrator से इसे active करने को कहें।",
         "failed": "Link नहीं मिल सका। कृपया फिर से कोशिश करें।"
       }
     },

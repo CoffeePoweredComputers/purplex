@@ -109,6 +109,37 @@ def test_one_that_was_switched_off_stays_off(lti_platform, instructor_client, ur
     assert Embed.objects.get().active is False
 
 
+@pytest.mark.parametrize("asked_before", [False, True])
+def test_an_inactive_problem_gets_no_address(
+    lti_platform, instructor_client, membership, url, asked_before
+):
+    """Its embed would not open for students."""
+    if asked_before:
+        assert instructor_client.post(url).status_code == 201
+    membership.problem.is_active = False
+    membership.problem.save()
+
+    response = instructor_client.post(url)
+
+    assert response.status_code == 409
+    assert response.data["code"] == "problem_inactive"
+    assert "address" not in response.data
+    assert Embed.objects.count() == int(asked_before)
+
+    membership.problem.is_active = True
+    membership.problem.save()
+    assert instructor_client.post(url).status_code == (200 if asked_before else 201)
+
+
+def test_an_inactive_problem_of_another_set_is_not_in_this_one(
+    lti_platform, instructor_client, membership
+):
+    elsewhere = McqProblemFactory(is_active=False)
+    response = instructor_client.post(embed_url(membership.problem_set, elsewhere))
+    assert response.status_code == 404
+    assert response.data["error"] == "This problem is not in the problem set."
+
+
 # ─── Who may ask ───────────────────────────────────────────────────
 
 

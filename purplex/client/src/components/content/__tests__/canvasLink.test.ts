@@ -154,6 +154,10 @@ describe('Canvas link of a problem', () => {
       { status: 409, code: 'embed_inactive' },
       'An administrator has switched this link off. Ask them to switch it on again.',
     ],
+    [
+      { status: 409, code: 'problem_inactive' },
+      'This problem is inactive, so students cannot open it. Ask an administrator to make it active.',
+    ],
     [{ status: 500 }, 'Could not get the link. Please try again.'],
   ])('says why there is no address (%o)', async (refusal, text) => {
     api.getLtiAddress.mockRejectedValue(refusal)
