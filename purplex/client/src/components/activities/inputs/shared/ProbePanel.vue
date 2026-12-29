@@ -408,14 +408,12 @@ const uniqueHistory = computed(() => {
   })
 })
 
-// Result beside the call line: that of the call in it, or the latest one while
-// the line is empty. An edited call has none yet. Wrapped, as a result may be null.
-const shownResult = computed((): { output: unknown } | null => {
-  if (props.isDuplicate) {
-    return { output: props.cachedResult }
-  }
-  return props.argsLine.trim() === '' ? props.probeHistory[0] ?? null : null
-})
+// Result beside the call line: only that of the call in it. An empty line (as
+// after a reload) has none, or it would read as what an empty call returns; the
+// history has the earlier ones. Wrapped, as a result may be null.
+const shownResult = computed((): { output: unknown } | null =>
+  props.isDuplicate ? { output: props.cachedResult } : null
+)
 
 // Tooltip for button - changes based on state
 const buttonTooltip = computed(() => {

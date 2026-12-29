@@ -425,7 +425,7 @@ function selectAttempt(attempt: SubmissionHistoryItem): void {
 function openDebugger(test: TestCase): void {
   const formattedCode = PythonTutorService.formatCodeWithTest(props.studentCode, {
     function_call: test.function_call,
-    expected_output: String(test.expected_output),
+    expected_output: formatTestValue(test.expected_output, props.language),
   })
   debugUrl.value = PythonTutorService.generateEmbedUrl(formattedCode)
   showDebugModal.value = true
