@@ -1,6 +1,6 @@
 <template>
   <!-- Question Text -->
-  <!-- eslint-disable vue/no-v-html -- instructor-authored markdown, rendered by marked() and sanitised by DOMPurify -->
+  <!-- eslint-disable vue/no-v-html -- instructor-authored markdown, rendered by Marked and sanitised by DOMPurify -->
   <div
     v-if="questionText"
     class="question-text"
@@ -87,7 +87,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { marked } from 'marked'
+import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 import type { ActivityProblem, InputConfig } from '../types'
 
@@ -156,10 +156,17 @@ const questionText = computed<string>(() => {
   return (props.problem as Record<string, unknown>).question_text as string || ''
 })
 
-// Markdown, as problem descriptions are. Sanitised: this input is also in the
-// public embed page.
+// Markdown, as problem descriptions are, but without raw HTML: a question may
+// name List<String>, and as a tag <String> would vanish without a trace.
+const questionMarkdown = new Marked({
+  breaks: true,
+  async: false,
+  tokenizer: { html: () => undefined, tag: () => undefined },
+})
+
+// Sanitised: this input is also in the public embed page.
 const questionHtml = computed(() =>
-  DOMPurify.sanitize(marked(questionText.value, { breaks: true, async: false }))
+  DOMPurify.sanitize(questionMarkdown.parse(questionText.value, { async: false }))
 )
 
 // Get options from input config

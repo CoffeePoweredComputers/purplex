@@ -24,6 +24,21 @@ describe('McqInput: the question', () => {
     expect(question.text()).not.toContain('```')
   })
 
+  it.each([
+    'What does List<String> hold?',
+    'In C: #include <stdio.h>',
+    '<T> void f(Map<String, T> m) and 1 < 2 && 3 > 2',
+    'Which tag is bold: <b>x</b> or <!-- x -->?',
+  ])('shows angle brackets as they were written: %s', (text) => {
+    expect(html(text).text()).toBe(text)
+  })
+
+  it('keeps line breaks after a line that starts with a type or a tag', () => {
+    const question = html('<div>\nfirst\nsecond')
+    expect(question.text()).toContain('<div>')
+    expect(question.findAll('br')).toHaveLength(2)
+  })
+
   it('goes only through DOMPurify', () => {
     // As in EmbedProblem.test.ts: happy-dom checks the wiring, not the sanitiser
     const sanitize = vi.spyOn(DOMPurify, 'sanitize').mockReturnValue('<p class="clean">ok</p>')
