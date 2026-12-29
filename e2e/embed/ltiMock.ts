@@ -1,4 +1,4 @@
-import { expect, Frame, Page } from '@playwright/test';
+import { Frame, Page } from '@playwright/test';
 import { embedIframe } from './host';
 
 /** The course page of the mock LTI platform (e2e/embed/ltiPlatform.ts). */
@@ -50,17 +50,6 @@ export async function openCourse(
     throw new Error('openCourse: the course page has no embed iframe');
   }
   return frame;
-}
-
-/** The research question is asked (and refused); the problem then shows. */
-export async function answerConsent(frame: Frame): Promise<void> {
-  await expect(frame.locator('input[name="research_use"]')).toBeVisible({ timeout: 15_000 });
-  await frame.getByRole('button', { name: 'Continue' }).click();
-  await expectProblem(frame);
-}
-
-export async function expectProblem(frame: Frame): Promise<void> {
-  await expect(frame.locator('.embed-problem')).toBeVisible({ timeout: 15_000 });
 }
 
 /** Subjects of the messages the course page got from Purplex's frame. */

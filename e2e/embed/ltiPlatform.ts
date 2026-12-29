@@ -359,21 +359,29 @@ ${form('launch', LOGIN_URL, 'tool', {
 </body></html>`;
 }
 
-/** LTI Platform Storage: one store per tool origin, as Canvas keeps it. */
+/** LTI Platform Storage as Canvas keeps it: one store for all tools, which
+ *  counts every value it is sent against 4,096 characters per page load. */
 const STORAGE_PAGE = `<!doctype html>
 <title>Mock platform storage</title>
 <script>
-  const stores = {};
+  const store = {};
+  let used = 0;
   window.addEventListener('message', (event) => {
     const { subject, message_id, key, value } = event.data ?? {};
     if (subject !== 'lti.put_data' && subject !== 'lti.get_data') return;
-    const store = (stores[event.origin] ??= {});
     const reply = { subject: subject + '.response', message_id, key };
     if (subject === 'lti.get_data') {
       reply.value = store[key] ?? null;
     } else if (value) {
-      reply.value = store[key] = value;
-    } else {
+      const size = key.length + value.length;
+      if (used + size > 4096) {
+        reply.error = { code: 'storage_exhaustion', message: 'Reached byte limit for tool' };
+      } else {
+        used += size;
+        reply.value = store[key] = value;
+      }
+    } else if (store[key]) {
+      used -= key.length + store[key].length;
       delete store[key];
     }
     event.source.postMessage(reply, event.origin);

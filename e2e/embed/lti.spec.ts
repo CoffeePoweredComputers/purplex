@@ -13,13 +13,19 @@
  * what proves who started a login.
  */
 
-import { expect, Frame, test } from '@playwright/test';
-import { setAceEditorValue } from '../helpers/ace-editor';
+import { expect, test } from '@playwright/test';
 import { codeFeedback } from '../helpers/selectors';
 import { APP_ORIGIN, EMBEDS, embedIframe, expectFrameBlocked, iframeHeight, openHost } from './host';
 import {
   answerConsent,
+  BUGGY_SUM_TO_N,
+  expectGradeLine,
   expectProblem,
+  expectRefused,
+  FIXED_SUM_TO_N,
+  submitCode,
+} from './ltiFrame';
+import {
   type LaunchOptions,
   newUser,
   openCourse,
@@ -27,42 +33,6 @@ import {
   refuseScores,
   scoresOf,
 } from './ltiMock';
-
-const GRADING_TIMEOUT = 60_000;
-const NOT_CONFIRMED = 'This page could not confirm who you are. Reload the page to try again.';
-
-const FIXED_SUM_TO_N = [
-  'def sum_to_n(n):',
-  '    total = 0',
-  '    for i in range(1, n + 1):',
-  '        total += i',
-  '    return total',
-].join('\n');
-
-const BUGGY_SUM_TO_N = FIXED_SUM_TO_N.replace('n + 1', 'n');
-
-/** Submit a Debug-fix answer; `failing`: how many tests it must fail. */
-async function submitCode(frame: Frame, code: string, failing: string | RegExp): Promise<void> {
-  await setAceEditorValue(frame, '#codeEditor', code);
-  const graded = frame
-    .page()
-    .waitForResponse((response) => response.url().includes('/api/submit/'));
-  await frame.locator('#submitButton').click();
-  expect((await graded).ok()).toBe(true);
-  await expect(frame.locator(codeFeedback.summaryBar)).toContainText(failing, {
-    timeout: GRADING_TIMEOUT,
-  });
-}
-
-/** The line that says whether the course site has the grade. */
-async function expectGradeLine(frame: Frame, text: string | RegExp): Promise<void> {
-  await expect(frame.locator('.embed-grade')).toHaveText(text, { timeout: 15_000 });
-}
-
-async function expectRefused(frame: Frame): Promise<void> {
-  await expect(frame.getByRole('alert')).toHaveText(NOT_CONFIRMED, { timeout: 15_000 });
-  await expect(frame.locator('.embed-problem')).toHaveCount(0);
-}
 
 test.describe('LTI embed on a course page', () => {
   test('a student opens it, answers, and finds the work again on the next visit', async ({
@@ -84,11 +54,7 @@ test.describe('LTI embed on a course page', () => {
     // The launch code is gone from the address; the address's options are not.
     expect(frame.url()).toBe(`${APP_ORIGIN}/embed/${EMBEDS.ltiDebugfix}/?theme=light&lang=en`);
 
-    await setAceEditorValue(frame, '#codeEditor', FIXED_SUM_TO_N);
-    await frame.locator('#submitButton').click();
-    await expect(frame.locator(codeFeedback.summaryBar)).toContainText('0 Failing', {
-      timeout: GRADING_TIMEOUT,
-    });
+    await submitCode(frame, FIXED_SUM_TO_N, '0 Failing');
 
     // The course page heard only how tall the frame should be.
     expect(new Set(await receivedSubjects(page))).toEqual(new Set(['lti.frameResize']));
