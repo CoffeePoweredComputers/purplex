@@ -36,7 +36,8 @@
     "consent": {
       "aiProcessing": "నా సమాధానాలని AI analysis చేయడానికి అనుమతించండి",
       "aiProcessingDetail": "మీ సమాధానాలని comprehension analysis, feedback తయారీ కోసం OpenAI కి పంపవచ్చు.",
-      "aiNeeded": "కొనసాగించడానికి AI analysis box ని tick చేయండి. దానికి అనుమతి ఇవ్వడం ఇష్టం లేకపోతే, మీ instructor తో మాట్లాడండి."
+      "aiNeeded": "కొనసాగించడానికి AI analysis box ని tick చేయండి. దానికి అనుమతి ఇవ్వడం ఇష్టం లేకపోతే, మీ instructor తో మాట్లాడండి.",
+      "aiNeededPreview": "కొనసాగించడానికి AI analysis box ని tick చేయండి."
     },
     "lti": {
       "noLaunch": "ఈ సమస్యని మీ course site లోని దాని page నుండి open చేయండి.",

@@ -36,7 +36,8 @@
     "consent": {
       "aiProcessing": "Allow AI analysis of my answers",
       "aiProcessingDetail": "Your answers may be sent to OpenAI for comprehension analysis and feedback generation.",
-      "aiNeeded": "Tick the AI analysis box to continue. If you do not want to allow it, talk to your instructor."
+      "aiNeeded": "Tick the AI analysis box to continue. If you do not want to allow it, talk to your instructor.",
+      "aiNeededPreview": "Tick the AI analysis box to continue."
     },
     "lti": {
       "noLaunch": "Open this problem from its page on your course site.",

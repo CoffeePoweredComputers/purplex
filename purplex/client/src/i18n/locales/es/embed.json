@@ -36,7 +36,8 @@
     "consent": {
       "aiProcessing": "Permitir el análisis de mis respuestas con IA",
       "aiProcessingDetail": "Tus respuestas pueden enviarse a OpenAI para análisis de comprensión y generación de retroalimentación.",
-      "aiNeeded": "Marca la casilla del análisis con IA para continuar. Si no quieres permitirlo, habla con tu docente."
+      "aiNeeded": "Marca la casilla del análisis con IA para continuar. Si no quieres permitirlo, habla con tu docente.",
+      "aiNeededPreview": "Marca la casilla del análisis con IA para continuar."
     },
     "lti": {
       "noLaunch": "Abre este problema desde su página en el sitio de tu curso.",

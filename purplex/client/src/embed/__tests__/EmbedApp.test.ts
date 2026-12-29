@@ -374,6 +374,21 @@ describe('EmbedApp in an LTI embed', () => {
     expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
   })
 
+  it.each([
+    ['preview', false],
+    ['none', true],
+  ])('sends a student, not a teacher, to their instructor about AI (%s)', async (state, sent) => {
+    const consentStatus = vi.fn().mockResolvedValue({
+      ...answered,
+      ai_processing: { required: true, granted: false },
+    })
+    const wrapper = mountLti({}, { consentStatus, ltiGrade: gradeIs(state) })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Tick the AI analysis box to continue.')
+    expect(wrapper.text().includes('talk to your instructor')).toBe(sent)
+    expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+  })
+
   it('says nothing about scores when it cannot know', async () => {
     const ltiGrade = vi.fn().mockRejectedValue(new Error('down'))
     const wrapper = mountLti({}, { consentStatus: undecided(), ltiGrade })

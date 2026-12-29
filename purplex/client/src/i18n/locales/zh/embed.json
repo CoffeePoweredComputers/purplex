@@ -36,7 +36,8 @@
     "consent": {
       "aiProcessing": "允许对我的答案进行 AI 分析",
       "aiProcessingDetail": "你的答案可能会被发送给 OpenAI，用于理解分析和生成反馈。",
-      "aiNeeded": "请勾选 AI 分析选项以继续。如果你不想允许，请联系你的老师。"
+      "aiNeeded": "请勾选 AI 分析选项以继续。如果你不想允许，请联系你的老师。",
+      "aiNeededPreview": "请勾选 AI 分析选项以继续。"
     },
     "lti": {
       "noLaunch": "请从课程网站上该题目的页面打开它。",

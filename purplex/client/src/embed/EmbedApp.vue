@@ -74,7 +74,7 @@
           v-if="consent.askAi && !consent.ai"
           class="embed-notice-body"
         >
-          {{ $t('embed.consent.aiNeeded') }}
+          {{ $t(consent.aiNeededText) }}
         </p>
         <button
           class="embed-start"
@@ -253,6 +253,8 @@ const consent = ref<{
   research: boolean
   /** Whether the course site gets a score; "" when that is not known. */
   scoreText: string
+  /** What Continue waits for; a teacher is not sent to their instructor. */
+  aiNeededText: string
   optionalText: string
 } | null>(null)
 let launchTimer: ReturnType<typeof setTimeout> | null = null
@@ -312,19 +314,23 @@ async function gradeState(): Promise<LtiGrade['state'] | null> {
 }
 
 /**
- * What the consent screen says about scores. Those of a teacher's preview, and
- * of a page without a grade, stay here.
+ * What the consent screen says about scores, and to whom. The scores of a
+ * teacher's preview, and of a page without a grade, stay here.
  */
-async function scoreTexts() {
+async function consentTexts() {
   const state = props.mode === 'lti' ? await gradeState() : null
+  const aiNeededText =
+    state === 'preview' ? 'embed.consent.aiNeededPreview' : 'embed.consent.aiNeeded'
   if (state === 'preview' || state === 'unavailable') {
     return {
       scoreText: `embed.lti.grade.${state}`,
+      aiNeededText,
       optionalText: 'embed.lti.researchOptional',
     }
   }
   return {
     scoreText: state ? 'embed.lti.scoreSent' : '',
+    aiNeededText,
     optionalText: 'embed.pl.researchOptional',
   }
 }
@@ -336,7 +342,7 @@ async function consentToAsk(status: EmbedConsentStatus) {
   if (!askAi && !askResearch) {
     return null
   }
-  return { askAi, askResearch, ai: false, research: false, ...(await scoreTexts()) }
+  return { askAi, askResearch, ai: false, research: false, ...(await consentTexts()) }
 }
 
 async function startIdentified(...launch: Parameters<EmbedSession['setLaunch']>): Promise<void> {

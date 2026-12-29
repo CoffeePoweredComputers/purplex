@@ -36,7 +36,8 @@
     "consent": {
       "aiProcessing": "मेरे जवाबों के AI analysis की अनुमति दें",
       "aiProcessingDetail": "आपके जवाब comprehension analysis और feedback बनाने के लिए OpenAI को भेजे जा सकते हैं।",
-      "aiNeeded": "आगे बढ़ने के लिए AI analysis वाले box पर tick करें। अगर आप इसकी अनुमति नहीं देना चाहते, तो अपने instructor से बात करें।"
+      "aiNeeded": "आगे बढ़ने के लिए AI analysis वाले box पर tick करें। अगर आप इसकी अनुमति नहीं देना चाहते, तो अपने instructor से बात करें।",
+      "aiNeededPreview": "आगे बढ़ने के लिए AI analysis वाले box पर tick करें।"
     },
     "lti": {
       "noLaunch": "यह समस्या अपनी course site पर इसके page से खोलें।",
