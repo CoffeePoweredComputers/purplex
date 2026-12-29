@@ -69,6 +69,9 @@ gunicorn worker, with their own caps.
 
 ## Creating an embed
 
+(Instructors make LTI embeds themselves, with *Canvas link* on the page of
+their problem set: [LTI.md](LTI.md#for-instructors).)
+
 Django admin, `https://purplex.org/django-admin/embed/embed/` → **Add**:
 
 | Field | Value |

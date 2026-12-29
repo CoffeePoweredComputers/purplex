@@ -8,8 +8,10 @@ Purplex is an LTI 1.3 *tool*; Canvas is the *platform*.
 The feature is off unless `LTI_EMBED_ENABLED=true` (and `DEMO_EMBED_ENABLED`,
 the switch of all embeds).
 
-One assignment is one problem. An instructor pastes the embed's address into
-the assignment; there is no picker inside Canvas (no deep linking).
+One assignment is one problem. An instructor gets the problem's address on the
+page of their problem set and pastes it into the assignment
+([For instructors](#for-instructors)); there is no picker inside Canvas (no
+deep linking).
 
 Code: `purplex/embed/lti_views.py` (what a platform calls),
 `services/lti_service.py` (login, launch, session), `services/lti_oidc.py`
@@ -17,6 +19,8 @@ Code: `purplex/embed/lti_views.py` (what a platform calls),
 platform), `services/lti_keys.py` (the tool's own key),
 `services/lti_grade_service.py` (which grade is sent, when, and what if it is
 refused), `services/lti_ags.py` (how it is sent), `purplex/embed/tasks.py`,
+`services/lti_embed_service.py` and `instructor_views.py` (the address an
+instructor gets),
 `services/identified_service.py` (sessions and consent, shared with
 PrairieLearn), `purplex/client/public/lti-login.js` and
 `src/embed/ltiPlatformStorage.ts` (the browser's part). No LTI library is used:
@@ -198,7 +202,8 @@ with its own key) is kept in the cache until a minute before it expires.
   verified launch: `account_kind="lti"`, no password, no Firebase account,
   placeholder email `<uuid>@lti.invalid`. It is **never merged** with any other
   account, whatever name or email the platform sends.
-- The consent screen says that the best score is sent to the course site.
+- The consent screen says that the best score is sent to the course site. To a
+  teacher, and on a page without a gradebook column, it says that none is.
 - The name and email are kept on the `LtiAccount` when the platform sends them
   (that is up to its administrator: the *privacy level* in Canvas), and
   updated at each launch.
@@ -330,14 +335,7 @@ If the app is removed and installed again, Canvas gives it a new deployment ID:
 add that one too. The students' work stays theirs, because the assignment keeps
 its ID and its gradebook column.
 
-### 4. Purplex: an embed per problem
-
-**Embeds → Add**: mode `LTI 1.3`, the registration, the problem, and a problem
-set containing it (submissions are recorded under it; use one linked to no
-course). After saving, **Address for the course site** shows what to give to
-the instructor.
-
-### 5. Check it
+### 4. Check it
 
 ```bash
 python manage.py lti_check <client ID>
@@ -349,14 +347,25 @@ If the token is refused, compare the token URL and the client ID, and see that
 the developer key is on and has the scope *Can create and update submission
 results for assignments associated with the tool*.
 
+From here on instructors need no administrator.
+
 ## For instructors
 
-1. In Canvas: **Assignments → + Assignment**.
-2. **Submission Type: External Tool**, and paste the address you were given
+1. In Purplex: **My Problem Sets → Edit** on a set of yours that has the
+   problem, then **Canvas link** next to the problem, and **Copy**. With more
+   than one course site connected, choose yours first. A problem you have just
+   added gets its link once the set is saved.
+2. In Canvas: **Assignments → + Assignment**.
+3. **Submission Type: External Tool**, and paste the address
    (`https://purplex.org/embed/…/`) as the External Tool URL. Leave **Load This
    Tool In A New Tab** unticked.
-3. **Save & Publish.** *View as Student* shows what a student sees; answers
+4. **Save & Publish.** *View as Student* shows what a student sees; answers
    given there are graded and go to Canvas's *Test Student*.
+
+The address of a problem in a set stays the same, however often you ask for it,
+and can be used in several assignments. Keep the problem in the set: taken out,
+it no longer opens in Canvas. The set also decides whether students see the
+correct answer of a multiple-choice problem after they submit.
 
 Students' best scores then appear in the gradebook by themselves. When you open
 the problem as the instructor it says *Preview: no score is sent to your course
@@ -364,6 +373,19 @@ site.*
 
 The address takes the options of every embed (`?lang=es`, `?theme=dark`; see
 [EMBED.md](EMBED.md)). The frame's height is set by Purplex.
+
+### What the Canvas link does
+
+The first time, it creates an LTI embed for the problem, the problem set (the
+submissions are recorded under it) and the registration; after that it finds
+it. Only the set's owner gets it, and only while LTI is on and there is an
+active registration: otherwise the page has no such button. An embed that an
+administrator made inactive stays so, and the instructor is told.
+
+**The administrator's alternative**, for a set of somebody else's say: Django
+admin, **Embeds → Add**, with mode `LTI 1.3`, the registration, the problem and
+a problem set containing it. After saving, **Address for the course site** shows
+what to give to the instructor.
 
 ## Switching off and rotating the key
 
@@ -434,6 +456,9 @@ tried again. *Resend* sends the chosen grades at once.
 - `tests/integration/test_embed_lti_grades.py`: from a launch to the gradebook
   for every activity type, which score is sent, refusals and retries, the
   sweeper, one sender per platform, the admin and `lti_check`.
+- `tests/integration/test_instructor_lti_embed_api.py`: who gets the address of
+  a problem, and when; `src/components/content/__tests__/canvasLink.test.ts`:
+  the *Canvas link* on the page.
 - `tests/integration/test_embed_url_denial.py` walks every URL with an LTI
   visitor's token too.
 - `src/embed/__tests__/ltiPlatformStorage.test.ts`: the login page's script and
