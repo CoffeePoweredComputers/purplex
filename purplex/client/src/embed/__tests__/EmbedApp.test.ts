@@ -32,6 +32,7 @@ const EmbedProblemStub = {
     problem: { type: Object, required: true },
     bridge: { type: Object, required: true },
     scoreToken: { type: Function, required: false, default: undefined },
+    ltiGrade: { type: Function, required: false, default: undefined },
     growFrame: { type: Boolean, required: false, default: false },
   },
   render(this: { problem: { slug: string } }) {
@@ -319,14 +320,17 @@ describe('EmbedApp in an LTI embed', () => {
   it('starts from the launch it was opened with, without a notice', async () => {
     vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p1', problem_type: 'debug_fix' } })
     const setLaunch = vi.fn()
-    const wrapper = mountLti({}, { setLaunch, scoreToken: vi.fn() })
+    const ltiGrade = vi.fn()
+    const wrapper = mountLti({}, { setLaunch, scoreToken: vi.fn(), ltiGrade })
     expect(wrapper.text()).toBe('Loading problem...')
     await flushPromises()
     expect(setLaunch).toHaveBeenCalledWith('code', 'the-state')
     const stub = wrapper.findComponent(EmbedProblemStub)
     expect(stub.props('growFrame')).toBe(true)
-    // Scores go from our server to the course site, never through the page.
+    // Scores go from our server to the course site, never through the page:
+    // it only asks whether they arrived.
     expect(stub.props('scoreToken')).toBeUndefined()
+    expect(stub.props('ltiGrade')).toBe(ltiGrade)
   })
 
   it('takes no PrairieLearn launch and speaks no SPLICE', () => {
@@ -346,6 +350,7 @@ describe('EmbedApp in an LTI embed', () => {
     )
     await flushPromises()
     expect(wrapper.text()).toContain('recorded under your course site account')
+    expect(wrapper.text()).toContain('your best score is sent to your course site')
     expect(wrapper.text()).toContain('sends your name or email')
     expect(wrapper.text()).not.toContain('PrairieLearn')
     expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)

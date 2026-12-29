@@ -149,6 +149,12 @@
       class="embed-pane embed-pane--results"
       v-bind="paneAttrs('results')"
     >
+      <LtiGradeStatus
+        v-if="ltiGrade"
+        :fetch-grade="ltiGrade"
+        :graded="attempts"
+      />
+
       <!-- refute-result falls through to RefuteFeedback (FeedbackSelector's root) -->
       <FeedbackSelector
         v-if="submitting || feedback"
@@ -219,7 +225,9 @@ import EmbedCodePanel from './EmbedCodePanel.vue'
 import { EMBED_MESSAGE_KEYS } from './embedErrors'
 import { NARROW_FRAME_QUERY } from './embedLayout'
 import { feedbackFor } from './embedResults'
+import type { LtiGrade } from './embedSession'
 import { restorableAnswer } from './embedState'
+import LtiGradeStatus from './LtiGradeStatus.vue'
 import { useFrameGrowth } from './useFrameGrowth'
 import { useEmbedSubmission } from './useEmbedSubmission'
 
@@ -228,6 +236,8 @@ const props = defineProps<{
   bridge: Pick<EmbedBridge, 'reportScore' | 'sendEvent' | 'hostState' | 'growFrame'>
   /** PrairieLearn embeds: fetches the signed score of a graded submission. */
   scoreToken?: (submissionId: string) => Promise<string | null>
+  /** LTI embeds: asks whether the course site has the grade. */
+  ltiGrade?: () => Promise<LtiGrade>
   /** Ask the host for a taller frame when the problem does not fit. */
   growFrame?: boolean
 }>()

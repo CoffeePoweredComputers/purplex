@@ -35,7 +35,15 @@
     },
     "lti": {
       "noLaunch": "Abre este problema desde su página en el sitio de tu curso.",
-      "consentBody": "Tus respuestas y puntuaciones se registran con tu cuenta del sitio del curso. Si el sitio del curso envía tu nombre o tu correo electrónico, se guardan junto con ella."
+      "consentBody": "Tus respuestas y puntuaciones se registran con tu cuenta del sitio del curso, y tu mejor puntuación se envía al sitio del curso. Si el sitio del curso envía tu nombre o tu correo electrónico, se guardan junto con ella.",
+      "grade": {
+        "preview": "Vista previa: no se envía ninguna puntuación al sitio del curso.",
+        "unavailable": "Esta página no está vinculada a una calificación, así que no se envía ninguna puntuación al sitio del curso.",
+        "sending": "Enviando tu puntuación al sitio del curso...",
+        "sent": "El sitio del curso tiene tu mejor puntuación hasta ahora: {score}%.",
+        "retrying": "Tu puntuación aún no ha llegado al sitio del curso. Se volverá a enviar automáticamente.",
+        "failed": "El sitio del curso no aceptó tu puntuación. Tu trabajo está guardado aquí; avisa a tu docente."
+      }
     }
   }
 }

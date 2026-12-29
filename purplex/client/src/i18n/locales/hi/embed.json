@@ -35,7 +35,15 @@
     },
     "lti": {
       "noLaunch": "यह समस्या अपनी course site पर इसके page से खोलें।",
-      "consentBody": "आपके जवाब और score आपके course site account के तहत record होते हैं। अगर आपकी course site आपका नाम या email भेजती है, तो वे भी उसके साथ store किए जाते हैं।"
+      "consentBody": "आपके जवाब और score आपके course site account के तहत record होते हैं, और आपका सबसे अच्छा score आपकी course site को भेजा जाता है। अगर आपकी course site आपका नाम या email भेजती है, तो वे भी उसके साथ store किए जाते हैं।",
+      "grade": {
+        "preview": "Preview: आपकी course site को कोई score नहीं भेजा जाता।",
+        "unavailable": "यह page किसी grade से जुड़ा नहीं है, इसलिए आपकी course site को कोई score नहीं भेजा जाता।",
+        "sending": "आपका score आपकी course site को भेजा जा रहा है...",
+        "sent": "आपकी course site के पास आपका अब तक का सबसे अच्छा score है: {score}%।",
+        "retrying": "आपका score अभी आपकी course site तक नहीं पहुँचा है। इसे अपने आप फिर से भेजा जाएगा।",
+        "failed": "आपकी course site ने आपका score स्वीकार नहीं किया। आपका काम यहाँ save है; अपने instructor को बताएँ।"
+      }
     }
   }
 }

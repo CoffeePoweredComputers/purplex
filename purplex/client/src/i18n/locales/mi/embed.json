@@ -35,7 +35,15 @@
     },
     "lti": {
       "noLaunch": "Whakatuwherahia tēnei rapanga mai i tōna whārangi i te pae o tō akoranga.",
-      "consentBody": "Ka tuhia ō whakautu me ō score ki raro i tō pūkete o te pae akoranga. Ki te tukuna mai e te pae akoranga tō ingoa, tō īmēra rānei, ka rokirokia tahitia."
+      "consentBody": "Ka tuhia ō whakautu me ō score ki raro i tō pūkete o te pae akoranga, ā, ka tukuna tō score pai rawa ki te pae akoranga. Ki te tukuna mai e te pae akoranga tō ingoa, tō īmēra rānei, ka rokirokia tahitia.",
+      "grade": {
+        "preview": "Arokite: kāore he score e tukuna ki te pae akoranga.",
+        "unavailable": "Kāore tēnei whārangi i te hono ki tētahi kōeke, nō reira kāore he score e tukuna ki te pae akoranga.",
+        "sending": "E tuku ana i tō score ki te pae akoranga...",
+        "sent": "Kei te pae akoranga tō score pai rawa tae noa mai ki nāianei: {score}%.",
+        "retrying": "Kāore anō tō score kia tae ki te pae akoranga. Ka tukuna aunoatia anō.",
+        "failed": "Kāore te pae akoranga i whakaae ki tō score. Kua tiakina tō mahi ki konei; kōrero ki tō kaiako."
+      }
     }
   }
 }

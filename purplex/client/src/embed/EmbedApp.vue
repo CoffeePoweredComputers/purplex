@@ -123,6 +123,7 @@
       :problem="problem"
       :bridge="bridge"
       :score-token="mode === 'pl' ? session.scoreToken : undefined"
+      :lti-grade="mode === 'lti' ? session.ltiGrade : undefined"
       :grow-frame="identified"
     />
 
@@ -152,8 +153,9 @@
  * An LTI embed (`mode="lti"`, a course site such as Canvas) goes the same way
  * from a launch the page already has (`takeLaunch`, ltiPlatformStorage.ts):
  * the course site opened it through our server. It sends the course page
- * nothing but the height it needs; scores go from server to server. When the
- * server refused the launch, the page only says so (`refusal`).
+ * nothing but the height it needs; scores go from server to server, and the
+ * page says whether they arrived (LtiGradeStatus.vue). When the server refused
+ * the launch, the page only says so (`refusal`).
  */
 import axios from 'axios'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -170,7 +172,7 @@ import type { LtiLaunch } from './ltiPlatformStorage'
 
 type IdentifiedSession = Pick<
   EmbedSession,
-  'setLaunch' | 'consentStatus' | 'recordConsent' | 'lastSubmission' | 'scoreToken'
+  'setLaunch' | 'consentStatus' | 'recordConsent' | 'lastSubmission' | 'scoreToken' | 'ltiGrade'
 >
 
 const props = withDefaults(

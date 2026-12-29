@@ -35,7 +35,15 @@
     },
     "lti": {
       "noLaunch": "Open this problem from its page on your course site.",
-      "consentBody": "Your answers and scores are recorded under your course site account. If your course site sends your name or email, they are stored with it."
+      "consentBody": "Your answers and scores are recorded under your course site account, and your best score is sent to your course site. If your course site sends your name or email, they are stored with it.",
+      "grade": {
+        "preview": "Preview: no score is sent to your course site.",
+        "unavailable": "This page is not linked to a grade, so no score is sent to your course site.",
+        "sending": "Sending your score to your course site...",
+        "sent": "Your course site has your best score so far: {score}%.",
+        "retrying": "Your score has not reached your course site yet. It will be sent again automatically.",
+        "failed": "Your course site did not accept your score. Your work is saved here; tell your instructor."
+      }
     }
   }
 }
