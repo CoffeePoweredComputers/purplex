@@ -272,8 +272,20 @@ def claim_holds(predicate: str, args: dict[str, Any], result: Any) -> bool:
         result: What the function returned.
 
     Raises:
+        ValueError: The predicate reads an attribute outside
+            ``PREDICATE_ATTRIBUTES``. Saves refuse such a predicate; this
+            covers one stored before that check, or by another route.
         Exception: Whatever evaluating the predicate raises.
     """
+    refused = sorted(
+        {
+            node.attr
+            for node in ast.walk(ast.parse(predicate, mode="eval"))
+            if isinstance(node, ast.Attribute) and node.attr not in PREDICATE_ATTRIBUTES
+        }
+    )
+    if refused:
+        raise ValueError(f"claim predicate uses a refused attribute: {refused}")
     # "result" is set last so it always means the function's return value:
     # student-supplied keys can never override it (issue #213). If the
     # function has a real parameter named "result", the predicate still sees
