@@ -72,7 +72,7 @@
                   v-if="!hint.unlocked"
                   class="hint-requirement"
                 >
-                  {{ $t('problems.hintButton.requiresAttempts', { required: getMinAttemptsForHint(hint.type), current: currentAttempts }) }}
+                  {{ $t('problems.hintButton.requiresAttempts', { required: hint.min_attempts, current: currentAttempts }) }}
                 </p>
               </div>
               <div class="hint-controls">
@@ -126,7 +126,10 @@
             <p class="hint-attempts">
               {{ $t('problems.hintButton.attempts', { count: currentAttempts }) }}
             </p>
-            <p class="hint-note">
+            <p
+              v-if="hasLockedHints"
+              class="hint-note"
+            >
               {{ $t('problems.hintButton.nextHintUnlocks', { count: getMinAttemptsForNextHint() }) }}
             </p>
           </div>
@@ -231,6 +234,9 @@ export default {
     },
     hasUnlockedHints() {
       return this.availableHints && this.availableHints.some(hint => hint.unlocked)
+    },
+    hasLockedHints() {
+      return this.availableHints.some(hint => !hint.unlocked)
     },
     availableHintsCount() {
       if (!this.availableHints || !Array.isArray(this.availableHints)) {
@@ -509,33 +515,10 @@ export default {
       return icons[type] || '💡'
     },
 
+    /** Attempts still missing for the locked hint that needs the fewest. */
     getMinAttemptsForNextHint() {
-      if (!this.availableHints || !Array.isArray(this.availableHints)) {
-        return 1
-      }
-
-      // Find the next locked hint with the lowest min_attempts requirement
-      const lockedHints = this.availableHints.filter(h => h && !h.unlocked)
-      if (lockedHints.length === 0) {return 0}
-
-      // Get min attempts from hint data or use defaults
-      const nextRequiredAttempts = Math.min(...lockedHints.map(h => this.getMinAttemptsForHint(h.type)))
-      return Math.max(nextRequiredAttempts - this.currentAttempts, 0)
-    },
-
-    getMinAttemptsForHint(hintType) {
-      // Try to get from hint content first if available
-      if (this.hintContent[hintType]?.originalData?.min_attempts !== undefined) {
-        return this.hintContent[hintType].originalData.min_attempts
-      }
-
-      // Default requirements based on hint type
-      const defaults = {
-        'subgoal_highlight': 0,
-        'variable_fade': 1,
-        'suggested_trace': 2
-      }
-      return defaults[hintType] || 1
+      const required = this.availableHints.filter(h => !h.unlocked).map(h => h.min_attempts)
+      return Math.max(Math.min(...required) - this.currentAttempts, 0)
     },
 
     getHintTitle(hintType) {

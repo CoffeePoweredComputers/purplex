@@ -1,18 +1,6 @@
 {
   "admin": {
-    "editors": {
-      "probeSettings": {
-        "defaultProbe": "Default question",
-        "defaultProbeHint": "Student का question box इस call से शुरू होता है। इसे पूछने से कोई question खर्च नहीं होता। खाली हो तो पहले sample test case से शुरू होता है जो hidden नहीं है; ऐसा कोई न हो तो खाली रहता है। ऐसी call चुनें जिसका जवाब statement के हर मतलब से मेल खाए।",
-        "defaultProbeKept": "इस problem में एक saved default question है जो यहाँ दिखाया नहीं जा सकता। जब तक आप दूसरा type नहीं करते, वह बना रहेगा।",
-        "validation": {
-          "defaultProbeMissing": "Default question में {names} के लिए value चाहिए"
-        }
-      },
-      "refute": {
-        "predicateLanguageNote": "Java और C problems में भी claim predicate एक Python expression होता है। Function का result और arguments उसे Python values के रूप में मिलते हैं: true, True होता है और array, list होता है।"
-      }
-    },
+    "editors": {},
     "problemSets": {
       "revealMcqAnswers": "हर multiple-choice submission के बाद सही उत्तर दिखाएँ",
       "answersShownElsewhere": "Students इनमें से कुछ multiple-choice उत्तर यहाँ अब भी देख सकते हैं: {sets}",
@@ -34,6 +22,422 @@
     "courseProblemSets": {
       "orderSaved": "क्रम save हो गया",
       "orderNotSaved": "क्रम save नहीं हो सका"
+    },
+    "authoring": {
+      "leaveUnsaved": "इस समस्या में बिना सहेजे बदलाव हैं। बिना सहेजे छोड़ें?",
+      "load": {
+        "problemFailed": "समस्या लोड नहीं हो सकी।",
+        "typesFailed": "संपादक लोड नहीं हो सका।"
+      },
+      "fields": {
+        "title": "शीर्षक",
+        "description": "विवरण",
+        "tags": "टैग",
+        "programming_language": "प्रोग्रामिंग भाषा",
+        "difficulty": "कठिनाई",
+        "category_ids": "श्रेणियाँ",
+        "function_name": "फ़ंक्शन का नाम",
+        "function_signature": "सिग्नेचर",
+        "reference_solution": "संदर्भ समाधान",
+        "test_cases": "परीक्षण",
+        "buggy_code": "त्रुटिपूर्ण कोड",
+        "bug_hints": "त्रुटि के संकेत",
+        "segmentation_config": "स्तर के उदाहरण",
+        "segmentation_threshold": "स्तर की सीमा",
+        "requires_highlevel_comprehension": "स्तर",
+        "probe_mode": "प्रश्नों की सीमा",
+        "max_probes": "प्रश्न",
+        "refill_seconds": "एक प्रश्न लौटने तक के सेकंड",
+        "cooldown_attempts": "फिर से भरने के लिए सबमिशन",
+        "cooldown_refill": "हर बार लौटने वाले प्रश्न",
+        "probe_first_reminder": "छात्रों को जमा करने से पहले पूछने की याद दिलाएँ",
+        "claim_text": "दावा",
+        "claim_predicate": "जाँच के रूप में दावा",
+        "expected_counterexample": "प्रति-उदाहरण",
+        "default_probe": "छात्रों को दिखने वाला पहला प्रश्न (वैकल्पिक)",
+        "display_mode": "छात्रों को दिखाया जाता है",
+        "display_data": "छात्रों को क्या दिखाया जाता है",
+        "image_url": "चित्र का पता",
+        "image_alt_text": "स्क्रीन रीडर के लिए विवरण",
+        "question_text": "प्रश्न",
+        "options": "विकल्प",
+        "allow_multiple": "एक से अधिक सही उत्तर की अनुमति दें",
+        "shuffle_options": "हर छात्र के लिए विकल्पों का क्रम बदलें"
+      },
+      "issues": {
+        "missing": "{field} भरना बाकी है।"
+      },
+      "run": {
+        "failed": "कोड नहीं चल सका।"
+      },
+      "header": {
+        "newProblem": "नई समस्या",
+        "cannotSave": "अभी सहेजा नहीं जा सकता:",
+        "more": "+{count} और",
+        "toCheck": "{count} टैब जाँचना है",
+        "unsaved": "बिना सहेजे बदलाव",
+        "noChanges": "कोई बदलाव नहीं"
+      },
+      "tabs": {
+        "label": "समस्या के चरण"
+      },
+      "sections": {
+        "basics": "मूल बातें",
+        "function": "फ़ंक्शन",
+        "signature": "सिग्नेचर",
+        "reference": "संदर्भ",
+        "tests": "परीक्षण",
+        "hints": "संकेत",
+        "levels": "स्तर",
+        "bug": "त्रुटि",
+        "probes": "प्रश्न",
+        "claim": "दावा",
+        "stimulus": "छात्र क्या देखते हैं",
+        "question": "प्रश्न"
+      },
+      "needs": {
+        "buildsOn": "इस पर आधारित:",
+        "nothing": "किसी पर आधारित नहीं: शुरू करने की अच्छी जगह।",
+        "changed": "आपके इसे भरने के बाद {part} बदल गया।",
+        "stillRight": "अब भी सही है"
+      },
+      "status": {
+        "matchesSignature": "सिग्नेचर से मेल खाता है",
+        "differsFromSignature": "सिग्नेचर से अलग है",
+        "differsFromReference": "संदर्भ से अलग है",
+        "testsFail": "{count} में से {failed} विफल",
+        "testsNotRun": "{count} परीक्षण, अभी नहीं चले",
+        "testsPass": "{count} परीक्षण, सभी सफल",
+        "hintsOn": "{total} में से {on} चालू",
+        "optionalOff": "वैकल्पिक, कुछ चालू नहीं",
+        "on": "चालू",
+        "off": "बंद",
+        "ready": "तैयार",
+        "problems": "{count} समस्याएँ",
+        "missing": "{count} चीज़ें बाकी",
+        "notStarted": "शुरू नहीं हुआ",
+        "check": "जाँचें: {part}",
+        "claimSet": "दावा तय है",
+        "imageSet": "चित्र तय है",
+        "callsShown": "{count} कॉल दिखाया जाता है | {count} कॉल दिखाए जाते हैं",
+        "runsShown": "{count} रन दिखाया जाता है | {count} रन दिखाए जाते हैं",
+        "options": "{count} विकल्प | {count} विकल्प",
+        "examplesEmpty": "{count} उदाहरण खाली",
+        "claimHolds": "दावा गलत सिद्ध नहीं हुआ"
+      },
+      "pane": {
+        "titles": {
+          "function": "फ़ंक्शन",
+          "student_preview": "छात्र क्या देखते हैं"
+        },
+        "show": "दिखाएँ: {name}",
+        "hide": "छिपाएँ",
+        "hideNamed": "छिपाएँ: {name}",
+        "fontSmaller": "A−",
+        "fontLarger": "A+",
+        "resize": "पैनल की चौड़ाई",
+        "footLater": "\"{done}\" दबाने के बाद \"{name}\" यहाँ दिखेगा।"
+      },
+      "signature": {
+        "done": "हो गया",
+        "edit": "सिग्नेचर बदलें",
+        "none": "अभी कोई सिग्नेचर नहीं।",
+        "replace": "इसे बदलें",
+        "unreadable": "फ़ॉर्म यह सिग्नेचर नहीं दिखा सकता। जब तक आप इसे न बदलें, यह ऐसा ही रहेगा।",
+        "insertStub": "ढाँचा डालें"
+      },
+      "reference": {
+        "updateFirstLine": "पहली पंक्ति अपडेट करें",
+        "nameFirst": "सिग्नेचर पूरा करें, यहाँ एक ढाँचा दिखेगा।",
+        "empty": "खाली। ढाँचा डालें, फिर कोड लिखें।",
+        "isStub": "यह ढाँचा है। जब तक आप कोड नहीं लिखते, यह सिग्नेचर के साथ बदलता है।",
+        "matches": "पहली पंक्ति सिग्नेचर से मेल खाती है।",
+        "differs": "पहली पंक्ति सिग्नेचर से मेल नहीं खाती।",
+        "differsFromBug": "चिह्नित पंक्तियाँ त्रुटिपूर्ण कोड से अलग हैं",
+        "markedLines": "चिह्नित: {lines}"
+      },
+      "basics": {
+        "titlePlaceholder": "छोटा नाम जो छात्र देखते हैं",
+        "removeTag": "टैग {tag} हटाएँ",
+        "typeFixedOnSave": "समस्या सहेजने के बाद नहीं बदलेगा।",
+        "more": "कठिनाई और श्रेणियाँ",
+        "difficulties": {
+          "easy": "आसान",
+          "beginner": "शुरुआती",
+          "intermediate": "मध्यम",
+          "advanced": "उन्नत"
+        },
+        "clientGuide": {
+          "title": "ग्राहक का अनुरोध लिखना",
+          "intro": "विवरण ग्राहक का अनुरोध है। इसे जानबूझकर अधूरा छोड़ें:",
+          "leaveOut": "वे निर्णय छोड़ दें जो ग्राहक को लेने होंगे: सीमांत स्थितियाँ, बराबरी, खाली या अमान्य इनपुट, क्रम, पूर्णांकन।",
+          "signature": "फ़ंक्शन का सिग्नेचर हमेशा दिखता है, इसलिए नाम या प्रकार छिपाने पर भरोसा न करें।",
+          "discoverable": "छात्र हर खुली बात को एक प्रश्न से सुलझा सके। देखें कि किसी इनपुट से अंतर दिखता है, और उसे एक परीक्षण में शामिल करें।"
+        },
+        "descriptionUnseen": "इस प्रकार की समस्या में छात्र का पृष्ठ विवरण नहीं दिखाता। इसमें कुछ भी गोपनीय न लिखें।"
+      },
+      "tests": {
+        "add": "+ परीक्षण जोड़ें",
+        "fill": "संदर्भ से अपेक्षित मान भरें",
+        "run": "सभी परीक्षण चलाएँ",
+        "running": "चल रहा है...",
+        "needsReference": "चलाने के लिए संदर्भ समाधान चाहिए।",
+        "goToReference": "संदर्भ पर जाएँ",
+        "pending": "आपके संदर्भ ने {count} अपेक्षित मान निकाले। पक्का करने से पहले जाँच लें।",
+        "confirm": "मान पक्के करें",
+        "discard": "छोड़ें",
+        "tooWide": "कुछ मान अपने कॉलम से लंबे हैं।",
+        "hidePane": "फ़ंक्शन पैनल छिपाएँ",
+        "none": "अभी कोई परीक्षण नहीं। पंक्ति जोड़ें: कॉलम सिग्नेचर से आते हैं।",
+        "expected": "अपेक्षित",
+        "description": "विवरण",
+        "studentsSee": "छात्र देखते हैं",
+        "result": "परिणाम",
+        "removeColumn": "हटाएँ",
+        "testNumber": "परीक्षण {number}",
+        "remove": "परीक्षण {number} हटाएँ",
+        "visibility": {
+          "example": "उदाहरण",
+          "visible": "दृश्य",
+          "hidden": "छिपा"
+        },
+        "counts": "{example} उदाहरण, {visible} दृश्य, {hidden} छिपे। छिपे परीक्षणों की छात्र केवल गिनती देखते हैं।",
+        "notRun": "नहीं चला",
+        "pass": "सफल",
+        "fail": "विफल",
+        "got": "संदर्भ ने {value} लौटाया।",
+        "fillFailed": "परीक्षण {number} का मान नहीं मिला: {error}"
+      },
+      "hints": {
+        "types": {
+          "variable_fade": "वेरिएबल फ़ेड",
+          "subgoal_highlight": "उप-लक्ष्य",
+          "suggested_trace": "सुझाया ट्रेस"
+        },
+        "offer": "यह संकेत दें",
+        "after": "इतने के बाद:",
+        "attempts": "प्रयास",
+        "namesReplaced": "नाम जो छात्रों को बदले दिखते हैं",
+        "nameInCode": "कोड में नाम {number}",
+        "nameShown": "नाम {number} के बदले दिखने वाला नाम",
+        "removeName": "नाम {number} हटाएँ",
+        "notInReference": "{name} संदर्भ में नहीं है।",
+        "addName": "+ नाम जोड़ें",
+        "fromReference": "संदर्भ से नाम जोड़ें:",
+        "mappingIncomplete": "नाम {number} के लिए कोड का नाम और दिखने वाला नाम दोनों चाहिए।",
+        "subgoalTitle": "उप-लक्ष्य {number} का शीर्षक",
+        "firstLine": "उप-लक्ष्य {number} की पहली पंक्ति",
+        "lastLine": "उप-लक्ष्य {number} की अंतिम पंक्ति",
+        "explanation": "उप-लक्ष्य {number} की व्याख्या",
+        "removeSubgoal": "उप-लक्ष्य {number} हटाएँ",
+        "addSubgoal": "+ उप-लक्ष्य जोड़ें",
+        "columns": {
+          "subgoal": "उप-लक्ष्य",
+          "from": "से",
+          "to": "तक",
+          "explanation": "व्याख्या"
+        },
+        "subgoalLines": "उप-लक्ष्य {number} को क्रम में पहली और अंतिम पंक्ति चाहिए, 1 से {count} तक।",
+        "subgoalTitleMissing": "उप-लक्ष्य {number} को शीर्षक चाहिए।",
+        "call": "कॉल जिसे छात्रों को ट्रेस करना है",
+        "callMissing": "वह कॉल लिखें जिसे छात्र ट्रेस करेंगे।",
+        "useFirstTest": "परीक्षण 1 लें",
+        "preview": "पूर्वावलोकन",
+        "rowsLight": "किसी पंक्ति में क्लिक करें: उसकी पंक्तियाँ फ़ंक्शन पैनल में चमकेंगी।",
+        "showPane": "पंक्ति किन लाइनों की ओर है, यह देखने के लिए फ़ंक्शन दिखाएँ।"
+      },
+      "levels": {
+        "enable": "व्याख्याओं को स्तर के अनुसार बाँटें",
+        "atMost": "उच्च स्तर का अर्थ अधिकतम",
+        "segments": "खंड",
+        "about": "व्याख्या खंडों में बाँटी जाती है। कम खंड बताते हैं कि कोड क्या करता है; अधिक खंड यानी पंक्ति-दर-पंक्ति।",
+        "high": {
+          "title": "उच्च-स्तर का उदाहरण",
+          "placeholder": "जैसे, यह शब्द की उसके उलटे रूप से तुलना करके जाँचता है कि वह पैलिंड्रोम है या नहीं"
+        },
+        "line": {
+          "title": "पंक्ति-दर-पंक्ति उदाहरण",
+          "placeholder": "जैसे, यह इनपुट लेता है। खाली स्ट्रिंग बनाता है। हर अक्षर पर लूप चलाता है..."
+        },
+        "studentWrites": "छात्र क्या लिख सकता है",
+        "itsSegments": "इसके खंड और उनकी कोड पंक्तियाँ",
+        "segmentText": "खंड {number} का पाठ",
+        "segmentLines": "खंड {number} की कोड पंक्तियाँ",
+        "linesPlaceholder": "1-3, 5",
+        "removeSegment": "खंड {number} हटाएँ",
+        "addSegment": "+ खंड जोड़ें",
+        "notLines": "\"{text}\" पंक्तियों की सूची नहीं है: 1-3 या 1, 2, 5 लिखें।",
+        "outsideReference": "संदर्भ में केवल पंक्तियाँ 1 से {count} तक हैं।",
+        "textMissing": "खंड {number} को पाठ चाहिए।",
+        "segmentPlaceholder": "खंड का पाठ"
+      },
+      "bug": {
+        "code": "त्रुटिपूर्ण कोड (छात्र यहाँ से शुरू करते हैं)",
+        "differsFromReference": "चिह्नित पंक्तियाँ संदर्भ से अलग हैं",
+        "startFromReference": "संदर्भ से शुरू करें",
+        "sameAsReference": "त्रुटिपूर्ण कोड संदर्भ जैसा ही है: इसमें कोई त्रुटि डालें।",
+        "writeIt": "त्रुटिपूर्ण संस्करण लिखें। फिर उसे आपके परीक्षणों से जाँचा जाएगा।",
+        "needsTests": "त्रुटि जाँचने के लिए भरे हुए परीक्षण चाहिए।",
+        "notChecked": "अभी जाँचा नहीं: क्या आपके परीक्षण त्रुटि पकड़ते हैं?",
+        "outdated": "कोड या परीक्षण बदल गए। फिर जाँचें।",
+        "caught": "त्रुटिपूर्ण कोड {total} में से {failed} परीक्षणों में विफल है, यानी परीक्षण त्रुटि पकड़ते हैं।",
+        "notCaught": "त्रुटिपूर्ण कोड सभी {total} परीक्षणों में सफल है: कोई परीक्षण त्रुटि नहीं पकड़ता। ऐसा एक जोड़ें।",
+        "check": "त्रुटि जाँचें",
+        "checking": "जाँच हो रही है...",
+        "hints": "त्रुटि के संकेत, स्तर के क्रम में",
+        "addHint": "+ संकेत जोड़ें",
+        "hintLevel": "संकेत {number} का स्तर",
+        "hintText": "संकेत {number}",
+        "hintPlaceholder": "जैसे, देखें कि लूप कहाँ रुकता है",
+        "removeHint": "संकेत {number} हटाएँ",
+        "levels": {
+          "1": "1 अस्पष्ट",
+          "2": "2 मध्यम",
+          "3": "3 विशिष्ट"
+        },
+        "hintsUnseen": "छात्र का पृष्ठ अभी ये संकेत नहीं दिखाता।"
+      },
+      "claim": {
+        "predicateLanguageNote": "Java और C problems में भी claim predicate एक Python expression होता है। Function का result और arguments उसे Python values के रूप में मिलते हैं: true, True होता है और array, list होता है।",
+        "useAbsoluteTerms": "\"हमेशा\", \"कभी नहीं\" या \"हर\" जैसे पक्के शब्द लिखें, ताकि दावे को गलत सिद्ध करना आसान हो।",
+        "predicateProblems": {
+          "dangerous": "जाँच में import या दोहरे अंडरस्कोर वाले नाम नहीं हो सकते।",
+          "parentheses": "कोष्ठक मेल नहीं खाते।",
+          "unknownName": "{name} न तो परिणाम है, न पैरामीटर, न ऐसा फ़ंक्शन जिसे जाँच उपयोग कर सके।"
+        },
+        "textLabel": "वह दावा जिसे छात्र गलत सिद्ध करने की कोशिश करते हैं",
+        "textPlaceholder": "फ़ंक्शन के बारे में एक कथन जो किसी इनपुट के लिए गलत है",
+        "predicateLabel": "जाँच के रूप में दावा (Python अभिव्यक्ति, समस्या की भाषा जो भी हो)",
+        "predicatePlaceholder": "जैसे result > 0",
+        "predicateNeeded": "यह समस्या बिना जाँच के सहेजी गई थी, इसलिए उत्तर दावे के शब्दों से आँके जाते हैं। बदलाव सहेजने के लिए जाँच लिखें।",
+        "names": "नाम जो आप उपयोग कर सकते हैं:",
+        "counterexampleLabel": "आपका ज्ञात प्रति-उदाहरण (वैकल्पिक)",
+        "counterexampleNote": "छात्र इसे कभी नहीं देखते। फ़ंक्शन के नीचे इसे दावे से जाँचें।",
+        "counterexampleKept": "इस समस्या में एक सहेजा हुआ प्रति-उदाहरण है जो यहाँ नहीं दिखाया जा सकता। जब तक आप दूसरा नहीं लिखते, वह बना रहता है।",
+        "canBeDisproved": "क्या दावे को गलत सिद्ध किया जा सकता है?",
+        "notWritten": "अभी कोई दावा नहीं लिखा गया।",
+        "check": "दावा जाँचें",
+        "checking": "जाँच रहे हैं...",
+        "returns": "{call} का परिणाम {value} है",
+        "noParameters": "फ़ंक्शन में अभी कोई पैरामीटर नहीं है।",
+        "noCounterexample": "अभी कोई प्रति-उदाहरण नहीं डाला गया।",
+        "counterexampleIncomplete": "प्रति-उदाहरण में हर पैरामीटर के लिए सही मान चाहिए।",
+        "needsReference": "परिणाम निकालने के लिए संदर्भ समाधान चाहिए।",
+        "notChecked": "इस प्रति-उदाहरण के साथ अभी जाँचा नहीं गया।",
+        "noPredicate": "कोई जाँच नहीं लिखी गई, इसलिए इस इनपुट को आँका नहीं जा सकता।",
+        "holds": "{predicate} यहाँ सत्य है, इसलिए यह इनपुट दावे को गलत सिद्ध नहीं करता।",
+        "disproved": "{predicate} यहाँ असत्य है: दावे को गलत सिद्ध किया जा सकता है।",
+        "examples": {
+          "title": "दावे और उनकी जाँचें",
+          "positive": "हमेशा धनात्मक संख्या लौटाता है",
+          "larger": "आउटपुट हमेशा इनपुट से बड़ा होता है",
+          "sorted": "हमेशा क्रमबद्ध सूची लौटाता है",
+          "notNone": "कभी बिना मान के नहीं लौटता"
+        }
+      },
+      "probes": {
+        "firstKept": "इस problem में एक saved default question है जो यहाँ दिखाया नहीं जा सकता। जब तक आप दूसरा type नहीं करते, वह बना रहेगा।",
+        "modes": {
+          "explore": {
+            "label": "असीमित",
+            "description": "छात्र जितने चाहें उतने प्रश्न पूछ सकते हैं।"
+          },
+          "timed": {
+            "label": "समय से वापसी",
+            "description": "इस्तेमाल हुए प्रश्न नीचे दी गई संख्या तक एक-एक करके लौटते हैं।"
+          },
+          "cooldown": {
+            "label": "जमा करने पर वापसी",
+            "description": "प्रश्न खत्म होने पर, जमा करने से कुछ वापस मिलते हैं।"
+          }
+        },
+        "reminderNote": "पिछले सबमिशन के बाद बिना नया प्रश्न पूछे जमा करने पर एक बार पुष्टि माँगी जाती है, जब तक कि कोई प्रश्न बचा ही न हो। छात्र हमेशा जमा कर सकता है।",
+        "neverStops": "यहाँ कुछ भी छात्र को जमा करने से नहीं रोकता और न ही अंक बदलता है।",
+        "atLeast": "कम से कम {min}।",
+        "between": "{min} और {max} के बीच।",
+        "firstIs": "छात्र पहले {call} देखते हैं।",
+        "firstIncomplete": "हर मान भरें, या सभी खाली छोड़ें।",
+        "firstFromTest": "खाली है, इसलिए छात्र पहले आपका पहला उदाहरण परीक्षण देखते हैं: {call}।",
+        "firstNone": "खाली है, और बदले में दिखाने के लिए कोई उदाहरण परीक्षण नहीं है: बॉक्स खाली शुरू होता है।",
+        "firstAdvice": "इसे पूछने से कोई प्रश्न खर्च नहीं होता। ऐसा कॉल चुनें जिसका उत्तर विवरण के हर अर्थ से मेल खाए।"
+      },
+      "question": {
+        "title": "एक प्रश्न आज़माएँ",
+        "ask": "पूछें",
+        "asking": "पूछ रहे हैं...",
+        "noParameters": "फ़ंक्शन में अभी कोई पैरामीटर नहीं है।",
+        "needsReference": "संदर्भ समाधान चाहिए।",
+        "answersFromReference": "ग्राहक आपके संदर्भ से उत्तर देता है।",
+        "addAsTest": "परीक्षण के रूप में जोड़ें",
+        "useAsFirst": "पहले प्रश्न के रूप में लें"
+      },
+      "stimulus": {
+        "modes": {
+          "function_table": "फ़ंक्शन कॉल तालिका",
+          "terminal": "टर्मिनल सत्र",
+          "image": "चित्र"
+        },
+        "preview": "जैसा छात्र इसे देखते हैं",
+        "addCall": "+ कॉल जोड़ें",
+        "copyCalls": "परीक्षणों से कॉल कॉपी करें",
+        "fill": "संदर्भ से लौटाए गए मान भरें",
+        "needsReference": "संदर्भ समाधान चाहिए।",
+        "fillFailed": "कॉल {number} के लिए कोई मान नहीं: {error}",
+        "call": "कॉल {number}",
+        "returns": "लौटाता है",
+        "removeCall": "कॉल {number} हटाएँ",
+        "noCalls": "कम से कम एक कॉल जोड़ें।",
+        "extraValues": "छात्र {values} भी देखते हैं, जो किसी पैरामीटर का मान नहीं है। इसे ठीक करने के लिए कॉल हटाएँ और फिर से जोड़ें।",
+        "run": "रन {number}",
+        "addRun": "+ रन जोड़ें",
+        "removeRun": "रन हटाएँ",
+        "removeRunNumber": "रन {number} हटाएँ",
+        "noRuns": "कम से कम एक रन जोड़ें।",
+        "addLine": "+ पंक्ति जोड़ें",
+        "line": "रन {run}, पंक्ति {line}",
+        "removeLine": "रन {run} की पंक्ति {line} हटाएँ",
+        "noLines": "रन {number} में कोई पंक्ति नहीं है।",
+        "lineEmpty": "रन {run} की पंक्ति {line} खाली है।",
+        "kind": "प्रकार",
+        "output": "प्रोग्राम छापता है",
+        "input": "उपयोगकर्ता लिखता है",
+        "altPlaceholder": "चित्र में क्या दिखता है",
+        "imageAlt": "छात्रों को दिखने वाला चित्र",
+        "noImage": "पता देने पर चित्र यहाँ दिखेगा।",
+        "imageFailed": "चित्र लोड नहीं हो रहा। उसका पता जाँचें।",
+        "notAnAddress": "यह वेब पता नहीं है। इसे https:// से शुरू करें।"
+      },
+      "mcq": {
+        "questionPlaceholder": "प्रश्न लिखें",
+        "correct": "सही",
+        "optionColumn": "विकल्प",
+        "explanation": "परिणाम के साथ दिखाई जाने वाली व्याख्या",
+        "option": "विकल्प {letter}",
+        "isCorrect": "विकल्प {letter} सही है",
+        "explanationOf": "विकल्प {letter} की व्याख्या",
+        "optionPlaceholder": "विकल्प का पाठ लिखें",
+        "explanationPlaceholder": "यह सही क्यों है",
+        "explanationNote": "जब समस्या सेट उत्तर दिखाता है, तो छात्र हर सही उत्तर की व्याख्या देखते हैं।",
+        "addOption": "+ विकल्प जोड़ें",
+        "removeOption": "विकल्प {letter} हटाएँ",
+        "count": "{max} में से {count} विकल्प",
+        "correctAnswer": "सही उत्तर",
+        "markCorrect": "सही उत्तर चिह्नित करें।",
+        "severalCorrect": "कई विकल्प चिह्नित हैं। एक रखें, या एक से अधिक सही उत्तर की अनुमति दें।",
+        "explanationUnseen": "नहीं दिखाई जाती: यह विकल्प सही के रूप में चिह्नित नहीं है"
+      },
+      "preview": {
+        "answering": "उत्तर देते समय",
+        "result": "परिणाम के साथ",
+        "noTitle": "समस्या का शीर्षक",
+        "noResult": "किसी विकल्प को सही चिह्नित करने पर परिणाम यहाँ दिखेगा।",
+        "chooseOne": "छात्र एक विकल्प चुनते हैं।",
+        "chooseSeveral": "छात्र कई विकल्प चुन सकते हैं।",
+        "inOrder": "सभी यही क्रम देखते हैं।",
+        "shuffled": "हर छात्र इन्हें अलग क्रम में देखता है।",
+        "yourAnswer": "आपके उत्तर का परिणाम, जब समस्या सेट उत्तर दिखाता है।",
+        "rightAnswer": "सही उत्तर का परिणाम। किसी विकल्प का परिणाम देखने के लिए दूसरे दृश्य में उसे चुनें।"
+      }
     }
   }
 }

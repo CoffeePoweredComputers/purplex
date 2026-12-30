@@ -18,7 +18,7 @@ import {
   stableStringify,
 } from './probeArgs'
 import { balanceAfter, describeRule } from './probeRule'
-import { formatCall, formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
+import { formatCall, formatValue } from '../../../../utils/valueFormat'
 import { embedProblemKind } from '../../../../embed/embedErrors'
 import { resolveApiError } from '../../../../utils/errorResolver'
 import { requestErrorText } from './requestError'
@@ -362,16 +362,7 @@ export function useProbeState(
   }
 
   function formatOutput(output: unknown): string {
-    if (!isPythonLanguage(language.value)) {
-      return formatValue(output, language.value)
-    }
-    if (output === null) {
-      return 'None'
-    }
-    if (output === undefined) {
-      return 'undefined'
-    }
-    return JSON.stringify(output)
+    return formatValue(output, language.value, 'answer')
   }
 
   /** Set the call line's argument list and map it onto the per-parameter inputs. */
@@ -385,11 +376,7 @@ export function useProbeState(
   }
 
   function formatFunctionCall(input: Record<string, unknown>): string {
-    if (!isPythonLanguage(language.value)) {
-      return formatCall(functionName.value, Object.values(input), language.value)
-    }
-    const args = Object.values(input).map(v => JSON.stringify(v)).join(', ')
-    return `${functionName.value}(${args})`
+    return formatCall(functionName.value, Object.values(input), language.value, 'answer')
   }
 
   return {

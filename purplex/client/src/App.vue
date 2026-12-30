@@ -20,7 +20,10 @@
     <Login v-else-if="!loggedIn && currentRouteRequiresAuth" />
 
     <!-- Main app (authenticated) or public routes (unauthenticated) -->
-    <div v-else>
+    <div
+      v-else
+      class="app-body"
+    >
       <NavBar v-if="loggedIn" />
       <div
         id="main-content"

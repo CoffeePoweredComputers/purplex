@@ -4,7 +4,7 @@
     :problem="problem"
     :disabled="disabled"
     :draft-saved="draftSaved"
-    :section-label="t('problems.prompt.sectionLabel')"
+    :section-label="sectionLabel"
     @submit="$emit('submit')"
   />
 </template>
@@ -14,7 +14,8 @@
  * PromptInput - Input component for Prompt (image-based EiPL) activities.
  *
  * Thin wrapper around DescriptionInput with Prompt-specific label.
- * The image is displayed by ProblemSet.vue, not here.
+ * What the student looks at (an image, a terminal session or a table of
+ * function calls) is displayed by ProblemSet.vue, not here.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -38,6 +39,14 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 const { t } = useI18n()
+
+/** Heading of the answer box, by what the student looks at. */
+const sectionLabel = computed(() => {
+  const display = props.problem?.display_config
+  if (display?.show_terminal) {return t('problems.prompt.sectionLabelTerminal')}
+  if (display?.show_function_table) {return t('problems.prompt.sectionLabelFunctionTable')}
+  return t('problems.prompt.sectionLabel')
+})
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void

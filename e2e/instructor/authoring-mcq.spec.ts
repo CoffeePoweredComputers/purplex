@@ -1,355 +1,229 @@
 /**
  * E2E Tests: Instructor MCQ Problem Authoring
  *
- * Tests the full CRUD lifecycle for Multiple Choice Question problems:
- * create via UI → verify via API → edit → verify → delete → verify.
- *
- * MCQ is the simplest problem type (no test cases, no code editor),
- * making it a good starting point for authoring tests.
+ * A multiple choice question in the authoring panel: the Question tab, beside
+ * what students see of it. The type has no function, language or tests.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { navigateAs } from '../helpers/navigation';
 import { apiAs } from '../helpers/api';
+import { authoring, fitsWindow, openTab, save, saveNew } from '../helpers/authoring';
 import {
   goToNewProblem,
   goToEditProblem,
   fillBasicInfo,
-  saveProblem,
   deleteProblem,
   verifyProblemExists,
   verifyProblemDeleted,
   cleanupProblem,
-  getSlugFromUrl,
   uniqueTitle,
 } from '../helpers/instructor';
 
+const OPTION_TEXTS = /^option-\d+-text$/;
+
+/** Write a new question in the panel, without marking an option correct. */
+async function writeQuestion(page: Page, title: string, question: string, options: string[]) {
+  await goToNewProblem(page, 'mcq');
+  await fillBasicInfo(page, { title, description: 'Test MCQ problem' });
+  await openTab(page, 'question');
+  await page.getByTestId('authoring-field-question_text').fill(question);
+  for (const [i, text] of options.entries()) {
+    if (await page.getByTestId(OPTION_TEXTS).count() <= i) {
+      await page.getByTestId('option-add').click();
+    }
+    await page.getByTestId(`option-${i}-text`).fill(text);
+  }
+}
+
+const markCorrect = (page: Page, index: number) => page.getByTestId(`option-${index}-correct`).check();
+
 test.describe('MCQ Problem Authoring', () => {
-  // Track created slugs for cleanup
   const createdSlugs: string[] = [];
 
   test.afterEach(async ({ page }) => {
-    // Clean up any problems created during the test
     for (const slug of createdSlugs) {
       await cleanupProblem(page, slug).catch(() => {});
     }
     createdSlugs.length = 0;
   });
 
-  test('create MCQ with 4 options and 1 correct answer', async ({ page }) => {
-    const title = uniqueTitle('E2E MCQ Create');
-
-    await goToNewProblem(page, 'mcq');
-
-    // Fill basic info
-    await fillBasicInfo(page, { title, description: 'Test MCQ problem' });
-
-    // Fill question text
-    await page.getByPlaceholder('Enter the question').fill('What is 2 + 2?');
-
-    // The editor starts with 1 option — add 3 more for 4 total
-    const addBtn = page.getByRole('button', { name: '+ Add Option' });
-    await addBtn.click();
-    await expect(page.getByPlaceholder('Enter option text')).toHaveCount(2, { timeout: 3000 });
-    await addBtn.click();
-    await expect(page.getByPlaceholder('Enter option text')).toHaveCount(3, { timeout: 3000 });
-    await addBtn.click();
-    await expect(page.getByPlaceholder('Enter option text')).toHaveCount(4, { timeout: 3000 });
-
-    const optionInputs = page.getByPlaceholder('Enter option text');
-
-    // Fill option texts
-    await optionInputs.nth(0).fill('3');
-    await optionInputs.nth(1).fill('4');
-    await optionInputs.nth(2).fill('5');
-    await optionInputs.nth(3).fill('22');
-
-    // Mark option B (index 1) as correct
-    await page.getByRole('radio', { name: 'Correct Answer' }).nth(1).click();
-
-    // Capture the API response to get the created slug
-    const responsePromise = page.waitForResponse(
-      resp => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-      { timeout: 10000 },
-    );
-
-    // Save
-    await saveProblem(page);
-
-    // Get slug from API response
-    const response = await responsePromise;
-    expect(response.status()).toBe(201);
-    const responseBody = await response.json();
-    const slug = responseBody.slug;
-    expect(slug).toBeTruthy();
-    createdSlugs.push(slug);
-
-    // Verify via API
-    const data = await verifyProblemExists(page, slug);
-    expect(data.title).toBe(title);
-    expect(data.problem_type).toBe('mcq');
-    expect(data.question_text).toBe('What is 2 + 2?');
-    expect(data.options).toHaveLength(4);
-
-    // Verify correct answer
-    const correctOption = data.options.find((o: any) => o.is_correct);
-    expect(correctOption).toBeTruthy();
-    expect(correctOption.text).toBe('4');
-  });
-
-  test('create multi-select MCQ with 2 correct answers', async ({ page }) => {
-    const title = uniqueTitle('E2E MCQ MultiSelect');
-
-    await goToNewProblem(page, 'mcq');
-    await fillBasicInfo(page, { title });
-    await page.getByPlaceholder('Enter the question').fill('Select all prime numbers');
-
-    // Add options to get 4 total (starts with 1)
-    const addBtn = page.getByRole('button', { name: '+ Add Option' });
-    await addBtn.click();
-    await addBtn.click();
-    await addBtn.click();
-    await expect(page.getByPlaceholder('Enter option text')).toHaveCount(4, { timeout: 3000 });
-
-    const optionInputs = page.getByPlaceholder('Enter option text');
-    await optionInputs.nth(0).fill('2');
-    await optionInputs.nth(1).fill('4');
-    await optionInputs.nth(2).fill('7');
-    await optionInputs.nth(3).fill('9');
-
-    // Enable multi-select if there's a toggle
-    const multiSelectToggle = page.locator('input[type="checkbox"]').filter({ hasText: /multiple/i });
-    if (await multiSelectToggle.isVisible().catch(() => false)) {
-      await multiSelectToggle.check();
-    }
-
-    // Mark options A and C as correct (indices 0 and 2)
-    await page.getByRole('radio', { name: 'Correct Answer' }).nth(0).click();
-    await page.getByRole('radio', { name: 'Correct Answer' }).nth(2).click();
-
-    const responsePromise = page.waitForResponse(
-      resp => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-      { timeout: 10000 },
-    );
-    await saveProblem(page);
-    const response = await responsePromise;
-    expect(response.status()).toBe(201);
-    const slug = (await response.json()).slug;
-    createdSlugs.push(slug);
-
-    const data = await verifyProblemExists(page, slug);
-    expect(data.options).toHaveLength(4);
-  });
-
-  test('save is blocked without question text', async ({ page }) => {
-    await goToNewProblem(page, 'mcq');
-    await fillBasicInfo(page, { title: uniqueTitle('E2E MCQ NoQuestion') });
-
-    // Fill option text and mark correct, but DON'T fill question
-    await page.getByPlaceholder('Enter option text').nth(0).fill('Option A');
-    await page.getByRole('button', { name: '+ Add Option' }).click();
-    await page.getByPlaceholder('Enter option text').nth(1).fill('Option B');
-    await page.getByRole('radio', { name: 'Correct Answer' }).nth(0).click();
-
-    // Save button should be disabled (no question text)
-    const saveBtn = page.getByRole('button', { name: /save/i });
-    await expect(saveBtn).toBeDisabled({ timeout: 3000 });
-  });
-
-  test('remove button is disabled when only 1 option exists', async ({ page }) => {
-    await goToNewProblem(page, 'mcq');
-
-    // Editor starts with 1 option — remove button should be disabled
-    const removeBtn = page.getByRole('button', { name: '×' }).first();
-    await expect(removeBtn).toBeDisabled();
-  });
-
-  test('validation warning shown when no correct answer is marked', async ({ page }) => {
-    await goToNewProblem(page, 'mcq');
-
-    // The validation warning should be visible by default (no correct answer marked)
-    const warning = page.locator('text=Please mark one option as the correct answer');
-    await expect(warning).toBeVisible({ timeout: 5000 });
-  });
-
-  test('edit MCQ: change correct answer and verify persistence', async ({ page }) => {
-    const title = uniqueTitle('E2E MCQ Edit');
-
-    // Navigate first so apiAs can use same-origin fetch
+  async function openCreated(page: Page, fields: object) {
     await navigateAs(page, 'instructor', '/instructor/problems');
-    await page.waitForTimeout(500);
-
-    // Create via API for speed
-    const createResult = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
-      title,
-      description: 'Test edit',
+    const created = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
+      title: uniqueTitle('E2E MCQ Edit'),
       problem_type: 'mcq',
       question_text: 'Capital of France?',
       options: [
         { id: 'a', text: 'London', is_correct: false },
-        { id: 'b', text: 'Paris', is_correct: true },
+        { id: 'b', text: 'Paris', is_correct: true, explanation: 'On the Seine.' },
         { id: 'c', text: 'Berlin', is_correct: false },
       ],
+      ...fields,
     });
-    expect(createResult.status).toBe(201);
-    const slug = createResult.data.slug;
+    expect(created.status, JSON.stringify(created.data)).toBe(201);
+    createdSlugs.push(created.data.slug);
+    await goToEditProblem(page, created.data.slug);
+    await openTab(page, 'question');
+    return created.data;
+  }
+
+  test('create MCQ with 4 options and 1 correct answer', async ({ page }) => {
+    const title = uniqueTitle('E2E MCQ Create');
+    await writeQuestion(page, title, 'What is 2 + 2?', ['3', '4', '5', '22']);
+    await markCorrect(page, 1);
+    await page.getByTestId('option-1-explanation').fill('Two and two make four.');
+
+    const { slug } = await saveNew(page);
     createdSlugs.push(slug);
-
-    // Navigate to edit
-    await goToEditProblem(page, slug);
-
-    // Type selector should be disabled
-    await expect(page.locator('#problem_type')).toBeDisabled();
-
-    // Change correct answer from B to C (index 2)
-    await page.getByRole('radio', { name: 'Correct Answer' }).nth(2).click();
-
-    // Save
-    await saveProblem(page);
-
-    // Verify via API
     const data = await verifyProblemExists(page, slug);
-    const correctOption = data.options.find((o: any) => o.is_correct);
-    expect(correctOption.text).toBe('Berlin');
-  });
-
-  test('edit MCQ: change question and option text', async ({ page }) => {
-    const title = uniqueTitle('E2E MCQ EditText');
-
-    await navigateAs(page, 'instructor', '/instructor/problems');
-    await page.waitForTimeout(500);
-
-    const createResult = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
+    expect(data).toMatchObject({
       title,
       problem_type: 'mcq',
-      question_text: 'Original question',
-      options: [
-        { id: 'a', text: 'Original A', is_correct: true },
-        { id: 'b', text: 'Original B', is_correct: false },
-      ],
+      question_text: 'What is 2 + 2?',
+      allow_multiple: false,
+      shuffle_options: false,
     });
-    const slug = createResult.data.slug;
+    expect(data.options.map((o: { text: string; is_correct: boolean }) => [o.text, o.is_correct]))
+      .toEqual([['3', false], ['4', true], ['5', false], ['22', false]]);
+    expect(data.options[1].explanation).toBe('Two and two make four.');
+  });
+
+  test('create multi-select MCQ with 2 correct answers', async ({ page }) => {
+    await writeQuestion(page, uniqueTitle('E2E MCQ MultiSelect'), 'Select all prime numbers', ['2', '4', '7', '9']);
+    await page.getByTestId('authoring-field-allow_multiple').check();
+    await page.getByTestId('authoring-field-shuffle_options').check();
+    await markCorrect(page, 0);
+    await markCorrect(page, 2);
+
+    const { slug } = await saveNew(page);
     createdSlugs.push(slug);
+    const data = await verifyProblemExists(page, slug);
+    expect(data).toMatchObject({ allow_multiple: true, shuffle_options: true });
+    expect(data.options.filter((o: { is_correct: boolean }) => o.is_correct).map((o: { text: string }) => o.text))
+      .toEqual(['2', '7']);
+  });
 
-    await goToEditProblem(page, slug);
+  test('two correct answers need the setting that allows them', async ({ page }) => {
+    await openCreated(page, {
+      options: [
+        { id: 'a', text: '2', is_correct: true },
+        { id: 'b', text: '3', is_correct: true },
+        { id: 'c', text: '4', is_correct: false },
+      ],
+      allow_multiple: true,
+    });
+    await page.getByTestId('authoring-field-allow_multiple').uncheck();
+    await expect(page.getByTestId('options-message')).toContainText('Several options are marked');
+    await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'true');
+    await page.getByTestId('option-1-correct').uncheck();
+    await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'false');
+    expect((await save(page, 'PUT')).data).toMatchObject({ allow_multiple: false });
+  });
 
-    // Change question text
-    await page.getByPlaceholder('Enter the question').fill('Updated question');
-    // Change option text
-    await page.getByPlaceholder('Enter option text').nth(0).fill('Updated A');
+  test('save is blocked without question text', async ({ page }) => {
+    await writeQuestion(page, uniqueTitle('E2E MCQ NoQuestion'), '', ['Option A', 'Option B']);
+    await markCorrect(page, 0);
+    await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'true');
+    await openTab(page, 'basics');
+    await page.getByTestId('authoring-missing-question_text').click();
+    await expect(page.locator('#question_text')).toBeFocused();
+    await page.locator('#question_text').fill('Which one?');
+    await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'false');
+  });
 
-    await saveProblem(page);
+  test('save is blocked until an option is marked correct', async ({ page }) => {
+    await writeQuestion(page, uniqueTitle('E2E MCQ NoCorrect'), 'Which one?', ['Option A', 'Option B']);
+    await expect(page.getByTestId('options-message')).toHaveText('Mark the correct answer.');
+    await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'true');
+    await markCorrect(page, 1);
+    await expect(page.getByTestId('options-message')).toHaveCount(0);
+    await expect(page.locator(authoring.save)).toHaveAttribute('aria-disabled', 'false');
+  });
 
+  test('a question has two to six options', async ({ page }) => {
+    await goToNewProblem(page, 'mcq');
+    await openTab(page, 'question');
+    await expect(page.getByTestId(OPTION_TEXTS)).toHaveCount(2);
+    await expect(page.getByTestId('option-0-remove')).toHaveAttribute('aria-disabled', 'true');
+    for (let count = 3; count <= 6; count++) {
+      await page.getByTestId('option-add').click();
+      await expect(page.getByTestId(OPTION_TEXTS)).toHaveCount(count);
+      await expect(page.getByTestId(`option-${count - 1}-text`)).toBeFocused();
+    }
+    await expect(page.getByTestId('option-add')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByTestId('option-0-remove')).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  test('edit MCQ: change correct answer and verify persistence', async ({ page }) => {
+    const { slug } = await openCreated(page, {});
+    await openTab(page, 'basics');
+    await expect(page.locator('#problem_type')).toBeDisabled();
+    await openTab(page, 'question');
+    await markCorrect(page, 2);
+    expect((await save(page, 'PUT')).status).toBe(200);
+    const { options } = await verifyProblemExists(page, slug);
+    expect(options.map((o: { id: string; is_correct: boolean }) => [o.id, o.is_correct]))
+      .toEqual([['a', false], ['b', false], ['c', true]]);
+    expect(options[1].explanation).toBe('On the Seine.');
+  });
+
+  test('edit MCQ: change question and option text, and add an option', async ({ page }) => {
+    const { slug } = await openCreated(page, {});
+    await page.getByTestId('authoring-field-question_text').fill('Updated question');
+    await page.getByTestId('option-0-text').fill('Updated A');
+    await page.getByTestId('option-add').click();
+    await page.getByTestId('option-3-text').fill('New D');
+    expect((await save(page, 'PUT')).status).toBe(200);
     const data = await verifyProblemExists(page, slug);
     expect(data.question_text).toBe('Updated question');
-    expect(data.options[0].text).toBe('Updated A');
+    expect(data.options.map((o: { text: string }) => o.text)).toEqual(['Updated A', 'Paris', 'Berlin', 'New D']);
+    expect(data.options.slice(0, 3).map((o: { id: string }) => o.id)).toEqual(['a', 'b', 'c']);
   });
 
-  test('edit MCQ: add option to existing problem', async ({ page }) => {
-    const title = uniqueTitle('E2E MCQ AddOpt');
+  test('the pane shows the question as students get it, with its result', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await openCreated(page, {});
+    const preview = page.getByTestId('student-preview');
+    await expect(preview).toContainText('Capital of France?');
+    await page.getByTestId('option-0-text').fill('Lyon');
+    await expect(preview).toContainText('Lyon');
 
-    await navigateAs(page, 'instructor', '/instructor/problems');
-    await page.waitForTimeout(500);
+    await preview.locator('.mcq-option', { hasText: 'Lyon' }).click();
+    await preview.getByRole('button', { name: 'Submit Answer' }).click();
+    await expect(preview).toContainText('Incorrect');
+    await expect(preview).toContainText('On the Seine.');
+    await page.getByTestId('preview-answering').click();
+    await preview.locator('.mcq-option', { hasText: 'Paris' }).click();
+    await page.getByTestId('preview-result').click();
+    await expect(preview).toContainText('Correct!');
+    expect(await fitsWindow(page)).toBe(true);
 
-    const createResult = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
-      title,
-      problem_type: 'mcq',
-      question_text: 'Test question',
-      options: [
-        { id: 'a', text: 'A', is_correct: true },
-        { id: 'b', text: 'B', is_correct: false },
-      ],
-    });
-    const slug = createResult.data.slug;
-    createdSlugs.push(slug);
-
-    await goToEditProblem(page, slug);
-
-    // Should start with 2 options
-    await expect(page.getByPlaceholder('Enter option text')).toHaveCount(2);
-
-    // Add a third
-    await page.getByRole('button', { name: '+ Add Option' }).click();
-    await expect(page.getByPlaceholder('Enter option text')).toHaveCount(3);
-    await page.getByPlaceholder('Enter option text').nth(2).fill('New C');
-
-    await saveProblem(page);
-
-    const data = await verifyProblemExists(page, slug);
-    expect(data.options).toHaveLength(3);
-    expect(data.options[2].text).toBe('New C');
-  });
-
-  test('max 6 options disables Add Option button', async ({ page }) => {
-    await goToNewProblem(page, 'mcq');
-
-    const addBtn = page.getByRole('button', { name: '+ Add Option' });
-
-    // Start with 1, add 5 more to reach 6
-    for (let i = 0; i < 5; i++) {
-      await addBtn.click();
-      await page.waitForTimeout(200);
-    }
-
-    await expect(page.getByPlaceholder('Enter option text')).toHaveCount(6);
-    await expect(addBtn).toBeDisabled();
+    // Answering is not an edit
+    await page.getByTestId('option-0-text').fill('London');
+    await expect(page.locator(authoring.status)).toHaveText('No changes');
   });
 
   test('tags persist after save', async ({ page }) => {
-    const title = uniqueTitle('E2E MCQ Tags');
-
-    await goToNewProblem(page, 'mcq');
-    await fillBasicInfo(page, { title, description: 'Tag test', tags: ['loops', 'basics'] });
-    await page.getByPlaceholder('Enter the question').fill('Tag test question');
-
-    await page.getByRole('button', { name: '+ Add Option' }).click();
-    await page.getByPlaceholder('Enter option text').nth(0).fill('A');
-    await page.getByPlaceholder('Enter option text').nth(1).fill('B');
-    await page.getByRole('radio', { name: 'Correct Answer' }).nth(0).click();
-
-    const responsePromise = page.waitForResponse(
-      resp => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-      { timeout: 10000 },
-    );
-    await saveProblem(page);
-    const response = await responsePromise;
-    const slug = (await response.json()).slug;
+    await writeQuestion(page, uniqueTitle('E2E MCQ Tags'), 'Tag test question', ['A', 'B']);
+    await markCorrect(page, 0);
+    await openTab(page, 'basics');
+    for (const tag of ['loops', 'basics']) {
+      await page.locator('#tags').fill(tag);
+      await page.locator('#tags').press('Enter');
+    }
+    const { slug } = await saveNew(page);
     createdSlugs.push(slug);
-
-    const data = await verifyProblemExists(page, slug);
-    expect(data.tags).toContain('loops');
-    expect(data.tags).toContain('basics');
+    expect((await verifyProblemExists(page, slug)).tags).toEqual(['loops', 'basics']);
   });
 
   test('delete MCQ and verify removal', async ({ page }) => {
-    const title = uniqueTitle('E2E MCQ Delete');
-
-    // Create via UI
-    await goToNewProblem(page, 'mcq');
-    await fillBasicInfo(page, { title, description: 'To be deleted' });
-    await page.getByPlaceholder('Enter the question').fill('Throwaway?');
-
-    await page.getByRole('button', { name: '+ Add Option' }).click();
-    await page.getByPlaceholder('Enter option text').nth(0).fill('Yes');
-    await page.getByPlaceholder('Enter option text').nth(1).fill('No');
-    await page.getByRole('radio', { name: 'Correct Answer' }).nth(0).click();
-
-    // Save and capture slug
-    const responsePromise = page.waitForResponse(
-      resp => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-      { timeout: 10000 },
-    );
-    await saveProblem(page);
-    const response = await responsePromise;
-    const slug = (await response.json()).slug;
-
-    // Navigate to edit (reuses existing session — no re-auth)
+    await writeQuestion(page, uniqueTitle('E2E MCQ Delete'), 'Throwaway?', ['Yes', 'No']);
+    await markCorrect(page, 0);
+    const { slug } = await saveNew(page);
+    createdSlugs.push(slug);
     await goToEditProblem(page, slug);
-
-    // Delete
     await deleteProblem(page);
-
-    // Verify via API — should be 404
     await verifyProblemDeleted(page, slug);
   });
 });

@@ -296,6 +296,18 @@ class InstructorTestProblemView(APIView):
         return AdminTestProblemView().post(request)
 
 
+class InstructorCheckClaimView(APIView):
+    """POST: Whether an input disproves the claim of an unsaved Refute problem."""
+
+    permission_classes = [IsInstructor]
+
+    def post(self, request):
+        # Reuse admin check logic
+        from .admin_views import AdminCheckClaimView
+
+        return AdminCheckClaimView().post(request)
+
+
 class InstructorProblemSetListView(APIView):
     """GET: List instructor's problem sets. POST: Create new."""
 

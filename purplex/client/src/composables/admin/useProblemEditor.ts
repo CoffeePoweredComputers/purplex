@@ -17,11 +17,17 @@
 import { computed, type ComputedRef, type Ref, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import axios from 'axios';
-import type { ProblemDetailed, ProblemType, TestExecutionResult } from '@/types';
+import type { AuthoringDeclaration, SectionName } from '../../components/admin/authoring/types';
+import type {
+  ClaimCheckResult,
+  ProblemDetailed,
+  ProblemType,
+  TestExecutionResult,
+  TestProblemRequest,
+} from '@/types';
 import { problemService } from '@/services/problemService';
 import type { ContentApiService } from '@/services/contentService';
 import { log } from '@/utils/logger';
-import { starterFunction } from '../../utils/signatureForm';
 import {
   DEFAULT_PROGRAMMING_LANGUAGE,
   languagesForProblemType,
@@ -51,13 +57,8 @@ export interface ActivityTypeConfig {
   type: string;
   label: string;
   has_pipeline: boolean;
-  admin_config?: {
-    hidden_sections?: string[];
-    required_fields?: string[];
-    optional_fields?: string[];
-    type_specific_section?: string | null;
-    supports?: Record<string, boolean>;
-  };
+  /** The type's authoring panel; absent from the offline fallback list */
+  authoring?: AuthoringDeclaration;
 }
 
 export interface UseProblemEditorReturn {
@@ -79,8 +80,8 @@ export interface UseProblemEditorReturn {
 
   // Activity type state
   availableTypes: Ref<ActivityTypeConfig[]>;
-  loadingTypes: Ref<boolean>;
-  typeConfig: ComputedRef<ActivityTypeConfig['admin_config'] | undefined>;
+  /** What the problem's type declares about its authoring panel */
+  declaration: ComputedRef<AuthoringDeclaration | undefined>;
 
   // Editing state
   currentSlug: Ref<string | null>;
@@ -105,19 +106,38 @@ export interface UseProblemEditorReturn {
   /** The server's message about the language from the last failed save */
   languageError: Ref<string | null>;
   /**
-   * Placeholder for the code editors: a starter function with the rendered
-   * signature for a language other than Python ('' for Python).
+   * The server's messages from the last failed save, per field of the payload,
+   * each until the author changes that field
    */
-  codePlaceholder: ComputedRef<string>;
+  serverErrors: ComputedRef<Record<string, string[]>>;
+  /**
+   * Whether the signature is the author's own: a new problem's, or one that
+   * was changed (or read in another language) since the problem was loaded
+   */
+  isSignatureEdited: ComputedRef<boolean>;
+  /** Whether the reference solution is the author's own: a new problem's, or a changed one */
+  isReferenceEdited: ComputedRef<boolean>;
+  /** Whether the hints are the author's own: a new problem's, or changed ones */
+  areHintsEdited: ComputedRef<boolean>;
 
   // High-level operations
   loadProblem: (slug: string) => Promise<void>;
   saveProblem: () => Promise<ProblemDetailed>;
-  testProblem: () => Promise<TestExecutionResult | undefined>;
+  /** Run code against test cases: by default the reference solution and all of them */
+  runCode: (run?: { code?: string; testCases?: object[] }) => Promise<TestExecutionResult>;
+  /** Call the reference solution with `inputs` and evaluate the claim's predicate */
+  checkClaim: (inputs: Record<string, unknown>) => Promise<ClaimCheckResult>;
+  /** What a save sends for the problem */
+  buildPayload: () => Record<string, unknown>;
+  /**
+   * Everything a save would send and every text that is not a value yet, to
+   * compare with an earlier one for unsaved changes
+   */
+  snapshot: () => string;
   loadActivityTypes: () => Promise<void>;
 
   // Utility
-  shouldShowSection: (section: string) => boolean;
+  /** The function of the reference solution that tests and calls run */
   extractFunctionName: () => string;
   reset: () => void;
 }
@@ -147,21 +167,32 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   // Language as last loaded or saved, to tell whether it changed
   const savedLanguage = ref<string | null>(null);
   const languageError = ref<string | null>(null);
+  // Signature and hints as last loaded or saved (null for a new problem)
+  const savedSignature = ref<string | null>(null);
+  const savedHints = ref<string | null>(null);
+  // Function name and reference solution as last loaded or saved
+  const savedFunction = ref<{ name: string; reference: string } | null>(null);
+  // The last failed save: the server's messages, and the values they are about
+  const failedSave = ref<{
+    messages: Record<string, string[]>;
+    values: Record<string, unknown>;
+  } | null>(null);
   const testCases = useTestCases({ language: programmingLanguage });
   const hints = useHintsConfig();
   const mcqOptions = useMcqOptions();
   const segmentation = useSegmentation();
   const categories = useCategoryManager();
-  const promptConfig = usePromptConfig();
+  const promptConfig = usePromptConfig({ signature, language: programmingLanguage });
   const editorSettings = useEditorSettings();
-  const refuteConfig = useRefuteConfig();
   const debugFixConfig = useDebugFixConfig();
-  const probeContext = {
+  // What the values of a call are written in
+  const callContext = {
     signature: () => form.form.function_signature || '',
     language: () => programmingLanguage.value,
   };
-  const probeableCodeConfig = useProbeableCodeConfig(probeContext);
-  const probeableSpecConfig = useProbeableSpecConfig(probeContext);
+  const probeableCodeConfig = useProbeableCodeConfig(callContext);
+  const probeableSpecConfig = useProbeableSpecConfig(callContext);
+  const refuteConfig = useRefuteConfig(callContext);
 
   // Bundle of type-specific composables for registry handlers
   const composables: ComposableBundle = {
@@ -176,7 +207,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
   // Activity type state
   const availableTypes = ref<ActivityTypeConfig[]>([]);
-  const loadingTypes = ref(false);
 
   // Current problem slug
   const currentSlug = ref<string | null>(null);
@@ -189,14 +219,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
   const isDefaultLanguage = computed(
     () => languageKey.value === DEFAULT_PROGRAMMING_LANGUAGE
-  );
-
-  const codePlaceholder = computed(() =>
-    starterFunction(
-      form.form.function_signature,
-      languageKey.value,
-      t('admin.editors.signatureForm.starterComment'),
-    )
   );
 
   const setProgrammingLanguage = (language: string | null): void => {
@@ -216,12 +238,30 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     }
   };
 
-  const typeConfig = computed(() => {
-    const currentType = availableTypes.value.find(
-      t => t.type === form.form.problem_type
-    );
-    return currentType?.admin_config;
-  });
+  const declaration = computed(() =>
+    availableTypes.value.find(type => type.type === form.form.problem_type)?.authoring
+  );
+
+  /** Whether the type has the tab. A type that is not known yet may have any. */
+  const hasTab = (section: SectionName): boolean =>
+    !declaration.value || declaration.value.tabs.some(tab => tab.section === section);
+
+  /** Hints have their own request; a type without a hints tab leaves them alone. */
+  const authorsHints = (): boolean => hasTab('hints');
+
+  const isSignatureEdited = computed(() =>
+    savedSignature.value === null ||
+    form.form.function_signature !== savedSignature.value ||
+    languageKey.value !== resolveLanguageKey(savedLanguage.value)
+  );
+
+  const isReferenceEdited = computed(() =>
+    savedFunction.value?.reference !== form.form.reference_solution
+  );
+
+  const areHintsEdited = computed(() =>
+    savedHints.value === null || JSON.stringify(hints.getHintsArray()) !== savedHints.value
+  );
 
   // ===== Watch for signature changes =====
 
@@ -236,7 +276,6 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
   // ===== Activity Types =====
 
   const loadActivityTypes = async (): Promise<void> => {
-    loadingTypes.value = true;
     try {
       const response = await axios.get('/api/activity-types/');
       availableTypes.value = response.data.types || [];
@@ -252,44 +291,79 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
         { type: 'probeable_spec', label: t('admin.problems.activityTypes.probeable_spec'), has_pipeline: true },
         { type: 'refute', label: t('admin.problems.activityTypes.refute'), has_pipeline: true },
       ];
-    } finally {
-      loadingTypes.value = false;
     }
-  };
-
-  // ===== Section Visibility =====
-
-  const shouldShowSection = (section: string): boolean => {
-    const hiddenSections = typeConfig.value?.hidden_sections || [];
-    return !hiddenSections.includes(section);
   };
 
   // ===== Extract Function Name =====
 
-  const extractFunctionName = (): string => {
-    // A Python name comes from the reference solution's def line; another
-    // language's code has none, so its name comes from the signature form.
-    if (!isDefaultLanguage.value) {
-      return signature.extractFunctionName(form.form.function_signature);
-    }
-    return signature.extractFunctionName(form.form.reference_solution);
+  /** The stored name, while the signature and the reference are as stored. */
+  const keptFunctionName = (): string => {
+    const saved = savedFunction.value;
+    const isUnedited = !isSignatureEdited.value &&
+      saved?.reference === form.form.reference_solution;
+    return isUnedited ? saved?.name ?? '' : '';
   };
+
+  const extractFunctionName = (): string => {
+    const declared = signature.extractFunctionName(form.form.function_signature);
+    // Java and C code has no def line to read a name from
+    if (!isDefaultLanguage.value) {
+      return declared;
+    }
+    // The reference may define helpers, also above the function students write.
+    // A name it does not define cannot be run.
+    const code = form.form.reference_solution;
+    const defined = [...code.matchAll(/^[ \t]*(?:async[ \t]+)?def\s+(\w+)\s*\(/gm)]
+      .map(match => match[1]);
+    return [keptFunctionName(), declared, savedFunction.value?.name]
+      .find(name => name && defined.includes(name))
+      ?? signature.extractFunctionName(code);
+  };
+
+  /**
+   * The name to store. Students' code is graded by it, so an unedited Python
+   * problem keeps its own, also one that the reference does not define.
+   */
+  const functionNameToSave = (): string =>
+    (isDefaultLanguage.value && keptFunctionName()) || extractFunctionName();
 
   /**
    * Put the server's field messages from a failed save where the instructor
    * edits them: the language next to the selector, test case messages next
-   * to the test case they name.
+   * to the test case they name, any other one with its field.
    */
-  const applyServerErrors = (error: unknown): void => {
+  const applyServerErrors = (error: unknown, payload: Record<string, unknown>): void => {
     const details = (error as { details?: unknown } | null)?.details;
     if (!details || typeof details !== 'object') {return;}
-    const fields = details as Record<string, unknown>;
-    const asMessages = (value: unknown): string[] =>
-      Array.isArray(value) ? value.map(String) : typeof value === 'string' ? [value] : [];
-    const languageMessages = asMessages(fields.programming_language);
-    languageError.value = languageMessages.length > 0 ? languageMessages.join(' ') : null;
-    testCases.setServerErrors(asMessages(fields.test_cases));
+    const messages: Record<string, string[]> = {};
+    for (const [field, value] of Object.entries(details)) {
+      if (Array.isArray(value)) {
+        messages[field] = value.flatMap((item, index) => {
+          if (typeof item === 'string') {return [item];}
+          // A list's items are named by position; one without problems is {}
+          const found = Object.values(item ?? {}).flat();
+          return field === 'test_cases'
+            ? found.map(text => `Test ${index + 1}: ${text}`)
+            : found.length > 0 ? [JSON.stringify(item)] : [];
+        });
+      } else if (typeof value === 'string' && field in payload) {
+        messages[field] = [value];
+      }
+    }
+    languageError.value = messages.programming_language?.join(' ') ?? null;
+    messages.test_cases = testCases.setServerErrors(messages.test_cases ?? []);
+    // A copy: the payload shares its arrays with the form
+    failedSave.value = { messages, values: JSON.parse(JSON.stringify(payload)) };
   };
+
+  const serverErrors = computed(() => {
+    const failed = failedSave.value;
+    if (!failed) {return {};}
+    const now = buildPayload();
+    return Object.fromEntries(Object.entries(failed.messages).filter(([field, messages]) =>
+      messages.length > 0 && JSON.stringify(now[field]) === JSON.stringify(failed.values[field])
+    ));
+  });
 
   /** Load a problem's test cases (their composable owns them) under its signature. */
   const loadTestCases = (problem: ProblemDetailed, functionSignature: string): void => {
@@ -315,7 +389,12 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       form.setForm(normalized);
       programmingLanguage.value = problemData.programming_language ?? null;
       savedLanguage.value = programmingLanguage.value;
+      savedSignature.value = normalized.function_signature;
+      savedFunction.value = {
+        name: problemData.function_name ?? '', reference: normalized.reference_solution,
+      };
       languageError.value = null;
+      failedSave.value = null;
 
       loadTestCases(problemData, normalized.function_signature);
 
@@ -326,17 +405,17 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       }
 
       // Load hints (use injected API if available for instructor context)
-      if (api?.getProblemHints) {
-        try {
-          const hintsData = await api.getProblemHints(slug);
-          hints.setHints(hintsData);
-        } catch {
-          // Hints may not exist yet for new problems
-          hints.reset();
+      // The server sends every type, also for a problem without hints. A failed
+      // request fails the load: saving would overwrite hints nobody saw.
+      hints.reset();
+      if (authorsHints()) {
+        if (api?.getProblemHints) {
+          hints.setHints(await api.getProblemHints(slug));
+        } else {
+          await hints.load(slug);
         }
-      } else {
-        await hints.load(slug);
       }
+      savedHints.value = JSON.stringify(hints.getHintsArray());
 
       // Load categories
       categories.setSelectedIds(normalized.category_ids);
@@ -348,51 +427,70 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
   // ===== Save Problem =====
 
+  const buildPayload = (): Record<string, unknown> => {
+    // Build problem data with universal fields
+    const problemData: Record<string, unknown> = {
+      title: form.getApiSafeString(form.form.title),
+      description: form.getApiSafeString(form.form.description),
+      difficulty: form.form.difficulty,
+      problem_type: form.form.problem_type,
+      category_ids: categories.selectedIds.value,
+      function_name: functionNameToSave(),
+      function_signature: form.form.function_signature || '',
+      // As typed: a final newline belongs to the code
+      reference_solution: form.form.reference_solution,
+      tags: form.form.tags,
+    };
+
+    // The language is sent when it is not the default or when the
+    // instructor changed it, so a Python problem's payload is unchanged.
+    const language = programmingLanguage.value;
+    if (language !== null && (language !== DEFAULT_PROGRAMMING_LANGUAGE || language !== savedLanguage.value)) {
+      problemData.programming_language = language;
+    }
+
+    // Test cases - use composable's conversion (single source of truth).
+    // Pass the declared signature so values are converted against the author's
+    // declared types, not guessed from text (see #136).
+    if (hasTab('tests')) {
+      problemData.test_cases = testCases.convertForBackend(
+        signature.functionParameters.value,
+        signature.returnType.value,
+      );
+    }
+
+    // Type-specific data via registry
+    const typeHandler = problemTypeHandlers[form.form.problem_type];
+    if (typeHandler) {
+      Object.assign(problemData, typeHandler.save(composables));
+    }
+
+    return problemData;
+  };
+
+  const snapshot = (): string => JSON.stringify({
+    problem: buildPayload(),
+    hints: authorsHints() ? hints.getHintsArray() : null,
+    // As typed: a value that cannot be read is sent as something else, or not
+    typed: [
+      testCases.testCases.value.map(tc => [tc.inputs, tc.expected_output]),
+      segmentation.invalidCodeLines.value,
+      [probeableCodeConfig.defaultQuestion, probeableSpecConfig.defaultQuestion, refuteConfig.counterexample]
+        .map(call => call.cells.value),
+      promptConfig.displayMode.value === 'function_table'
+        ? promptConfig.calls.testCases.value.map(call => [call.inputs, call.expected_output])
+        : null,
+    ],
+  });
+
   const saveProblem = (): Promise<ProblemDetailed> => {
     return ui.executeAction('save problem', async () => {
-      // Get handler config for this problem type (used for capability checks)
-      const config = typeConfig.value;
-
-      // Build problem data with universal fields
-      const problemData: Record<string, unknown> = {
-        title: form.getApiSafeString(form.form.title),
-        description: form.getApiSafeString(form.form.description),
-        difficulty: form.form.difficulty,
-        problem_type: form.form.problem_type,
-        category_ids: categories.selectedIds.value,
-        function_name: extractFunctionName() || '',
-        function_signature: form.form.function_signature || '',
-        // As typed: a final newline belongs to the code
-        reference_solution: form.form.reference_solution,
-        tags: form.form.tags,
-      };
-
-      // The language is sent when it is not the default or when the
-      // instructor changed it, so a Python problem's payload is unchanged.
-      const language = programmingLanguage.value;
-      if (language !== null && (language !== DEFAULT_PROGRAMMING_LANGUAGE || language !== savedLanguage.value)) {
-        problemData.programming_language = language;
-      }
-
-      // Test cases - use composable's conversion (single source of truth).
-      // Pass the declared signature so values are converted against the author's
-      // declared types, not guessed from text (see #136).
-      if (config?.supports?.test_cases !== false) {
-        problemData.test_cases = testCases.convertForBackend(
-          signature.functionParameters.value,
-          signature.returnType.value,
-        );
-      }
-
-      // Type-specific data via registry
-      const typeHandler = problemTypeHandlers[form.form.problem_type];
-      if (typeHandler) {
-        Object.assign(problemData, typeHandler.save(composables));
-      }
+      const problemData = buildPayload();
 
       // Save - use injected API if provided
       let savedProblem: ProblemDetailed;
       languageError.value = null;
+      failedSave.value = null;
       testCases.clearServerErrors();
       try {
         if (isEditing.value && currentSlug.value) {
@@ -406,7 +504,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
           currentSlug.value = savedProblem.slug;
         }
       } catch (error) {
-        applyServerErrors(error);
+        applyServerErrors(error, problemData);
         throw error;
       }
 
@@ -415,11 +513,17 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
       form.setForm(normalized);
       programmingLanguage.value = savedProblem.programming_language ?? null;
       savedLanguage.value = programmingLanguage.value;
+      savedSignature.value = normalized.function_signature;
+      savedFunction.value = {
+        name: savedProblem.function_name ?? '', reference: normalized.reference_solution,
+      };
 
       loadTestCases(savedProblem, normalized.function_signature);
+      [mcqOptions, promptConfig, refuteConfig, probeableCodeConfig, probeableSpecConfig]
+        .forEach(config => config.markSaved());
 
       // Save hints (for both new and existing problems)
-      if (currentSlug.value) {
+      if (currentSlug.value && authorsHints()) {
         // Use injected API if available (instructor context),
         // otherwise fall back to problemService (admin context)
         if (api) {
@@ -429,6 +533,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
         } else {
           await hints.save(currentSlug.value);
         }
+        savedHints.value = JSON.stringify(hints.getHintsArray());
       }
 
       return savedProblem;
@@ -437,31 +542,36 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
   // ===== Test Problem =====
 
-  const testProblem = (): Promise<TestExecutionResult | undefined> => {
-    return ui.executeAction('test problem', async () => {
-      const testData = {
-        title: form.form.title,
-        description: '',
-        function_name: extractFunctionName(),
-        reference_solution: form.form.reference_solution,
-        test_cases: testCases.convertForBackend(
-          signature.functionParameters.value,
-          signature.returnType.value,
-        ),
-        // Another language's code runs against its signature.
-        ...(isDefaultLanguage.value ? {} : {
-          programming_language: languageKey.value,
-          function_signature: form.form.function_signature,
-        }),
-      };
+  const runCode: UseProblemEditorReturn['runCode'] = (run = {}) => {
+    const testData = {
+      title: form.form.title,
+      description: '',
+      function_name: extractFunctionName(),
+      reference_solution: run.code ?? form.form.reference_solution,
+      test_cases: run.testCases ?? testCases.convertForBackend(
+        signature.functionParameters.value,
+        signature.returnType.value,
+      ),
+      // Another language's code runs against its signature.
+      ...(isDefaultLanguage.value ? {} : {
+        programming_language: languageKey.value,
+        function_signature: form.form.function_signature,
+      }),
+    };
 
-      // Use injected API if provided
-      const results = api
-        ? await api.testProblem(testData)
-        : await problemService.testProblem(testData);
-      ui.setTestResults(results);
-      return results;
-    });
+    // Use injected API if provided
+    return api ? api.testProblem(testData) : problemService.testProblem(testData as unknown as TestProblemRequest);
+  };
+
+  const checkClaim: UseProblemEditorReturn['checkClaim'] = (inputs) => {
+    const data = {
+      programming_language: languageKey.value,
+      function_signature: form.form.function_signature,
+      reference_solution: form.form.reference_solution,
+      claim_predicate: refuteConfig.claimPredicate.value,
+      inputs,
+    };
+    return api ? api.checkClaim(data) : problemService.checkClaim(data);
   };
 
   // ===== Reset =====
@@ -483,9 +593,12 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     currentSlug.value = null;
     programmingLanguage.value = null;
     savedLanguage.value = null;
+    savedSignature.value = null;
+    savedFunction.value = null;
+    savedHints.value = null;
+    failedSave.value = null;
     languageError.value = null;
     ui.clearError();
-    ui.clearTestResults();
   };
 
   return {
@@ -507,8 +620,7 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
 
     // Activity type state
     availableTypes,
-    loadingTypes,
-    typeConfig,
+    declaration,
 
     // Editing state
     currentSlug,
@@ -519,16 +631,21 @@ export const useProblemEditor = (options?: UseProblemEditorOptions): UseProblemE
     setProgrammingLanguage,
     changeProblemType,
     languageError,
-    codePlaceholder,
+    serverErrors,
+    isSignatureEdited,
+    isReferenceEdited,
+    areHintsEdited,
 
     // High-level operations
     loadProblem,
     saveProblem,
-    testProblem,
+    runCode,
+    checkClaim,
+    buildPayload,
+    snapshot,
     loadActivityTypes,
 
     // Utility
-    shouldShowSection,
     extractFunctionName,
     reset,
   };

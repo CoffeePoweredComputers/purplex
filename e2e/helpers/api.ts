@@ -41,7 +41,7 @@ export async function apiAs(
   const token = generateMockToken(role);
   // Use Vite proxy (same origin) to avoid CORS issues.
   // Vite proxies /api/* → http://localhost:8000/api/*
-  const baseURL = 'http://localhost:5173';
+  const baseURL = process.env.PURPLEX_ORIGIN ?? 'http://localhost:5173';
 
   return page.evaluate(
     async ({ token, method, url, body }) => {

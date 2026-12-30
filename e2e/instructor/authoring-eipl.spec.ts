@@ -1,67 +1,42 @@
 /**
  * E2E Tests: Instructor EiPL Problem Authoring
  *
- * Tests the full CRUD lifecycle for Explain in Plain Language problems:
- * create via UI → verify via API → edit → verify → delete → verify.
- *
- * EiPL is the core problem type with reference solution, test cases,
- * segmentation config, and hints.
+ * The full lifecycle of an Explain in Plain Language problem in the authoring
+ * panel: create via UI, verify via API, edit, run, hints, and delete.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { navigateAs } from '../helpers/navigation';
 import { apiAs } from '../helpers/api';
+import {
+  addTest,
+  authoring,
+  openTab,
+  save,
+  saveNew,
+  setCode,
+  setSignature,
+  typeCode,
+} from '../helpers/authoring';
 import {
   goToNewProblem,
   goToEditProblem,
   fillBasicInfo,
-  saveProblem,
   deleteProblem,
   verifyProblemExists,
   verifyProblemDeleted,
   cleanupProblem,
-  getSlugFromUrl,
   uniqueTitle,
 } from '../helpers/instructor';
 
-/**
- * Type text into an Ace editor within a container (for admin forms).
- *
- * Uses keyboard input AND explicitly calls the form's updateReferenceSolution
- * to ensure the Vue form state stays in sync. Ace keyboard input fires the
- * change event, but the Editor.vue → form composable chain may not propagate
- * reliably in all timing scenarios.
- */
-async function typeInAceEditor(page: import('@playwright/test').Page, containerSelector: string, text: string) {
-  // Click the Ace editor to focus it (focus() on the hidden text-input
-  // doesn't reliably activate Ace's input handling)
-  await page.locator(`${containerSelector} .ace_editor`).first().click();
-  await page.waitForTimeout(300);
-  await page.keyboard.press('Control+a');
-  await page.keyboard.press('Backspace');
-  await page.keyboard.type(text, { delay: 10 });
-  await page.waitForTimeout(500);
-}
+const ADD = 'def add(a, b):\n    return a + b';
 
-/** Helper to capture slug from POST response during save. */
-async function saveAndGetSlug(page: import('@playwright/test').Page): Promise<string> {
-  // Check if save button is enabled before trying
-  const saveBtn = page.getByRole('button', { name: /save/i });
-  const disabled = await saveBtn.isDisabled();
-  if (disabled) {
-    console.log('[saveAndGetSlug] Save button is DISABLED — cannot save');
-    return '';
-  }
-
-  const responsePromise = page.waitForResponse(
-    resp => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-    { timeout: 10000 },
-  );
-  await saveProblem(page);
-  const response = await responsePromise;
-  const body = await response.json();
-  console.log(`[saveAndGetSlug] Response: ${response.status()} slug=${body.slug} body=${JSON.stringify(body).substring(0, 200)}`);
-  return body.slug;
+/** Write a new problem that adds two numbers, except for its tests. */
+async function writeAdd(page: Page, title: string) {
+  await goToNewProblem(page, 'eipl');
+  await fillBasicInfo(page, { title, description: 'Adds two numbers' });
+  await setSignature(page, { name: 'add', params: [['a', 'int'], ['b', 'int']], returns: 'int' });
+  await setCode(page, 'reference_solution', ADD);
 }
 
 test.describe('EiPL Problem Authoring', () => {
@@ -74,91 +49,66 @@ test.describe('EiPL Problem Authoring', () => {
     createdSlugs.length = 0;
   });
 
+  async function createByApi(page: Page, title: string) {
+    await navigateAs(page, 'instructor', '/instructor/problems');
+    const created = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
+      title: uniqueTitle(title),
+      problem_type: 'eipl',
+      function_signature: 'def old(x: int) -> int:',
+      reference_solution: 'def old(x):\n    return x',
+      description: 'Test problem for editing workflow',
+      test_cases: [{ inputs: [1], expected_output: 1 }],
+    });
+    expect(created.status).toBe(201);
+    createdSlugs.push(created.data.slug);
+    return created.data;
+  }
+
   // -------------------------------------------------------------------
   // Create
   // -------------------------------------------------------------------
 
-  test('create EiPL with signature, solution, and test case', async ({ page }) => {
+  test('create EiPL with signature, solution, and test cases', async ({ page }) => {
     const title = uniqueTitle('E2E EiPL Create');
+    await writeAdd(page, title);
+    // With the keyboard, as an author does
+    await typeCode(page, 'reference_solution', ADD);
+    await openTab(page, 'tests');
+    await addTest(page, ['2', '3'], '5');
+    await addTest(page, ['0', '0'], '0');
+    await page.getByTestId('test-1-visibility').selectOption('hidden');
 
-    await goToNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title, description: 'Adds two numbers' });
-
-    // Fill function signature
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def add(a: int, b: int) -> int:',
-    );
-
-    // Fill reference solution in Ace editor
-    await typeInAceEditor(page, '.code-editor', 'def add(a, b):\n    return a + b');
-
-    // EiPL requires at least 1 test case for save to be enabled
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-
-    // Fill test case: add(2, 3) -> 5
-    const paramInputs = page.locator('.test-case').last().locator('.param-input');
-    const count = await paramInputs.count();
-    if (count >= 3) {
-      await paramInputs.nth(0).fill('2');
-      await paramInputs.nth(1).fill('3');
-      await paramInputs.nth(2).fill('5');
-    }
-
-    const slug = await saveAndGetSlug(page);
-    expect(slug).toBeTruthy();
+    const { slug } = await saveNew(page);
     createdSlugs.push(slug);
 
     const data = await verifyProblemExists(page, slug);
     expect(data.title).toBe(title);
     expect(data.problem_type).toBe('eipl');
-    expect(data.function_signature).toContain('def add');
+    expect(data.function_name).toBe('add');
+    expect(data.function_signature).toBe('def add(a: int, b: int) -> int:');
     expect(data.reference_solution).toContain('return a + b');
+    expect(data.test_cases).toMatchObject([
+      { inputs: [2, 3], expected_output: 5, is_hidden: false },
+      { inputs: [0, 0], expected_output: 0, is_hidden: true },
+    ]);
   });
 
-  test('create EiPL with test cases', async ({ page }) => {
-    const title = uniqueTitle('E2E EiPL TestCases');
-
+  test('the stub follows the signature, and a changed first line is offered', async ({ page }) => {
     await goToNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title, description: 'Sum function' });
+    await setSignature(page, { name: 'add', params: [['a', 'int']], returns: 'int' });
+    await page.getByTestId('insert-stub').click();
+    const code = page.locator('#reference_solution .ace_content');
+    await expect(code).toContainText('def add(a: int) -> int:');
+    await setSignature(page, { name: 'plus', params: [['a', 'int']], returns: 'int' });
+    await expect(code).toContainText('def plus(a: int) -> int:');
 
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def add(a: int, b: int) -> int:',
-    );
-    await typeInAceEditor(page, '.code-editor', 'def add(a, b):\n    return a + b');
-
-    // Add first test case
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-
-    // Fill parameter inputs — the test case has fields for a, b, and output
-    const paramInputs = page.locator('.test-case').last().locator('.param-input');
-    // Parameters appear in order: a, b, output
-    const paramCount = await paramInputs.count();
-    if (paramCount >= 3) {
-      await paramInputs.nth(0).fill('2');
-      await paramInputs.nth(1).fill('3');
-      await paramInputs.nth(2).fill('5');
-    }
-
-    // Add second test case
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-
-    const secondCase = page.locator('.test-case').last().locator('.param-input');
-    const secondCount = await secondCase.count();
-    if (secondCount >= 3) {
-      await secondCase.nth(0).fill('0');
-      await secondCase.nth(1).fill('0');
-      await secondCase.nth(2).fill('0');
-    }
-
-    const slug = await saveAndGetSlug(page);
-    createdSlugs.push(slug);
-
-    const data = await verifyProblemExists(page, slug);
-    expect(data.test_cases).toBeDefined();
-    expect(data.test_cases.length).toBeGreaterThanOrEqual(2);
+    await setCode(page, 'reference_solution', 'def plus(a: int) -> int:\n    return a');
+    await setSignature(page, { name: 'plus', params: [['a', 'int'], ['b', 'int']], returns: 'int' });
+    await expect(page.getByTestId('reference-status')).toContainText('does not match');
+    await page.getByTestId('update-first-line').click();
+    await expect(code).toContainText('def plus(a: int, b: int) -> int:');
+    await expect(code).toContainText('return a');
+    await expect(page.getByTestId('reference-status')).toHaveText('The first line matches the signature.');
   });
 
   // -------------------------------------------------------------------
@@ -168,154 +118,95 @@ test.describe('EiPL Problem Authoring', () => {
   test('save is blocked without function signature', async ({ page }) => {
     await goToNewProblem(page, 'eipl');
     await fillBasicInfo(page, { title: uniqueTitle('E2E EiPL NoSig'), description: 'Validation test problem' });
+    await setCode(page, 'reference_solution', 'def foo():\n    return 42');
+    await openTab(page, 'tests');
+    await addTest(page, [], '42');
 
-    // Fill reference solution + test case but NOT function signature
-    await typeInAceEditor(page, '.code-editor', 'def foo():\n    return 42');
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-
-    const saveBtn = page.getByRole('button', { name: /save/i });
-    await expect(saveBtn).toBeDisabled({ timeout: 3000 });
+    await expect(page.getByRole('button', { name: /save/i })).toBeDisabled();
+    await expect(page.locator(authoring.status)).toHaveText(/Can't save yet:\s*Signature$/);
   });
 
   test('save is blocked without reference solution', async ({ page }) => {
     await goToNewProblem(page, 'eipl');
     await fillBasicInfo(page, { title: uniqueTitle('E2E EiPL NoRef'), description: 'Validation test problem' });
+    await setSignature(page, { name: 'foo', params: [['x', 'int']], returns: 'int' });
+    await openTab(page, 'tests');
+    await addTest(page, ['1'], '1');
 
-    // Fill function signature + test case but NOT reference solution
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def foo(x: int) -> int:',
-    );
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-
-    const saveBtn = page.getByRole('button', { name: /save/i });
-    await expect(saveBtn).toBeDisabled({ timeout: 3000 });
+    await expect(page.getByRole('button', { name: /save/i })).toBeDisabled();
+    await expect(page.locator(authoring.status)).toHaveText(/Can't save yet:\s*Reference solution$/);
   });
 
   test('save is blocked without test cases', async ({ page }) => {
-    await goToNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title: uniqueTitle('E2E EiPL NoTC'), description: 'Validation test problem' });
+    await writeAdd(page, uniqueTitle('E2E EiPL NoTC'));
 
-    // Fill signature + solution but NO test cases
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def foo(x: int) -> int:',
-    );
-    await typeInAceEditor(page, '.code-editor', 'def foo(x):\n    return x');
-
-    const saveBtn = page.getByRole('button', { name: /save/i });
-    await expect(saveBtn).toBeDisabled({ timeout: 3000 });
+    await expect(page.getByRole('button', { name: /save/i })).toBeDisabled();
+    await expect(page.locator(authoring.status)).toHaveText(/Can't save yet:\s*Tests$/);
   });
 
   // -------------------------------------------------------------------
   // Test Cases
   // -------------------------------------------------------------------
 
-  test('Test All Cases runs and shows pass badges', async ({ page }) => {
-    const title = uniqueTitle('E2E EiPL TestAll');
+  test('running the tests shows which pass and what a failed one gave', async ({ page }) => {
+    test.setTimeout(60_000);
+    await writeAdd(page, uniqueTitle('E2E EiPL TestAll'));
+    await openTab(page, 'tests');
+    await addTest(page, ['2', '3'], '5');
+    await addTest(page, ['2', '3'], '999'); // Wrong: 2 + 3 = 5
+    await page.getByTestId('tests-run').click();
 
-    await goToNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title, description: 'Test runner' });
-
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def add(a: int, b: int) -> int:',
-    );
-    await typeInAceEditor(page, '.code-editor', 'def add(a, b):\n    return a + b');
-
-    // Add a test case
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-
-    const paramInputs = page.locator('.test-case').last().locator('.param-input');
-    const count = await paramInputs.count();
-    if (count >= 3) {
-      await paramInputs.nth(0).fill('2');
-      await paramInputs.nth(1).fill('3');
-      await paramInputs.nth(2).fill('5');
-    }
-
-    // Save first (Test All requires a saved problem)
-    const slug = await saveAndGetSlug(page);
-    createdSlugs.push(slug);
-
-    // Navigate to edit to run tests
-    await goToEditProblem(page, slug);
-
-    // Click Test All
-    const testAllBtn = page.getByRole('button', { name: 'Test All Cases' });
-    await expect(testAllBtn).toBeEnabled({ timeout: 5000 });
-    await testAllBtn.click();
-
-    // Wait for test results (pass/fail badges)
-    await page.locator('.status-badge').first().waitFor({ state: 'visible', timeout: 30000 });
-
-    // Should show passed
-    const passedBadges = page.locator('.status-badge.status-passed');
-    expect(await passedBadges.count()).toBeGreaterThanOrEqual(1);
+    await expect(page.getByTestId('test-0-result')).toHaveText('Pass', { timeout: 30000 });
+    await expect(page.getByTestId('test-1-result')).toHaveText('Fail');
+    await expect(page.getByTestId('test-row-1')).toContainText('The reference returned 5.');
+    await expect(page.getByTestId('authoring-tab-tests')).toContainText('1 of 2 fail');
   });
 
-  test('Test All Cases shows failure for wrong expected output', async ({ page }) => {
-    const title = uniqueTitle('E2E EiPL TestFail');
-
-    await goToNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title, description: 'Failing test' });
-
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def add(a: int, b: int) -> int:',
-    );
-    await typeInAceEditor(page, '.code-editor', 'def add(a, b):\n    return a + b');
-
-    // Add test case with WRONG expected output
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-
-    const paramInputs = page.locator('.test-case').last().locator('.param-input');
-    const count = await paramInputs.count();
-    if (count >= 3) {
-      await paramInputs.nth(0).fill('2');
-      await paramInputs.nth(1).fill('3');
-      await paramInputs.nth(2).fill('999');  // Wrong: 2+3=5, not 999
-    }
-
-    const slug = await saveAndGetSlug(page);
-    createdSlugs.push(slug);
-
-    await goToEditProblem(page, slug);
-
-    const testAllBtn = page.getByRole('button', { name: 'Test All Cases' });
-    await expect(testAllBtn).toBeEnabled({ timeout: 5000 });
-    await testAllBtn.click();
-
-    // Wait for test results
-    await page.locator('.status-badge').first().waitFor({ state: 'visible', timeout: 30000 });
-
-    // Should show failed
-    const failedBadges = page.locator('.status-badge.status-failed');
-    expect(await failedBadges.count()).toBeGreaterThanOrEqual(1);
+  test('expected values from the reference count once they are confirmed', async ({ page }) => {
+    test.setTimeout(60_000);
+    await writeAdd(page, uniqueTitle('E2E EiPL Fill'));
+    await openTab(page, 'tests');
+    await addTest(page, ['2', '3'], '');
+    await page.getByTestId('tests-fill').click();
+    await expect(page.getByTestId('test-0-expected')).toHaveValue('5', { timeout: 30000 });
+    await expect(page.locator(authoring.save)).toBeDisabled();
+    await page.getByTestId('tests-fill-confirm').click();
+    await expect(page.locator(authoring.save)).toBeEnabled();
   });
 
   test('add and remove test cases', async ({ page }) => {
     await goToNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title: uniqueTitle('E2E EiPL TC CRUD'), description: 'Validation test problem' });
+    await setSignature(page, { name: 'foo', params: [['x', 'int']], returns: 'int' });
+    await openTab(page, 'tests');
+    const rows = page.locator(authoring.testRow);
 
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def foo(x: int) -> int:',
-    );
+    await expect(rows).toHaveCount(0);
+    for (const [i, value] of ['1', '2', '3'].entries()) {
+      await addTest(page, [value], value);
+      await expect(rows).toHaveCount(i + 1);
+    }
+    await page.getByRole('button', { name: 'Remove test 2' }).click();
+    await expect(rows).toHaveCount(2);
+    await expect(page.getByTestId('test-1-input-0')).toHaveValue('3');
+  });
 
-    // Start with 0 test cases
-    await expect(page.locator('.test-case')).toHaveCount(0);
-
-    // Add 3 test cases
-    const addBtn = page.getByRole('button', { name: '+ Add Test' });
-    await addBtn.click();
-    await expect(page.locator('.test-case')).toHaveCount(1);
-    await addBtn.click();
-    await expect(page.locator('.test-case')).toHaveCount(2);
-    await addBtn.click();
-    await expect(page.locator('.test-case')).toHaveCount(3);
-
-    // Remove the last test case (click the remove button)
-    const removeBtn = page.locator('.test-case').last().locator('button').last();
-    await removeBtn.click();
-    await expect(page.locator('.test-case')).toHaveCount(2);
+  test('a wide value suggests hiding the pane, and nothing hides by itself', async ({ page }) => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await goToNewProblem(page, 'eipl');
+    await setSignature(page, {
+      name: 'foo', params: [['xs', 'list[int]'], ['ys', 'list[int]']], returns: 'int',
+    });
+    await openTab(page, 'tests');
+    await addTest(page, ['[1]', '[2]'], '3');
+    const hint = page.getByTestId('tests-hide-pane-hint');
+    await expect(hint).toHaveCount(0);
+    await page.getByTestId('test-0-input-0').fill('[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]');
+    await expect(hint).toBeVisible();
+    await expect(page.getByTestId('authoring-pane')).toBeVisible();
+    await hint.getByRole('button').click();
+    await expect(page.getByTestId('authoring-pane')).toBeHidden();
+    await page.getByTestId('authoring-pane-show').click();
+    await expect(page.getByTestId('authoring-pane')).toBeVisible();
   });
 
   // -------------------------------------------------------------------
@@ -323,169 +214,80 @@ test.describe('EiPL Problem Authoring', () => {
   // -------------------------------------------------------------------
 
   test('edit EiPL: change function signature', async ({ page }) => {
-    const title = uniqueTitle('E2E EiPL EditSig');
-
-    await navigateAs(page, 'instructor', '/instructor/problems');
-    await page.waitForTimeout(500);
-
-    const createResult = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
-      title,
-      problem_type: 'eipl',
-      function_signature: 'def old(x: int) -> int:',
-      reference_solution: 'def old(x):\n    return x',
-      description: 'Test problem for editing workflow',
-      test_cases: [{ inputs: [1], expected_output: 1 }],
-    });
-    expect(createResult.status).toBe(201);
-    const slug = createResult.data.slug;
-    createdSlugs.push(slug);
-
+    const { slug } = await createByApi(page, 'E2E EiPL EditSig');
     await goToEditProblem(page, slug);
-
-    // Change function signature
-    const sigInput = page.getByRole('textbox', { name: /function signature/i });
-    await sigInput.fill('def new_func(x: int, y: int) -> int:');
-
-    await saveProblem(page);
+    await setSignature(page, {
+      name: 'new_func', params: [['x', 'int'], ['y', 'int']], returns: 'int',
+    });
+    // The tests have a new column to fill in
+    await page.getByTestId('authoring-missing-test_cases').click();
+    await expect(page.getByTestId('test-0-input-1')).toBeFocused();
+    await page.getByTestId('test-0-input-1').fill('2');
+    expect((await save(page, 'PUT')).status).toBe(200);
 
     const data = await verifyProblemExists(page, slug);
-    expect(data.function_signature).toContain('new_func');
+    expect(data.function_signature).toBe('def new_func(x: int, y: int) -> int:');
+    expect(data.test_cases[0].inputs).toEqual([1, 2]);
   });
 
-  test('edit EiPL: toggle segmentation', async ({ page }) => {
-    const title = uniqueTitle('E2E EiPL Seg');
-
-    await navigateAs(page, 'instructor', '/instructor/problems');
-    await page.waitForTimeout(500);
-
-    const createResult = await apiAs(page, 'instructor', 'POST', '/api/instructor/problems/', {
-      title,
-      problem_type: 'eipl',
-      function_signature: 'def foo(x: int) -> int:',
-      reference_solution: 'def foo(x):\n    return x',
-      description: 'Test problem for segmentation toggle workflow',
-      test_cases: [{ inputs: [1], expected_output: 1 }],
-    });
-    expect(createResult.status).toBe(201);
-    const slug = createResult.data.slug;
-    createdSlugs.push(slug);
+  test('edit EiPL: toggle levels', async ({ page }) => {
+    const { slug } = await createByApi(page, 'E2E EiPL Seg');
+    await goToEditProblem(page, slug);
+    await openTab(page, 'levels');
+    const toggle = page.getByRole('checkbox', { name: 'Classify explanations by level' });
+    const wasChecked = await toggle.isChecked();
+    await toggle.setChecked(!wasChecked);
+    expect((await save(page, 'PUT')).status).toBe(200);
 
     await goToEditProblem(page, slug);
-
-    // Find segmentation checkbox
-    const segCheckbox = page.getByRole('checkbox', { name: /segmentation/i });
-    const wasChecked = await segCheckbox.isChecked();
-
-    // Toggle it
-    if (wasChecked) {
-      await segCheckbox.uncheck();
-    } else {
-      await segCheckbox.check();
-    }
-
-    await saveProblem(page);
-
-    // Verify the toggle persisted
-    await goToEditProblem(page, slug);
-    const isNowChecked = await segCheckbox.isChecked();
-    expect(isNowChecked).toBe(!wasChecked);
+    await openTab(page, 'levels');
+    await expect(toggle).toBeChecked({ checked: !wasChecked });
   });
 
   // -------------------------------------------------------------------
   // Hints
   // -------------------------------------------------------------------
 
-  test('enable Variable Fade hint', async ({ page }) => {
-    await goToNewProblem(page, 'eipl');
-
-    await page.getByRole('button', { name: 'Variable Fade' }).click();
-    await page.waitForTimeout(300);
-
-    const enableCheckbox = page.getByLabel(/variable fade/i);
-    await enableCheckbox.check();
-    await expect(enableCheckbox).toBeChecked();
-  });
-
   test('hint tabs switch content', async ({ page }) => {
     await goToNewProblem(page, 'eipl');
-
-    await page.getByRole('button', { name: 'Variable Fade' }).click();
-    await expect(page.getByLabel(/variable fade/i)).toBeVisible();
-
-    await page.getByRole('button', { name: 'Subgoal Highlighting' }).click();
-    await expect(page.getByLabel(/subgoal/i)).toBeVisible();
-
-    await page.getByRole('button', { name: 'Suggested Trace' }).click();
-    await expect(page.getByLabel(/suggested trace/i)).toBeVisible();
+    await openTab(page, 'hints');
+    await expect(page.getByTestId('hint-mapping-add')).toBeVisible();
+    await page.getByRole('button', { name: 'Subgoals' }).click();
+    await expect(page.getByTestId('hint-subgoal-add')).toBeVisible();
+    await expect(page.getByTestId('hint-mapping-add')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Suggested trace' }).click();
+    await expect(page.getByTestId('hint-call')).toBeVisible();
   });
 
-  test('hint enable persists after save', async ({ page }) => {
-    const title = uniqueTitle('E2E EiPL HintPersist');
+  test('hints persist after save, and a row lights its lines', async ({ page }) => {
+    await writeAdd(page, uniqueTitle('E2E EiPL HintPersist'));
+    await openTab(page, 'tests');
+    await addTest(page, ['1', '2'], '3');
+    await openTab(page, 'hints');
+    await page.getByRole('checkbox', { name: 'Offer this hint' }).check();
+    await page.getByTestId('hint-mapping-add').click();
+    await page.locator('#hint_mapping_0_from').fill('a');
+    await expect(page.locator('#reference_solution .code-line-lit')).toHaveCount(2);
+    await page.locator('#hint_mapping_0_to').fill('first');
+    await page.getByRole('button', { name: 'Subgoals' }).click();
+    await page.getByTestId('hint-subgoal-add').click();
+    await page.locator('#hint_subgoal_0_title').fill('Header');
+    await expect(page.locator('#reference_solution .code-line-lit')).toHaveCount(1);
 
-    await goToNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title, description: 'Testing hint persistence' });
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def add(a: int, b: int) -> int:',
+    const hintsSaved = page.waitForResponse(
+      (response) => response.url().includes('/hints/') && response.request().method() === 'PUT',
     );
-    await typeInAceEditor(page, '.code-editor', 'def add(a, b):\n    return a + b');
-
-    // Enable Variable Fade hint
-    await page.getByRole('button', { name: 'Variable Fade' }).click();
-    await page.waitForTimeout(300);
-    await page.getByLabel(/variable fade/i).check();
-
-    // Add test case + save
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-    const params = page.locator('.test-case').last().locator('.param-input');
-    if (await params.count() >= 3) {
-      await params.nth(0).fill('1');
-      await params.nth(1).fill('2');
-      await params.nth(2).fill('3');
-    }
-
-    // Wait for both the POST (create) and PUT (hints save) to complete
-    const hintsPromise = page.waitForResponse(
-      r => r.url().includes('/hints/') && r.request().method() === 'PUT',
-      { timeout: 15000 },
-    ).catch(() => null);
-
-    const slug = await saveAndGetSlug(page);
-    expect(slug).toBeTruthy();
+    const { slug } = await saveNew(page);
     createdSlugs.push(slug);
-
-    // Wait for the hints PUT to finish
-    const hintsResp = await hintsPromise;
-    console.log('[hint test] Hints PUT:', hintsResp ? hintsResp.status() : 'NO PUT DETECTED');
-
-    // Reload edit page and verify hint checkbox is still checked
-    // Monitor the hints GET response
-    const hintsGetPromise = page.waitForResponse(
-      r => r.url().includes('/hints/') && r.request().method() === 'GET',
-      { timeout: 15000 },
-    ).catch(() => null);
+    expect((await hintsSaved).status()).toBe(200);
 
     await goToEditProblem(page, slug);
-
-    const hintsGet = await hintsGetPromise;
-    if (hintsGet) {
-      const hintsData = await hintsGet.json();
-      const vf = hintsData.hints?.find((h: any) => h.type === 'variable_fade');
-      console.log('[hint test] GET hints:', hintsGet.status(), 'vf:', JSON.stringify(vf));
-    }
-
-    await page.getByRole('button', { name: 'Variable Fade' }).click();
-    await page.waitForTimeout(500);
-
-    // Check the DOM directly to see if checkbox is actually checked
-    const domChecked = await page.evaluate(() => {
-      const cbs = document.querySelectorAll('.hint-config-panel input[type=checkbox]');
-      return Array.from(cbs).map(cb => ({ checked: cb.checked, text: cb.parentElement?.textContent?.trim().substring(0, 30) }));
-    });
-    console.log('[hint test] DOM checkboxes:', JSON.stringify(domChecked));
-
-    const vfCheckbox = page.locator('.hint-config-panel input[type="checkbox"]').first();
-    await expect(vfCheckbox).toBeChecked({ timeout: 5000 });
+    await openTab(page, 'hints');
+    await expect(page.getByRole('checkbox', { name: 'Offer this hint' })).toBeChecked();
+    await expect(page.locator('#hint_mapping_0_from')).toHaveValue('a');
+    await expect(page.locator('#hint_mapping_0_to')).toHaveValue('first');
+    await page.getByRole('button', { name: 'Subgoals' }).click();
+    await expect(page.locator('#hint_subgoal_0_title')).toHaveValue('Header');
   });
 
   // -------------------------------------------------------------------
@@ -493,25 +295,10 @@ test.describe('EiPL Problem Authoring', () => {
   // -------------------------------------------------------------------
 
   test('delete EiPL and verify removal', async ({ page }) => {
-    const title = uniqueTitle('E2E EiPL Delete');
-
-    await goToNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title, description: 'Problem created for delete verification' });
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def foo(x: int) -> int:',
-    );
-    await typeInAceEditor(page, '.code-editor', 'def foo(x):\n    return x');
-
-    // Need at least 1 test case for EiPL save to be enabled
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-    const params = page.locator('.test-case').last().locator('.param-input');
-    if (await params.count() >= 2) {
-      await params.nth(0).fill('1');
-      await params.nth(1).fill('1');
-    }
-
-    const slug = await saveAndGetSlug(page);
+    await writeAdd(page, uniqueTitle('E2E EiPL Delete'));
+    await openTab(page, 'tests');
+    await addTest(page, ['1', '1'], '2');
+    const { slug } = await saveNew(page);
 
     await goToEditProblem(page, slug);
     await deleteProblem(page);

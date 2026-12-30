@@ -79,6 +79,10 @@ export type { UsePromptConfigReturn, PromptConfig } from './usePromptConfig';
 export { useEditorSettings } from './useEditorSettings';
 export type { UseEditorSettingsReturn } from './useEditorSettings';
 
+// @internal - One call of the author's function, a cell per parameter
+export { useArgValues } from './useArgValues';
+export type { UseArgValuesReturn } from './useArgValues';
+
 // @internal - Refute type configuration
 export { useRefuteConfig } from './useRefuteConfig';
 export type { UseRefuteConfigReturn, RefuteConfig } from './useRefuteConfig';

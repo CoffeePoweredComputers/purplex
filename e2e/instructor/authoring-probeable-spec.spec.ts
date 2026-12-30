@@ -1,31 +1,29 @@
 /**
  * E2E Tests: Instructor Probeable Spec Problem Authoring
  *
- * Verified: Same as ProbeableCode but adds segmentation config section.
+ * The same panel as Probeable Code, with the Levels tab that EiPL has: students
+ * ask the client, then explain the function in words.
  */
 
 import { test, expect } from '@playwright/test';
 import {
+  addTest,
+  fillCall,
+  openTab,
+  saveNew,
+  setCode,
+  setSignature,
+} from '../helpers/authoring';
+import {
   goToNewProblem,
-  fillBasicInfo,
   goToEditProblem,
-  saveProblem,
+  fillBasicInfo,
   deleteProblem,
   verifyProblemExists,
   verifyProblemDeleted,
   cleanupProblem,
   uniqueTitle,
 } from '../helpers/instructor';
-
-async function saveAndGetSlug(page: import('@playwright/test').Page): Promise<string> {
-  const responsePromise = page.waitForResponse(
-    resp => resp.url().includes('/api/instructor/problems') && resp.request().method() === 'POST',
-    { timeout: 10000 },
-  );
-  await saveProblem(page);
-  const response = await responsePromise;
-  return (await response.json()).slug;
-}
 
 test.describe('Probeable Spec Problem Authoring', () => {
   const createdSlugs: string[] = [];
@@ -37,64 +35,47 @@ test.describe('Probeable Spec Problem Authoring', () => {
     createdSlugs.length = 0;
   });
 
-  test('create ProbeableSpec with segmentation config', async ({ page }) => {
-    const title = uniqueTitle('E2E ProbSpec Create');
-
+  test('create ProbeableSpec with levels and a first question, then delete it', async ({ page }) => {
     await goToNewProblem(page, 'probeable_spec');
-    await fillBasicInfo(page, { title, description: 'Discover and explain the function behavior' });
+    await fillBasicInfo(page, {
+      title: uniqueTitle('E2E ProbSpec Create'), description: 'Find out what the client wants.',
+    });
+    await setSignature(page, { name: 'mystery', params: [['x', 'int']], returns: 'int' });
+    await setCode(page, 'reference_solution', 'def mystery(x: int) -> int:\n    y = x * x\n    return y\n');
+    await page.getByTestId('signature-done').click();
+    await openTab(page, 'tests');
+    await addTest(page, ['4'], '16');
+    await page.getByTestId('test-0-visibility').selectOption('example');
 
-    await page.getByRole('textbox', { name: /function signature/i }).fill('def mystery(x: int) -> int:');
+    await openTab(page, 'probes');
+    const note = page.getByTestId('default-probe-note');
+    await expect(note).toContainText('your first example test: mystery(4)');
+    await fillCall(page, 'default-probe', ['3']);
+    await expect(note).toHaveText('Students first see mystery(3).');
 
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def mystery(x):\n    return x * x', { delay: 5 });
-    await page.waitForTimeout(500);
+    await openTab(page, 'levels');
+    await page.getByRole('checkbox', { name: 'Classify explanations by level' }).check();
+    await page.locator('#levels_threshold').fill('3');
+    await page.getByTestId('levels-high-prompt').fill('It squares the number.');
+    await page.getByTestId('levels-high-add').click();
+    const segment = page.getByTestId('levels-high-segment-0').locator('input');
+    await segment.first().fill('squares');
+    await segment.nth(1).fill('2-3');
 
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-    const params = page.locator('.test-case').last().locator('.param-input');
-    if (await params.count() >= 2) {
-      await params.nth(0).fill('4');
-      await params.nth(1).fill('16');
-    }
-
-    const slug = await saveAndGetSlug(page);
-    expect(slug).toBeTruthy();
+    const { slug } = await saveNew(page);
     createdSlugs.push(slug);
+    expect(await verifyProblemExists(page, slug)).toMatchObject({
+      problem_type: 'probeable_spec',
+      default_probe: { x: 3 },
+      segmentation_threshold: 3,
+      segmentation_config: { examples: { relational: {
+        prompt: 'It squares the number.', segments: ['squares'], code_lines: [[2, 3]],
+      } } },
+    });
 
-    const data = await verifyProblemExists(page, slug);
-    expect(data.problem_type).toBe('probeable_spec');
-  });
-
-  test('segmentation config section is visible', async ({ page }) => {
-    await goToNewProblem(page, 'probeable_spec');
-
-    // ProbeableSpec has both probe settings and Segmentation
-    await expect(page.locator('text=Questions to the Client')).toBeVisible();
-    await expect(page.locator('text=Segmentation Configuration')).toBeVisible();
-  });
-
-  test('delete ProbeableSpec and verify removal', async ({ page }) => {
-    const title = uniqueTitle('E2E ProbSpec Delete');
-
-    await goToNewProblem(page, 'probeable_spec');
-    await fillBasicInfo(page, { title, description: 'Problem created for delete verification' });
-    await page.getByRole('textbox', { name: /function signature/i }).fill('def f(x: int) -> int:');
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def f(x):\n    return x', { delay: 5 });
-    await page.waitForTimeout(500);
-
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-    const params = page.locator('.test-case').last().locator('.param-input');
-    if (await params.count() >= 2) {
-      await params.nth(0).fill('1');
-      await params.nth(1).fill('1');
-    }
-
-    const slug = await saveAndGetSlug(page);
     await goToEditProblem(page, slug);
+    await openTab(page, 'levels');
+    await expect(segment.first()).toHaveValue('squares');
     await deleteProblem(page);
     await verifyProblemDeleted(page, slug);
   });

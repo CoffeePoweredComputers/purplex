@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { type DebugFixConfig, useDebugFixConfig } from '../useDebugFixConfig'
+import { type BugHint, type DebugFixConfig, useDebugFixConfig } from '../useDebugFixConfig'
 import { withSetup } from '@/test/setup'
 
 describe('useDebugFixConfig', () => {
@@ -118,85 +118,19 @@ describe('useDebugFixConfig', () => {
     })
   })
 
-  describe('validate', () => {
-    it('should validate configuration - require buggy code', () => {
-      debugFix.setBuggyCode('')
-
-      const result = debugFix.validate('def correct(): pass')
-
-      expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Buggy code is required')
-    })
-
-    it('should validate configuration - require difference from solution', () => {
-      debugFix.setBuggyCode('def same(): pass')
-
-      const result = debugFix.validate('def same(): pass')
-
-      expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Buggy code must be different from the reference solution')
-    })
-
-    it('should validate hint text', () => {
-      debugFix.setBuggyCode('def broken(): return x')
-      debugFix.addHint({ level: 1, text: 'Valid hint' })
-      // Can't add empty hint directly due to validation in addHint
-      // So we load with empty text
-      debugFix.loadConfig({
-        buggy_code: 'def broken(): return x',
-        bug_hints: [
-          { level: 1, text: '' },
-        ],
-              })
-
-      const result = debugFix.validate('def correct(): return y')
-
-      expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Hint 1 has empty text')
-    })
-
-    it('should return valid for correct configuration', () => {
-      debugFix.loadConfig({
-        buggy_code: 'def broken(): return x',
-        bug_hints: [
-          { level: 1, text: 'Check variable' },
-        ],
-              })
-
-      const result = debugFix.validate('def correct(): return y')
-
-      expect(result.valid).toBe(true)
-      expect(result.errors).toHaveLength(0)
-    })
-  })
-
   describe('hint management', () => {
-    it('should add hints with validation', () => {
-      debugFix.addHint({ level: 2, text: 'A helpful hint' })
+    it('should add an empty hint of the first level', () => {
+      debugFix.addHint()
 
-      expect(debugFix.bugHints.value).toHaveLength(1)
-      expect(debugFix.bugHints.value[0].level).toBe(2)
-      expect(debugFix.bugHints.value[0].text).toBe('A helpful hint')
-    })
-
-    it('should not add empty hints', () => {
-      debugFix.addHint({ level: 1, text: '' })
-      debugFix.addHint({ level: 1, text: '   ' })
-
-      expect(debugFix.bugHints.value).toHaveLength(0)
-    })
-
-    it('should not add hints with invalid levels', () => {
-      debugFix.addHint({ level: 0 as 1 | 2 | 3, text: 'Invalid' })
-      debugFix.addHint({ level: 4 as 1 | 2 | 3, text: 'Invalid' })
-
-      expect(debugFix.bugHints.value).toHaveLength(0)
+      expect(debugFix.bugHints.value).toEqual([{ level: 1, text: '' }])
     })
 
     it('should remove hints by index', () => {
-      debugFix.addHint({ level: 1, text: 'Hint 1' })
-      debugFix.addHint({ level: 2, text: 'Hint 2' })
-      debugFix.addHint({ level: 3, text: 'Hint 3' })
+      debugFix.loadConfig({
+        bug_hints: [
+          { level: 1, text: 'Hint 1' }, { level: 2, text: 'Hint 2' }, { level: 3, text: 'Hint 3' },
+        ],
+      })
 
       debugFix.removeHint(1)
 
@@ -206,7 +140,7 @@ describe('useDebugFixConfig', () => {
     })
 
     it('should update hints', () => {
-      debugFix.addHint({ level: 1, text: 'Original' })
+      debugFix.loadConfig({ bug_hints: [{ level: 1, text: 'Original' }] })
 
       debugFix.updateHint(0, { text: 'Updated' })
       expect(debugFix.bugHints.value[0].text).toBe('Updated')
@@ -217,7 +151,7 @@ describe('useDebugFixConfig', () => {
   })
 
   describe('getConfigForApi', () => {
-    it('should return config with trimmed hint text', () => {
+    it('should return config with trimmed hint text once a hint was edited', () => {
       debugFix.setBuggyCode('def test(): pass')
       debugFix.loadConfig({
         buggy_code: 'def test(): pass',
@@ -225,11 +159,28 @@ describe('useDebugFixConfig', () => {
           { level: 1, text: '  Hint with spaces  ' },
         ],
               })
+      debugFix.addHint()
+      debugFix.updateHint(1, { text: ' second ' })
 
       const apiConfig = debugFix.getConfigForApi()
 
       expect(apiConfig.buggy_code).toBe('def test(): pass')
-      expect(apiConfig.bug_hints[0].text).toBe('Hint with spaces')
+      expect(apiConfig.bug_hints).toEqual([
+        { level: 1, text: 'Hint with spaces' },
+        { level: 1, text: 'second' },
+      ])
+    })
+
+    it('sends the stored hints as they are until one is edited', () => {
+      const stored = [{ level: 2, text: ' spaced ', note: 'kept' }] as unknown as BugHint[]
+      debugFix.loadConfig({ buggy_code: 'x', bug_hints: stored })
+
+      expect(debugFix.hintsEdited.value).toBe(false)
+      expect(debugFix.getConfigForApi().bug_hints).toEqual(stored)
+
+      debugFix.updateHint(0, { level: 3 })
+      expect(debugFix.hintsEdited.value).toBe(true)
+      expect(debugFix.getConfigForApi().bug_hints).toEqual([{ level: 3, text: 'spaced' }])
     })
   })
 

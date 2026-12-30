@@ -57,8 +57,7 @@ Purplex supports 17 languages in its settings dropdown, but only 2 `$t()` calls 
 
 - [x] `AdminNavBar.vue` — navigation labels
 - [x] `AdminUsers.vue` — table headers, buttons, search, roles
-- [x] Admin editor components — EiplProblemEditor, McqProblemEditor, PromptProblemEditor, RefuteProblemEditor, DebugFixProblemEditor, ProbeableCodeProblemEditor, ProbeableSpecProblemEditor
-- [x] Admin shared editors — BasicInfoSection, EditorToolbar, ProbeSettingsSection, SegmentationConfigSection, TestCasesSection
+- [x] Authoring panel — `components/admin/authoring/` (`admin.authoring.*` keys)
 - [x] Content management — ContentEditorLayout, CourseEditorShell, CourseList, CourseProblemSetsPage, CourseStudentsPage, ProblemEditorShell, ProblemList, ProblemSetEditorShell, ProblemSetManager, SubmissionDetailPage, SubmissionsPage
 
 ### 1e. Convert Vue components — other

@@ -34,6 +34,7 @@ from .views.activity_event_views import ActivityEventCreateView
 # Admin views
 from .views.admin_views import (
     AdminCategoryView,
+    AdminCheckClaimView,
     AdminCourseTeamDetailView,
     AdminCourseTeamListCreateView,
     AdminProblemDetailView,
@@ -74,6 +75,7 @@ from .views.instructor_analytics_views import (
 
 # Instructor Content Management views
 from .views.instructor_content_views import (
+    InstructorCheckClaimView,
     InstructorCourseCreateView,
     InstructorCourseProblemSetManageView,
     InstructorProblemDetailView,
@@ -227,6 +229,7 @@ urlpatterns = [
     path(
         "admin/test-problem/", AdminTestProblemView.as_view(), name="admin_test_problem"
     ),
+    path("admin/check-claim/", AdminCheckClaimView.as_view(), name="admin_check_claim"),
     # Admin endpoints - Test Cases
     path(
         "admin/problems/<slug:problem_slug>/test-cases/",
@@ -474,6 +477,11 @@ urlpatterns = [
         "instructor/test-problem/",
         InstructorTestProblemView.as_view(),
         name="instructor_test_problem",
+    ),
+    path(
+        "instructor/check-claim/",
+        InstructorCheckClaimView.as_view(),
+        name="instructor_check_claim",
     ),
     path(
         "instructor/problems/<slug:slug>/hints/",

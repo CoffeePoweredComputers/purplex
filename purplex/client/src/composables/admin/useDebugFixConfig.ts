@@ -9,8 +9,7 @@
  * since they are inherited from SpecProblem (shared with eipl, refute, etc.)
  */
 
-import { computed, type ComputedRef, type DeepReadonly, reactive, readonly, type Ref, ref } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { computed, type ComputedRef, type DeepReadonly, reactive, readonly, ref } from 'vue';
 
 // ===== TYPES =====
 
@@ -35,15 +34,13 @@ export interface UseDebugFixConfigReturn {
   hasBuggyCode: ComputedRef<boolean>;
   /** Whether buggy code differs from reference solution */
   codesDiffer: (referenceSolution: string) => boolean;
-  /** Validation error message (if any) */
-  validationError: ComputedRef<string | null>;
-  /** New hint being added */
-  newHint: Ref<{ level: 1 | 2 | 3; text: string }>;
 
   /** Set buggy code */
   setBuggyCode: (code: string) => void;
-  /** Add a bug hint */
-  addHint: (hint: BugHint) => void;
+  /** Add an empty bug hint, for the author to write */
+  addHint: () => void;
+  /** Whether the author changed the hints since they were loaded */
+  hintsEdited: ComputedRef<boolean>;
   /** Remove a bug hint by index */
   removeHint: (index: number) => void;
   /** Update a bug hint */
@@ -54,30 +51,20 @@ export interface UseDebugFixConfigReturn {
   loadConfig: (config: Partial<DebugFixConfig> | null | undefined) => void;
   /** Get config for API */
   getConfigForApi: () => DebugFixConfig;
-  /** Validate the configuration */
-  validate: (referenceSolution: string) => { valid: boolean; errors: string[] };
   /** Reset to initial state */
   reset: () => void;
 }
 
-// ===== CONSTANTS =====
-
-const DEFAULT_NEW_HINT: { level: 1 | 2 | 3; text: string } = {
-  level: 1,
-  text: '',
-};
-
 // ===== COMPOSABLE =====
 
 export const useDebugFixConfig = (): UseDebugFixConfigReturn => {
-  const { t } = useI18n();
   const state = reactive<DebugFixConfig>({
     buggy_code: '',
     bug_hints: [],
   });
 
-  // New hint being edited (for add form)
-  const newHint = ref<{ level: 1 | 2 | 3; text: string }>({ ...DEFAULT_NEW_HINT });
+  // The hints as the server sent them, and the state they were loaded into
+  const stored = ref<{ hints: BugHint[]; loadedAs: string }>({ hints: [], loadedAs: '[]' });
 
   // ===== Computed =====
 
@@ -86,12 +73,7 @@ export const useDebugFixConfig = (): UseDebugFixConfigReturn => {
 
   const hasBuggyCode = computed(() => state.buggy_code.trim().length > 0);
 
-  const validationError = computed((): string | null => {
-    if (!hasBuggyCode.value) {
-      return t('admin.editors.debugFixValidation.buggyCodeRequired');
-    }
-    return null;
-  });
+  const hintsEdited = computed(() => JSON.stringify(state.bug_hints) !== stored.value.loadedAs);
 
   // ===== Methods =====
 
@@ -105,15 +87,8 @@ export const useDebugFixConfig = (): UseDebugFixConfigReturn => {
     state.buggy_code = code;
   };
 
-  const addHint = (hint: BugHint): void => {
-    // Validate hint
-    if (!hint.text.trim()) {return;}
-    if (hint.level < 1 || hint.level > 3) {return;}
-
-    state.bug_hints.push({
-      level: hint.level,
-      text: hint.text.trim(),
-    });
+  const addHint = (): void => {
+    state.bug_hints.push({ level: 1, text: '' });
   };
 
   const removeHint = (index: number): void => {
@@ -154,47 +129,26 @@ export const useDebugFixConfig = (): UseDebugFixConfigReturn => {
     } else {
       state.bug_hints = [];
     }
+    stored.value = {
+      hints: Array.isArray(config.bug_hints) ? config.bug_hints : [],
+      loadedAs: JSON.stringify(state.bug_hints),
+    };
   };
 
   const getConfigForApi = (): DebugFixConfig => {
     return {
       buggy_code: state.buggy_code,
-      bug_hints: state.bug_hints.map(h => ({
-        level: h.level,
-        text: h.text.trim(),
-      })),
-    };
-  };
-
-  const validate = (referenceSolution: string): { valid: boolean; errors: string[] } => {
-    const errors: string[] = [];
-
-    if (!hasBuggyCode.value) {
-      errors.push(t('admin.editors.debugFixValidation.buggyCodeRequired'));
-    }
-
-    if (!codesDiffer(referenceSolution)) {
-      errors.push('Buggy code must be different from the reference solution');
-    }
-
-    // Validate hints structure
-    for (let i = 0; i < state.bug_hints.length; i++) {
-      const hint = state.bug_hints[i];
-      if (!hint.text.trim()) {
-        errors.push(`Hint ${i + 1} has empty text`);
-      }
-    }
-
-    return {
-      valid: errors.length === 0,
-      errors,
+      // As stored until the author changes one
+      bug_hints: hintsEdited.value
+        ? state.bug_hints.map(h => ({ level: h.level, text: h.text.trim() }))
+        : stored.value.hints,
     };
   };
 
   const reset = (): void => {
     state.buggy_code = '';
     state.bug_hints = [];
-    newHint.value = { ...DEFAULT_NEW_HINT };
+    stored.value = { hints: [], loadedAs: '[]' };
   };
 
   return {
@@ -203,16 +157,14 @@ export const useDebugFixConfig = (): UseDebugFixConfigReturn => {
     bugHints,
     hasBuggyCode,
     codesDiffer,
-    validationError,
-    newHint,
     setBuggyCode,
     addHint,
+    hintsEdited,
     removeHint,
     updateHint,
     sortHintsByLevel,
     loadConfig,
     getConfigForApi,
-    validate,
     reset,
   };
 };

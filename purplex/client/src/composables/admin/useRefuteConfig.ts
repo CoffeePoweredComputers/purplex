@@ -1,241 +1,99 @@
 /**
- * useRefuteConfig - Manages refute (counterexample) problem configuration.
- *
- * This composable handles the configuration for refute-type problems:
- * - Claim text: The false claim students must disprove
- * - Expected counterexample: Optional JSON hint for known counterexamples
+ * useRefuteConfig - the claim of a Refute problem: what students read, the
+ * same claim as a check, and a counterexample the author knows.
  */
 
-import { computed, type ComputedRef, type DeepReadonly, reactive, readonly } from 'vue';
+import { computed, type ComputedRef, reactive } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { parseSignatureParams } from '../../components/activities/inputs/shared/probeArgs';
+import { predicateProblem } from '../../utils/predicateCheck';
+import { type ArgValuesOptions, useArgValues, type UseArgValuesReturn } from './useArgValues';
 
-// ===== TYPES =====
-
+/** What is stored. */
 export interface RefuteConfig {
   claim_text: string;
-  claim_predicate: string; // Python expression that's True when claim holds
-  expected_counterexample: string; // JSON string
+  /** Python expression that is true when the claim holds */
+  claim_predicate: string;
+  /** Parameter name to value; empty for none */
+  expected_counterexample: Record<string, unknown>;
 }
 
 /** What is saved; without expected_counterexample, the stored one stays */
-export type RefuteConfigApi = Pick<RefuteConfig, 'claim_text' | 'claim_predicate'> & {
-  expected_counterexample?: Record<string, unknown>;
-};
+export type RefuteConfigApi = Pick<RefuteConfig, 'claim_text' | 'claim_predicate'>
+  & Partial<Pick<RefuteConfig, 'expected_counterexample'>>;
 
 export interface UseRefuteConfigReturn {
-  /** Readonly refute config */
-  config: DeepReadonly<RefuteConfig>;
-  /** Claim text */
   claimText: ComputedRef<string>;
-  /** Claim predicate (Python expression) */
   claimPredicate: ComputedRef<string>;
-  /** Expected counterexample (JSON string) */
-  expectedCounterexample: ComputedRef<string>;
-  /** Whether config has a claim */
-  hasClaim: ComputedRef<boolean>;
-  /** Whether config has a predicate */
-  hasPredicate: ComputedRef<boolean>;
-  /** Whether the claim follows good patterns (contains "always", "never", "for all", etc.) */
-  hasGoodClaimPattern: ComputedRef<boolean>;
-  /** Warning message for claim quality */
+  counterexample: UseArgValuesReturn;
+  /** Advice for a claim that does not say it is about every input */
   claimWarning: ComputedRef<string | null>;
-  /** Whether expected counterexample is valid JSON */
-  isValidJson: ComputedRef<boolean>;
-  /** Parsed counterexample object (or null if invalid) */
-  parsedCounterexample: ComputedRef<Record<string, unknown> | null>;
-  /** JSON parse error message */
-  jsonError: ComputedRef<string | null>;
-  /** Predicate validation error */
+  /** What is wrong with the predicate, as far as it can be told while typing */
   predicateError: ComputedRef<string | null>;
+  /** Whether the predicate is not the one last loaded or saved */
+  isPredicateEdited: ComputedRef<boolean>;
+  /** Whether a predicate was there when the problem was last loaded or saved */
+  hasStoredPredicate: ComputedRef<boolean>;
+  /** The names a predicate can use for the call: the result and the parameters */
+  predicateNames: ComputedRef<string[]>;
 
-  /** Set claim text */
   setClaimText: (text: string) => void;
-  /** Set claim predicate */
   setClaimPredicate: (predicate: string) => void;
-  /** Set expected counterexample JSON */
-  setExpectedCounterexample: (json: string) => void;
-  /** Load config from problem data */
   loadConfig: (config: Partial<RefuteConfig> | null | undefined) => void;
-  /** Get config for API; the counterexample only once it was edited */
+  /** Get config for API; the counterexample only once it changed */
   getConfigForApi: () => RefuteConfigApi;
-  /** Reset to initial state */
+  /** The predicate as sent is now the stored one */
+  markSaved: () => void;
   reset: () => void;
 }
 
-// ===== CONSTANTS =====
+/** Words of a claim about every input. */
+const UNIVERSAL_TERMS =
+  /\b(always|never|for all|every|any|all|no|none|guaranteed|must|will|cannot)\b/i;
 
-// Patterns that indicate a well-formed claim (universal/absolute statements)
-const GOOD_CLAIM_PATTERNS = [
-  /\balways\b/i,
-  /\bnever\b/i,
-  /\bfor all\b/i,
-  /\bevery\b/i,
-  /\bany\b/i,
-  /\ball\b/i,
-  /\bno\b/i,
-  /\bnone\b/i,
-  /\bguaranteed\b/i,
-  /\bmust\b/i,
-  /\bwill\b/i,
-  /\bcannot\b/i,
-];
-
-// ===== COMPOSABLE =====
-
-export const useRefuteConfig = (): UseRefuteConfigReturn => {
+export const useRefuteConfig = (options: ArgValuesOptions = {}): UseRefuteConfigReturn => {
   const { t } = useI18n();
-  const state = reactive<RefuteConfig>({
-    claim_text: '',
-    claim_predicate: '',
-    expected_counterexample: '',
-  });
+  const state = reactive({ claimText: '', claimPredicate: '', storedPredicate: '' });
+  const counterexample = useArgValues(options);
 
-  let counterexampleEdited = false;
-
-  // ===== Computed =====
-
-  const claimText = computed(() => state.claim_text);
-  const claimPredicate = computed(() => state.claim_predicate);
-  const expectedCounterexample = computed(() => state.expected_counterexample);
-
-  const hasClaim = computed(() => state.claim_text.trim().length > 0);
-  const hasPredicate = computed(() => state.claim_predicate.trim().length > 0);
-
-  // Basic predicate syntax validation (just checks for obvious issues)
-  const predicateError = computed((): string | null => {
-    const predicate = state.claim_predicate.trim();
-    if (!predicate) {return null;} // Empty is valid (optional for backwards compatibility)
-
-    // Check for common dangerous patterns
-    if (predicate.includes('import ') || predicate.includes('__')) {
-      return t('admin.editors.refuteValidation.predicateDangerousPattern');
-    }
-
-    // Check for basic syntax issues
-    const openParens = (predicate.match(/\(/g) || []).length;
-    const closeParens = (predicate.match(/\)/g) || []).length;
-    if (openParens !== closeParens) {
-      return t('admin.editors.refuteValidation.mismatchedParentheses');
-    }
-
-    return null;
-  });
-
-  const hasGoodClaimPattern = computed(() => {
-    if (!hasClaim.value) {return true;} // Don't warn on empty
-    return GOOD_CLAIM_PATTERNS.some(pattern => pattern.test(state.claim_text));
-  });
-
-  const claimWarning = computed((): string | null => {
-    if (!hasClaim.value) {return null;}
-    if (hasGoodClaimPattern.value) {return null;}
-    return t('admin.editors.refuteValidation.claimWarning');
-  });
-
-  const parsedCounterexample = computed((): Record<string, unknown> | null => {
-    const json = state.expected_counterexample.trim();
-    if (!json) {return null;}
-    try {
-      const parsed = JSON.parse(json);
-      if (typeof parsed === 'object' && parsed !== null) {
-        return parsed as Record<string, unknown>;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  });
-
-  const isValidJson = computed(() => {
-    const json = state.expected_counterexample.trim();
-    if (!json) {return true;} // Empty is valid (optional field)
-    return parsedCounterexample.value !== null;
-  });
-
-  const jsonError = computed((): string | null => {
-    const json = state.expected_counterexample.trim();
-    if (!json) {return null;}
-    try {
-      const parsed = JSON.parse(json);
-      if (typeof parsed !== 'object' || parsed === null) {
-        return t('admin.editors.refuteValidation.expectedJsonObject');
-      }
-      return null;
-    } catch (e) {
-      return t('admin.editors.refuteValidation.invalidJson', { message: (e as Error).message });
-    }
-  });
-
-  // ===== Methods =====
-
-  const setClaimText = (text: string): void => {
-    state.claim_text = text;
-  };
-
-  const setClaimPredicate = (predicate: string): void => {
-    state.claim_predicate = predicate;
-  };
-
-  const setExpectedCounterexample = (json: string): void => {
-    state.expected_counterexample = json;
-    counterexampleEdited = true;
-  };
+  const parameterNames = computed(() =>
+    parseSignatureParams(options.signature?.() ?? '')
+      .map(({ name }) => name.replace(/^\*+/, ''))
+      .filter(name => name));
 
   const loadConfig = (config: Partial<RefuteConfig> | null | undefined): void => {
-    if (!config) {
-      reset();
-      return;
-    }
-
-    counterexampleEdited = false;
-    state.claim_text = config.claim_text || '';
-    state.claim_predicate = config.claim_predicate || '';
-    // Handle both string and object for expected_counterexample
-    if (typeof config.expected_counterexample === 'string') {
-      state.expected_counterexample = config.expected_counterexample;
-    } else if (config.expected_counterexample) {
-      state.expected_counterexample = JSON.stringify(config.expected_counterexample, null, 2);
-    } else {
-      state.expected_counterexample = '';
-    }
-  };
-
-  const getConfigForApi = (): RefuteConfigApi => {
-    return {
-      claim_text: state.claim_text.trim(),
-      claim_predicate: state.claim_predicate.trim(),
-      // An object, as it is stored: never the text
-      ...(counterexampleEdited && isValidJson.value
-        ? { expected_counterexample: parsedCounterexample.value ?? {} }
-        : {}),
-    };
-  };
-
-  const reset = (): void => {
-    counterexampleEdited = false;
-    state.claim_text = '';
-    state.claim_predicate = '';
-    state.expected_counterexample = '';
+    state.claimText = config?.claim_text ?? '';
+    state.claimPredicate = config?.claim_predicate ?? '';
+    state.storedPredicate = state.claimPredicate;
+    counterexample.load(config?.expected_counterexample);
   };
 
   return {
-    config: readonly(state),
-    claimText,
-    claimPredicate,
-    expectedCounterexample,
-    hasClaim,
-    hasPredicate,
-    hasGoodClaimPattern,
-    claimWarning,
-    isValidJson,
-    parsedCounterexample,
-    jsonError,
-    predicateError,
-    setClaimText,
-    setClaimPredicate,
-    setExpectedCounterexample,
+    claimText: computed(() => state.claimText),
+    claimPredicate: computed(() => state.claimPredicate),
+    counterexample,
+    claimWarning: computed(() =>
+      state.claimText.trim() && !UNIVERSAL_TERMS.test(state.claimText)
+        ? t('admin.authoring.claim.useAbsoluteTerms')
+        : null),
+    predicateError: computed(() => {
+      const problem = predicateProblem(state.claimPredicate, parameterNames.value);
+      return problem && t(`admin.authoring.claim.predicateProblems.${problem.key}`, problem.params ?? {});
+    }),
+    isPredicateEdited: computed(() => state.claimPredicate !== state.storedPredicate),
+    hasStoredPredicate: computed(() => state.storedPredicate.trim() !== ''),
+    predicateNames: computed(() => ['result', ...parameterNames.value.filter(name => name !== 'result')]),
+    setClaimText: (text) => { state.claimText = text; },
+    setClaimPredicate: (predicate) => { state.claimPredicate = predicate; },
     loadConfig,
-    getConfigForApi,
-    reset,
+    getConfigForApi: () => ({
+      claim_text: state.claimText.trim(),
+      claim_predicate: state.claimPredicate.trim(),
+      ...(counterexample.isChanged.value
+        ? { expected_counterexample: counterexample.value.value ?? {} }
+        : {}),
+    }),
+    markSaved: () => { state.storedPredicate = state.claimPredicate; },
+    reset: () => loadConfig(null),
   };
 };

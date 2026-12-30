@@ -244,6 +244,9 @@ function editorInit(editorInstance: AceEditor): void {
   // is the keyboard exit. Announce that via the hint beneath the editor.
   syncEscapeHintDescription()
 
+  // Lines that are marked from the start
+  applyMarkers()
+
   // Escape leaves the editor
   editorInstance.commands.addCommand({
     name: 'exitEditor',

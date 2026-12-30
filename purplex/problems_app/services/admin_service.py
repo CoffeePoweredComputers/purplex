@@ -549,6 +549,52 @@ class AdminProblemService:
         return errors
 
     @staticmethod
+    def validate_claim_predicate(
+        attrs: dict, problem: Optional["Problem"] = None
+    ) -> str | None:
+        """Check a Refute problem's claim predicate as it will be saved.
+
+        Every save needs one: without it, grading falls back to matching words
+        of the claim. A problem stored without one still loads and grades.
+        A Python problem's predicate is only checked when it, the signature or
+        the language is new, so a stored one never stops a save;
+        ``validate_language_definition`` checks the other languages.
+
+        Args:
+            attrs: Validated fields being written, possibly partial.
+            problem: The problem being updated, or ``None`` on create.
+
+        Returns:
+            An error message, or ``None`` when the problem may be saved.
+        """
+        from .validation_service import ProblemValidationService
+
+        def current(field: str) -> str:
+            return attrs.get(field, getattr(problem, field, None)) or ""
+
+        predicate = current("claim_predicate")
+        if not predicate.strip():
+            return (
+                "A claim predicate is required: a Python expression that is True "
+                "when the claim holds (for example: result > 0)"
+            )
+        if (current("programming_language") or DEFAULT_LANGUAGE) != DEFAULT_LANGUAGE:
+            return None
+        is_new = problem is None or any(
+            current(field) != (getattr(problem, field, None) or "")
+            for field in (
+                "claim_predicate",
+                "function_signature",
+                "programming_language",
+            )
+        )
+        if not is_new:
+            return None
+        return ProblemValidationService.validate_claim_predicate(
+            predicate, current("function_signature")
+        )
+
+    @staticmethod
     def validate_probe_settings(
         attrs: dict, problem: Optional["Problem"] = None
     ) -> dict[str, str]:

@@ -183,6 +183,7 @@ class TestHintAvailability:
         hint = data["available_hints"][0]
         assert hint["unlocked"]
         assert hint["available"]
+        assert hint["min_attempts"] == ProblemHint.objects.get().min_attempts
         assert hint["attempts_needed"] == 0
         assert data["current_attempts"] == 5
 

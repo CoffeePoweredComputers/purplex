@@ -133,7 +133,7 @@
       "submitSolution": "Enviar Solución",
       "submittingWait": "Enviando solución, por favor espera",
       "draftSaved": "Borrador guardado",
-      "minLength": "Ingresa al menos 10 caracteres para enviar",
+      "minLength": "Ingresa al menos {count} caracteres para enviar",
       "testSolution": "Probar Solución",
       "testingWait": "Probando código, por favor espera",
       "codeTooShort": "El código debe tener al menos 10 caracteres",
@@ -149,7 +149,9 @@
       "sectionLabel": "Describe el código aquí"
     },
     "prompt": {
-      "sectionLabel": "Describe la imagen aquí"
+      "sectionLabel": "Describe la imagen aquí",
+      "sectionLabelTerminal": "Describe lo que hace el programa",
+      "sectionLabelFunctionTable": "Describe lo que hace la función"
     },
     "mcq": {
       "sectionLabel": "Selecciona tu respuesta",
@@ -219,6 +221,7 @@
         "int32Range": "Debe estar entre -2147483648 y 2147483647",
         "float": "Debe ser un número (p. ej. 1.5)",
         "bool": "Debe ser true o false",
+        "pythonBool": "Debe ser True o False",
         "list": "Debe ser una lista, p. ej. [1, 2, 3]",
         "array": "Debe ser un arreglo, p. ej. {example}",
         "arrayItems": "Cada elemento debe ser {kind}, p. ej. {example}",

@@ -1,18 +1,6 @@
 {
   "admin": {
-    "editors": {
-      "probeSettings": {
-        "defaultProbe": "Pātai taunoa",
-        "defaultProbeHint": "Ka tīmata te pouaka pātai a te ākonga ki tēnei call. Kāore e pau he pātai i te pātai i tēnei. Ki te noho piako, ka tīmata ki te sample test case tuatahi kāore i te huna; ki te kore, ka noho piako te pouaka. Kōwhiria he call e hāngai ana tana whakautu ki ngā whakamārama katoa o te kōrero.",
-        "defaultProbeKept": "He pātai taunoa kua tiakina mō tēnei problem, engari kāore e taea te whakaatu i konei. Ka mau tonu kia patohia rā anō e koe tētahi atu.",
-        "validation": {
-          "defaultProbeMissing": "Me whai uara te pātai taunoa mō {names}"
-        }
-      },
-      "refute": {
-        "predicateLanguageNote": "He Python expression te claim predicate i ngā problem Java me C hoki. Ka tae atu te result me ngā argument o te function hei uara Python: ko te true he True, ko te array he list."
-      }
-    },
+    "editors": {},
     "problemSets": {
       "revealMcqAnswers": "Whakaaturia te whakautu tika i muri i ia submission multiple-choice",
       "answersShownElsewhere": "Ka taea tonu e ngā ākonga te kite ētahi o ēnei whakautu multiple-choice i: {sets}",
@@ -34,6 +22,422 @@
     "courseProblemSets": {
       "orderSaved": "Kua tiakina te raupapa",
       "orderNotSaved": "Kāore i taea te raupapa te tiaki"
+    },
+    "authoring": {
+      "leaveUnsaved": "He panoni kāore anō kia tiakina. Me wehe me te kore tiaki?",
+      "load": {
+        "problemFailed": "Kāore i taea te uta te rapanga.",
+        "typesFailed": "Kāore i taea te uta te ētita."
+      },
+      "fields": {
+        "title": "Taitara",
+        "description": "Whakaahuatanga",
+        "tags": "Tūtohu",
+        "programming_language": "Reo hōtaka",
+        "difficulty": "Uauatanga",
+        "category_ids": "Kāwai",
+        "function_name": "Ingoa taumahi",
+        "function_signature": "Waitohu",
+        "reference_solution": "Otinga tohutoro",
+        "test_cases": "Whakamātautau",
+        "buggy_code": "Waehere hapa",
+        "bug_hints": "Tīwhiri hapa",
+        "segmentation_config": "Tauira taumata",
+        "segmentation_threshold": "Tepe taumata",
+        "requires_highlevel_comprehension": "Taumata",
+        "probe_mode": "Tepe pātai",
+        "max_probes": "Pātai",
+        "refill_seconds": "Hēkona kia hoki mai tētahi",
+        "cooldown_attempts": "Tukunga hei whakakī anō",
+        "cooldown_refill": "Pātai mō ia whakakīnga",
+        "probe_first_reminder": "Whakamaharatia ngā ākonga kia pātai i mua i te tuku",
+        "claim_text": "Kerēme",
+        "claim_predicate": "Te kerēme hei taki",
+        "expected_counterexample": "Tauira whakahē",
+        "default_probe": "Te pātai tuatahi ka kitea e ngā ākonga (kōwhiringa)",
+        "display_mode": "Ka whakaaturia ki ngā ākonga",
+        "display_data": "Te mea ka whakaaturia ki ngā ākonga",
+        "image_url": "Wāhitau atahanga",
+        "image_alt_text": "Whakaahuatanga mā ngā pānui mata",
+        "question_text": "Pātai",
+        "options": "Kōwhiringa",
+        "allow_multiple": "Tukua kia nui ake i te kotahi te whakautu tika",
+        "shuffle_options": "Whakararua ngā kōwhiringa mō ia ākonga"
+      },
+      "issues": {
+        "missing": "Kei te ngaro: {field}."
+      },
+      "run": {
+        "failed": "Kāore i taea te whakahaere te waehere."
+      },
+      "header": {
+        "newProblem": "Rapanga hou",
+        "cannotSave": "Kāore anō e taea te tiaki:",
+        "more": "+{count} atu",
+        "toCheck": "{count} ripa hei taki",
+        "unsaved": "He panoni kāore anō kia tiakina",
+        "noChanges": "Kāore he panoni"
+      },
+      "tabs": {
+        "label": "Ngā hipanga o te rapanga"
+      },
+      "sections": {
+        "basics": "Taketake",
+        "function": "Taumahi",
+        "signature": "Waitohu",
+        "reference": "Tohutoro",
+        "tests": "Whakamātautau",
+        "hints": "Tīwhiri",
+        "levels": "Taumata",
+        "bug": "Hapa",
+        "probes": "Pātai",
+        "claim": "Kerēme",
+        "stimulus": "Ka kitea e ngā ākonga",
+        "question": "Pātai"
+      },
+      "needs": {
+        "buildsOn": "E hāngai ana ki",
+        "nothing": "Kāore e whirinaki: he wāhi pai hei tīmata.",
+        "changed": "I panoni te {part} i muri i tō whakakī i tēnei.",
+        "stillRight": "Kei te tika tonu"
+      },
+      "status": {
+        "matchesSignature": "E ōrite ana ki te waitohu",
+        "differsFromSignature": "He rerekē i te waitohu",
+        "differsFromReference": "He rerekē i te tohutoro",
+        "testsFail": "{failed} o te {count} i rahua",
+        "testsNotRun": "{count} whakamātautau, kāore anō i whakahaerehia",
+        "testsPass": "{count} whakamātautau, kua puta katoa",
+        "hintsOn": "{on} o te {total} kua kā",
+        "optionalOff": "Kōwhiringa, kāore he mea kua kā",
+        "on": "Kā",
+        "off": "Weto",
+        "ready": "Kua rite",
+        "problems": "{count} raruraru",
+        "missing": "{count} mea kei te ngaro",
+        "notStarted": "Kāore anō kia tīmata",
+        "check": "Takina: {part}",
+        "claimSet": "Kua tautuhia te kerēme",
+        "imageSet": "Kua tautuhia te atahanga",
+        "callsShown": "{count} karanga e whakaaturia ana | {count} karanga e whakaaturia ana",
+        "runsShown": "{count} whakahaerenga e whakaaturia ana | {count} whakahaerenga e whakaaturia ana",
+        "options": "{count} kōwhiringa | {count} kōwhiringa",
+        "examplesEmpty": "{count} tauira piako",
+        "claimHolds": "Kāore te kerēme i whakahētia"
+      },
+      "pane": {
+        "titles": {
+          "function": "Te taumahi",
+          "student_preview": "Ka kitea e ngā ākonga"
+        },
+        "show": "Whakaatu: {name}",
+        "hide": "Huna",
+        "hideNamed": "Huna: {name}",
+        "fontSmaller": "A−",
+        "fontLarger": "A+",
+        "resize": "Te whānui o te pae",
+        "footLater": "Ka puta te \"{name}\" ki konei i muri i tō pēhi i te \"{done}\"."
+      },
+      "signature": {
+        "done": "Kua oti",
+        "edit": "Whakatika waitohu",
+        "none": "Kāore anō he waitohu.",
+        "replace": "Whakakapia",
+        "unreadable": "Kāore e taea e te puka te whakaatu tēnei waitohu. Ka noho pērā tonu ki te kore koe e whakakapi.",
+        "insertStub": "Kōkuhu tauira"
+      },
+      "reference": {
+        "updateFirstLine": "Whakahou i te rārangi tuatahi",
+        "nameFirst": "Whakaotihia te waitohu, ā, ka puta he tauira ki konei.",
+        "empty": "Piako. Kōkuhuna te tauira, kātahi ka tuhi i te tinana.",
+        "isStub": "Ko te tauira tēnei. Ka whai i te waitohu kia tuhi rā anō koe i te tinana.",
+        "matches": "E ōrite ana te rārangi tuatahi ki te waitohu.",
+        "differs": "Kāore te rārangi tuatahi e ōrite ki te waitohu.",
+        "differsFromBug": "he rerekē ngā rārangi kua tohua i te waehere hapa",
+        "markedLines": "kua tohua: {lines}"
+      },
+      "basics": {
+        "titlePlaceholder": "He ingoa poto ka kitea e ngā ākonga",
+        "removeTag": "Tango tūtohu {tag}",
+        "typeFixedOnSave": "Kāore e taea te panoni ina tiakina te rapanga.",
+        "more": "Uauatanga me ngā kāwai",
+        "difficulties": {
+          "easy": "Māmā",
+          "beginner": "Tīmata",
+          "intermediate": "Waenga",
+          "advanced": "Matatau"
+        },
+        "clientGuide": {
+          "title": "Te tuhi i te tono a te kiritaki",
+          "intro": "Ko te whakaahuatanga te tono a te kiritaki. Waiho kia rangirua mā te hiahia:",
+          "leaveOut": "Waiho atu ngā whakatau mā te kiritaki: ngā take tapa, ngā ōritenga, te tāuru wātea, muhu rānei, te raupapa, te whakaawhiwhi.",
+          "signature": "Ka whakaaturia te waitohu i ngā wā katoa, nō reira kaua e whakawhirinaki ki te huna ingoa, momo rānei.",
+          "discoverable": "Me āhei te ākonga ki te whakatau i ia mea rangirua mā te pātai. Tirohia mēnā ka kitea te rerekētanga i tētahi tāuru, ā, uhia ki te whakamātautau."
+        },
+        "descriptionUnseen": "Kāore te whārangi ākonga e whakaatu i te whakaahuatanga i tēnei momo rapanga. Kaua e tuhi i tētahi mea muna ki roto."
+      },
+      "tests": {
+        "add": "+ Tāpiri whakamātautau",
+        "fill": "Whakakī mai i te tohutoro",
+        "run": "Whakahaere katoa",
+        "running": "E whakahaere ana...",
+        "needsReference": "Me whai otinga tohutoro hei whakahaere.",
+        "goToReference": "Haere ki te tohutoro",
+        "pending": "Nā tō tohutoro i tātai ngā uara {count}. Takina i mua i te whakaū.",
+        "confirm": "Whakaū uara",
+        "discard": "Whakakore",
+        "tooWide": "He roa ake ētahi uara i ō rātou tīwae.",
+        "hidePane": "Huna te pae taumahi",
+        "none": "Kāore anō he whakamātautau. Tāpirihia he rārangi: nō te waitohu ngā tīwae.",
+        "expected": "E tūmanakohia ana",
+        "description": "Whakaahuatanga",
+        "studentsSee": "Ka kite ngā ākonga",
+        "result": "Hua",
+        "removeColumn": "Tango",
+        "testNumber": "Whakamātautau {number}",
+        "remove": "Tango whakamātautau {number}",
+        "visibility": {
+          "example": "Tauira",
+          "visible": "Kitea",
+          "hidden": "Huna"
+        },
+        "counts": "{example} tauira, {visible} kitea, {hidden} huna. Mō ngā mea huna, ko te tatau anake ka kitea e ngā ākonga.",
+        "notRun": "Kāore i whakahaere",
+        "pass": "Puta",
+        "fail": "Rahua",
+        "got": "I whakahokia e te tohutoro te {value}.",
+        "fillFailed": "Kāore he uara mō te whakamātautau {number}: {error}"
+      },
+      "hints": {
+        "types": {
+          "variable_fade": "Memeha taurangi",
+          "subgoal_highlight": "Whāinga iti",
+          "suggested_trace": "Whāinga ara marohi"
+        },
+        "offer": "Tukuna tēnei tīwhiri",
+        "after": "i muri i te",
+        "attempts": "whakamātau",
+        "namesReplaced": "Ngā ingoa ka kitea kua whakakapia",
+        "nameInCode": "Ingoa {number} i te waehere",
+        "nameShown": "Te ingoa ka whakaatu hei whakakapi i te {number}",
+        "removeName": "Tango ingoa {number}",
+        "notInReference": "Kāore a {name} i te tohutoro.",
+        "addName": "+ Tāpiri ingoa",
+        "fromReference": "Tāpiri ingoa mai i te tohutoro:",
+        "mappingIncomplete": "Me whai te ingoa {number} i te ingoa waehere me te ingoa ka whakaatu.",
+        "subgoalTitle": "Taitara o te whāinga {number}",
+        "firstLine": "Rārangi tuatahi o te whāinga {number}",
+        "lastLine": "Rārangi whakamutunga o te whāinga {number}",
+        "explanation": "Whakamārama o te whāinga {number}",
+        "removeSubgoal": "Tango whāinga {number}",
+        "addSubgoal": "+ Tāpiri whāinga",
+        "columns": {
+          "subgoal": "Whāinga iti",
+          "from": "Mai i",
+          "to": "Ki",
+          "explanation": "Whakamārama"
+        },
+        "subgoalLines": "Me whai te whāinga {number} i te rārangi tuatahi me te whakamutunga, i te raupapa tika, mai i te 1 ki te {count}.",
+        "subgoalTitleMissing": "Me whai taitara te whāinga {number}.",
+        "call": "Te karanga hei whai mā ngā ākonga",
+        "callMissing": "Tāurua te karanga ka whāia e ngā ākonga.",
+        "useFirstTest": "Whakamahi whakamātautau 1",
+        "preview": "Arokite",
+        "rowsLight": "Pāwhiria he rārangi: ka tīrama ōna rārangi i te pae taumahi.",
+        "showPane": "Whakaaturia te taumahi kia kite i ngā rārangi e tohua ana."
+      },
+      "levels": {
+        "enable": "Whakarōpū whakamārama mā te taumata",
+        "atMost": "Ko te taumata teitei, kia kaua e neke atu i te",
+        "segments": "wāhanga",
+        "about": "Ka wāhia te whakamārama ki ngā wāhanga. He iti: e kī ana he aha tā te waehere mahi; he maha: he rārangi ki te rārangi.",
+        "high": {
+          "title": "Tauira taumata teitei",
+          "placeholder": "hei tauira, Ka taki mēnā he parirau te kupu mā te whakataurite ki tōna huringa"
+        },
+        "line": {
+          "title": "Tauira rārangi ki te rārangi",
+          "placeholder": "hei tauira, Ka tango i te tāuru. Ka hanga aho piako. Ka huri i ia pūāhua..."
+        },
+        "studentWrites": "Tā te ākonga e tuhi pea",
+        "itsSegments": "Ōna wāhanga me ā rātou rārangi waehere",
+        "segmentText": "Kupu o te wāhanga {number}",
+        "segmentLines": "Rārangi waehere o te wāhanga {number}",
+        "linesPlaceholder": "1-3, 5",
+        "removeSegment": "Tango wāhanga {number}",
+        "addSegment": "+ Tāpiri wāhanga",
+        "notLines": "Ehara te \"{text}\" i te rārangi tau: tuhia 1-3, 1, 2, 5 rānei.",
+        "outsideReference": "Ko ngā rārangi 1 ki te {count} anake kei te tohutoro.",
+        "textMissing": "Me whai kupu te wāhanga {number}.",
+        "segmentPlaceholder": "Kupu o te wāhanga"
+      },
+      "bug": {
+        "code": "Waehere hapa (ka tīmata ngā ākonga i konei)",
+        "differsFromReference": "he rerekē ngā rārangi kua tohua i te tohutoro",
+        "startFromReference": "Tīmata mai i te tohutoro",
+        "sameAsReference": "He ōrite te waehere hapa ki te tohutoro: whakaurua he hapa.",
+        "writeIt": "Tuhia te putanga hapa. Kātahi ka takina ki ō whakamātautau.",
+        "needsTests": "Me kī ngā whakamātautau hei taki i te hapa.",
+        "notChecked": "Kāore anō kia takina: ka mau i ō whakamātautau te hapa?",
+        "outdated": "I panoni te waehere, ngā whakamātautau rānei. Takina anō.",
+        "caught": "Ka rahua te waehere hapa i te {failed} o te {total} whakamātautau, nā reira ka mau te hapa.",
+        "notCaught": "Ka puta te waehere hapa i ngā whakamātautau katoa e {total}: kāore tētahi e mau i te hapa. Tāpirihia tētahi.",
+        "check": "Taki i te hapa",
+        "checking": "E taki ana...",
+        "hints": "Tīwhiri hapa, i te raupapa taumata",
+        "addHint": "+ Tāpiri tīwhiri",
+        "hintLevel": "Taumata o te tīwhiri {number}",
+        "hintText": "Tīwhiri {number}",
+        "hintPlaceholder": "hei tauira, Tirohia te wāhi ka mutu te koromeke",
+        "removeHint": "Tango tīwhiri {number}",
+        "levels": {
+          "1": "1 Rehurehu",
+          "2": "2 Waenga",
+          "3": "3 Hāngai"
+        },
+        "hintsUnseen": "Kāore anō te whārangi ākonga kia whakaatu i ēnei tīwhiri."
+      },
+      "claim": {
+        "predicateLanguageNote": "He Python expression te claim predicate i ngā problem Java me C hoki. Ka tae atu te result me ngā argument o te function hei uara Python: ko te true he True, ko te array he list.",
+        "useAbsoluteTerms": "Whakamahia ngā kupu pūmau pēnei i te \"i ngā wā katoa\", \"kore rawa\" me te \"ia\", kia māmā ake te whakahē i te kerēme.",
+        "predicateProblems": {
+          "dangerous": "Kāore e taea e te taki te whai import, ingoa rānei he tohu raro takirua.",
+          "parentheses": "Kāore ngā taiapa e ōrite ana.",
+          "unknownName": "Ehara a {name} i te hua, i te tawhā, i te taumahi rānei ka taea e te taki te whakamahi."
+        },
+        "textLabel": "Te kerēme ka whakamātau ngā ākonga ki te whakahē",
+        "textPlaceholder": "He kōrero mō te taumahi e hē ana mō tētahi tāuru",
+        "predicateLabel": "Te kerēme hei taki (he kīanga Python, ahakoa te reo o te rapanga)",
+        "predicatePlaceholder": "hei tauira result > 0",
+        "predicateNeeded": "I tiakina tēnei rapanga me te kore taki, nō reira ka whakawāngia ngā whakautu mā ngā kupu o te kerēme. Tuhia te taki hei tiaki panoni.",
+        "names": "Ngā ingoa ka taea te whakamahi:",
+        "counterexampleLabel": "He tauira whakahē e mōhio ana koe (kōwhiringa)",
+        "counterexampleNote": "Kāore ngā ākonga e kite i tēnei. Takina ki te kerēme i raro i te taumahi.",
+        "counterexampleKept": "He tauira whakahē kua tiakina o tēnei rapanga kāore e taea te whakaatu i konei. Ka puritia kia tuhia rā anō e koe tētahi atu.",
+        "canBeDisproved": "Ka taea te kerēme te whakahē?",
+        "notWritten": "Kāore anō kia tuhia he kerēme.",
+        "check": "Takina te kerēme",
+        "checking": "E taki ana...",
+        "returns": "Ka whakahoki a {call} i {value}",
+        "noParameters": "Kāore anō he tawhā o te taumahi.",
+        "noCounterexample": "Kāore anō kia tāurua he tauira whakahē.",
+        "counterexampleIncomplete": "Me whai uara tika te tauira whakahē mō ia tawhā.",
+        "needsReference": "Me whai otinga tohutoro hei tātai i te hua.",
+        "notChecked": "Kāore anō kia takina ki tēnei tauira whakahē.",
+        "noPredicate": "Kāore he taki kua tuhia, nō reira kāore e taea tēnei tāuru te whakawā.",
+        "holds": "He pono a {predicate} i konei, nō reira kāore tēnei tāuru e whakahē i te kerēme.",
+        "disproved": "He hē a {predicate} i konei: ka taea te kerēme te whakahē.",
+        "examples": {
+          "title": "Ngā kerēme me ā rātou taki",
+          "positive": "Ka whakahoki tau tōrunga i ngā wā katoa",
+          "larger": "He nui ake te putanga i te tāuru i ngā wā katoa",
+          "sorted": "Ka whakahoki rārangi kōmaka i ngā wā katoa",
+          "notNone": "Kāore rawa e hoki kau"
+        }
+      },
+      "probes": {
+        "firstKept": "He pātai taunoa kua tiakina mō tēnei problem, engari kāore e taea te whakaatu i konei. Ka mau tonu kia patohia rā anō e koe tētahi atu.",
+        "modes": {
+          "explore": {
+            "label": "Tepe kore",
+            "description": "Ka taea e ngā ākonga te pātai i ngā pātai katoa e hiahiatia ana."
+          },
+          "timed": {
+            "label": "Whakakī ā-wā",
+            "description": "Ka hoki takitahi mai ngā pātai kua pau, tae noa ki te tau i raro."
+          },
+          "cooldown": {
+            "label": "Tukua kia kī anō",
+            "description": "Kia pau ngā pātai, ka hoki mai ētahi mā te tuku."
+          }
+        },
+        "reminderNote": "Ki te tuku te ākonga me te kore pātai hou mai i te tukunga o mua, ka pātaihia kia kotahi te whakaū, hāunga ki te kore he pātai e toe ana. Ka taea tonu e te ākonga te tuku.",
+        "neverStops": "Kāore tētahi mea i konei e aukati i te tuku a te ākonga, e panoni rānei i te kaute.",
+        "atLeast": "Kia {min} i te iti rawa.",
+        "between": "Kei waenga i te {min} me te {max}.",
+        "firstIs": "Ka kite tuatahi ngā ākonga i {call}.",
+        "firstIncomplete": "Whakakīia ngā uara katoa, waiho rānei kia pau te wātea.",
+        "firstFromTest": "Kei te wātea, nō reira ka kite tuatahi ngā ākonga i tō whakamātautau tauira tuatahi: {call}.",
+        "firstNone": "Kei te wātea, ā, kāore he whakamātautau tauira hei whakaatu: ka tīmata wātea te pouaka.",
+        "firstAdvice": "Kāore te pātai i tēnei e whakapau i tētahi pātai. Kōwhiria he karanga e hāngai ana tana whakautu ki ngā pānuitanga katoa o te whakaahuatanga."
+      },
+      "question": {
+        "title": "Whakamātauria he pātai",
+        "ask": "Pātai",
+        "asking": "E pātai ana...",
+        "noParameters": "Kāore anō he tawhā o te taumahi.",
+        "needsReference": "Me whai otinga tohutoro.",
+        "answersFromReference": "Ka whakautu te kiritaki mai i tō tohutoro.",
+        "addAsTest": "Tāpiri hei whakamātautau",
+        "useAsFirst": "Whakamahia hei pātai tuatahi"
+      },
+      "stimulus": {
+        "modes": {
+          "function_table": "Ripanga karanga taumahi",
+          "terminal": "Pāhekoheko terminal",
+          "image": "Atahanga"
+        },
+        "preview": "Te āhua ki ngā ākonga",
+        "addCall": "+ Tāpiri karanga",
+        "copyCalls": "Tārua karanga mai i ngā whakamātautau",
+        "fill": "Whakakī whakahoki mai i te tohutoro",
+        "needsReference": "Me whai otinga tohutoro.",
+        "fillFailed": "Kāore he uara mō te karanga {number}: {error}",
+        "call": "Karanga {number}",
+        "returns": "Whakahoki",
+        "removeCall": "Tango i te karanga {number}",
+        "noCalls": "Tāpirihia kia kotahi te karanga i te iti rawa.",
+        "extraValues": "Ka kite hoki ngā ākonga i te {values}, kāore he tawhā mōna. Hei whakatika, tangohia te karanga ka tāpiri anō.",
+        "run": "Whakahaerenga {number}",
+        "addRun": "+ Tāpiri whakahaerenga",
+        "removeRun": "Tango whakahaerenga",
+        "removeRunNumber": "Tango i te whakahaerenga {number}",
+        "noRuns": "Tāpirihia kia kotahi te whakahaerenga i te iti rawa.",
+        "addLine": "+ Tāpiri rārangi",
+        "line": "Whakahaerenga {run}, rārangi {line}",
+        "removeLine": "Tango i te rārangi {line} o te whakahaerenga {run}",
+        "noLines": "Kāore he rārangi i te whakahaerenga {number}.",
+        "lineEmpty": "Kei te wātea te rārangi {line} o te whakahaerenga {run}.",
+        "kind": "Momo",
+        "output": "Ka tā te papatono",
+        "input": "Ka pato te kaiwhakamahi",
+        "altPlaceholder": "Te mea e whakaatu ana te atahanga",
+        "imageAlt": "Te atahanga ka kitea e ngā ākonga",
+        "noImage": "Ka puta te atahanga ki konei ina whai wāhitau.",
+        "imageFailed": "Kāore te atahanga e uta ana. Tirohia tōna wāhitau.",
+        "notAnAddress": "Ehara tēnei i te wāhitau tukutuku. Tīmataria ki te https://."
+      },
+      "mcq": {
+        "questionPlaceholder": "Tāurua te pātai",
+        "correct": "Tika",
+        "optionColumn": "Kōwhiringa",
+        "explanation": "Whakamārama ka whakaaturia me te hua",
+        "option": "Kōwhiringa {letter}",
+        "isCorrect": "He tika te kōwhiringa {letter}",
+        "explanationOf": "Whakamārama mō te kōwhiringa {letter}",
+        "optionPlaceholder": "Tāurua te kupu kōwhiringa",
+        "explanationPlaceholder": "He aha i tika ai",
+        "explanationNote": "Ka kite ngā ākonga i te whakamārama o ia whakautu tika, ina whakaatu te huinga rapanga i ngā whakautu.",
+        "addOption": "+ Tāpiri kōwhiringa",
+        "removeOption": "Tango i te kōwhiringa {letter}",
+        "count": "{count} o te {max} kōwhiringa",
+        "correctAnswer": "Whakautu tika",
+        "markCorrect": "Tohua te whakautu tika.",
+        "severalCorrect": "He maha ngā kōwhiringa kua tohua. Waiho kia kotahi, tukua rānei kia nui ake i te kotahi te whakautu tika.",
+        "explanationUnseen": "Kāore e whakaaturia: kāore tēnei kōwhiringa i tohua he tika"
+      },
+      "preview": {
+        "answering": "I te wā whakautu",
+        "result": "Me te hua",
+        "noTitle": "Taitara o te rapanga",
+        "noResult": "Ka puta te hua ki konei ina tohua tētahi kōwhiringa hei tika.",
+        "chooseOne": "Ka kōwhiri ngā ākonga i te kōwhiringa kotahi.",
+        "chooseSeveral": "Ka taea e ngā ākonga te kōwhiri i ngā kōwhiringa maha.",
+        "inOrder": "Ka kite te katoa i tēnei raupapa.",
+        "shuffled": "He raupapa rerekē tā ia ākonga e kite ai.",
+        "yourAnswer": "Te hua o tō whakautu, ina whakaatu te huinga rapanga i ngā whakautu.",
+        "rightAnswer": "Te hua o te whakautu tika. Kōwhiria he kōwhiringa i tērā atu tirohanga kia kite i tōna hua."
+      }
     }
   }
 }

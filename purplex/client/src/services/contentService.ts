@@ -12,6 +12,8 @@
 import axios, { AxiosResponse } from 'axios';
 import type {
   APIError,
+  ClaimCheckRequest,
+  ClaimCheckResult,
   Course,
   CourseInstructorMember,
   CourseInstructorRole,
@@ -107,6 +109,8 @@ export interface ContentApiService {
   updateProblem(slug: string, data: Record<string, unknown>): Promise<ProblemDetailed>;
   deleteProblem(slug: string): Promise<void>;
   testProblem(data: Record<string, unknown>): Promise<TestExecutionResult>;
+  /** Whether an input disproves the claim of an unsaved Refute problem */
+  checkClaim(data: ClaimCheckRequest): Promise<ClaimCheckResult>;
 
   // Problem Sets
   getProblemSets(): Promise<ProblemSet[]>;
@@ -244,6 +248,18 @@ class ContentServiceImpl implements ContentApiService {
       return response.data;
     } catch (error) {
       throw this._handleError(error, 'Failed to test problem solution');
+    }
+  }
+
+  async checkClaim(data: ClaimCheckRequest): Promise<ClaimCheckResult> {
+    try {
+      const response: AxiosResponse<ClaimCheckResult> = await axios.post(
+        `${this.baseURL}/check-claim/`,
+        data
+      );
+      return response.data;
+    } catch (error) {
+      throw this._handleError(error, 'Failed to check the claim');
     }
   }
 

@@ -1,5 +1,5 @@
 <template>
-  <div class="content-editor-layout">
+  <div :class="['content-editor-layout', { 'full-height': fullHeight }]">
     <!-- Dynamic NavBar based on role -->
     <component :is="navComponent" />
 
@@ -9,7 +9,7 @@
     >
       <!-- Breadcrumb navigation -->
       <nav
-        v-if="showBreadcrumb"
+        v-if="showBreadcrumb && !fullHeight"
         class="breadcrumb border-default"
       >
         <router-link
@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { type Component, computed, markRaw } from 'vue';
+import { type Component, computed, markRaw, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   type ContentContext,
@@ -61,13 +61,27 @@ const props = withDefaults(defineProps<{
   showBreadcrumb?: boolean;
   /** Whether to show the page header */
   showHeader?: boolean;
+  /**
+   * Fill the window, so that only parts of the content scroll: no width limit,
+   * no breadcrumb, and thinner navigation bars and footer (full-height.css).
+   * On a narrow screen the page scrolls as usual.
+   */
+  fullHeight?: boolean;
 }>(), {
   backPath: '',
   backLabel: '',
   pageTitle: '',
   showBreadcrumb: true,
   showHeader: true,
+  fullHeight: false,
 });
+
+// The bars around the content belong to the app, not to this page
+const PAGE_CLASS = 'full-height-page';
+watch(() => props.fullHeight, (fullHeight) => {
+  document.body.classList.toggle(PAGE_CLASS, fullHeight);
+}, { immediate: true });
+onBeforeUnmount(() => document.body.classList.remove(PAGE_CLASS));
 
 const { t } = useI18n();
 
@@ -117,6 +131,23 @@ defineExpose({ ctx });
   max-width: var(--max-width-content);
   margin: 0 auto;
   padding: var(--spacing-lg);
+}
+
+.full-height {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.full-height .content-container {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  padding: 0;
 }
 
 /* Breadcrumb Navigation */

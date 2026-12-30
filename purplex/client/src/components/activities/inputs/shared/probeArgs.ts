@@ -9,6 +9,7 @@
 import type { ProbeParameter } from '../../types'
 import { getLanguageInfo } from '../../../../composables/useProgrammingLanguages'
 import { fitsInt32, signatureTypeLabel } from '../../../../utils/signatureForm'
+import { parameterTexts, splitTopLevel } from '../../../../utils/signatureText'
 import { formatValue, isPythonLanguage } from '../../../../utils/valueFormat'
 import { parseCFamilyLiteral } from './cFamilyLiteral'
 import { hasUnsafeInt, type LiteralNode, parsePythonLiteral, toValue } from './pythonLiteral'
@@ -64,47 +65,6 @@ const INT_PATTERN = /^[+-]?\d+$/
 const BOOL_PATTERN = /^(true|false)$/i
 // Python float literal syntax: no hex/binary/octal, which Number() would otherwise accept
 const FLOAT_PATTERN = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
-
-const OPENERS: Record<string, string> = { '(': ')', '[': ']', '{': '}' }
-const CLOSERS = new Set([')', ']', '}'])
-
-/**
- * Split text on a separator (default a comma) that is not nested in (), [], {}
- * or inside a quoted string. Mirrors _split_top_level in languages/signature.py.
- *
- * Parts are returned untrimmed; a backslash escapes the next character inside
- * quotes, and an unbalanced closer never takes the depth below zero.
- */
-export function splitTopLevel(text: string, sep = ','): string[] {
-  const parts: string[] = []
-  let depth = 0
-  let quote: string | null = null
-  let current = ''
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    current += ch
-    if (quote) {
-      if (ch === '\\' && i + 1 < text.length) {
-        current += text[++i]
-      } else if (ch === quote) {
-        quote = null
-      }
-      continue
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch in OPENERS) {
-      depth++
-    } else if (CLOSERS.has(ch)) {
-      depth = Math.max(depth - 1, 0)
-    } else if (ch === sep && depth === 0) {
-      parts.push(current.slice(0, -1))
-      current = ''
-    }
-  }
-  parts.push(current)
-  return parts
-}
 
 /** Strip a trailing `= default` from a type hint; null when the default is None (implicit Optional). */
 function stripTypeDefault(type: string): string | null {
@@ -386,6 +346,11 @@ const C_FAMILY_MESSAGES: Partial<Record<ProbeInputError, string>> = {
   listItems: 'arrayItems',
 }
 
+/** Python writes True and False; Java and C, true and false. */
+const PYTHON_MESSAGES: Partial<Record<ProbeInputError, string>> = {
+  bool: 'pythonBool',
+}
+
 /** Translated type errors, by parameter name. */
 export function describeInputErrors(
   errors: ParsedInputs['errors'],
@@ -396,7 +361,7 @@ export function describeInputErrors(
   const messages: Record<string, string> = {}
   for (const [name, { error, errorParams }] of Object.entries(errors)) {
     if (error) {
-      const key = isPythonLanguage(language) ? error : C_FAMILY_MESSAGES[error] ?? error
+      const key = (isPythonLanguage(language) ? PYTHON_MESSAGES : C_FAMILY_MESSAGES)[error] ?? error
       messages[name] = t(`problems.probe.invalidType.${key}`, { language: label, ...errorParams })
     }
   }
@@ -520,6 +485,25 @@ function argumentText(value: unknown, type: string, language?: string | null): s
 }
 
 /**
+ * The text of each argument of `input`, in signature order, as literals of
+ * `language`; null unless the texts read back as exactly the same values.
+ */
+export function formatArgs(
+  input: Record<string, unknown>,
+  parameters: ProbeParameter[],
+  language?: string | null,
+): string[] | null {
+  if (!parameters.every(p => p.name in input)) {
+    return null
+  }
+  const texts = parameters.map(p => argumentText(input[p.name], p.type, language))
+  const raw = Object.fromEntries(parameters.map((p, i) => [p.name, texts[i]]))
+  const { values, errors } = parseInputs(parameters, raw, language)
+  const same = Object.keys(errors).length === 0 && stableStringify(values) === stableStringify(input)
+  return same ? texts : null
+}
+
+/**
  * Argument list text for `input`, in signature order, as literals of `language`.
  *
  * Returns '' unless the text reads back as exactly the same values, so a box
@@ -531,15 +515,10 @@ export function formatArgsLine(
   parameters: ProbeParameter[],
   language?: string | null,
 ): string {
-  if (!parameters.every(p => p.name in input)) {
-    return ''
-  }
-  const line = parameters.map(p => argumentText(input[p.name], p.type, language)).join(', ')
+  const line = formatArgs(input, parameters, language)?.join(', ') ?? ''
   const { raw, lineError } = parseArgsLine(line, parameters.map(p => p.name))
-  const { values, errors } = parseInputs(parameters, raw, language)
-  const same = !lineError && Object.keys(errors).length === 0
-    && stableStringify(values) === stableStringify(input)
-  return same ? line : ''
+  const { values } = parseInputs(parameters, raw, language)
+  return !lineError && stableStringify(values) === stableStringify(input) ? line : ''
 }
 
 /**
@@ -550,41 +529,9 @@ export function formatArgsLine(
  * see it; it is stripped from the name for untyped defaults like "x=3".
  */
 export function parseSignatureParams(signature: string): ProbeParameter[] {
-  const open = signature.indexOf('(')
-  if (open === -1) {
-    return []
-  }
-  // Find the matching close paren, skipping nested brackets and quoted defaults
-  // (mirrors _extract_params_str in languages/signature.py)
-  let depth = 0
-  let quote: string | null = null
-  let close = -1
-  for (let i = open; i < signature.length && close === -1; i++) {
-    const ch = signature[i]
-    if (quote) {
-      if (ch === '\\') {
-        i++
-      } else if (ch === quote) {
-        quote = null
-      }
-    } else if (ch === '"' || ch === "'") {
-      quote = ch
-    } else if (ch in OPENERS) {
-      depth++
-    } else if (CLOSERS.has(ch) && --depth === 0) {
-      close = i
-    }
-  }
-  const inner = signature.slice(open + 1, close === -1 ? undefined : close)
-  return splitTopLevel(inner)
-    .map(part => part.trim())
-    .filter(part => part !== '')
-    .map(part => {
-      const colon = part.indexOf(':')
-      const equals = part.indexOf('=')
-      if (colon === -1 || (equals !== -1 && equals < colon)) {
-        return { name: part.split('=')[0].trim(), type: 'Any' }
-      }
-      return { name: part.slice(0, colon).trim(), type: part.slice(colon + 1).trim() || 'Any' }
-    })
+  return parameterTexts(signature).map(({ name, annotation, tail }) => ({
+    name,
+    // The text after the colon; an untyped default is dropped
+    type: annotation ? tail.trim().slice(1).trim() : 'Any',
+  }))
 }

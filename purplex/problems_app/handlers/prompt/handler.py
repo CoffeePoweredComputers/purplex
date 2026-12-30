@@ -17,6 +17,15 @@ if TYPE_CHECKING:
     from purplex.problems_app.models import Problem
     from purplex.submissions.models import Submission
 
+from ..authoring import (
+    BASICS,
+    COMPLETION_FIELDS,
+    SYSTEM_FIELDS,
+    TESTS,
+    Authoring,
+    Tab,
+    function_pane,
+)
 from ..base import (
     ActivityHandler,
     SubmissionOutcome,
@@ -34,8 +43,32 @@ class PromptHandler(ActivityHandler):
 
     SUPPORTED_LANGUAGES = ("python", "java", "c")
 
+    AUTHORING = Authoring(
+        pane=function_pane(width=440, hidden=True),
+        tabs=(
+            BASICS,
+            Tab(
+                "stimulus",
+                needs=("signature", "reference"),
+                fields=("display_mode", "display_data", "image_url", "image_alt_text"),
+                # The mode decides which other field is needed (image_url, or
+                # runs or calls in display_data); the section reports that.
+                required=("display_mode",),
+            ),
+            TESTS,
+        ),
+        not_authored={**SYSTEM_FIELDS, **COMPLETION_FIELDS},
+    )
+
     MIN_INPUT_LENGTH = 10
     MAX_INPUT_LENGTH = 1000
+
+    #: Heading of the answer box, by display mode (what the student looks at)
+    SECTION_LABELS = {
+        "image": "Describe the image here",
+        "terminal": "Describe what the program does",
+        "function_table": "Describe what the function does",
+    }
 
     @property
     def type_name(self) -> str:
@@ -186,7 +219,9 @@ class PromptHandler(ActivityHandler):
                 or "Problem image",
                 "code_read_only": True,
                 "show_function_signature": True,
-                "section_label": "Describe the image here",
+                "section_label": self.SECTION_LABELS.get(
+                    display_mode, self.SECTION_LABELS["image"]
+                ),
             },
             "input": {
                 "type": "textarea",
@@ -195,9 +230,10 @@ class PromptHandler(ActivityHandler):
                 "min_length": self.MIN_INPUT_LENGTH,
                 "max_length": self.MAX_INPUT_LENGTH,
             },
+            # An author cannot write hints for this type, so none are offered
             "hints": {
-                "available": ["variable_fade", "subgoal_highlight", "suggested_trace"],
-                "enabled": True,
+                "available": [],
+                "enabled": False,
             },
             "feedback": {
                 "show_variations": True,
@@ -253,32 +289,6 @@ class PromptHandler(ActivityHandler):
             }
 
         return result
-
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for prompt problems."""
-        return {
-            "hidden_sections": [],
-            "required_fields": [
-                "title",
-                "function_signature",
-                "reference_solution",
-            ],
-            "optional_fields": [
-                "display_mode",
-                "display_data",
-                "image_url",
-                "image_alt_text",
-                "tags",
-                "categories",
-                "segmentation_config",
-            ],
-            "type_specific_section": "prompt_image",
-            "supports": {
-                "hints": True,
-                "segmentation": True,
-                "test_cases": True,
-            },
-        }
 
     # --- Submission Execution ---
 

@@ -172,6 +172,21 @@ class TestPromptConfig:
         assert config["display"]["image_url"] == "https://example.com/image.png"
         assert config["display"]["image_alt_text"] == "A flowchart"
 
+    @pytest.mark.parametrize(
+        "display_mode, label",
+        [
+            ("image", "Describe the image here"),
+            ("terminal", "Describe what the program does"),
+            ("function_table", "Describe what the function does"),
+        ],
+    )
+    def test_section_label_fits_what_is_shown(
+        self, handler, mock_problem, display_mode, label
+    ):
+        mock_problem.display_mode = display_mode
+        config = handler.get_problem_config(mock_problem)
+        assert config["display"]["section_label"] == label
+
     def test_get_problem_config_input(self, handler, mock_problem):
         """Input config should have expected fields (same as EiPL)."""
         config = handler.get_problem_config(mock_problem)
@@ -180,14 +195,11 @@ class TestPromptConfig:
         assert config["input"]["min_length"] == 10
         assert config["input"]["max_length"] == 1000
 
-    def test_get_admin_config_display_mode_is_optional(self, handler):
-        """Admin config should list display_mode and image_url as optional."""
-        config = handler.get_admin_config()
+    def test_get_problem_config_offers_no_hints(self, handler, mock_problem):
+        """The editor has no hints for Prompt, so students are not offered any."""
+        config = handler.get_problem_config(mock_problem)
 
-        assert "display_mode" in config["optional_fields"]
-        assert "display_data" in config["optional_fields"]
-        assert "image_url" in config["optional_fields"]
-        assert config["type_specific_section"] == "prompt_image"
+        assert config["hints"] == {"available": [], "enabled": False}
 
     def test_get_problem_config_terminal_mode(self, handler):
         """Display config should set terminal flags for terminal mode."""

@@ -34,6 +34,7 @@ export interface UseHintsConfigReturn {
   hints: HintsState;
   /** Currently active tab */
   activeTab: Ref<HintTabType>;
+  openTab: (tab: HintTabType) => void;
   /** Python Tutor modal visibility */
   pyTutorVisible: Ref<boolean>;
   /** Python Tutor URL */
@@ -314,6 +315,9 @@ export const useHintsConfig = (): UseHintsConfigReturn => {
     // check but the state to stay false.
     hints: state,
     activeTab,
+    openTab: (tab) => {
+      activeTab.value = tab;
+    },
     pyTutorVisible,
     pyTutorUrl,
     functionCallError,

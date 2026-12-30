@@ -411,13 +411,6 @@ class TestProbeableSpecConfig:
         config = handler.get_problem_config(mock_problem)
         assert config["feedback"]["show_segmentation"] is False
 
-    def test_get_admin_config_supports(self, handler):
-        config = handler.get_admin_config()
-        assert config["supports"]["hints"] is False
-        assert config["supports"]["segmentation"] is True
-        assert config["supports"]["test_cases"] is True
-        assert config["type_specific_section"] == "probeable_spec_config"
-
 
 class TestProbeableSpecSerializeResult:
     """Tests for Probeable Spec result serialization."""
