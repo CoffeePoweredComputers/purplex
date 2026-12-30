@@ -303,6 +303,27 @@ describe('EmbedProblem', () => {
     expect(bridge.reportScore).toHaveBeenCalledWith(100, 100, expect.any(Object))
   })
 
+  it('says above the results whether the course site has the grade (LTI)', async () => {
+    vi.spyOn(axios, 'post').mockResolvedValue({
+      data: { status: 'complete', submission_id: 's1', score: 100, completion_status: 'complete' },
+    })
+    const ltiGrade = vi
+      .fn()
+      .mockResolvedValueOnce({ state: 'none', score: null })
+      .mockResolvedValue({ state: 'sent', score: 100 })
+    const { wrapper } = mountProblem({ ...PROBLEM, problem_type: 'mcq' })
+    expect(wrapper.find('.embed-grade').exists()).toBe(false)
+    await wrapper.setProps({ ltiGrade })
+    await flushPromises()
+    expect(ltiGrade).toHaveBeenCalledTimes(1)
+    await wrapper.find('.submit-stub').trigger('click')
+    await flushPromises()
+    expect(ltiGrade).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('.embed-pane--results > :first-child').text()).toBe(
+      'Your course site has your best score so far: 100%.'
+    )
+  })
+
   it('puts the problem and the input on the left, the results on the right, without tabs', () => {
     const { wrapper } = mountProblem()
     const work = wrapper.find('.embed-pane--work')

@@ -147,6 +147,17 @@
                 <span class="problem-type">{{ getProblemType(slug) }}</span>
                 <div class="problem-actions">
                   <button
+                    v-if="courseSites.length > 0"
+                    type="button"
+                    class="canvas-link-btn"
+                    :disabled="!savedProblemSlugs.includes(slug)"
+                    :title="savedProblemSlugs.includes(slug) ? undefined : $t('admin.problemSets.canvasLink.saveFirst')"
+                    :aria-expanded="canvasLinkFor === slug"
+                    @click="canvasLinkFor = canvasLinkFor === slug ? null : slug"
+                  >
+                    {{ $t('admin.problemSets.canvasLink.button') }}
+                  </button>
+                  <button
                     type="button"
                     class="move-btn"
                     :disabled="index === 0"
@@ -173,6 +184,12 @@
                     ×
                   </button>
                 </div>
+                <CanvasLink
+                  v-if="canvasLinkFor === slug && slugFromRoute"
+                  :problem-set-slug="slugFromRoute"
+                  :problem-slug="slug"
+                  :course-sites="courseSites"
+                />
               </div>
             </div>
           </div>
@@ -243,9 +260,11 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
+import CanvasLink from './CanvasLink.vue';
 import ContentEditorLayout from './ContentEditorLayout.vue';
 import { provideContentContext } from '@/composables/useContentContext';
 import { log } from '@/utils/logger';
+import type { LtiRegistration } from '@/services/contentService';
 import type { ProblemDetailed } from '@/types';
 
 // Router
@@ -271,6 +290,12 @@ const showDeleteDialog = ref(false);
 const availableProblems = ref<ProblemDetailed[]>([]);
 const selectedProblemSlugs = ref<string[]>([]);
 const problemSearch = ref('');
+
+// Canvas links: the course sites that can open problems (none: no links are
+// offered), the problems that are saved in this set, and whose link is open
+const courseSites = ref<LtiRegistration[]>([]);
+const savedProblemSlugs = ref<string[]>([]);
+const canvasLinkFor = ref<string | null>(null);
 
 // Form data
 const formData = reactive({
@@ -338,6 +363,16 @@ async function fetchProblems(): Promise<void> {
   }
 }
 
+// Only the owner of a set can get links, so the admin pages offer none
+async function fetchCourseSites(): Promise<void> {
+  if (!ctx.isInstructor.value) {return;}
+  try {
+    courseSites.value = await ctx.api.value.getLtiRegistrations();
+  } catch (err) {
+    log.error('Failed to fetch course sites', { error: err });
+  }
+}
+
 // Load problem set for editing
 async function loadProblemSet(slug: string): Promise<void> {
   try {
@@ -356,6 +391,7 @@ async function loadProblemSet(slug: string): Promise<void> {
     if (problemSet.problems_detail) {
       const sorted = [...problemSet.problems_detail].sort((a, b) => (a.order || 0) - (b.order || 0));
       selectedProblemSlugs.value = sorted.map(p => p.problem.slug);
+      savedProblemSlugs.value = [...selectedProblemSlugs.value];
     }
 
     log.info('Loaded problem set for editing', { slug, problemCount: selectedProblemSlugs.value.length });
@@ -375,6 +411,8 @@ function resetForm(): void {
   formData.is_public = false;
   formData.reveal_mcq_answers = true;
   selectedProblemSlugs.value = [];
+  savedProblemSlugs.value = [];
+  canvasLinkFor.value = null;
   problemSearch.value = '';
   error.value = null;
 }
@@ -477,7 +515,7 @@ onMounted(async () => {
   log.info('ProblemSetEditorShell mounted', { role: ctx.role.value, editing: isEditing.value });
 
   // Load available problems
-  await fetchProblems();
+  await Promise.all([fetchProblems(), fetchCourseSites()]);
 
   // If creating new, form is already reset
   if (!slugFromRoute.value) {
@@ -764,6 +802,7 @@ onMounted(async () => {
 }
 
 .problem-item.selected {
+  flex-wrap: wrap;
   background: var(--color-bg-panel);
   border: 1px solid var(--color-border);
 }
@@ -818,6 +857,27 @@ onMounted(async () => {
   display: flex;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.canvas-link-btn {
+  height: 28px;
+  padding: 0 var(--spacing-sm);
+  border: none;
+  border-radius: var(--radius-xs);
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.canvas-link-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.canvas-link-btn:hover:not(:disabled) {
+  background: var(--color-bg-input);
 }
 
 .move-btn,

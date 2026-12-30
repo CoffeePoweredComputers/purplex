@@ -32,7 +32,13 @@
           {{ $t('embed.notice.title') }}
         </h1>
         <p class="embed-notice-body">
-          {{ $t('embed.pl.consentBody') }}
+          {{ $t(HOST_TEXT_KEYS[host].consentBody) }}
+        </p>
+        <p
+          v-if="consent.scoreText"
+          class="embed-notice-body"
+        >
+          {{ $t(consent.scoreText) }}
         </p>
         <label
           v-if="consent.askAi"
@@ -44,8 +50,8 @@
             name="ai_processing"
           >
           <span>
-            {{ $t('auth.consent.aiProcessing') }}
-            <small class="embed-consent-detail">{{ $t('auth.consent.aiProcessingDetail') }}</small>
+            {{ $t('embed.consent.aiProcessing') }}
+            <small class="embed-consent-detail">{{ $t('embed.consent.aiProcessingDetail') }}</small>
             <small class="embed-consent-detail">{{ $t('embed.pl.aiRequired') }}</small>
           </span>
         </label>
@@ -61,9 +67,15 @@
           <span>
             {{ $t('auth.consent.researchUse') }}
             <small class="embed-consent-detail">{{ $t('auth.consent.researchUseDetail') }}</small>
-            <small class="embed-consent-detail">{{ $t('embed.pl.researchOptional') }}</small>
+            <small class="embed-consent-detail">{{ $t(consent.optionalText) }}</small>
           </span>
         </label>
+        <p
+          v-if="consent.askAi && !consent.ai"
+          class="embed-notice-body"
+        >
+          {{ $t(consent.aiNeededText) }}
+        </p>
         <button
           class="embed-start"
           type="submit"
@@ -87,7 +99,7 @@
         class="embed-message is-warning"
         role="alert"
       >
-        {{ $t('embed.pl.noLaunch') }}
+        {{ $t(HOST_TEXT_KEYS[host].noLaunch) }}
       </p>
 
       <p
@@ -122,7 +134,8 @@
       v-else-if="problem"
       :problem="problem"
       :bridge="bridge"
-      :score-token="identified ? session.scoreToken : undefined"
+      :score-token="mode === 'pl' ? session.scoreToken : undefined"
+      :lti-grade="mode === 'lti' ? session.ltiGrade : undefined"
       :grow-frame="identified"
     />
 
@@ -148,6 +161,13 @@
  * problem, with the student's last submission and its result: PrairieLearn
  * reloads its page to record a score, which starts this page over. Its scores
  * carry a signed `score_token`, and its frame grows to fit the problem.
+ *
+ * An LTI embed (`mode="lti"`, a course site such as Canvas) goes the same way
+ * from a launch the page already has (`takeLaunch`, ltiPlatformStorage.ts):
+ * the course site opened it through our server. It sends the course page
+ * nothing but the height it needs; scores go from server to server, and the
+ * page says whether they arrived (LtiGradeStatus.vue). When the server refused
+ * the launch, the page only says so (`refusal`).
  */
 import axios from 'axios'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -159,11 +179,17 @@ import EmbedProblem from './EmbedProblem.vue'
 import { EMBED_MESSAGE_KEYS, embedProblemKind, type EmbedProblemKind } from './embedErrors'
 import { DEFAULT_FRAME_HEIGHT } from './embedLayout'
 import { isEmbeddableType } from './embedResults'
-import { type EmbedConsentStatus, type EmbedSession, PROBLEM_URL } from './embedSession'
+import {
+  type EmbedConsentStatus,
+  type EmbedSession,
+  type LtiGrade,
+  PROBLEM_URL,
+} from './embedSession'
+import type { LtiLaunch } from './ltiPlatformStorage'
 
 type IdentifiedSession = Pick<
   EmbedSession,
-  'setLaunch' | 'consentStatus' | 'recordConsent' | 'lastSubmission' | 'scoreToken'
+  'setLaunch' | 'consentStatus' | 'recordConsent' | 'lastSubmission' | 'scoreToken' | 'ltiGrade'
 >
 
 const props = withDefaults(
@@ -171,12 +197,25 @@ const props = withDefaults(
     session: Pick<EmbedSession, 'grantConsent'> & Partial<IdentifiedSession>
     /** Height in px the page asks the host for (embedLayout.ts). */
     frameHeight?: number
-    /** "pl": a PrairieLearn embed (identified, signed launch and scores). */
-    mode?: 'demo' | 'pl'
+    /**
+     * "pl": a PrairieLearn embed (identified, signed launch and scores).
+     * "lti": an embed a course site opened (identified).
+     */
+    mode?: 'demo' | 'pl' | 'lti'
+    /** LTI embeds: the launch the page was opened with, or null. */
+    takeLaunch?: () => Promise<LtiLaunch | null>
+    /** LTI embeds: why the server refused the launch. */
+    refusal?: EmbedProblemKind
     /** How long a PrairieLearn embed waits for its launch, in ms. */
     launchTimeout?: number
   }>(),
-  { frameHeight: DEFAULT_FRAME_HEIGHT, mode: 'demo', launchTimeout: 20_000 }
+  {
+    frameHeight: DEFAULT_FRAME_HEIGHT,
+    mode: 'demo',
+    takeLaunch: undefined,
+    refusal: undefined,
+    launchTimeout: 20_000,
+  }
 )
 
 type Screen =
@@ -189,17 +228,34 @@ type Screen =
   | 'unsupported'
   | 'problem'
 
-const identified = props.mode === 'pl'
-const screen = ref<Screen>(identified ? 'waiting' : 'notice')
-const errorKind = ref<EmbedProblemKind>('generic')
+/** What an identified visitor reads about where they came from. */
+const HOST_TEXT_KEYS = {
+  pl: { noLaunch: 'embed.pl.noLaunch', consentBody: 'embed.pl.consentBody' },
+  lti: { noLaunch: 'embed.lti.noLaunch', consentBody: 'embed.lti.consentBody' },
+} as const
+
+const FIRST_SCREENS = { demo: 'notice', pl: 'waiting', lti: 'loading' } as const
+
+const identified = props.mode !== 'demo'
+const host = props.mode === 'lti' ? 'lti' : 'pl'
+const screen = ref<Screen>(props.refusal ? 'error' : FIRST_SCREENS[props.mode])
+const errorKind = ref<EmbedProblemKind>(props.refusal ?? 'generic')
 const problem = ref<ActivityProblem | null>(null)
 const problemView = ref<InstanceType<typeof EmbedProblem> | null>(null)
-const bridge = useEmbedBridge({ acceptLaunch: identified })
+const bridge = useEmbedBridge({
+  acceptLaunch: props.mode === 'pl',
+  splice: props.mode !== 'lti',
+})
 const consent = ref<{
   askAi: boolean
   askResearch: boolean
   ai: boolean
   research: boolean
+  /** Whether the course site gets a score; "" when that is not known. */
+  scoreText: string
+  /** What Continue waits for; a teacher is not sent to their instructor. */
+  aiNeededText: string
+  optionalText: string
 } | null>(null)
 let launchTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -247,26 +303,58 @@ async function start(): Promise<void> {
   }
 }
 
+/** Where an LTI visitor's grade is, or null when that cannot be had. */
+async function gradeState(): Promise<LtiGrade['state'] | null> {
+  try {
+    return (await props.session.ltiGrade?.())?.state ?? null
+  } catch (error) {
+    log.warn('Embed: grade status unavailable', error)
+    return null
+  }
+}
+
+/**
+ * What the consent screen says about scores, and to whom. The scores of a
+ * teacher's preview, and of a page without a grade, stay here.
+ */
+async function consentTexts() {
+  const state = props.mode === 'lti' ? await gradeState() : null
+  const aiNeededText =
+    state === 'preview' ? 'embed.consent.aiNeededPreview' : 'embed.consent.aiNeeded'
+  if (state === 'preview' || state === 'unavailable') {
+    return {
+      scoreText: `embed.lti.grade.${state}`,
+      aiNeededText,
+      optionalText: 'embed.lti.researchOptional',
+    }
+  }
+  return {
+    scoreText: state ? 'embed.lti.scoreSent' : '',
+    aiNeededText,
+    optionalText: 'embed.pl.researchOptional',
+  }
+}
+
 /** What the consent screen must still ask, or null when nothing. */
-function consentToAsk(status: EmbedConsentStatus) {
+async function consentToAsk(status: EmbedConsentStatus) {
   const askAi = status.ai_processing.required && !status.ai_processing.granted
   const askResearch = !status.research_use.decided
   if (!askAi && !askResearch) {
     return null
   }
-  return { askAi, askResearch, ai: false, research: false }
+  return { askAi, askResearch, ai: false, research: false, ...(await consentTexts()) }
 }
 
-async function startIdentified(launch: string): Promise<void> {
+async function startIdentified(...launch: Parameters<EmbedSession['setLaunch']>): Promise<void> {
   if (launchTimer) {
     clearTimeout(launchTimer)
     launchTimer = null
   }
   screen.value = 'loading'
   try {
-    props.session.setLaunch?.(launch)
+    props.session.setLaunch?.(...launch)
     const status = await props.session.consentStatus!()
-    consent.value = consentToAsk(status)
+    consent.value = await consentToAsk(status)
     if (consent.value) {
       screen.value = 'consent'
       return
@@ -294,7 +382,17 @@ async function submitConsent(): Promise<void> {
   }
 }
 
-if (identified) {
+/** An LTI embed: the course site opened the page with a launch, or nobody did. */
+async function startFromCourseSite(): Promise<void> {
+  const opened = await props.takeLaunch?.()
+  if (opened) {
+    await startIdentified(opened.launch, opened.state)
+  } else {
+    screen.value = 'noLaunch'
+  }
+}
+
+if (props.mode === 'pl') {
   watch(
     () => bridge.launch?.value ?? null,
     launch => {
@@ -308,7 +406,10 @@ if (identified) {
 
 onMounted(() => {
   bridge.requestFrameHeight(props.frameHeight)
-  if (identified && screen.value === 'waiting') {
+  if (props.mode === 'lti' && !props.refusal) {
+    void startFromCourseSite()
+  }
+  if (screen.value === 'waiting') {
     launchTimer = setTimeout(() => {
       if (screen.value === 'waiting') {
         screen.value = 'noLaunch'

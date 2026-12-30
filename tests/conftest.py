@@ -534,3 +534,62 @@ def demo_counters():
 
     yield get_rate_limit_client()
     _clear_demo_counters()
+
+
+@pytest.fixture
+def lti_platform(db, settings, monkeypatch):
+    """LTI embeds switched on, and a fake platform (``FakePlatform``) that
+    answers everything Purplex sends it."""
+    from purplex.embed.services import lti_http
+    from tests.lti_platform import TOOL_PEM, TOOL_URL, FakePlatform
+
+    settings.DEMO_EMBED_ENABLED = True
+    settings.LTI_EMBED_ENABLED = True
+    settings.LTI_TOOL_BASE_URL = TOOL_URL
+    settings.LTI_TOOL_PRIVATE_KEY = TOOL_PEM
+    platform = FakePlatform()
+    monkeypatch.setattr(lti_http, "transport", platform.transport)
+    return platform
+
+
+@pytest.fixture
+def eager_pipelines(settings):
+    """Submissions graded at once, as in E2E: Celery runs eagerly, the LLM is
+    the dev mock and nothing runs in Docker. Gives the ``sandbox``
+    (``fake_sandbox``) and the mock that records the SSE ``completion``
+    events."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+
+    from purplex.problems_app.services.segmentation_service import SegmentationService
+    from tests.embed_helpers import fake_sandbox
+
+    settings.CELERY_TASK_ALWAYS_EAGER = True
+    settings.USE_MOCK_OPENAI = True
+    sandbox = fake_sandbox()
+    pipeline = "purplex.problems_app.tasks.pipeline"
+    with (
+        patch(f"{pipeline}.SharedDockerServiceContext") as context,
+        patch(f"{pipeline}.publish_progress"),
+        patch(f"{pipeline}.publish_completion") as completion,
+        patch.object(SegmentationService, "_log_segmentation_debug"),
+        patch.object(SegmentationService, "_log_segmentation_result"),
+    ):
+        context.return_value.__enter__.return_value = sandbox
+        yield SimpleNamespace(sandbox=sandbox, completion=completion)
+
+
+@pytest.fixture
+def logs(caplog):
+    """Everything logged, the ``purplex`` loggers included (they do not
+    propagate, so caplog alone does not see them)."""
+    import logging
+
+    logger = logging.getLogger("purplex")
+    level = logger.level
+    caplog.set_level(logging.DEBUG)
+    logger.setLevel(logging.DEBUG)
+    logger.addHandler(caplog.handler)
+    yield caplog
+    logger.removeHandler(caplog.handler)
+    logger.setLevel(level)

@@ -32,6 +32,26 @@
       "researchOptional": "ఐచ్ఛికం: ఏ విధంగానైనా మీ పని, score లెక్కలోకి వస్తాయి.",
       "waiting": "PrairieLearn కి connect అవుతోంది...",
       "noLaunch": "ఈ సమస్యని దాని PrairieLearn page నుండి open చేయండి."
+    },
+    "consent": {
+      "aiProcessing": "నా సమాధానాలని AI analysis చేయడానికి అనుమతించండి",
+      "aiProcessingDetail": "మీ సమాధానాలని comprehension analysis, feedback తయారీ కోసం OpenAI కి పంపవచ్చు.",
+      "aiNeeded": "కొనసాగించడానికి AI analysis box ని tick చేయండి. దానికి అనుమతి ఇవ్వడం ఇష్టం లేకపోతే, మీ instructor తో మాట్లాడండి.",
+      "aiNeededPreview": "కొనసాగించడానికి AI analysis box ని tick చేయండి."
+    },
+    "lti": {
+      "noLaunch": "ఈ సమస్యని మీ course site లోని దాని page నుండి open చేయండి.",
+      "consentBody": "మీ సమాధానాలు, scores మీ course site account కింద record అవుతాయి. మీ course site మీ పేరు లేదా email పంపితే, అవి కూడా దానితో పాటు store అవుతాయి.",
+      "scoreSent": "మీ ఉత్తమ score మీ course site కి పంపబడుతుంది.",
+      "researchOptional": "ఐచ్ఛికం: ఏ విధంగానైనా సమస్య ఒకేలా పనిచేస్తుంది.",
+      "grade": {
+        "preview": "Preview: మీ course site కి ఏ score పంపబడదు.",
+        "unavailable": "ఈ page ఏ grade కి link కాలేదు, కాబట్టి మీ course site కి ఏ score పంపబడదు.",
+        "sending": "మీ score మీ course site కి పంపబడుతోంది...",
+        "sent": "మీ course site లో ఇప్పటివరకు మీ ఉత్తమ score ఉంది: {score}%.",
+        "retrying": "మీ score ఇంకా మీ course site కి చేరలేదు. అది automatic గా మళ్ళీ పంపబడుతుంది.",
+        "failed": "మీ course site మీ score ని అంగీకరించలేదు. మీ పని ఇక్కడ save అయింది; మీ instructor కి చెప్పండి."
+      }
     }
   }
 }

@@ -13,15 +13,24 @@ Usage:
 
 import factory
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from factory.django import DjangoModelFactory
 
 from purplex.embed.models import (
     Embed,
     EmbedMode,
+    LtiAccount,
+    LtiDeployment,
+    LtiGrade,
+    LtiLaunch,
+    LtiRegistration,
+    LtiResourceLink,
+    LtiSubmission,
     PrairieLearnAccount,
     PrairieLearnIntegration,
     PrairieLearnKey,
     PrairieLearnSubmission,
+    lineitem_digest,
 )
 from purplex.problems_app.models import (
     Course,
@@ -116,6 +125,11 @@ class UserProfileFactory(DjangoModelFactory):
         pl = factory.Trait(
             account_kind=AccountKind.PL,
             firebase_uid=factory.Sequence(lambda n: f"pl:{n}"),
+        )
+        # An identified user of an LTI platform (no Firebase account).
+        lti = factory.Trait(
+            account_kind=AccountKind.LTI,
+            firebase_uid=factory.Sequence(lambda n: f"lti:{n}"),
         )
 
 
@@ -771,3 +785,122 @@ class PrairieLearnSubmissionFactory(DjangoModelFactory):
 
     class Meta:
         model = PrairieLearnSubmission
+
+
+# =============================================================================
+# LTI Factories
+# =============================================================================
+
+
+class LtiRegistrationFactory(DjangoModelFactory):
+    """An active registration of a Canvas-like platform: sign-in and keys on
+    one origin, course pages on another."""
+
+    class Meta:
+        model = LtiRegistration
+
+    name = factory.Sequence(lambda n: f"Canvas {n}")
+    issuer = "https://canvas.instructure.com"
+    client_id = factory.Sequence(lambda n: f"1000000000{n:04d}")
+    auth_login_url = "https://sso.example.edu/api/lti/authorize_redirect"
+    auth_token_url = "https://sso.example.edu/login/oauth2/token"
+    key_set_url = "https://sso.example.edu/api/lti/security/jwks"
+    allowed_origins = "https://canvas.example.edu"
+    active = True
+
+
+class LtiDeploymentFactory(DjangoModelFactory):
+    """An active installation of the tool in a platform."""
+
+    class Meta:
+        model = LtiDeployment
+
+    registration = factory.SubFactory(LtiRegistrationFactory)
+    deployment_id = factory.Sequence(lambda n: f"{n}:deployment")
+    active = True
+
+
+class LtiEmbedFactory(EmbedFactory):
+    """An LTI-mode embed of a registration."""
+
+    mode = EmbedMode.LTI
+    lti_registration = factory.SubFactory(LtiRegistrationFactory)
+
+
+class LtiAccountFactory(DjangoModelFactory):
+    """The account of a platform's user (``account_kind="lti"``)."""
+
+    class Meta:
+        model = LtiAccount
+
+    registration = factory.SubFactory(LtiRegistrationFactory)
+    sub = factory.Sequence(lambda n: f"sub-{n}")
+    user = factory.LazyFunction(lambda: UserProfileFactory(lti=True).user)
+
+
+class LtiResourceLinkFactory(DjangoModelFactory):
+    """An assignment that opens an embed, in a deployment of its platform."""
+
+    class Meta:
+        model = LtiResourceLink
+
+    embed = factory.SubFactory(LtiEmbedFactory)
+    deployment = factory.SubFactory(
+        LtiDeploymentFactory,
+        registration=factory.SelfAttribute("..embed.lti_registration"),
+    )
+    resource_link_id = factory.Sequence(lambda n: f"link-{n}")
+
+
+class LtiLaunchFactory(DjangoModelFactory):
+    """A verified learner launch of a resource link, its code already used."""
+
+    class Meta:
+        model = LtiLaunch
+
+    resource_link = factory.SubFactory(LtiResourceLinkFactory)
+    embed = factory.SelfAttribute("resource_link.embed")
+    account = factory.SubFactory(
+        LtiAccountFactory,
+        registration=factory.SelfAttribute("..resource_link.deployment.registration"),
+    )
+    nonce = factory.Sequence(lambda n: f"nonce-{n}")
+    roles = factory.LazyFunction(
+        lambda: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"]
+    )
+    lineitem_url = factory.LazyAttribute(
+        lambda o: (
+            f"https://canvas.example.edu/line_items/{o.resource_link.resource_link_id}"
+        )
+    )
+    scopes = factory.LazyFunction(
+        lambda: ["https://purl.imsglobal.org/spec/lti-ags/scope/score"]
+    )
+    code_hash = factory.Sequence(lambda n: f"{n:064x}")
+    code_used_at = factory.LazyFunction(timezone.now)
+    state_hash = factory.Sequence(lambda n: f"{n:064x}")
+    issued_at = factory.LazyFunction(timezone.now)
+
+
+class LtiSubmissionFactory(DjangoModelFactory):
+    """Records that a submission was made in an LTI launch.
+
+    Pass ``launch`` and ``submission``.
+    """
+
+    class Meta:
+        model = LtiSubmission
+
+
+class LtiGradeFactory(DjangoModelFactory):
+    """A grade that is to be sent now."""
+
+    class Meta:
+        model = LtiGrade
+
+    account = factory.SubFactory(LtiAccountFactory)
+    lineitem_url = factory.Sequence(
+        lambda n: f"https://canvas.example.edu/line_items/{n}"
+    )
+    lineitem_hash = factory.LazyAttribute(lambda o: lineitem_digest(o.lineitem_url))
+    next_attempt_at = factory.LazyFunction(timezone.now)

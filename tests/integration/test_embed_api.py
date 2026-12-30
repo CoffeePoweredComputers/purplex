@@ -17,6 +17,8 @@ from tests.factories import (
     DebugFixProblemFactory,
     EiplProblemFactory,
     EmbedFactory,
+    LtiEmbedFactory,
+    PrairieLearnEmbedFactory,
     ProbeableCodeProblemFactory,
     ProblemSetMembershipFactory,
     TestCaseFactory,
@@ -181,8 +183,10 @@ class TestSessionEndpoint:
         )
         assert response.status_code == 404
 
-    def test_non_demo_embed_is_404(self, enabled):
-        embed = EmbedFactory(mode="lti")
+    @pytest.mark.parametrize("factory", [PrairieLearnEmbedFactory, LtiEmbedFactory])
+    def test_identified_embed_of_a_switched_off_mode_is_404(self, enabled, factory):
+        """No anonymous visit instead: DEMO_EMBED_ENABLED alone opens neither."""
+        embed = factory()
         response = APIClient().post(
             SESSION_URL, {"public_id": embed.public_id}, format="json"
         )

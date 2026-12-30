@@ -12,7 +12,12 @@ from django.core.exceptions import ValidationError
 from purplex.embed.services import session_service, token_service
 from purplex.embed.services.token_service import InvalidEmbedToken
 from tests.embed_helpers import visitor
-from tests.factories import EmbedFactory, UserProfileFactory
+from tests.factories import (
+    EmbedFactory,
+    LtiEmbedFactory,
+    PrairieLearnEmbedFactory,
+    UserProfileFactory,
+)
 from tests.unit.test_settings_hygiene import REPO_ROOT, _environment_for
 
 pytestmark = [pytest.mark.unit]
@@ -124,6 +129,23 @@ class TestEmbedClean:
         with pytest.raises(ValidationError, match="does not contain"):
             embed.full_clean()
 
+    def test_an_lti_embed_and_only_that_has_a_registration(self):
+        embed = LtiEmbedFactory()
+        embed.full_clean()
+        registration, embed.lti_registration = embed.lti_registration, None
+        with pytest.raises(ValidationError, match="needs a registration"):
+            embed.full_clean()
+        demo = EmbedFactory()
+        demo.lti_registration = registration
+        with pytest.raises(ValidationError, match="Only an LTI embed"):
+            demo.full_clean()
+
+    def test_an_lti_embed_needs_a_problem_set(self):
+        embed = LtiEmbedFactory()
+        embed.problem_set = None
+        with pytest.raises(ValidationError, match="needs a problem set"):
+            embed.full_clean()
+
 
 @pytest.mark.django_db
 class TestAuthenticate:
@@ -149,13 +171,43 @@ class TestAuthenticate:
         with pytest.raises(InvalidEmbedToken, match="inactive"):
             session_service.authenticate(token)
 
-    def test_embed_switched_to_another_mode_revokes_tokens(self):
+    @pytest.mark.parametrize("factory", [PrairieLearnEmbedFactory, LtiEmbedFactory])
+    def test_embed_switched_to_another_mode_revokes_tokens(self, factory):
         embed = EmbedFactory()
         _, token = visitor(embed)
-        embed.mode = "lti"
+        identified = factory()
+        embed.mode = identified.mode
+        embed.pl_integration = identified.pl_integration
+        embed.lti_registration = identified.lti_registration
         embed.save()
-        with pytest.raises(InvalidEmbedToken):
+        with pytest.raises(InvalidEmbedToken, match="changed mode"):
             session_service.authenticate(token)
+
+    @pytest.mark.parametrize(
+        ("token_mode", "factory"),
+        [("pl", LtiEmbedFactory), ("lti", PrairieLearnEmbedFactory)],
+    )
+    def test_identified_modes_are_not_interchangeable(self, token_mode, factory):
+        embed = factory()
+        user = UserProfileFactory(**{token_mode: True}).user
+        token = token_service.mint(
+            user.id,
+            embed.public_id,
+            {"problem": embed.problem.slug, "mode": token_mode, "launch": 1},
+        )
+        with pytest.raises(InvalidEmbedToken, match="changed mode"):
+            session_service.authenticate(token)
+
+    @pytest.mark.parametrize(
+        ("first", "then"), [("demo", "splice"), ("splice", "demo")]
+    )
+    def test_anonymous_modes_are_interchangeable(self, first, then):
+        embed = EmbedFactory(mode=first)
+        user, token = visitor(embed)
+        embed.mode = then
+        embed.save()
+        authed, scope = session_service.authenticate(token)
+        assert (authed, scope.mode) == (user, then)
 
     def test_embed_pointed_at_another_problem_revokes_tokens(self):
         embed = EmbedFactory()
@@ -177,9 +229,11 @@ class TestAuthenticate:
         embed = EmbedFactory()
         user = UserProfileFactory().user
         token = token_service.mint(
-            user.id, embed.public_id, {"problem": embed.problem.slug}
+            user.id,
+            embed.public_id,
+            {"problem": embed.problem.slug, "mode": embed.mode},
         )
-        with pytest.raises(InvalidEmbedToken):
+        with pytest.raises(InvalidEmbedToken, match="gone"):
             session_service.authenticate(token)
 
 

@@ -5,6 +5,19 @@ const chromeDesktop = {
   viewport: { width: 1440, height: 900 },
 };
 
+const firefoxWithoutThirdPartyCookies = {
+  ...devices['Desktop Firefox'],
+  viewport: { width: 1440, height: 900 },
+  launchOptions: {
+    firefoxUserPrefs: { 'network.cookie.cookieBehavior': 1 },
+  },
+};
+
+const safariDesktop = {
+  ...devices['Desktop Safari'],
+  viewport: { width: 1440, height: 900 },
+};
+
 export default defineConfig({
   testDir: './e2e',
   outputDir: './visual-tests/screenshots',
@@ -83,21 +96,12 @@ export default defineConfig({
     {
       name: 'embed-firefox',
       testDir: './e2e/embed',
-      use: {
-        ...devices['Desktop Firefox'],
-        viewport: { width: 1440, height: 900 },
-        launchOptions: {
-          firefoxUserPrefs: { 'network.cookie.cookieBehavior': 1 },
-        },
-      },
+      use: firefoxWithoutThirdPartyCookies,
     },
     {
       name: 'embed-webkit',
       testDir: './e2e/embed',
-      use: {
-        ...devices['Desktop Safari'],
-        viewport: { width: 1440, height: 900 },
-      },
+      use: safariDesktop,
     },
     // A real PrairieLearn in Docker (e2e/prairielearn/prairielearn.sh) with
     // the example course and the pl-purplex element. Not in the per-PR run:
@@ -106,6 +110,26 @@ export default defineConfig({
       name: 'prairielearn',
       testDir: './e2e/prairielearn',
       use: chromeDesktop,
+    },
+    // A real Canvas in Docker (e2e/canvas/canvas.sh). Local only, in no CI job:
+    // its images take 15 minutes and 12 GB. The browsers other than Chromium
+    // run the tests tagged @browsers.
+    {
+      name: 'canvas',
+      testDir: './e2e/canvas',
+      use: chromeDesktop,
+    },
+    {
+      name: 'canvas-firefox',
+      testDir: './e2e/canvas',
+      grep: /@browsers/,
+      use: firefoxWithoutThirdPartyCookies,
+    },
+    {
+      name: 'canvas-webkit',
+      testDir: './e2e/canvas',
+      grep: /@browsers/,
+      use: safariDesktop,
     },
     // Real Celery workers, not eager: the "embed real workers" CI job only.
     {

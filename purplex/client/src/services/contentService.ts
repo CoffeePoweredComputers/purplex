@@ -28,6 +28,12 @@ import type {
   TestExecutionResult
 } from '@/types';
 
+/** A course site (such as a university's Canvas) that can open problems. */
+export interface LtiRegistration {
+  id: number;
+  name: string;
+}
+
 // ============ SUBMISSION TYPES ============
 
 /**
@@ -112,6 +118,10 @@ export interface ContentApiService {
   createProblemSet(data: Record<string, unknown>): Promise<ProblemSet>;
   updateProblemSet(slug: string, data: Record<string, unknown>): Promise<ProblemSet>;
   deleteProblemSet(slug: string): Promise<void>;
+
+  // Addresses for an LMS such as Canvas (instructor only: the owner of the set)
+  getLtiRegistrations(): Promise<LtiRegistration[]>;
+  getLtiAddress(slug: string, problemSlug: string, registration: number): Promise<string>;
 
   // Categories (every role may read them, only admins may create them)
   getCategories(): Promise<ProblemCategory[]>;
@@ -298,6 +308,33 @@ class ContentServiceImpl implements ContentApiService {
       return response.data;
     } catch (error) {
       throw this._handleError(error, `Failed to update problem set: ${slug}`);
+    }
+  }
+
+  async getLtiRegistrations(): Promise<LtiRegistration[]> {
+    try {
+      const response: AxiosResponse<LtiRegistration[]> = await axios.get(
+        `${this.baseURL}/lti-registrations/`
+      );
+      return response.data;
+    } catch (error) {
+      throw this._handleError(error, 'Failed to load course sites');
+    }
+  }
+
+  async getLtiAddress(
+    slug: string,
+    problemSlug: string,
+    registration: number
+  ): Promise<string> {
+    try {
+      const response: AxiosResponse<{ address: string }> = await axios.post(
+        `${this.baseURL}/problem-sets/${slug}/problems/${problemSlug}/lti-embed/`,
+        { registration }
+      );
+      return response.data.address;
+    } catch (error) {
+      throw this._handleError(error, `Failed to get the address of problem: ${problemSlug}`);
     }
   }
 

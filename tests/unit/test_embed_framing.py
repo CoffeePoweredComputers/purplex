@@ -18,7 +18,11 @@ import pytest
 from django.test import Client, override_settings
 
 from purplex.embed import views
-from tests.factories import EmbedFactory, PrairieLearnIntegrationFactory
+from tests.factories import (
+    EmbedFactory,
+    LtiEmbedFactory,
+    PrairieLearnIntegrationFactory,
+)
 from tests.unit.test_settings_hygiene import REPO_ROOT, _environment_for
 
 pytestmark = pytest.mark.unit
@@ -163,12 +167,38 @@ class TestEmbedView:
         csp = _directives(response["Content-Security-Policy"])
         assert csp["frame-ancestors"] == ["https:", "http:"]
 
-    @override_settings(DEMO_EMBED_ENABLED=True)
-    def test_embed_of_a_later_phase_mode_is_https_only(self, client):
-        EmbedFactory(public_id="lti1", mode="lti")
-        response = client.get("/embed/lti1/")
+    @pytest.mark.parametrize("debug", [False, True])
+    def test_lti_embed_may_be_framed_only_by_its_registration(self, client, debug):
+        LtiEmbedFactory(
+            public_id="lti1",
+            lti_registration__allowed_origins="https://canvas.example.edu\n"
+            "https://example.instructure.com",
+        )
+        with override_settings(
+            DEMO_EMBED_ENABLED=True, LTI_EMBED_ENABLED=True, DEBUG=debug
+        ):
+            response = client.get("/embed/lti1/")
+        assert response.status_code == 200
+        assert "X-Frame-Options" not in response
         csp = _directives(response["Content-Security-Policy"])
-        assert "http:" not in csp["frame-ancestors"]
+        assert csp["frame-ancestors"] == [
+            "https://canvas.example.edu",
+            "https://example.instructure.com",
+        ]
+        # The page learns whose storage to ask for the login state.
+        assert b'<meta name="purplex-embed-mode" content="lti">' in response.content
+        assert (
+            b'<meta name="purplex-lti-platform" content="https://sso.example.edu">'
+            in response.content
+        )
+
+    @pytest.mark.parametrize(
+        ("lti_flag", "registration_active"), [(False, True), (True, False)]
+    )
+    def test_lti_embed_is_404_when_off(self, client, lti_flag, registration_active):
+        LtiEmbedFactory(public_id="lti2", lti_registration__active=registration_active)
+        with override_settings(DEMO_EMBED_ENABLED=True, LTI_EMBED_ENABLED=lti_flag):
+            assert client.get("/embed/lti2/").status_code == 404
 
     @pytest.mark.parametrize("debug", [False, True])
     def test_prairielearn_embed_may_be_framed_only_by_its_integration(

@@ -4,7 +4,20 @@
     "problemSets": {
       "revealMcqAnswers": "ప్రతి multiple-choice submission తర్వాత సరైన సమాధానం చూపించండి",
       "answersShownElsewhere": "Students ఈ multiple-choice సమాధానాలలో కొన్నింటిని ఇక్కడ ఇంకా చూడగలరు: {sets}",
-      "anotherPublicSet": "మరో public problem set"
+      "anotherPublicSet": "మరో public problem set",
+      "canvasLink": {
+        "button": "Canvas link",
+        "saveFirst": "ముందు problem set ని save చేయండి",
+        "courseSite": "Course site",
+        "chooseCourseSite": "ఒక course site ఎంచుకోండి",
+        "address": "Course site కోసం address",
+        "instruction": "Canvas లో: కొత్త assignment, Submission Type External Tool, ఈ address ని paste చేయండి.",
+        "copy": "Copy చేయండి",
+        "copied": "Copy అయింది",
+        "switchedOff": "ఒక administrator ఈ link ని ఆపేశారు. దాన్ని మళ్ళీ on చేయమని వారిని అడగండి.",
+        "problemInactive": "ఈ సమస్య inactive గా ఉంది, కాబట్టి students దీన్ని open చేయలేరు. దీన్ని active చేయమని ఒక administrator ని అడగండి.",
+        "failed": "Link పొందలేకపోయాము. దయచేసి మళ్ళీ ప్రయత్నించండి."
+      }
     },
     "courseProblemSets": {
       "orderSaved": "క్రమం save అయింది",

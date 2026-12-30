@@ -4,7 +4,20 @@
     "problemSets": {
       "revealMcqAnswers": "每次提交 multiple-choice 题目后显示正确答案",
       "answersShownElsewhere": "学生仍可在以下 problem set 中看到部分 multiple-choice 答案：{sets}",
-      "anotherPublicSet": "另一个 public problem set"
+      "anotherPublicSet": "另一个 public problem set",
+      "canvasLink": {
+        "button": "Canvas 链接",
+        "saveFirst": "请先保存 problem set",
+        "courseSite": "课程网站",
+        "chooseCourseSite": "选择一个课程网站",
+        "address": "课程网站使用的地址",
+        "instruction": "在 Canvas 中：新建 assignment，Submission Type 选 External Tool，粘贴此地址。",
+        "copy": "复制",
+        "copied": "已复制",
+        "switchedOff": "管理员已关闭此链接。请联系管理员重新开启。",
+        "problemInactive": "此题目未启用，学生无法打开。请联系管理员启用。",
+        "failed": "无法获取链接，请重试。"
+      }
     },
     "courseProblemSets": {
       "orderSaved": "顺序已保存",

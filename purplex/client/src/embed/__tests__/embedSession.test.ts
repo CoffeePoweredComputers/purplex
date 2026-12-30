@@ -4,6 +4,7 @@ import {
   CONSENT_URL,
   createEmbedSession,
   LAST_SUBMISSION_URL,
+  LTI_GRADE_URL,
   MissingLaunchError,
   SCORE_URL,
   SESSION_URL,
@@ -329,6 +330,17 @@ describe('identified (PrairieLearn) sessions', () => {
     expect(calls[0].body).toEqual({ public_id: 'pl1', language: 'es', launch: 'pxl1.body.mac' })
   })
 
+  it('sends the login state of an LTI launch along', async () => {
+    const { http, calls } = fakeHttp(() => ({
+      status: 201,
+      data: { token: 'tok-lti', expires_in: 7200, problem_slug: 'p' },
+    }))
+    const session = createEmbedSession({ publicId: 'l1', http, storage: null, identified: true })
+    session.setLaunch('code', 'the-state')
+    expect(await session.token()).toBe('tok-lti')
+    expect(calls[0].body).toEqual({ public_id: 'l1', launch: 'code', state: 'the-state' })
+  })
+
   it('does not start a new session on a 401', async () => {
     let problemCalls = 0
     const { http, calls } = fakeHttp(call => {
@@ -377,6 +389,20 @@ describe('identified (PrairieLearn) sessions', () => {
     expect(consentPost?.body).toEqual({ ai_processing: true, research_use: false })
     const scorePost = calls.find(call => call.url === SCORE_URL)
     expect(scorePost?.body).toEqual({ submission_id: 'sub-1' })
+  })
+
+  it('asks where the grade of an LTI embed is', async () => {
+    const grade = { state: 'sent', score: 100 }
+    const { http, calls } = fakeHttp(call =>
+      call.url === SESSION_URL
+        ? { status: 201, data: { token: 'tok-lti', expires_in: 7200, problem_slug: 'p' } }
+        : { status: 200, data: grade }
+    )
+    const session = createEmbedSession({ publicId: 'lti1', http, storage: null, identified: true })
+    session.install()
+    session.setLaunch('code', 'state')
+    expect(await session.ltiGrade()).toEqual(grade)
+    expect(calls.at(-1)).toMatchObject({ method: 'GET', url: LTI_GRADE_URL })
   })
 
   it.each([[{ submission_id: 's1' }], [null]])('reads the last submission: %o', async submission => {

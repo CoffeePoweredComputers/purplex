@@ -81,6 +81,25 @@ class DataExportService:
                 }
             )
 
+        # What an LTI platform (Canvas, say) sent about this person.
+        lti_account = getattr(user, "lti_account", None)
+        if lti_account:
+            profile_data["lti_account"] = {
+                "platform": lti_account.registration.name,
+                "id": lti_account.sub,
+                "name": lti_account.name,
+                "email": lti_account.email,
+                "grades_sent": [
+                    {
+                        "gradebook_column": grade.lineitem_url,
+                        "score": grade.posted_score,
+                        "sent_at": grade.posted_at and grade.posted_at.isoformat(),
+                    }
+                    for grade in lti_account.grades.all()
+                    if grade.posted_score is not None
+                ],
+            }
+
         return profile_data
 
     @staticmethod

@@ -48,6 +48,10 @@
  * launch is trusted for its signature (checked by the server), not for the
  * origin it came from; CSP frame-ancestors already limits who the parent
  * can be. Hosts that do not know `score_token` ignore it.
+ *
+ * LTI embeds (`splice: false`): the host is an LMS such as Canvas, which knows
+ * `lti.frameResize` and none of the SPLICE messages, and gets scores from our
+ * server. Only `lti.frameResize` is sent, and nothing is listened for.
  */
 import { getCurrentScope, onScopeDispose, readonly, ref, type Ref } from 'vue'
 import { log } from '../utils/logger'
@@ -88,6 +92,8 @@ export interface EmbedBridgeOptions {
   win?: Window
   /** Accept a `purplex.launch` from the host (PrairieLearn embeds). */
   acceptLaunch?: boolean
+  /** Speak SPLICE with the host (default); false for an LTI platform. */
+  splice?: boolean
 }
 
 export interface EmbedBridge {
@@ -142,6 +148,7 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
   const hostState = ref<unknown>(null)
   const launch = ref<string | null>(null)
   const acceptLaunch = options.acceptLaunch === true
+  const splice = options.splice !== false
   let targetOrigin = '*'
   let heightRequested = false
   let tallestRequested = 0
@@ -149,7 +156,7 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
   let disposed = false
 
   function post(message: { subject: string } & Record<string, unknown>): void {
-    if (!framed || disposed) {
+    if (!framed || disposed || (!splice && message.subject !== LTI_FRAME_RESIZE)) {
       return
     }
     try {
@@ -248,7 +255,7 @@ export function useEmbedBridge(options: EmbedBridgeOptions = {}): EmbedBridge {
     disposed = true
   }
 
-  if (framed) {
+  if (framed && splice) {
     win.addEventListener('message', onMessage)
     pendingGetStateId = newMessageId(win)
     post({ subject: SPLICE_GET_STATE, message_id: pendingGetStateId })

@@ -329,6 +329,21 @@ EMBED_TOKEN_TTL_SECONDS = 2 * 60 * 60
 # never on the demo worker or under the demo caps.
 PRAIRIELEARN_EMBED_ENABLED = config.get_bool("PRAIRIELEARN_EMBED_ENABLED", False)
 
+# LTI 1.3 embeds (docs/integrations/LTI.md): Purplex as a tool of an LMS such
+# as Canvas. Off by default; needs DEMO_EMBED_ENABLED too. While off, LTI
+# logins, launches, pages and tokens are refused. Like PrairieLearn students,
+# LTI visitors use the default queue and the normal limits.
+LTI_EMBED_ENABLED = config.get_bool("LTI_EMBED_ENABLED", False)
+# Purplex's own public address, which every address given to a platform starts
+# with (launch, key set, embeds). Never taken from the Host header.
+LTI_TOOL_BASE_URL = config.get("LTI_TOOL_BASE_URL", "").rstrip("/")
+# The tool's RSA private key (PEM, newlines may be written as \n), made with
+# `manage.py lti_generate_key`. The same in the web and Celery processes.
+LTI_TOOL_PRIVATE_KEY = config.get("LTI_TOOL_PRIVATE_KEY", "")
+# Accept platforms on plain http (a local Canvas, the mock platform of the
+# tests). Production refuses to start with it on.
+LTI_ALLOW_HTTP_PLATFORMS = config.get_bool("LTI_ALLOW_HTTP_PLATFORMS", False)
+
 # Demo caps, counted in Redis (rate-limit client, db 2). A cap that is hit
 # answers 429 with code "demo_limit_reached"; if Redis cannot be reached the
 # demo refuses (503) instead of running uncounted. Normal users are unaffected.

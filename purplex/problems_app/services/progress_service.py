@@ -648,6 +648,8 @@ class ProgressService:
         Returns:
             The updated UserProgress instance
         """
+        from purplex.embed.services import lti_grade_service
+
         from ..models import UserProblemSetProgress
 
         logger.info(
@@ -740,6 +742,9 @@ class ProgressService:
 
             # Emit SSE event for real-time updates
             ProgressService._emit_progress_event(progress, submission)
+
+            # Work done in an LTI launch also counts in the course site.
+            lti_grade_service.queue_grade_best_effort(submission)
 
             logger.info(
                 f"[ProgressService] Completed processing submission {submission.submission_id}"

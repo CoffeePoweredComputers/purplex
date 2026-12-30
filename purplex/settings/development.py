@@ -31,6 +31,10 @@ if os.environ.get("ENABLE_DEBUG_TOOLBAR", "false").lower() == "true":
 # Development database configuration
 # Already configured in base.py via environment.py
 
+# LTI embeds: where platforms and browsers reach this machine by default (the
+# Vite dev server, which passes /embed/ on to Django)
+LTI_TOOL_BASE_URL = LTI_TOOL_BASE_URL or "http://localhost:5173"
+
 # Email backend for development (console output)
 EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 

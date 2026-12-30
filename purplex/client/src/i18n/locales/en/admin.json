@@ -105,7 +105,20 @@
       "deleteConfirmMessage": "Are you sure you want to delete \"{title}\"? This will not delete the problems inside.",
       "deleting": "Deleting...",
       "moveUp": "Move up",
-      "moveDown": "Move down"
+      "moveDown": "Move down",
+      "canvasLink": {
+        "button": "Canvas link",
+        "saveFirst": "Save the problem set first",
+        "courseSite": "Course site",
+        "chooseCourseSite": "Choose a course site",
+        "address": "Address for the course site",
+        "instruction": "In Canvas: new assignment, Submission Type External Tool, paste this address.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "switchedOff": "An administrator has switched this link off. Ask them to switch it on again.",
+        "problemInactive": "This problem is inactive, so students cannot open it. Ask an administrator to make it active.",
+        "failed": "Could not get the link. Please try again."
+      }
     },
     "instructor": {
       "loadingCourses": "Loading your courses...",

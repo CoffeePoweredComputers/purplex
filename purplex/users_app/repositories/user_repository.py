@@ -184,6 +184,27 @@ class UserRepository(BaseRepository):
 
         return cls._create_embed_user(AccountKind.PL, language)
 
+    @classmethod
+    @transaction.atomic
+    def create_lti_user(cls) -> User:
+        """Create the account of one identified user of an LTI platform.
+
+        Like a PrairieLearn student's, with ``account_kind="lti"``. The
+        platform's id, name and email of the person are kept on
+        ``LtiAccount``, never here: this email stays a placeholder, so the
+        account can never be taken for a Firebase one.
+        """
+        from purplex.users_app.models import AccountKind
+
+        return cls._create_embed_user(AccountKind.LTI, "en")
+
+    @classmethod
+    def set_language_preference(cls, user_id: int, language: str) -> None:
+        """Set ``profile.language_preference``, validated by the caller."""
+        from purplex.users_app.models import UserProfile
+
+        UserProfile.objects.filter(user_id=user_id).update(language_preference=language)
+
     @staticmethod
     def _create_embed_user(kind: str, language: str) -> User:
         from purplex.users_app.models import UserProfile

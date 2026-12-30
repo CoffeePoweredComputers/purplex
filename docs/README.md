@@ -61,11 +61,14 @@ For specific tasks, see the relevant category below.
 | [FRONTEND_COMPONENT_STRUCTURE.md](./frontend/FRONTEND_COMPONENT_STRUCTURE.md) | Vue component architecture for activities |
 | [HANDLER_IMPLEMENTATION_DETAILS.md](./frontend/HANDLER_IMPLEMENTATION_DETAILS.md) | Handler pattern implementation details |
 
-### Integrations (1 file)
+### Integrations (4 files)
 
 | Document | Description |
 |----------|-------------|
-| [LTI_CANVAS_INTEGRATION.md](./integrations/LTI_CANVAS_INTEGRATION.md) | Canvas LMS integration (LTI 1.3) |
+| [EMBED.md](./integrations/EMBED.md) | Embedded problems: how they work, the anonymous demo, runbook |
+| [LTI.md](./integrations/LTI.md) | Embeds in Canvas and other LMSs (LTI 1.3) |
+| [PRAIRIELEARN.md](./integrations/PRAIRIELEARN.md) | Embeds in PrairieLearn |
+| [SPLICE.md](./integrations/SPLICE.md) | Embeds for SPLICE consumers |
 
 ### Reference (2 files)
 

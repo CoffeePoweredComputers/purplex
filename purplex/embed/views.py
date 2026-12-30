@@ -15,9 +15,11 @@ Vite).
 
 Also here: the visitor-session endpoint (POST /api/embed/session/), the
 in-embed consent endpoint (GET/POST /api/embed/consent/), the embed's problem
-(GET /api/embed/problem/) and, for PrairieLearn embeds, the student's last
-submission (GET /api/embed/last-submission/) and the score-token endpoint
-(POST /api/embed/score/).
+(GET /api/embed/problem/), for identified visitors their last submission
+(GET /api/embed/last-submission/), for PrairieLearn embeds the score-token
+endpoint (POST /api/embed/score/) and for LTI embeds what became of the grade
+(GET /api/embed/lti/grade/). The addresses an LTI platform uses are in
+``lti_views``.
 """
 
 import logging
@@ -28,6 +30,7 @@ from csp.utils import build_policy
 from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.utils.decorators import method_decorator
+from django.utils.html import format_html
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.http import require_safe
 from django_ratelimit.decorators import ratelimit
@@ -45,20 +48,22 @@ from purplex.utils.error_codes import ErrorCode, error_response
 
 from .models import EmbedMode
 from .repositories import EmbedRepository
-from .services import prairielearn_service, session_service
+from .services import (
+    identified_service,
+    lti_grade_service,
+    lti_service,
+    prairielearn_service,
+    session_service,
+)
 from .services.demo_limits import EmbedRefusal
 
 logger = logging.getLogger(__name__)
 
 # The session request is {"public_id": "<22 characters>", "language": "es"},
 # plus a launch token (at most pl_protocol.MAX_TOKEN_CHARS) for a PrairieLearn
-# embed; anything much larger is not a real request.
+# embed, or a launch code and login state for an LTI embed; anything much
+# larger is not a real request.
 SESSION_MAX_BODY_BYTES = 6 * 1024
-
-# Tells the embed page it is a PrairieLearn embed (wait for a signed launch
-# from the host instead of showing the demo notice).
-PL_MODE_META = '<meta name="purplex-embed-mode" content="pl">'
-
 
 # Local origins the cross-site test harness frames the embed from. Only
 # allowed when DEBUG is on.
@@ -81,13 +86,33 @@ def read_page() -> str | None:
         return None
 
 
+def page_with_meta(html: str, **values: str) -> str:
+    """The embed page telling its script about this embed.
+
+    Each value becomes ``<meta name="purplex-<name>" content="<value>">``
+    (underscores in the name turn into dashes). ``embed_mode`` is ``pl`` (wait
+    for a signed launch from the host) or ``lti`` (opened by a course site);
+    without it the page shows the demo notice.
+    """
+    metas = "".join(
+        format_html(
+            '<meta name="purplex-{}" content="{}">', name.replace("_", "-"), value
+        )
+        for name, value in values.items()
+    )
+    if "</head>" not in html:
+        return metas + html
+    return html.replace("</head>", f"{metas}</head>", 1)
+
+
 def embed_frame_ancestors(
     mode: str = EmbedMode.DEMO, origins: list[str] | None = None
 ) -> list[str]:
     """Origins allowed to frame an embed of ``mode``.
 
-    A PrairieLearn embed: only its integration's ``origins`` (``'none'``
-    when it has none), never any other site, DEBUG or not.
+    A PrairieLearn or LTI embed: only the ``origins`` of its integration or
+    registration (``'none'`` when it has none), never any other site, DEBUG or
+    not.
 
     A demo embed: any HTTPS site. A SPLICE embed: any HTTP or HTTPS site,
     because SPLICE consumers include textbooks previewed over plain HTTP and
@@ -96,7 +121,7 @@ def embed_frame_ancestors(
     with ``https:`` alone it never receives a message and the check fails.
     The page holds no secret a framing page could read either way.
     """
-    if mode == EmbedMode.PL:
+    if mode in (EmbedMode.PL, EmbedMode.LTI):
         return list(origins or []) or ["'none'"]
     sources = ["https:"]
     if mode == EmbedMode.SPLICE:
@@ -126,14 +151,16 @@ def embed_content_security_policy(
 @xframe_options_exempt
 def embed_page(request, public_id: str) -> HttpResponse:
     """Serve the embed page: 404 while DEMO_EMBED_ENABLED is off or when no
-    active embed has this id (for a PrairieLearn embed also while
-    PRAIRIELEARN_EMBED_ENABLED is off or its integration is inactive)."""
+    active embed has this id. For a PrairieLearn or LTI embed also while
+    PRAIRIELEARN_EMBED_ENABLED or LTI_EMBED_ENABLED is off, or its integration
+    or registration is inactive."""
     if not settings.DEMO_EMBED_ENABLED:
         raise Http404("Not found")
     embed = EmbedRepository.get_active_by_public_id(public_id)
     if embed is None:
         raise Http404("Not found")
     origins = None
+    metas = {}
     if embed.mode == EmbedMode.PL:
         integration = embed.pl_integration
         if not prairielearn_service.enabled() or not (
@@ -141,19 +168,25 @@ def embed_page(request, public_id: str) -> HttpResponse:
         ):
             raise Http404("Not found")
         origins = integration.origins
+        metas = {"embed_mode": EmbedMode.PL.value}
+    elif embed.mode == EmbedMode.LTI:
+        registration = embed.lti_registration
+        if not lti_service.enabled() or not (registration and registration.active):
+            raise Http404("Not found")
+        origins = registration.origins
+        # The page asks the platform's storage for the login state, and takes
+        # an answer from this origin only.
+        metas = {
+            "embed_mode": EmbedMode.LTI.value,
+            "lti_platform": registration.platform_origin,
+        }
     html = read_page()
     if html is None:
         response = HttpResponse(
             "Embed page not built", content_type="text/plain", status=503
         )
     else:
-        if embed.mode == EmbedMode.PL:
-            html = (
-                html.replace("</head>", f"{PL_MODE_META}</head>", 1)
-                if "</head>" in html
-                else PL_MODE_META + html
-            )
-        response = HttpResponse(html, content_type="text/html")
+        response = HttpResponse(page_with_meta(html, **metas), content_type="text/html")
     response[HEADER] = embed_content_security_policy(embed.mode, origins)
     return response
 
@@ -166,14 +199,17 @@ def _refusal_response(refusal: EmbedRefusal) -> Response:
 
 
 class EmbedSessionView(APIView):
-    """POST /api/embed/session/ {"public_id", "launch"?, "language"?}: start a
-    visit.
+    """POST /api/embed/session/ {"public_id", "launch"?, "state"?, "language"?}:
+    start a visit.
 
     A PrairieLearn embed needs ``launch``, the signed launch token the
     PrairieLearn page handed the iframe (in the body, never in a URL): a
     verified launch gives an identified session (403 ``invalid_launch``
-    otherwise); demo caps and the queue guard do not apply to it. Any other
-    embed starts an anonymous demo visit, as below.
+    otherwise); demo caps and the queue guard do not apply to it. An LTI embed
+    likewise, with the one-time code of its launch as ``launch`` and proof
+    that this browser started the login: the ``state`` the page read back from
+    the platform's storage, or the login cookie. Any other embed starts an
+    anonymous demo visit, as below.
 
     Unauthenticated and CSRF-exempt (an APIView without SessionAuthentication
     never enforces CSRF): it creates a throwaway demo user and returns a
@@ -183,7 +219,7 @@ class EmbedSessionView(APIView):
 
     ``language`` (optional, default "en") is the visitor's language for AI
     feedback, one of session_service.EMBED_LANGUAGES; any other value is a
-    400. For a PrairieLearn student it only seeds a new account: an existing
+    400. For an identified visitor it only seeds a new account: an existing
     account keeps the preference it has.
 
     404 while DEMO_EMBED_ENABLED is off or the embed is unknown or inactive;
@@ -211,6 +247,8 @@ class EmbedSessionView(APIView):
                 data.get("launch"),
                 get_client_ip(request),
                 language=data.get("language"),
+                state=data.get("state"),
+                cookies=request.COOKIES,
             )
         except EmbedRefusal as refusal:
             return _refusal_response(refusal)
@@ -249,8 +287,8 @@ class EmbedConsentView(APIView):
     notice and records AI_PROCESSING consent (method in_app), and nothing
     else: never RESEARCH_USE.
 
-    Identified (PrairieLearn) students: GET returns what they decided and
-    what the problem needs (``prairielearn_service.consent_status``); POST
+    Identified (PrairieLearn, LTI) visitors: GET returns what they decided and
+    what the problem needs (``identified_service.consent_status``); POST
     ``{"ai_processing": bool, "research_use": bool}`` records their answers
     through ConsentService (append-only; a refusal is a ``granted=False``
     record and blocks nothing but AI grading).
@@ -266,7 +304,7 @@ class EmbedConsentView(APIView):
             return error_response(
                 "Only for identified embed visitors", ErrorCode.FORBIDDEN, 403
             )
-        return Response(prairielearn_service.consent_status(request.user, scope))
+        return Response(identified_service.consent_status(request.user, scope))
 
     def post(self, request):
         if not settings.DEMO_EMBED_ENABLED:
@@ -276,7 +314,7 @@ class EmbedConsentView(APIView):
             return error_response("Only for embed visitors", ErrorCode.FORBIDDEN, 403)
         if not scope.anonymous:
             try:
-                status_now = prairielearn_service.record_consent(
+                status_now = identified_service.record_consent(
                     request.user, scope, request.data, get_client_ip(request)
                 )
             except EmbedRefusal as refusal:
@@ -303,11 +341,11 @@ class EmbedConsentView(APIView):
     ratelimit(key="user", rate="60/m", method="GET", block=False), name="get"
 )
 class EmbedLastSubmissionView(APIView):
-    """GET /api/embed/last-submission/: what the student last submitted here.
+    """GET /api/embed/last-submission/: what the visitor last submitted here.
 
     ``{"submission": ...}``: their newest graded submission to the question
-    of their launch, as it was reported when it was graded, or null.
-    PrairieLearn visitors only (403 for any other embed token); 404 while
+    or link of their launch, as it was reported when it was graded, or null.
+    Identified visitors only (403 for any other embed token); 404 while
     DEMO_EMBED_ENABLED is off. Over the rate limit (the one of the Refute
     test endpoint) it still answers, but never runs a problem's code.
     """
@@ -321,7 +359,7 @@ class EmbedLastSubmissionView(APIView):
         if scope is None:
             return error_response("Only for embed visitors", ErrorCode.FORBIDDEN, 403)
         try:
-            submission = prairielearn_service.last_submission(
+            submission = session_service.last_submission(
                 request.user, scope, may_run=not getattr(request, "limited", False)
             )
         except EmbedRefusal as refusal:
@@ -355,3 +393,27 @@ class EmbedScoreView(APIView):
         except EmbedRefusal as refusal:
             return _refusal_response(refusal)
         return Response(result)
+
+
+class EmbedLtiGradeView(APIView):
+    """GET /api/embed/lti/grade/: whether the course site has the grade.
+
+    ``{"state", "score"}``, see ``lti_grade_service.grade_status``. LTI
+    visitors only (403 for any other embed token); 404 while
+    DEMO_EMBED_ENABLED is off. Purplex sends the grade by itself: the page only
+    asks what to tell the visitor.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not settings.DEMO_EMBED_ENABLED:
+            return error_response("Not found", ErrorCode.NOT_FOUND, 404)
+        scope = session_service.embed_scope_of(request)
+        if scope is None:
+            return error_response("Only for embed visitors", ErrorCode.FORBIDDEN, 403)
+        try:
+            grade = lti_grade_service.grade_status(request.user, scope)
+        except EmbedRefusal as refusal:
+            return _refusal_response(refusal)
+        return Response(grade)

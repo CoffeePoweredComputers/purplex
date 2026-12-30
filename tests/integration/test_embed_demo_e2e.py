@@ -9,14 +9,12 @@ service; probes and counterexamples run the real oracle. Debug-fix, EiPL and
 Prompt also run in Java and C.
 """
 
-from types import SimpleNamespace
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from rest_framework.test import APIClient
 
-from purplex.problems_app.services import oracle_sandbox, test_grading
-from purplex.problems_app.services.segmentation_service import SegmentationService
+from purplex.problems_app.services import oracle_sandbox
 from purplex.submissions.models import Submission
 from purplex.users_app.models import AccountKind
 from tests.embed_helpers import embed_client
@@ -39,44 +37,18 @@ pytestmark = [
     pytest.mark.usefixtures("demo_counters"),
 ]
 
-PIPELINE = "purplex.problems_app.tasks.pipeline"
 DESCRIPTION = "It returns twice the number it is given."
 
 
-def passing_sandbox():
-    """Every run returns the expected outputs, graded on the host."""
-
-    def test_solution(code, function_name, test_cases, **kwargs):
-        records = {
-            i: {"value": tc["expected_output"]} for i, tc in enumerate(test_cases)
-        }
-        return test_grading.grade(test_cases, records, function_name)
-
-    service = MagicMock()
-    service.test_solution.side_effect = test_solution
-    return service
-
-
 @pytest.fixture
-def eager_demo(settings):
-    """The fake sandbox and the recorded SSE completion events."""
+def eager_demo(settings, eager_pipelines):
+    """``eager_pipelines`` with demo embeds switched on."""
     settings.DEMO_EMBED_ENABLED = True
-    settings.CELERY_TASK_ALWAYS_EAGER = True
-    settings.USE_MOCK_OPENAI = True
-    sandbox = passing_sandbox()
-    with (
-        patch(
-            "purplex.embed.services.session_service.demo_queue_is_healthy",
-            return_value=True,
-        ),
-        patch(f"{PIPELINE}.SharedDockerServiceContext") as context,
-        patch(f"{PIPELINE}.publish_progress"),
-        patch(f"{PIPELINE}.publish_completion") as completion,
-        patch.object(SegmentationService, "_log_segmentation_debug"),
-        patch.object(SegmentationService, "_log_segmentation_result"),
+    with patch(
+        "purplex.embed.services.session_service.demo_queue_is_healthy",
+        return_value=True,
     ):
-        context.return_value.__enter__.return_value = sandbox
-        yield SimpleNamespace(sandbox=sandbox, completion=completion)
+        yield eager_pipelines
 
 
 @pytest.fixture

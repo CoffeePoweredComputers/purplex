@@ -1,0 +1,15 @@
+# Added by e2e/canvas/canvas.sh on top of Canvas's own docker-compose.yml and
+# docker-compose.override.yml (its development example). Canvas publishes no
+# port of its own; this publishes the web server on loopback only.
+services:
+  web:
+    ports:
+      - "127.0.0.1:8900:80"
+    environment: &purplex-env
+      # The first request boots Rails in development mode, which can take
+      # longer than Passenger's default 90 seconds on a busy machine.
+      PASSENGER_STARTUP_TIMEOUT: "600"
+      PASSENGER_MAX_POOL_SIZE: "6"
+      PASSENGER_MIN_INSTANCES: "2"
+  jobs:
+    environment: *purplex-env

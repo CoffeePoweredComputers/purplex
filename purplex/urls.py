@@ -23,6 +23,7 @@ from django.contrib import admin
 from django.http import HttpResponse
 from django.urls import include, path, re_path
 
+from purplex.embed.lti_urls import urlpatterns as lti_urlpatterns
 from purplex.embed.views import embed_page
 from purplex.problems_app.views.health_views import (
     HealthCheckView,
@@ -67,7 +68,9 @@ urlpatterns = [
     path("nginx-health", simple_health_check, name="nginx_health_check"),
     path("health/", simple_health_check, name="simple_health_check"),
     path("django-admin/", admin.site.urls),  # Moved to avoid conflict with Vue admin
-    # Page framed by outside sites; the only route that allows framing.
+    # What an LTI platform such as Canvas calls. Before the embed pages.
+    path("embed/lti/", include(lti_urlpatterns)),
+    # Pages framed by outside sites; only these and the LTI ones allow framing.
     path("embed/<slug:public_id>/", embed_page, name="embed_page"),
     path(
         "api/",
@@ -171,6 +174,8 @@ if settings.DEBUG is False:  # Only in production
         re_path(r"^favicon\.ico$", serve_by_path),
         # Host helper for embeds (public/embed.js); nginx sends it here.
         re_path(r"^embed\.js$", serve_by_path),
+        # Script of the LTI login page (public/lti-login.js), likewise.
+        re_path(r"^lti-login\.js$", serve_by_path),
         re_path(r"^.*\.(jpg|jpeg|png|gif|ico|svg)$", serve_by_path),
     ]
 

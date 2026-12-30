@@ -32,6 +32,26 @@
       "researchOptional": "Kōwhiringa noa: ka tatauria tō mahi me tō score ahakoa he aha.",
       "waiting": "E hono ana ki PrairieLearn...",
       "noLaunch": "Whakatuwherahia tēnei rapanga mai i tōna whārangi PrairieLearn."
+    },
+    "consent": {
+      "aiProcessing": "Whakaaetia kia tātaritia e te AI aku whakautu",
+      "aiProcessingDetail": "Tērā pea ka tukuna ō whakautu ki a OpenAI mō te tātari māramatanga me te hanga feedback.",
+      "aiNeeded": "Tohua te pouaka tātari AI kia haere tonu. Ki te kore koe e hiahia ki te whakaae, kōrero ki tō kaiako.",
+      "aiNeededPreview": "Tohua te pouaka tātari AI kia haere tonu."
+    },
+    "lti": {
+      "noLaunch": "Whakatuwherahia tēnei rapanga mai i tōna whārangi i te pae o tō akoranga.",
+      "consentBody": "Ka tuhia ō whakautu me ō score ki raro i tō pūkete o te pae akoranga. Ki te tukuna mai e te pae akoranga tō ingoa, tō īmēra rānei, ka rokirokia tahitia.",
+      "scoreSent": "Ka tukuna tō score pai rawa ki te pae akoranga.",
+      "researchOptional": "Kōwhiringa noa: he rite tonu te mahi a te rapanga ahakoa he aha.",
+      "grade": {
+        "preview": "Arokite: kāore he score e tukuna ki te pae akoranga.",
+        "unavailable": "Kāore tēnei whārangi i te hono ki tētahi kōeke, nō reira kāore he score e tukuna ki te pae akoranga.",
+        "sending": "E tuku ana i tō score ki te pae akoranga...",
+        "sent": "Kei te pae akoranga tō score pai rawa tae noa mai ki nāianei: {score}%.",
+        "retrying": "Kāore anō tō score kia tae ki te pae akoranga. Ka tukuna aunoatia anō.",
+        "failed": "Kāore te pae akoranga i whakaae ki tō score. Kua tiakina tō mahi ki konei; kōrero ki tō kaiako."
+      }
     }
   }
 }

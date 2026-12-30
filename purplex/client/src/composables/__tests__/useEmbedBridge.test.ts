@@ -323,3 +323,27 @@ describe('useEmbedBridge: PrairieLearn launch', () => {
     expect(bridge.hostState.value).toEqual({ v: 1 })
   })
 })
+
+describe('useEmbedBridge: LTI platform', () => {
+  it('sends lti.frameResize and nothing else', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win, splice: false })
+    bridge.sendEvent('loaded')
+    bridge.reportScore(1, 1)
+    bridge.requestFrameHeight(600)
+    bridge.growFrame(900)
+    expect(frame.posted().map(({ subject, height }) => [subject, height])).toEqual([
+      [LTI_FRAME_RESIZE, 600],
+      [LTI_FRAME_RESIZE, 900],
+    ])
+  })
+
+  it('listens for nothing', () => {
+    const frame = makeFramedWindow()
+    const bridge = useEmbedBridge({ win: frame.win, splice: false })
+    frame.deliver({ subject: SPLICE_GET_STATE_RESPONSE, message_id: 'x', state: { a: 1 } })
+    frame.deliver({ subject: PURPLEX_LAUNCH, launch: 'pxl1.a.b' })
+    expect(bridge.hostState.value).toBeNull()
+    expect(bridge.launch.value).toBeNull()
+  })
+})

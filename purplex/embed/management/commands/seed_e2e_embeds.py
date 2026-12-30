@@ -3,9 +3,10 @@
 Runs AFTER seed_e2e_data, whose problems it embeds. Creates the problem set
 ``e2e-embed`` (linked to no course) holding those problems, and one embed per
 problem with a fixed ``public_id`` the tests know (``e2e-eipl``, ...), plus an
-inactive one, the SPLICE-mode embeds (``e2e-splice-...``) and the
-PrairieLearn ones (``e2e-pl-...`` for the pl-mock page, ``example-...`` for
-the example course in the PrairieLearn container). Idempotent.
+inactive one, the SPLICE-mode embeds (``e2e-splice-...``), the PrairieLearn
+ones (``e2e-pl-...`` for the pl-mock page, ``example-...`` for the example
+course in the PrairieLearn container) and the LTI ones (``e2e-lti-...`` for
+the mock platform). Idempotent.
 
 Also deletes every demo counter (``demo:*`` in the rate-limit Redis, db 2),
 so each E2E run starts with fresh caps: the per-visitor counters are keyed by
@@ -82,6 +83,20 @@ E2E_PL_DOCKER_SECRET = (
     "e2e-only-prairielearn-docker-secret-not-for-production"  # pragma: allowlist secret
 )
 
+# LTI-mode embeds (e2e/embed/lti.spec.ts): public_id -> problem slug. The mock
+# platform (e2e/embed/ltiPlatform.ts) runs on plain http, so the stack needs
+# LTI_ALLOW_HTTP_PLATFORMS.
+E2E_LTI_EMBEDS = {
+    "e2e-lti-debugfix": "e2e-debugfix-1",
+    "e2e-lti-eipl": "e2e-eipl-1",
+    "e2e-lti-mcq": "e2e-mcq-1",
+}
+E2E_LTI_ISSUER = "https://canvas.mock.example"
+E2E_LTI_CLIENT_ID = "10000000000001"
+E2E_LTI_DEPLOYMENT_ID = "1:mock"
+E2E_LTI_COURSE_ORIGIN = "http://127.0.0.1:9002"
+E2E_LTI_SSO_ORIGIN = "http://127.0.0.1:9003"
+
 E2E_EMBED_PROBLEM_SET = "e2e-embed"
 
 
@@ -97,6 +112,8 @@ class Command(BaseCommand):
         from purplex.embed.models import (
             Embed,
             EmbedMode,
+            LtiDeployment,
+            LtiRegistration,
             PrairieLearnIntegration,
             PrairieLearnKey,
         )
@@ -116,6 +133,7 @@ class Command(BaseCommand):
             | set(E2E_SPLICE_EMBEDS.values())
             | set(E2E_PL_EMBEDS.values())
             | set(E2E_PL_DOCKER_EMBEDS.values())
+            | set(E2E_LTI_EMBEDS.values())
         )
         problems = {p.slug: p for p in Problem.objects.filter(slug__in=slugs)}
         missing = [slug for slug in slugs if slug not in problems]
@@ -166,6 +184,25 @@ class Command(BaseCommand):
                 },
             )
 
+        lti_registration, _ = LtiRegistration.objects.update_or_create(
+            issuer=E2E_LTI_ISSUER,
+            client_id=E2E_LTI_CLIENT_ID,
+            defaults={
+                "name": "E2E mock Canvas",
+                "auth_login_url": f"{E2E_LTI_SSO_ORIGIN}/authorize",
+                "auth_token_url": f"{E2E_LTI_SSO_ORIGIN}/token",
+                "key_set_url": f"{E2E_LTI_SSO_ORIGIN}/jwks",
+                "allowed_origins": E2E_LTI_COURSE_ORIGIN,
+                "active": True,
+                "created_by": admin,
+            },
+        )
+        LtiDeployment.objects.update_or_create(
+            registration=lti_registration,
+            deployment_id=E2E_LTI_DEPLOYMENT_ID,
+            defaults={"label": "E2E", "active": True},
+        )
+
         embeds = [
             (public_id, slug, active, EmbedMode.DEMO)
             for public_id, (slug, active) in E2E_EMBEDS.items()
@@ -183,6 +220,10 @@ class Command(BaseCommand):
         embeds += [
             (public_id, slug, True, EmbedMode.PL) for public_id, slug, _ in pl_embeds
         ]
+        embeds += [
+            (public_id, slug, True, EmbedMode.LTI)
+            for public_id, slug in E2E_LTI_EMBEDS.items()
+        ]
         integration_of = {public_id: pl for public_id, _, pl in pl_embeds}
         for public_id, slug, active, mode in embeds:
             _, created = Embed.objects.update_or_create(
@@ -192,6 +233,9 @@ class Command(BaseCommand):
                     "problem": problems[slug],
                     "problem_set": problem_set,
                     "pl_integration": integration_of.get(public_id),
+                    "lti_registration": (
+                        lti_registration if mode == EmbedMode.LTI else None
+                    ),
                     "active": active,
                     "label": "E2E",
                     "created_by": admin,

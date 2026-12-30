@@ -8,8 +8,8 @@ import EmbedApp from '../EmbedApp.vue'
 import { DEFAULT_FRAME_HEIGHT } from '../embedLayout'
 import { PROBLEM_URL } from '../embedSession'
 
-const { bridge } = vi.hoisted(() => ({
-  bridge: {
+const { bridge, useEmbedBridge } = vi.hoisted(() => {
+  const bridge = {
     framed: true,
     hostState: { value: null },
     reportScore: vi.fn(),
@@ -17,9 +17,10 @@ const { bridge } = vi.hoisted(() => ({
     requestFrameHeight: vi.fn(),
     growFrame: vi.fn(),
     dispose: vi.fn(),
-  },
-}))
-vi.mock('@/composables/useEmbedBridge', () => ({ useEmbedBridge: () => bridge }))
+  }
+  return { bridge, useEmbedBridge: vi.fn((_options: unknown) => bridge) }
+})
+vi.mock('@/composables/useEmbedBridge', () => ({ useEmbedBridge }))
 
 testI18n.global.mergeLocaleMessage('en', embedMessages)
 
@@ -31,6 +32,7 @@ const EmbedProblemStub = {
     problem: { type: Object, required: true },
     bridge: { type: Object, required: true },
     scoreToken: { type: Function, required: false, default: undefined },
+    ltiGrade: { type: Function, required: false, default: undefined },
     growFrame: { type: Boolean, required: false, default: false },
   },
   render(this: { problem: { slug: string } }) {
@@ -184,10 +186,18 @@ describe('EmbedApp in a PrairieLearn embed', () => {
     expect(wrapper.find('input[name="ai_processing"]').exists()).toBe(true)
     expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
     const button = wrapper.find('button[type="submit"]')
-    // AI processing is needed for this problem: Continue waits for it.
+    // AI processing is needed for this problem: Continue waits for it, and
+    // the card says so.
     expect(button.attributes('disabled')).toBeDefined()
+    const needed = 'Tick the AI analysis box to continue.'
+    expect(wrapper.text()).toContain(needed)
+    // An explanation is not code.
+    expect(wrapper.text()).toContain('Allow AI analysis of my answers')
+    expect(wrapper.text()).not.toMatch(/code/i)
 
     await wrapper.find('input[name="ai_processing"]').setValue(true)
+    expect(button.attributes('disabled')).toBeUndefined()
+    expect(wrapper.text()).not.toContain(needed)
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
@@ -289,5 +299,122 @@ describe('EmbedApp in a PrairieLearn embed', () => {
     expect(wrapper.find('[role="alert"]').text()).toBe(
       'Open this problem from its PrairieLearn page.'
     )
+  })
+})
+
+describe('EmbedApp in an LTI embed', () => {
+  const answered = {
+    ai_processing: { required: false, granted: false },
+    research_use: { granted: false, decided: true },
+  }
+
+  function mountLti(props: Record<string, unknown> = {}, session: Record<string, unknown> = {}) {
+    return mount(EmbedApp, {
+      props: {
+        session: {
+          grantConsent: vi.fn(),
+          setLaunch: vi.fn(),
+          consentStatus: vi.fn().mockResolvedValue(answered),
+          ...session,
+        },
+        mode: 'lti',
+        takeLaunch: () => Promise.resolve({ launch: 'code', state: 'the-state' }),
+        ...props,
+      },
+      global: { stubs: { EmbedProblem: EmbedProblemStub } },
+    })
+  }
+
+  it('starts from the launch it was opened with, without a notice', async () => {
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { slug: 'p1', problem_type: 'debug_fix' } })
+    const setLaunch = vi.fn()
+    const ltiGrade = vi.fn()
+    const wrapper = mountLti({}, { setLaunch, scoreToken: vi.fn(), ltiGrade })
+    expect(wrapper.text()).toBe('Loading problem...')
+    await flushPromises()
+    expect(setLaunch).toHaveBeenCalledWith('code', 'the-state')
+    const stub = wrapper.findComponent(EmbedProblemStub)
+    expect(stub.props('growFrame')).toBe(true)
+    // Scores go from our server to the course site, never through the page:
+    // it only asks whether they arrived.
+    expect(stub.props('scoreToken')).toBeUndefined()
+    expect(stub.props('ltiGrade')).toBe(ltiGrade)
+  })
+
+  it('takes no PrairieLearn launch and speaks no SPLICE', () => {
+    mountLti()
+    expect(useEmbedBridge).toHaveBeenLastCalledWith({ acceptLaunch: false, splice: false })
+  })
+
+  const undecided = () =>
+    vi.fn().mockResolvedValue({ ...answered, research_use: { granted: false, decided: false } })
+  const gradeIs = (state: string) => vi.fn().mockResolvedValue({ state, score: null })
+  const SCORE_SENT = 'Your best score is sent to your course site.'
+
+  it('asks for consent in words that name no platform', async () => {
+    const wrapper = mountLti({}, { consentStatus: undecided(), ltiGrade: gradeIs('none') })
+    await flushPromises()
+    expect(wrapper.text()).toContain('recorded under your course site account')
+    expect(wrapper.text()).toContain(SCORE_SENT)
+    expect(wrapper.text()).toContain('sends your name or email')
+    expect(wrapper.text()).not.toContain('PrairieLearn')
+    expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
+  })
+
+  it.each([
+    ['preview', 'Preview: no score is sent to your course site.'],
+    ['unavailable', 'no score is sent to your course site.'],
+  ])('claims no score where none is sent (%s)', async (state, text) => {
+    const wrapper = mountLti({}, { consentStatus: undecided(), ltiGrade: gradeIs(state) })
+    await flushPromises()
+    expect(wrapper.text()).toContain('recorded under your course site account')
+    expect(wrapper.text()).toContain(text)
+    expect(wrapper.text()).not.toContain(SCORE_SENT)
+    expect(wrapper.text()).not.toContain('score count')
+    expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
+  })
+
+  it.each([
+    ['preview', false],
+    ['none', true],
+  ])('sends a student, not a teacher, to their instructor about AI (%s)', async (state, sent) => {
+    const consentStatus = vi.fn().mockResolvedValue({
+      ...answered,
+      ai_processing: { required: true, granted: false },
+    })
+    const wrapper = mountLti({}, { consentStatus, ltiGrade: gradeIs(state) })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Tick the AI analysis box to continue.')
+    expect(wrapper.text().includes('talk to your instructor')).toBe(sent)
+    expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('says nothing about scores when it cannot know', async () => {
+    const ltiGrade = vi.fn().mockRejectedValue(new Error('down'))
+    const wrapper = mountLti({}, { consentStatus: undecided(), ltiGrade })
+    await flushPromises()
+    expect(wrapper.find('input[name="research_use"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('sent to your course site')
+  })
+
+  it('says where to open it when no course site opened it', async () => {
+    const consentStatus = vi.fn()
+    const wrapper = mountLti({ takeLaunch: () => Promise.resolve(null) }, { consentStatus })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toBe(
+      'Open this problem from its page on your course site.'
+    )
+    expect(consentStatus).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['launch', 'This page could not confirm who you are. Reload the page to try again.'],
+    ['notFound', 'This problem is not available.'],
+  ])('says why the server refused the launch (%s)', async (refusal, text) => {
+    const takeLaunch = vi.fn()
+    const wrapper = mountLti({ refusal, takeLaunch })
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toBe(text)
+    expect(takeLaunch).not.toHaveBeenCalled()
   })
 })

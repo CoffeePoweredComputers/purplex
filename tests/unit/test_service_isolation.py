@@ -110,9 +110,9 @@ ALLOWED_RUNTIME_MODEL_IMPORTS = {
     "submission_repository.py": {"UserProgress", "AccountKind"},
     # Embed sessions tell embed visitors from Firebase accounts (an enum)
     "session_service.py": {"AccountKind"},
-    # PrairieLearn embeds record in-embed consent through ConsentService
+    # Identified embed visitors consent in the embed, through ConsentService
     # (enums only)
-    "prairielearn_service.py": {"ConsentMethod", "ConsentType"},
+    "identified_service.py": {"ConsentMethod", "ConsentType"},
     # Probe service - consent check before storing how a student probed (an enum)
     "probe_service.py": {"ConsentType"},
     # Activity event service - model import for _prepare_event, consent check

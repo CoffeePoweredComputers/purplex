@@ -88,6 +88,10 @@ app.conf.beat_schedule = {
         "task": "purplex.celery_simple.cleanup_expired_data",
         "schedule": 86400.0,  # Every 24 hours
     },
+    "send-due-lti-grades": {
+        "task": "embed.send_due_lti_grades",
+        "schedule": 60.0,  # Every minute
+    },
 }
 
 

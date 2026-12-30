@@ -105,6 +105,10 @@ class ErrorCode:
     # A PrairieLearn launch that is unsigned, forged, expired, replayed or
     # for another embed: no identified session is created.
     INVALID_LAUNCH = "invalid_launch"
+    # An administrator switched the problem's LTI embed off.
+    EMBED_INACTIVE = "embed_inactive"
+    # The problem itself is inactive: its embed would not open.
+    PROBLEM_INACTIVE = "problem_inactive"
 
 
 def error_response(

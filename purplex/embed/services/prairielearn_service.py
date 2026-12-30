@@ -1,5 +1,5 @@
-"""PrairieLearn embeds: identified sessions from signed launches, the
-in-embed consent of identified students, and signed score tokens.
+"""PrairieLearn embeds: identified sessions from signed launches, and signed
+score tokens. What they share with LTI embeds is in ``identified_service``.
 
 The protocol (byte formats, keys, checks) is ``purplex/embed/pl_protocol.py``;
 the threat model is in docs/integrations/PRAIRIELEARN.md.
@@ -25,14 +25,10 @@ from django.db import transaction
 from purplex.embed import pl_protocol
 from purplex.embed.models import EmbedMode
 from purplex.embed.repositories import NonceAlreadyUsed, PrairieLearnRepository
-from purplex.problems_app.handlers import get_handler, is_registered
 from purplex.problems_app.handlers.result_visibility import submission_outcome_shown
-from purplex.problems_app.repositories import ProblemRepository
-from purplex.users_app.models import ConsentMethod, ConsentType
-from purplex.users_app.services.consent_service import ConsentService
 from purplex.utils.error_codes import ErrorCode
 
-from . import token_service
+from . import identified_service
 from .demo_limits import EmbedRefusal
 
 logger = logging.getLogger(__name__)
@@ -54,11 +50,6 @@ class PLNotFound(EmbedRefusal):
 class PLForbidden(EmbedRefusal):
     status = 403
     code = ErrorCode.EMBED_SCOPE
-
-
-class PLConsentInvalid(EmbedRefusal):
-    status = 400
-    code = ErrorCode.VALIDATION_ERROR
 
 
 def enabled() -> bool:
@@ -135,11 +126,6 @@ def start_session(embed, launch: Any, language: Any = None) -> dict[str, Any]:
     except NonceAlreadyUsed as error:
         raise _refuse_launch(embed.public_id, "replay") from error
 
-    token = token_service.mint(
-        account.user_id,
-        embed.public_id,
-        {"problem": embed.problem.slug, "mode": EmbedMode.PL, "launch": record.id},
-    )
     logger.info(
         "PrairieLearn session started: embed=%s user=%s launch=%s new_account=%s",
         embed.public_id,
@@ -147,84 +133,7 @@ def start_session(embed, launch: Any, language: Any = None) -> dict[str, Any]:
         record.id,
         created,
     )
-    return {
-        "token": token,
-        "expires_in": settings.EMBED_TOKEN_TTL_SECONDS,
-        "problem_slug": embed.problem.slug,
-        "identified": True,
-    }
-
-
-# ─── Consent ───────────────────────────────────────────────────────────────
-
-
-def _ai_consent_required(scope) -> bool:
-    """Whether the embed's problem sends answers to the AI service."""
-    if not getattr(settings, "PRIVACY_ENABLE_AI_CONSENT_GATE", False):
-        return False
-    problem = ProblemRepository.get_problem_by_id(scope.problem_id)
-    if problem is None or not is_registered(problem.problem_type):
-        return False
-    return get_handler(problem.problem_type).requires_ai_consent()
-
-
-def consent_status(user, scope) -> dict[str, Any]:
-    """What the identified student has decided, and what the embed needs.
-
-    ``ai_processing.required``: the problem cannot be graded without it.
-    ``research_use.decided``: the student answered the research question
-    (either way) before, so the embed need not ask again.
-    """
-    statuses = ConsentService.get_all_consent_status(user)
-    ai = statuses[ConsentType.AI_PROCESSING]
-    research = statuses[ConsentType.RESEARCH_USE]
-    return {
-        "ai_processing": {
-            "required": _ai_consent_required(scope),
-            "granted": bool(ai["granted"]),
-        },
-        "research_use": {
-            "granted": bool(research["granted"]),
-            "decided": research["granted_at"] is not None,
-        },
-    }
-
-
-def record_consent(user, scope, data: Any, client_ip: str) -> dict[str, Any]:
-    """Record the identified student's answers on the consent screen.
-
-    ``data`` is ``{"ai_processing": bool, "research_use": bool}``; either may
-    be left out to leave it unchanged. Records are appended through
-    ConsentService (method ``in_app``): a grant for True, a refusal or
-    withdrawal (``granted=False``) for False. Refusing research use changes
-    nothing else: the student keeps working. Refusing AI processing is
-    recorded too; the problem then cannot be submitted if it needs AI.
-
-    Raises:
-        PLConsentInvalid: Neither field given, or a value that is not a bool.
-    """
-    if not hasattr(data, "get"):
-        raise PLConsentInvalid("Invalid consent")
-    choices = {
-        ConsentType.AI_PROCESSING: data.get("ai_processing"),
-        ConsentType.RESEARCH_USE: data.get("research_use"),
-    }
-    given = {kind: value for kind, value in choices.items() if value is not None}
-    if not given or any(not isinstance(value, bool) for value in given.values()):
-        raise PLConsentInvalid("Give ai_processing and/or research_use as true/false")
-    for consent_type, granted in given.items():
-        if granted:
-            ConsentService.grant_consent(
-                user=user,
-                consent_type=consent_type,
-                ip_address=client_ip,
-                consent_method=ConsentMethod.IN_APP,
-            )
-        else:
-            ConsentService.withdraw_consent(
-                user=user, consent_type=consent_type, ip_address=client_ip
-            )
-    return consent_status(user, scope)
+    return identified_service.session_for(account.user_id, embed, record.id)
 
 
 # ─── The student's last submission ─────────────────────────────────────────
@@ -234,12 +143,9 @@ def last_submission(user, scope, *, may_run: bool = True) -> dict[str, Any] | No
     """The student's newest graded submission to this question, with its result.
 
     PrairieLearn reloads its page to record a score, so the embed starts over
-    right after grading; it shows this again. The payload is the one the
-    student got when the submission was graded, built by the same code, so it
-    holds nothing they were not shown then (locked rows and a withheld
-    reference solution stay so). It carries no score token. Only a Refute
-    outcome that is no longer cached runs the problem's code, and not when
-    ``may_run`` is false: the answer then comes without its outcome.
+    right after grading; it shows this again, as
+    ``identified_service.result_shown_again`` builds it. It carries no score
+    token.
 
     Raises:
         PLForbidden: Not a PrairieLearn visitor, or the launch is gone.
@@ -249,17 +155,9 @@ def last_submission(user, scope, *, may_run: bool = True) -> dict[str, Any] | No
     launch = PrairieLearnRepository.get_launch(scope.launch_id, user.id)
     if launch is None:
         raise PLForbidden("This launch is no longer valid")
-    submission = PrairieLearnRepository.get_latest_completed_submission(launch)
-    if submission is None or not is_registered(submission.submission_type):
-        return None
-    from purplex.problems_app.tasks.pipeline import build_completion_result
-
-    handler = get_handler(submission.submission_type)
-    return build_completion_result(
-        submission=submission,
-        handler=handler,
-        user_input=submission.raw_input,
-        legacy_fields=handler.rebuild_result_fields(submission, may_run=may_run),
+    return identified_service.result_shown_again(
+        PrairieLearnRepository.get_latest_completed_submission(launch),
+        may_run=may_run,
     )
 
 
@@ -267,13 +165,8 @@ def last_submission(user, scope, *, may_run: bool = True) -> dict[str, Any] | No
 
 
 def record_submission(scope, submission) -> None:
-    """Record the launch an identified student's new submission was made in.
-
-    Called by the submit view right after it creates the row, before the
-    work is graded. No-op for anonymous (demo, SPLICE) visitors.
-    """
-    if scope.mode != EmbedMode.PL or scope.launch_id is None:
-        return
+    """Record the launch a student's new submission was made in, before the
+    work is graded (``session_service.record_submission``)."""
     PrairieLearnRepository.record_submission(scope.launch_id, submission)
 
 
