@@ -143,5 +143,4 @@ class TestSavingTheRetiredKey:
 
     def test_the_editor_is_not_offered_the_option(self, factory):
         handler = get_handler(factory._meta.model().polymorphic_type)
-        fields = handler.get_admin_config()["optional_fields"]
-        assert "show_function_signature" not in fields
+        assert "show_function_signature" not in handler.AUTHORING.authored_fields()

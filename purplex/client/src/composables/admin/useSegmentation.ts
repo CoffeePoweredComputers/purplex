@@ -8,7 +8,7 @@
  * - Example segments for relational and multi-structural responses
  */
 
-import { computed, type ComputedRef, type DeepReadonly, reactive, readonly } from 'vue';
+import { computed, type ComputedRef, type DeepReadonly, reactive, readonly, shallowRef } from 'vue';
 import type { ProblemDetailed } from '@/types';
 
 // ===== TYPES =====
@@ -52,6 +52,8 @@ export interface SegmentationFields {
   requires_highlevel_comprehension: boolean;
 }
 
+export type SegmentationExampleName = 'relational' | 'multi_structural';
+
 export interface UseSegmentationReturn {
   /** Readonly segmentation config */
   config: DeepReadonly<SegmentationConfig>;
@@ -59,14 +61,6 @@ export interface UseSegmentationReturn {
   isEnabled: ComputedRef<boolean>;
   /** Current threshold */
   threshold: ComputedRef<number>;
-  /** Relational example segments (text array) */
-  relationalSegments: ComputedRef<string[]>;
-  /** Relational example code lines (parallel array) */
-  relationalCodeLines: ComputedRef<number[][]>;
-  /** Multi-structural example segments (text array) */
-  multiStructuralSegments: ComputedRef<string[]>;
-  /** Multi-structural example code lines (parallel array) */
-  multiStructuralCodeLines: ComputedRef<number[][]>;
 
   /** Set enabled state */
   setEnabled: (enabled: boolean) => void;
@@ -83,8 +77,6 @@ export interface UseSegmentationReturn {
   removeRelationalSegment: (index: number) => void;
   /** Update relational segment text */
   updateRelationalSegmentText: (index: number, text: string) => void;
-  /** Update relational segment code lines */
-  updateRelationalSegmentCodeLines: (index: number, codeLines: number[]) => void;
 
   /** Add a multi-structural segment */
   addMultiStructuralSegment: () => void;
@@ -92,8 +84,18 @@ export interface UseSegmentationReturn {
   removeMultiStructuralSegment: (index: number) => void;
   /** Update multi-structural segment text */
   updateMultiStructuralSegmentText: (index: number, text: string) => void;
-  /** Update multi-structural segment code lines */
-  updateMultiStructuralSegmentCodeLines: (index: number, codeLines: number[]) => void;
+
+  /** The code lines of a segment as the author is typing them, or as stored */
+  codeLinesText: (example: SegmentationExampleName, index: number) => string;
+  /** Set a segment's code lines from text; text that names no lines is kept as typed */
+  setCodeLinesText: (example: SegmentationExampleName, index: number, text: string) => void;
+  /** Write a segment's code lines the short way ("1-3") once the author leaves the field */
+  settleCodeLinesText: (example: SegmentationExampleName, index: number) => void;
+  /** Texts that name no lines, so are not in the config: what the author must correct */
+  invalidCodeLines: ComputedRef<{ example: SegmentationExampleName; index: number; text: string }[]>;
+
+  /** Whether the levels are the author's own: a new problem's, or changed ones */
+  isEdited: ComputedRef<boolean>;
 
   /** Validate line range string */
   validateLineRange: (input: string) => boolean;
@@ -138,16 +140,17 @@ const createInitialState = (): SegmentationConfig => ({
 export const useSegmentation = (): UseSegmentationReturn => {
   const state = reactive<SegmentationConfig>(createInitialState());
   // The fields as the server sent them, and the state they were loaded into
-  let stored: { fields: SegmentationFields; loadedAs: string } | null = null;
+  const stored = shallowRef<{ fields: SegmentationFields; loadedAs: string } | null>(null);
+
+  // What the author is typing in a segment's code lines, parallel to code_lines
+  const lineTexts = reactive<Record<SegmentationExampleName, (string | undefined)[]>>({
+    relational: [], multi_structural: [],
+  });
 
   // ===== Computed =====
 
   const isEnabled = computed(() => state.enabled);
   const threshold = computed(() => state.threshold);
-  const relationalSegments = computed(() => state.examples.relational.segments);
-  const relationalCodeLines = computed(() => state.examples.relational.code_lines);
-  const multiStructuralSegments = computed(() => state.examples.multi_structural.segments);
-  const multiStructuralCodeLines = computed(() => state.examples.multi_structural.code_lines);
 
   // ===== Basic Setters =====
 
@@ -177,17 +180,12 @@ export const useSegmentation = (): UseSegmentationReturn => {
   const removeRelationalSegment = (index: number): void => {
     state.examples.relational.segments.splice(index, 1);
     state.examples.relational.code_lines.splice(index, 1);
+    lineTexts.relational.splice(index, 1);
   };
 
   const updateRelationalSegmentText = (index: number, text: string): void => {
     if (index >= 0 && index < state.examples.relational.segments.length) {
       state.examples.relational.segments[index] = text;
-    }
-  };
-
-  const updateRelationalSegmentCodeLines = (index: number, codeLines: number[]): void => {
-    if (index >= 0 && index < state.examples.relational.code_lines.length) {
-      state.examples.relational.code_lines[index] = codeLines;
     }
   };
 
@@ -201,17 +199,12 @@ export const useSegmentation = (): UseSegmentationReturn => {
   const removeMultiStructuralSegment = (index: number): void => {
     state.examples.multi_structural.segments.splice(index, 1);
     state.examples.multi_structural.code_lines.splice(index, 1);
+    lineTexts.multi_structural.splice(index, 1);
   };
 
   const updateMultiStructuralSegmentText = (index: number, text: string): void => {
     if (index >= 0 && index < state.examples.multi_structural.segments.length) {
       state.examples.multi_structural.segments[index] = text;
-    }
-  };
-
-  const updateMultiStructuralSegmentCodeLines = (index: number, codeLines: number[]): void => {
-    if (index >= 0 && index < state.examples.multi_structural.code_lines.length) {
-      state.examples.multi_structural.code_lines[index] = codeLines;
     }
   };
 
@@ -274,6 +267,34 @@ export const useSegmentation = (): UseSegmentationReturn => {
 
     return ranges.join(', ');
   };
+
+  /** Text that names lines, or nothing; "5-2" has the form but names none. */
+  const namesLines = (text: string): boolean =>
+    !text.trim() || (validateLineRange(text) && parseLineRange(text).length > 0);
+
+  const codeLinesText: UseSegmentationReturn['codeLinesText'] = (example, index) =>
+    lineTexts[example][index] ?? formatLineRange(state.examples[example].code_lines[index] ?? []);
+
+  const setCodeLinesText: UseSegmentationReturn['setCodeLinesText'] = (example, index, text) => {
+    lineTexts[example][index] = text;
+    if (namesLines(text)) {
+      state.examples[example].code_lines[index] = parseLineRange(text);
+    }
+  };
+
+  const settleCodeLinesText: UseSegmentationReturn['settleCodeLinesText'] = (example, index) => {
+    const text = lineTexts[example][index];
+    if (text !== undefined && namesLines(text)) {
+      lineTexts[example][index] = undefined;
+    }
+  };
+
+  const invalidCodeLines = computed(() =>
+    (['relational', 'multi_structural'] as const).flatMap(example =>
+      // Array.from: a segment without typed text leaves a hole
+      Array.from(lineTexts[example], (text, index) => ({ example, index, text: text ?? '' }))
+        .filter(({ text }) => !namesLines(text)))
+  );
 
   // ===== Persistence =====
 
@@ -354,7 +375,7 @@ export const useSegmentation = (): UseSegmentationReturn => {
     // 0 is graded as 2 (SpecProblem.get_segmentation_threshold)
     state.threshold = (problem.segmentation_threshold ?? state.threshold) || 2;
     if (problem.segmentation_config) {
-      stored = {
+      stored.value = {
         fields: {
           segmentation_config: problem.segmentation_config as SegmentationConfigApi,
           segmentation_threshold: problem.segmentation_threshold ?? state.threshold,
@@ -366,13 +387,15 @@ export const useSegmentation = (): UseSegmentationReturn => {
     }
   };
 
+  const isEdited = computed(() => JSON.stringify(state) !== stored.value?.loadedAs);
+
   const getFieldsForApi = (): SegmentationFields => {
-    if (stored && JSON.stringify(state) === stored.loadedAs) {
-      return stored.fields;
+    if (stored.value && !isEdited.value) {
+      return stored.value.fields;
     }
     return {
       // Settings the editor does not show (feedback_messages) are kept
-      segmentation_config: { ...stored?.fields.segmentation_config, ...formatForApi() },
+      segmentation_config: { ...stored.value?.fields.segmentation_config, ...formatForApi() },
       segmentation_threshold: state.threshold,
       requires_highlevel_comprehension: state.enabled,
     };
@@ -381,17 +404,14 @@ export const useSegmentation = (): UseSegmentationReturn => {
   const reset = (): void => {
     const initial = createInitialState();
     Object.assign(state, initial);
-    stored = null;
+    Object.assign(lineTexts, { relational: [], multi_structural: [] });
+    stored.value = null;
   };
 
   return {
     config: readonly(state),
     isEnabled,
     threshold,
-    relationalSegments,
-    relationalCodeLines,
-    multiStructuralSegments,
-    multiStructuralCodeLines,
     setEnabled,
     setThreshold,
     setRelationalPrompt,
@@ -399,11 +419,14 @@ export const useSegmentation = (): UseSegmentationReturn => {
     addRelationalSegment,
     removeRelationalSegment,
     updateRelationalSegmentText,
-    updateRelationalSegmentCodeLines,
     addMultiStructuralSegment,
     removeMultiStructuralSegment,
     updateMultiStructuralSegmentText,
-    updateMultiStructuralSegmentCodeLines,
+    codeLinesText,
+    setCodeLinesText,
+    settleCodeLinesText,
+    invalidCodeLines,
+    isEdited,
     validateLineRange,
     parseLineRange,
     formatLineRange,

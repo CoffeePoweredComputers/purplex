@@ -4,9 +4,9 @@
  * Values arrive as decoded JSON. Each is written as a literal of the
  * problem's programming language:
  *
- * - Python: unchanged from before languages existed. The screens used four
- *   slightly different Python renderings, and each is kept byte for byte as a
- *   named style (see PythonValueStyle) so no Python screen changes.
+ * - Python: always True, False and None. The screens use five slightly
+ *   different renderings of strings and lists, each a named style (see
+ *   PythonValueStyle).
  * - Java and C: the form the backend uses for the call text it sends
  *   (Language.format_value): true/false, null (Java) or NULL (C), strings
  *   double-quoted with JSON escapes, arrays as brace lists {1, 2}. So a call
@@ -17,14 +17,16 @@
  * an integral value (2.0) arrives as 2 and is shown as 2 in every language.
  */
 
-/** The four Python renderings the screens used before languages existed. */
+/** The Python renderings the screens use. */
 export type PythonValueStyle =
   /** Python literal, single-quoted strings without escaping (result panels) */
   | 'literal'
   /** Backend call text: json.dumps for top-level strings, repr otherwise */
   | 'call'
-  /** Code feedback rows: None, "text", JSON for lists and dicts */
+  /** Code feedback rows: as 'answer', but strings of their own unescaped */
   | 'compact'
+  /** Answers to questions: JSON text, with None, True and False */
+  | 'answer'
   /** Function call table: None, 'text', True/False, [a, b] */
   | 'table'
 
@@ -155,14 +157,21 @@ function pythonLiteral(value: unknown): string {
   return String(value);
 }
 
+/** Style 'answer': JSON text as a Python literal (None, True and False). */
+function pythonAnswer(value: unknown): string {
+  if (value === null) {return 'None'}
+  if (typeof value === 'boolean') {return value ? 'True' : 'False'}
+  if (Array.isArray(value)) {return `[${value.map(pythonAnswer).join(',')}]`}
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${pythonAnswer(v)}`).join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'undefined'
+}
+
 /** Style 'compact': the code feedback rows' rendering. */
 function pythonCompact(value: unknown): string {
-  if (value === null) {return 'None'}
-  if (value === undefined) {return 'undefined'}
-  if (typeof value === 'string') {return `"${value}"`}
-  if (Array.isArray(value)) {return JSON.stringify(value)}
-  if (typeof value === 'object') {return JSON.stringify(value)}
-  return String(value)
+  return typeof value === 'string' ? `"${value}"` : pythonAnswer(value)
 }
 
 /** Style 'table': the function call table's rendering. */
@@ -178,6 +187,7 @@ const PYTHON_STYLES: Record<PythonValueStyle, (value: unknown) => string> = {
   literal: pythonLiteral,
   call: pythonCallValue,
   compact: pythonCompact,
+  answer: pythonAnswer,
   table: pythonTable,
 }
 

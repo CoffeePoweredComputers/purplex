@@ -13,48 +13,35 @@
  * - Admin problem list: shows ALL problems (25 vs instructor's 9)
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { navigateAs } from '../helpers/navigation';
 import { apiAs } from '../helpers/api';
 import {
+  addTest,
+  openTab,
+  save,
+  saveNew,
+  setCode,
+  setSignature,
+  waitForPanel,
+} from '../helpers/authoring';
+import {
   fillBasicInfo,
-  saveProblem,
   deleteProblem,
   uniqueTitle,
 } from '../helpers/instructor';
 
-/** Navigate to admin new problem form and select type. */
-async function goToAdminNewProblem(page: import('@playwright/test').Page, problemType: string) {
+/** Write and save a small EiPL problem in the admin's editor. */
+async function createInEditor(page: Page, title: string) {
   await navigateAs(page, 'admin', '/admin/problems/new');
-  const typeSelect = page.locator('#problem_type');
-  await typeSelect.waitFor({ state: 'visible', timeout: 15000 });
-  await page.waitForTimeout(1000);
-
-  const typeLabels: Record<string, string> = {
-    mcq: 'Multiple Choice Question',
-    eipl: 'Explain in Plain Language',
-    debug_fix: 'Debug and Fix Code',
-  };
-  await typeSelect.selectOption({ label: typeLabels[problemType] || problemType });
-  await page.waitForTimeout(2000);
-}
-
-/** Navigate to admin edit page (reuses existing session). */
-async function goToAdminEditProblem(page: import('@playwright/test').Page, slug: string) {
-  await page.goto(`/admin/problems/${slug}/edit`);
-  await page.locator('.problem-form').waitFor({ state: 'visible', timeout: 15000 });
-  await page.waitForTimeout(1500);
-}
-
-/** Save and capture slug from POST response. */
-async function saveAndGetSlug(page: import('@playwright/test').Page): Promise<string> {
-  const responsePromise = page.waitForResponse(
-    resp => resp.url().includes('/api/admin/problems') && resp.request().method() === 'POST',
-    { timeout: 10000 },
-  );
-  await saveProblem(page);
-  const response = await responsePromise;
-  return (await response.json()).slug;
+  await waitForPanel(page);
+  await page.locator('#problem_type').selectOption('eipl');
+  await fillBasicInfo(page, { title, description: 'Admin-created EiPL problem' });
+  await setSignature(page, { name: 'add', params: [['a', 'int'], ['b', 'int']], returns: 'int' });
+  await setCode(page, 'reference_solution', 'def add(a, b):\n    return a + b');
+  await openTab(page, 'tests');
+  await addTest(page, ['2', '3'], '5');
+  return saveNew(page);
 }
 
 test.describe('Admin Problem Authoring', () => {
@@ -69,29 +56,7 @@ test.describe('Admin Problem Authoring', () => {
 
   test('create EiPL problem via admin route', async ({ page }) => {
     const title = uniqueTitle('E2E Admin EiPL');
-
-    await goToAdminNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title, description: 'Admin-created EiPL problem' });
-
-    await page.getByRole('textbox', { name: /function signature/i }).fill(
-      'def add(a: int, b: int) -> int:',
-    );
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def add(a, b):\n    return a + b', { delay: 5 });
-    await page.waitForTimeout(500);
-
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-    const params = page.locator('.test-case').last().locator('.param-input');
-    if (await params.count() >= 3) {
-      await params.nth(0).fill('2');
-      await params.nth(1).fill('3');
-      await params.nth(2).fill('5');
-    }
-
-    const slug = await saveAndGetSlug(page);
-    expect(slug).toBeTruthy();
+    const { slug } = await createInEditor(page, title);
     createdSlugs.push(slug);
 
     // Verify via admin API
@@ -102,53 +67,23 @@ test.describe('Admin Problem Authoring', () => {
   });
 
   test('edit problem via admin route', async ({ page }) => {
-    const title = uniqueTitle('E2E Admin Edit');
-
-    // Create via admin UI
-    await goToAdminNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title, description: 'Admin edit test problem' });
-    await page.getByRole('textbox', { name: /function signature/i }).fill('def f(x: int) -> int:');
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def f(x):\n    return x', { delay: 5 });
-    await page.waitForTimeout(500);
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-    const params = page.locator('.test-case').last().locator('.param-input');
-    if (await params.count() >= 2) { await params.nth(0).fill('1'); await params.nth(1).fill('1'); }
-
-    const slug = await saveAndGetSlug(page);
+    const { slug } = await createInEditor(page, uniqueTitle('E2E Admin Edit'));
     createdSlugs.push(slug);
 
-    // Navigate to edit (same session)
-    await goToAdminEditProblem(page, slug);
-
-    // Change title
-    await page.getByPlaceholder('Enter problem title').fill('Updated Admin Title');
-    await saveProblem(page);
+    await page.goto(`/admin/problems/${slug}/edit`);
+    await waitForPanel(page);
+    await page.locator('#title').fill('Updated Admin Title');
+    expect((await save(page, 'PUT')).status).toBe(200);
 
     const result = await apiAs(page, 'admin', 'GET', `/api/admin/problems/${slug}/`);
     expect(result.data.title).toBe('Updated Admin Title');
   });
 
   test('delete problem via admin route', async ({ page }) => {
-    const title = uniqueTitle('E2E Admin Delete');
+    const { slug } = await createInEditor(page, uniqueTitle('E2E Admin Delete'));
 
-    await goToAdminNewProblem(page, 'eipl');
-    await fillBasicInfo(page, { title, description: 'Admin delete test problem' });
-    await page.getByRole('textbox', { name: /function signature/i }).fill('def f(x: int) -> int:');
-    await page.locator('.ace_editor').first().click();
-    await page.waitForTimeout(300);
-    await page.keyboard.type('def f(x):\n    return x', { delay: 5 });
-    await page.waitForTimeout(500);
-    await page.getByRole('button', { name: '+ Add Test' }).click();
-    await page.waitForTimeout(500);
-    const params = page.locator('.test-case').last().locator('.param-input');
-    if (await params.count() >= 2) { await params.nth(0).fill('1'); await params.nth(1).fill('1'); }
-
-    const slug = await saveAndGetSlug(page);
-
-    await goToAdminEditProblem(page, slug);
+    await page.goto(`/admin/problems/${slug}/edit`);
+    await waitForPanel(page);
     await deleteProblem(page);
 
     const result = await apiAs(page, 'admin', 'GET', `/api/admin/problems/${slug}/`);

@@ -146,10 +146,10 @@ The problem set decides what a student sees after each submission, for every MCQ
 **Key Fields**:
 - `question_text` - The question shown to students (inherited from StaticProblem)
 - `claim_text` - The false claim about the function (e.g., "f(x) always returns positive")
-- `claim_predicate` - Python expression that's True when claim holds (e.g., `result > 0`)
+- `claim_predicate` - Python expression that's True when claim holds (e.g., `result > 0`). Needed on every save; older problems without one still load and grade
 - `reference_solution` - The actual function code to execute
 - `function_signature` - Function signature for input parsing (e.g., `f(x: int) -> int`)
-- `expected_counterexample` - Optional known counterexample for hints
+- `expected_counterexample` - Optional known counterexample, for the author only
 
 **Pipeline**:
 1. Display a function with a claim about its behavior
@@ -443,10 +443,6 @@ class ActivityHandler(ABC):
         self, submission: 'Submission', *, show_hidden: bool = False
     ) -> Dict[str, Any]:
         """Serialize submission result for API response."""
-
-    @abstractmethod
-    def get_admin_config(self) -> Dict[str, Any]:
-        """Return admin UI configuration."""
 ```
 
 ## Hidden Tests

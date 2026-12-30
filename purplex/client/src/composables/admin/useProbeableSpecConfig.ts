@@ -14,17 +14,13 @@
  * composable since they are inherited from SpecProblem.
  */
 
-import {
-  type ProbeConfig,
-  type ProbeConfigOptions,
-  useProbeConfig,
-  type UseProbeConfigReturn,
-} from './useProbeConfig';
+import type { ArgValuesOptions } from './useArgValues';
+import { type ProbeConfig, useProbeConfig, type UseProbeConfigReturn } from './useProbeConfig';
 
 // Same settings and API as the base composable
 export type ProbeableSpecConfig = ProbeConfig;
 export type UseProbeableSpecConfigReturn = UseProbeConfigReturn;
 
 export const useProbeableSpecConfig = (
-  options?: ProbeConfigOptions,
+  options?: ArgValuesOptions,
 ): UseProbeableSpecConfigReturn => useProbeConfig(options);

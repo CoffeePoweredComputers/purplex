@@ -12,14 +12,14 @@ const segmentation = {
   segments: [],
 }
 
-function mountFeedback(testResults: unknown[]) {
+function mountFeedback(testResults: unknown[], segmentationEnabled = true) {
   return mount(Feedback, {
     props: {
       codeResults: testResults.map(() => 'def f(x):\n    return x'),
       testResults: testResults as never,
       userPrompt: 'Returns its argument.',
       segmentation,
-      segmentationEnabled: true,
+      segmentationEnabled,
     },
     global: {
       stubs: { CorrectnessModal: true, PyTutorModal: true, SegmentAnalysisModal: true },
@@ -36,6 +36,16 @@ describe('Feedback (EiPL) explanation and abstraction', () => {
     expect(cards).toHaveLength(2)
     expect(cards[1].classes()).toContain('status-locked')
   })
+
+  it.each([['passes', passing], ['fails', failing]])(
+    'has no abstraction card to unlock where segmentation is off (%s)',
+    (_name, result) => {
+      const wrapper = mountFeedback([result], false)
+      expect(wrapper.findAll('.metric-card')).toHaveLength(1)
+      expect(wrapper.text()).not.toContain('Unlocks when')
+      expect(wrapper.text()).not.toContain('Abstraction')
+    },
+  )
 
   it('the next-step button opens the segment analysis when the explanation is too detailed', async () => {
     const wrapper = mountFeedback([passing, passing])

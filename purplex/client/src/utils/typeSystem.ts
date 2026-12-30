@@ -308,6 +308,11 @@ function parseTypeAnnotationInternal(typeStr: string): TypeSpec {
     return { type: typeStr };
   }
 
+  // A collection that does not say of what
+  if (/^([Ll]ist|[Dd]ict|[Tt]uple)$/.test(typeStr)) {
+    return { type: typeStr.toLowerCase() };
+  }
+
   // Default to Any for unknown types
   return { type: 'Any' };
 }

@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from ..languages import DEFAULT_LANGUAGE, language_for
+from .authoring import Authoring
 
 if TYPE_CHECKING:
     from purplex.problems_app.languages import Language
@@ -92,6 +93,9 @@ class ActivityHandler(ABC):
 
     # Programming language keys (see ``languages.LANGUAGES``) this type supports.
     SUPPORTED_LANGUAGES: tuple[str, ...] = ("python",)
+
+    # The type's authoring panel; every registered handler sets it.
+    AUTHORING: Authoring
 
     @property
     @abstractmethod
@@ -221,6 +225,16 @@ class ActivityHandler(ABC):
         """
         pass
 
+    def arrange_for_student(
+        self, config: dict[str, Any], problem: "Problem", user_id: int | None
+    ) -> None:
+        """
+        Change ``get_problem_config``'s result in place for one student.
+
+        Default: nothing. MCQ orders its shuffled options here.
+        """
+        return None
+
     @abstractmethod
     def serialize_result(
         self, submission: "Submission", *, show_hidden: bool = False
@@ -245,20 +259,6 @@ class ActivityHandler(ABC):
         false the problem's code must not be run for it.
         """
         return {}
-
-    @abstractmethod
-    def get_admin_config(self) -> dict[str, Any]:
-        """
-        Return configuration for admin UI rendering.
-
-        Returns dict with:
-        - hidden_sections: List of section names to hide (e.g., ['code_solution', 'test_cases'])
-        - required_fields: List of required field names
-        - optional_fields: List of optional field names
-        - type_specific_section: Component name for type-specific input (or None)
-        - supports: Dict of feature flags (hints, segmentation, test_cases, etc.)
-        """
-        pass
 
     # ─── Submission Execution ────────────────────────────────────
 

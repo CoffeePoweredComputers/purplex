@@ -477,45 +477,6 @@ class TestMCQConfig:
         assert config["feedback"]["show_segmentation"] is False
         assert config["feedback"]["show_correct_answer"] is True
 
-    def test_get_admin_config_structure(self, handler):
-        """Admin config should have expected structure."""
-        config = handler.get_admin_config()
-
-        assert "hidden_sections" in config
-        assert "required_fields" in config
-        assert "optional_fields" in config
-        assert "type_specific_section" in config
-        assert "supports" in config
-
-    def test_get_admin_config_hidden_sections(self, handler):
-        """Admin config should hide irrelevant sections for MCQ."""
-        config = handler.get_admin_config()
-
-        assert "code_solution" in config["hidden_sections"]
-        assert "test_cases" in config["hidden_sections"]
-        assert "segmentation" in config["hidden_sections"]
-
-    def test_get_admin_config_required_fields(self, handler):
-        """Admin config should require MCQ-specific fields."""
-        config = handler.get_admin_config()
-
-        assert "title" in config["required_fields"]
-        assert "options" in config["required_fields"]
-
-    def test_get_admin_config_type_specific_section(self, handler):
-        """Admin config should specify options as type-specific section."""
-        config = handler.get_admin_config()
-
-        assert config["type_specific_section"] == "options"
-
-    def test_get_admin_config_supports(self, handler):
-        """Admin config should indicate MCQ doesn't support hints/segmentation."""
-        config = handler.get_admin_config()
-
-        assert config["supports"]["hints"] is False
-        assert config["supports"]["segmentation"] is False
-        assert config["supports"]["test_cases"] is False
-
 
 class TestMCQShuffleOptions:
     """Tests for MCQ option shuffling behavior."""
@@ -551,43 +512,56 @@ class TestMCQShuffleOptions:
         ]
         problem.allow_multiple = False
         problem.shuffle_options = True
+        problem.pk = 5
         return problem
+
+    @staticmethod
+    def config_for(handler, problem, user_id=1):
+        """The config as StudentService builds it for one student."""
+        config = handler.get_problem_config(problem)
+        handler.arrange_for_student(config, problem, user_id)
+        return config
 
     def test_no_shuffle_preserves_order(self, handler, mock_problem_no_shuffle):
         """When shuffle_options=False, options stay in original order."""
-        config = handler.get_problem_config(mock_problem_no_shuffle)
+        config = self.config_for(handler, mock_problem_no_shuffle)
         option_ids = [opt["id"] for opt in config["input"]["options"]]
         assert option_ids == ["1", "2", "3", "4"]
 
     def test_shuffle_preserves_all_options(self, handler, mock_problem_shuffle):
         """When shuffle_options=True, all options are still present."""
-        config = handler.get_problem_config(mock_problem_shuffle)
+        config = self.config_for(handler, mock_problem_shuffle)
         option_ids = sorted(opt["id"] for opt in config["input"]["options"])
         assert option_ids == ["1", "2", "3", "4"]
 
-    def test_shuffle_changes_order(self, handler, mock_problem_shuffle):
-        """When shuffle_options=True, order should differ from original at least sometimes."""
-        original_order = ["1", "2", "3", "4"]
-        saw_different_order = False
-        # With 4 options, probability of same order is 1/24 per call.
-        # After 10 calls, probability of never seeing a different order is (1/24)^10.
+    def test_students_get_different_orders(self, handler, mock_problem_shuffle):
+        """When shuffle_options=True, the order depends on the student."""
+        orders = {
+            tuple(
+                opt["id"]
+                for opt in self.config_for(handler, mock_problem_shuffle, user_id)[
+                    "input"
+                ]["options"]
+            )
+            for user_id in range(1, 21)
+        }
+        assert len(orders) > 1
+
+    def test_one_student_keeps_one_order(self, handler, mock_problem_shuffle):
+        """A reload does not move the options."""
+        first = self.config_for(handler, mock_problem_shuffle, 7)
         for _ in range(10):
-            config = handler.get_problem_config(mock_problem_shuffle)
-            option_ids = [opt["id"] for opt in config["input"]["options"]]
-            if option_ids != original_order:
-                saw_different_order = True
-                break
-        assert saw_different_order, "Options were never shuffled after 10 attempts"
+            assert self.config_for(handler, mock_problem_shuffle, 7) == first
 
     def test_shuffle_does_not_mutate_original(self, handler, mock_problem_shuffle):
         """Shuffling should not mutate the problem's original options list."""
         original_options = [dict(opt) for opt in mock_problem_shuffle.options]
-        handler.get_problem_config(mock_problem_shuffle)
+        self.config_for(handler, mock_problem_shuffle)
         assert mock_problem_shuffle.options == original_options
 
     def test_shuffle_does_not_leak_is_correct(self, handler, mock_problem_shuffle):
         """Shuffled options should not expose is_correct to frontend."""
-        config = handler.get_problem_config(mock_problem_shuffle)
+        config = self.config_for(handler, mock_problem_shuffle)
         for opt in config["input"]["options"]:
             assert "is_correct" not in opt
             assert "explanation" not in opt
@@ -603,7 +577,7 @@ class TestMCQShuffleOptions:
         problem.allow_multiple = True
         problem.shuffle_options = True
 
-        config = handler.get_problem_config(problem)
+        config = self.config_for(handler, problem)
         option_ids = sorted(opt["id"] for opt in config["input"]["options"])
         assert option_ids == ["a", "b", "c"]
         assert config["input"]["type"] == "checkbox"

@@ -366,13 +366,6 @@ class TestProbeableCodeConfig:
         assert config["hints"]["enabled"] is False
         assert config["hints"]["available"] == []
 
-    def test_get_admin_config_supports(self, handler):
-        config = handler.get_admin_config()
-        assert config["supports"]["hints"] is False
-        assert config["supports"]["segmentation"] is False
-        assert config["supports"]["test_cases"] is True
-        assert "probeable_code_config" == config["type_specific_section"]
-
 
 class TestProbeableCodeSerializeResult:
     """Tests for Probeable Code result serialization."""

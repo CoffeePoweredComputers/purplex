@@ -254,7 +254,7 @@ def embed_scope_of(request) -> EmbedScope | None:
     return auth if isinstance(auth, EmbedScope) else None
 
 
-def embed_problem(scope: EmbedScope) -> dict[str, Any] | None:
+def embed_problem(scope: EmbedScope, user=None) -> dict[str, Any] | None:
     """The embed's problem as the student problem-set view sends it.
 
     Taken from the embed's problem set, so it carries the handler configs
@@ -265,7 +265,7 @@ def embed_problem(scope: EmbedScope) -> dict[str, Any] | None:
     problem_set = ProblemRepository.get_problem_set_by_slug(scope.problem_set_slug)
     if problem_set is None:
         return None
-    for problem in StudentService.get_problem_set_problems(problem_set):
+    for problem in StudentService.get_problem_set_problems(problem_set, user):
         if problem["slug"] == scope.problem_slug:
             return problem
     return None

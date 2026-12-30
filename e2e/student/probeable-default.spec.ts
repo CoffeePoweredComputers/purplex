@@ -10,6 +10,7 @@
 
 import { test, expect, Page } from '@playwright/test';
 import { apiAs } from '../helpers/api';
+import { fillCall, openTab } from '../helpers/authoring';
 import { cleanupProblem, cleanupProblemSet, goToEditProblem, uniqueTitle } from '../helpers/instructor';
 import { navigateAs } from '../helpers/navigation';
 import { holdProbeHistory } from '../helpers/probe';
@@ -54,19 +55,24 @@ test('an instructor sets the default question and a student starts with it', asy
   try {
     // Author
     await goToEditProblem(page, slug);
-    const field = page.getByLabel('Default question');
-    await expect(field).toHaveValue('');
-    await field.fill('["a", 5], "+"');
-    await expect(page.locator('.validation-warning')).toContainText('words: ');
-    await field.fill('["a", "b"], "+"');
-    await expect(page.locator('.validation-warning')).toHaveCount(0);
+    await openTab(page, 'probes');
+    const words = page.getByTestId('default-probe-0');
+    const sep = page.getByTestId('default-probe-1');
+    await expect(words).toHaveValue('');
+    await expect(page.getByTestId('default-probe-note')).toContainText(`joined(['x', 'y'], "-")`);
+    await fillCall(page, 'default-probe', ['["a", 5]', '"+"']);
+    await expect(words).toHaveAttribute('aria-invalid', 'true');
+    await fillCall(page, 'default-probe', ['["a", "b"]']);
+    await expect(words).not.toHaveAttribute('aria-invalid', 'true');
     const saved = page.waitForResponse(
       (resp) => resp.url().includes(`/api/instructor/problems/${slug}/`) && resp.request().method() === 'PUT',
     );
     await page.getByRole('button', { name: /save/i }).click();
     expect((await saved).status()).toBe(200);
     await goToEditProblem(page, slug);
-    await expect(field).toHaveValue(`['a', 'b'], "+"`);
+    await openTab(page, 'probes');
+    await expect(words).toHaveValue(`['a', 'b']`);
+    await expect(sep).toHaveValue('"+"');
 
     const set = await apiAs(page, 'instructor', 'POST', '/api/instructor/problem-sets/', {
       title: uniqueTitle('E2E Default Question Set'),

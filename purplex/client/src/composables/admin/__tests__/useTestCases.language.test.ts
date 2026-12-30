@@ -97,7 +97,6 @@ describe('useTestCases in a language other than Python', () => {
     expect(tc.getTypeLabel('list[str]')).toBe('String[]')
     expect(tc.getParameterPlaceholder('list[bool]')).toBe('[true, false]')
     expect(tc.getOutputPlaceholder('str')).toBe('"hello"')
-    expect(tc.getParameterTypeInfo(makeCase(['true'], ''), 0, [param('bool')])).toContain('Expected: boolean')
   })
 
   it('names the language\'s type when a value has the wrong type', () => {
@@ -166,13 +165,6 @@ describe('useTestCases in a language other than Python', () => {
     const [loaded] = tc.testCases.value
     expect(loaded.inputs).toEqual(['True', 'None'])
     expect(loaded.expected_output).toBe('False')
-  })
-
-  it('shows the detected-type badge for Python only', () => {
-    expect(setup(null).tc.showsDetectedType()).toBe(true)
-    expect(setup('python').tc.showsDetectedType()).toBe(true)
-    expect(setup('java').tc.showsDetectedType()).toBe(false)
-    expect(setup('c').tc.showsDetectedType()).toBe(false)
   })
 
   it('places server messages next to the test case they name', () => {

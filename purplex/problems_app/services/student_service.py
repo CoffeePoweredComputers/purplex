@@ -64,7 +64,9 @@ class StudentService:
 
     @staticmethod
     def get_handler_config(
-        problem: "Problem", problem_set: "ProblemSet | None" = None
+        problem: "Problem",
+        problem_set: "ProblemSet | None" = None,
+        user=None,
     ) -> dict[str, Any]:
         """
         Get a problem's frontend configuration from its type's handler.
@@ -74,6 +76,7 @@ class StudentService:
             problem_set: The set the problem is shown in. It decides whether
                 the correct answer is shown after a submission; without one,
                 it is not.
+            user: The student. Shuffled MCQ options keep one order per student.
 
         Returns:
             The handler's config, or {} when the type is unknown or its
@@ -86,7 +89,9 @@ class StudentService:
         if not is_registered(problem_type):
             return {}
         try:
-            config = get_handler(problem_type).get_problem_config(problem)
+            handler = get_handler(problem_type)
+            config = handler.get_problem_config(problem)
+            handler.arrange_for_student(config, problem, user.id if user else None)
         except Exception as e:
             logger.warning(f"Failed to get handler config for {problem_type}: {e}")
             return {}
@@ -173,7 +178,7 @@ class StudentService:
 
         Args:
             problem_set: ProblemSet instance
-            user: Optional user for progress filtering
+            user: The student the problems are shown to (get_handler_config)
 
         Returns:
             List of problem data with ordering, categories, test cases, and handler configs
@@ -225,7 +230,9 @@ class StudentService:
 
                 # Enrich with handler-provided configs
                 # These configs tell the frontend how to render this problem type
-                config = StudentService.get_handler_config(problem_obj, problem_set)
+                config = StudentService.get_handler_config(
+                    problem_obj, problem_set, user
+                )
                 problem_data["display_config"] = config.get("display", {})
                 problem_data["input_config"] = config.get("input", {})
                 problem_data["hints_config"] = config.get("hints", {})

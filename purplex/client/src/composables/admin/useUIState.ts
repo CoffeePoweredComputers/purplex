@@ -1,12 +1,11 @@
 /**
  * useUIState - Manages UI state for the admin problem editor.
  *
- * This composable handles loading states, errors, test results, and provides
+ * This composable handles loading states and errors, and provides
  * a generic action executor with automatic loading/error handling.
  */
 
 import { type DeepReadonly, reactive, readonly, type Ref, ref } from 'vue';
-import type { TestExecutionResult } from '@/types';
 import { useNotification } from '@/composables/useNotification';
 import { log } from '@/utils/logger';
 
@@ -15,7 +14,6 @@ import { log } from '@/utils/logger';
 export interface UIState {
   loading: boolean;
   error: string | null;
-  testResults: TestExecutionResult | null;
 }
 
 export interface UseUIStateReturn {
@@ -27,10 +25,6 @@ export interface UseUIStateReturn {
   setError: (error: string | null) => void;
   /** Clear error */
   clearError: () => void;
-  /** Set test results */
-  setTestResults: (results: TestExecutionResult | null) => void;
-  /** Clear test results */
-  clearTestResults: () => void;
   /** Execute an async action with automatic loading/error handling */
   executeAction: <T>(
     actionName: string,
@@ -46,7 +40,6 @@ export interface UseUIStateReturn {
 const createInitialState = (): UIState => ({
   loading: false,
   error: null,
-  testResults: null,
 });
 
 // ===== COMPOSABLE =====
@@ -75,20 +68,6 @@ export const useUIState = (): UseUIStateReturn => {
    */
   const clearError = (): void => {
     state.error = null;
-  };
-
-  /**
-   * Set test results
-   */
-  const setTestResults = (results: TestExecutionResult | null): void => {
-    state.testResults = results;
-  };
-
-  /**
-   * Clear test results
-   */
-  const clearTestResults = (): void => {
-    state.testResults = null;
   };
 
   /**
@@ -172,8 +151,6 @@ export const useUIState = (): UseUIStateReturn => {
     setLoading,
     setError,
     clearError,
-    setTestResults,
-    clearTestResults,
     executeAction,
     notify,
   };

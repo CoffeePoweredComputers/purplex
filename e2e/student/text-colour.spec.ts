@@ -7,7 +7,7 @@
  *
  * Seeded data: e2e-debugfix-1 (e2e-code p=0, its code has a comment),
  * e2e-probeable-spec-open (e2e-probeable p=5, editor placeholder) and
- * e2e-java-prompt-1 (e2e-languages p=2, locked Abstraction card).
+ * e2e-eipl-1 (e2e-basics p=1, locked Abstraction card).
  */
 import { test, expect, Page } from '@playwright/test';
 import { navigateAsFreshStudent, grantAiConsent } from '../helpers/users';
@@ -79,7 +79,14 @@ for (const theme of ['light', 'dark'] as const) {
     await grantAiConsent(page, user);
     await setTheme(page, theme);
 
-    await page.goto(`${SETS}/e2e-languages?p=2`);
+    // Segmentation is on here. The mock model's code always passes, so mark its
+    // tests as failed on the way in: only then is the Abstraction card locked.
+    await page.route('**/api/tasks/*/stream/**', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/"testsPassed": ?\d+/g, '"testsPassed": 0');
+      await route.fulfill({ response, body });
+    });
+    await page.goto(`${SETS}/e2e-basics?p=1`);
     await page.locator('#promptEditor .ace_text-input').first().focus();
     await page.keyboard.type('It returns the larger of the two numbers it is given.');
     await page.locator('#submitButton').click();

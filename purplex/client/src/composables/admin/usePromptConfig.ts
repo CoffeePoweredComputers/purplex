@@ -1,19 +1,25 @@
 /**
- * usePromptConfig - Manages prompt problem display configuration.
+ * usePromptConfig - what the students of a Prompt problem are shown: an image,
+ * terminal runs or a table of calls.
  *
- * This composable handles the configuration for prompt-type problems:
- * - Display mode (image, terminal, function_table)
- * - Image URL and alt text (image mode)
- * - Terminal interactions (terminal mode)
- * - Function call table (function_table mode)
+ * What each mode shows is kept while the page is open, also when another mode
+ * is chosen. Only the chosen mode's is saved, and only once it changed: JSON
+ * does not say whether 2 was 2.0, so an unchanged save must not write it again.
+ *
+ * The calls are test rows (useTestCases): the arguments are the inputs and the
+ * return value is the expected output, with the same fields and the same rules.
  */
 
-import { computed, type ComputedRef, type DeepReadonly, reactive, readonly } from 'vue';
-import type { FunctionCall, TerminalRun } from '@/types';
+import { computed, type ComputedRef, reactive, type Ref, ref } from 'vue';
+import type { FunctionCall, TerminalInteraction, TerminalRun } from '@/types';
+import type { UseFunctionSignatureReturn } from './useFunctionSignature';
+import { useTestCases, type UseTestCasesReturn } from './useTestCases';
 
 // ===== TYPES =====
 
 export type DisplayMode = 'image' | 'terminal' | 'function_table';
+
+export const DISPLAY_MODES: readonly DisplayMode[] = ['function_table', 'terminal', 'image'];
 
 export interface PromptConfig {
   display_mode: DisplayMode;
@@ -22,195 +28,190 @@ export interface PromptConfig {
   image_alt_text: string;
 }
 
-export interface UsePromptConfigReturn {
-  /** Readonly prompt config */
-  config: DeepReadonly<PromptConfig>;
-  /** Display mode */
-  displayMode: ComputedRef<DisplayMode>;
-  /** Image URL */
-  imageUrl: ComputedRef<string>;
-  /** Alt text */
-  altText: ComputedRef<string>;
-  /** Whether config has an image URL */
-  hasImage: ComputedRef<boolean>;
-  /** Whether the image URL is valid */
-  isValidUrl: ComputedRef<boolean>;
-  /** Mode checks */
-  isImageMode: ComputedRef<boolean>;
-  isTerminalMode: ComputedRef<boolean>;
-  isFunctionTableMode: ComputedRef<boolean>;
-  /** Terminal runs */
-  terminalRuns: ComputedRef<TerminalRun[]>;
-  /** Function calls */
-  functionCalls: ComputedRef<FunctionCall[]>;
-  /** Whether mode-specific data is present */
-  hasRequiredData: ComputedRef<boolean>;
+/** What is saved; the stored value of a field that is not there stays */
+export type PromptConfigApi = Pick<PromptConfig, 'display_mode'> & Partial<PromptConfig>;
 
-  /** Set display mode */
+export interface PromptConfigOptions {
+  /** The parameters and the return type of the calls */
+  signature: Pick<UseFunctionSignatureReturn, 'functionParameters' | 'returnType'>;
+  /** The problem's language key (null = Python) */
+  language: Ref<string | null>;
+}
+
+export interface UsePromptConfigReturn {
+  displayMode: ComputedRef<DisplayMode>;
+  imageUrl: ComputedRef<string>;
+  altText: ComputedRef<string>;
+  /** Whether the image address can be one; an empty one is only missing */
+  isValidUrl: ComputedRef<boolean>;
+  runs: ComputedRef<TerminalRun[]>;
+  /** The calls as rows of text */
+  calls: UseTestCasesReturn;
+  /** The calls as students get them */
+  functionCalls: ComputedRef<FunctionCall[]>;
+  /** Whether the image is not the stored one */
+  isImageEdited: ComputedRef<boolean>;
+  /** Whether the runs or calls are not the stored ones */
+  isDataEdited: ComputedRef<boolean>;
+
   setDisplayMode: (mode: DisplayMode) => void;
-  /** Set image URL */
   setImageUrl: (url: string) => void;
-  /** Set alt text */
   setAltText: (text: string) => void;
-  /** Set terminal runs */
-  setTerminalRuns: (runs: TerminalRun[]) => void;
-  /** Set function calls */
-  setFunctionCalls: (calls: FunctionCall[]) => void;
-  /** Load config from problem data */
-  loadConfig: (config: PromptConfig | null | undefined) => void;
-  /** Get config for API */
-  getConfigForApi: () => PromptConfig;
-  /** Reset to initial state */
+  addRun: () => void;
+  removeRun: (run: number) => void;
+  addLine: (run: number) => void;
+  removeLine: (run: number, line: number) => void;
+  updateLine: (run: number, line: number, change: Partial<TerminalInteraction>) => void;
+
+  /** Load what is stored, under the signature and language it was saved with */
+  loadConfig: (config: Partial<PromptConfig> | null | undefined) => void;
+  getConfigForApi: () => PromptConfigApi;
+  /** What was sent is now what is stored */
+  markSaved: () => void;
   reset: () => void;
 }
 
 // ===== COMPOSABLE =====
 
-export const usePromptConfig = (): UsePromptConfigReturn => {
-  const state = reactive<PromptConfig>({
-    display_mode: 'image',
-    display_data: {},
-    image_url: '',
-    image_alt_text: '',
+const newLine = (): TerminalInteraction => ({ type: 'output', text: '' });
+
+export const usePromptConfig = ({ signature, language }: PromptConfigOptions): UsePromptConfigReturn => {
+  const state = reactive({
+    mode: 'image' as DisplayMode,
+    imageUrl: '',
+    altText: '',
+    runs: [] as TerminalRun[],
+    /** Keys of display_data that this editor does not know */
+    otherData: {} as Record<string, unknown>,
+  });
+  const calls = useTestCases({ language });
+  /** As last loaded or saved; null for a new problem */
+  const stored = ref<{ mode: DisplayMode; imageUrl: string; altText: string; data: string } | null>(null);
+
+  const functionCalls = computed<FunctionCall[]>(() =>
+    calls.convertForBackend(signature.functionParameters.value, signature.returnType.value)
+      .map(({ inputs, expected_output }) => ({ args: inputs, return_value: expected_output })));
+
+  /** display_data of the chosen mode. */
+  const data = computed((): Record<string, unknown> => {
+    if (state.mode === 'image') {return {};}
+    return {
+      schema_version: 1,
+      ...state.otherData,
+      ...(state.mode === 'terminal' ? { runs: state.runs } : { calls: functionCalls.value }),
+    };
   });
 
-  // ===== Computed =====
-
-  const displayMode = computed(() => state.display_mode);
-  const imageUrl = computed(() => state.image_url);
-  const altText = computed(() => state.image_alt_text);
-
-  const isImageMode = computed(() => state.display_mode === 'image');
-  const isTerminalMode = computed(() => state.display_mode === 'terminal');
-  const isFunctionTableMode = computed(() => state.display_mode === 'function_table');
-
-  const hasImage = computed(() => state.image_url.trim().length > 0);
+  const isModeEdited = computed(() => stored.value?.mode !== state.mode);
+  const isImageEdited = computed(() => isModeEdited.value || stored.value?.imageUrl !== state.imageUrl);
+  const isDataEdited = computed(() =>
+    isModeEdited.value || stored.value?.data !== JSON.stringify(data.value));
 
   const isValidUrl = computed(() => {
-    if (!isImageMode.value) {return true;} // Only validate in image mode
-    if (!state.image_url.trim()) {return true;} // Empty is valid (caught by hasRequiredData)
+    const text = state.imageUrl.trim();
+    if (!text) {return true;}
     try {
-      new URL(state.image_url);
-      return true;
+      return ['http:', 'https:'].includes(new URL(text).protocol);
     } catch {
       return false;
     }
   });
 
-  const terminalRuns = computed<TerminalRun[]>(() => {
-    const data = state.display_data as { runs?: TerminalRun[] };
-    return data?.runs ?? [];
-  });
-
-  const functionCalls = computed<FunctionCall[]>(() => {
-    const data = state.display_data as { calls?: FunctionCall[] };
-    return data?.calls ?? [];
-  });
-
-  const hasRequiredData = computed(() => {
-    if (isImageMode.value) {
-      return hasImage.value && isValidUrl.value;
-    }
-    if (isTerminalMode.value) {
-      return terminalRuns.value.length > 0 &&
-        terminalRuns.value.every(r =>
-          r.interactions &&
-          r.interactions.length > 0 &&
-          r.interactions.every(
-            i => typeof i.text === 'string' && i.text.trim().length > 0,
-          ),
-        );
-    }
-    if (isFunctionTableMode.value) {
-      return functionCalls.value.length > 0;
-    }
-    return false;
-  });
-
-  // ===== Methods =====
-
   const setDisplayMode = (mode: DisplayMode): void => {
-    state.display_mode = mode;
-    // Reset display_data when switching modes
-    if (mode === 'terminal' && !terminalRuns.value.length) {
-      state.display_data = {
-        schema_version: 1,
-        runs: [{ interactions: [{ type: 'output', text: '' }] }],
-      };
-    } else if (mode === 'function_table' && !functionCalls.value.length) {
-      state.display_data = {
-        schema_version: 1,
-        calls: [{ args: [], return_value: '' }],
-      };
-    } else if (mode === 'image') {
-      state.display_data = {};
+    state.mode = mode;
+    // A first row to write in
+    if (mode === 'terminal' && state.runs.length === 0) {
+      addRun();
+    } else if (mode === 'function_table' && calls.testCases.value.length === 0) {
+      calls.addTestCase(signature.functionParameters.value.length);
     }
   };
 
-  const setImageUrl = (url: string): void => {
-    state.image_url = url;
+  const addRun = (): void => {
+    state.runs.push({ interactions: [newLine()] });
   };
 
-  const setAltText = (text: string): void => {
-    state.image_alt_text = text;
-  };
-
-  const setTerminalRuns = (runs: TerminalRun[]): void => {
-    state.display_data = { schema_version: 1, runs };
-  };
-
-  const setFunctionCalls = (calls: FunctionCall[]): void => {
-    state.display_data = { schema_version: 1, calls };
-  };
-
-  const loadConfig = (config: PromptConfig | null | undefined): void => {
-    if (!config) {
-      reset();
-      return;
-    }
-
-    state.display_mode = config.display_mode || 'image';
-    state.display_data = config.display_data || {};
-    state.image_url = config.image_url || '';
-    state.image_alt_text = config.image_alt_text || '';
-  };
-
-  const getConfigForApi = (): PromptConfig => {
-    return {
-      display_mode: state.display_mode,
-      display_data: state.display_mode === 'image' ? {} : state.display_data,
-      image_url: state.image_url.trim(),
-      image_alt_text: state.image_alt_text.trim(),
+  const markStored = (image: { imageUrl: string; altText: string }): void => {
+    stored.value = {
+      mode: state.mode,
+      imageUrl: image.imageUrl,
+      altText: image.altText,
+      data: JSON.stringify(data.value),
     };
   };
 
+  /** Outside image mode the image was not sent, so what is stored is still that. */
+  const markSaved = (): void =>
+    markStored(state.mode === 'image' ? state : stored.value ?? { imageUrl: '', altText: '' });
+
   const reset = (): void => {
-    state.display_mode = 'image';
-    state.display_data = {};
-    state.image_url = '';
-    state.image_alt_text = '';
+    Object.assign(state, { mode: 'image', imageUrl: '', altText: '', runs: [], otherData: {} });
+    calls.setTestCases([]);
+    stored.value = null;
   };
 
+  const loadConfig = (config: Partial<PromptConfig> | null | undefined): void => {
+    reset();
+    const { runs, calls: storedCalls, ...otherData } =
+      JSON.parse(JSON.stringify(config?.display_data ?? {})) as {
+        runs?: TerminalRun[]; calls?: FunctionCall[];
+      };
+    Object.assign(state, {
+      mode: config?.display_mode || 'image',
+      imageUrl: config?.image_url ?? '',
+      altText: config?.image_alt_text ?? '',
+      runs: (runs ?? []).map(run => ({ ...run, interactions: run.interactions ?? [] })),
+      otherData,
+    });
+    calls.loadFromBackend(
+      (storedCalls ?? []).map((call, order) => ({
+        inputs: call.args ?? [],
+        expected_output: call.return_value,
+        description: '',
+        is_hidden: false,
+        is_sample: false,
+        order,
+      })),
+      signature.functionParameters.value,
+      signature.returnType.value,
+    );
+    markStored(state);
+  };
+
+  /**
+   * The image is only sent while it is on the page: the server would refuse a
+   * bad address that the author can no longer see.
+   */
+  const getConfigForApi = (): PromptConfigApi => ({
+    display_mode: state.mode,
+    ...(isDataEdited.value ? { display_data: data.value } : {}),
+    ...(state.mode === 'image' && isImageEdited.value ? { image_url: state.imageUrl.trim() } : {}),
+    ...(state.mode === 'image' && stored.value?.altText !== state.altText
+      ? { image_alt_text: state.altText.trim() }
+      : {}),
+  });
+
   return {
-    config: readonly(state),
-    displayMode,
-    imageUrl,
-    altText,
-    hasImage,
+    displayMode: computed(() => state.mode),
+    imageUrl: computed(() => state.imageUrl),
+    altText: computed(() => state.altText),
     isValidUrl,
-    isImageMode,
-    isTerminalMode,
-    isFunctionTableMode,
-    terminalRuns,
+    runs: computed(() => state.runs),
+    calls,
     functionCalls,
-    hasRequiredData,
+    isImageEdited,
+    isDataEdited,
     setDisplayMode,
-    setImageUrl,
-    setAltText,
-    setTerminalRuns,
-    setFunctionCalls,
+    setImageUrl: (url) => { state.imageUrl = url; },
+    setAltText: (text) => { state.altText = text; },
+    addRun,
+    removeRun: (run) => { state.runs.splice(run, 1); },
+    addLine: (run) => { state.runs[run].interactions.push(newLine()); },
+    removeLine: (run, line) => { state.runs[run].interactions.splice(line, 1); },
+    updateLine: (run, line, change) => { Object.assign(state.runs[run].interactions[line], change); },
     loadConfig,
     getConfigForApi,
+    markSaved,
     reset,
   };
 };

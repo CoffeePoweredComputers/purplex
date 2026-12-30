@@ -21,6 +21,13 @@ import random
 from typing import TYPE_CHECKING, Any, Union
 
 from .. import register_handler
+from ..authoring import (
+    COMPLETION_FIELDS,
+    SYSTEM_FIELDS,
+    Authoring,
+    Pane,
+    Tab,
+)
 from ..base import (
     ActivityHandler,
     ProcessingResult,
@@ -98,6 +105,33 @@ def _parse_selected_ids(raw_input: str, allow_multiple: bool) -> list[str]:
 @register_handler("mcq")
 class MCQHandler(ActivityHandler):
     """Handler for Multiple Choice Question (MCQ) problems."""
+
+    AUTHORING = Authoring(
+        pane=Pane("student_preview", width=460),
+        tabs=(
+            Tab(
+                "basics",
+                fields=("title", "description", "tags", "difficulty", "category_ids"),
+                required=("title",),
+            ),
+            Tab(
+                "question",
+                fields=(
+                    "question_text",
+                    "options",
+                    "allow_multiple",
+                    "shuffle_options",
+                ),
+                required=("question_text", "options"),
+            ),
+        ),
+        not_authored={
+            **SYSTEM_FIELDS,
+            **COMPLETION_FIELDS,
+            "programming_language": "the type has no code",
+            "grading_mode": "nothing reads it; the chosen options are graded",
+        },
+    )
 
     @property
     def type_name(self) -> str:
@@ -286,10 +320,6 @@ class MCQHandler(ActivityHandler):
         # Ensure we have the actual McqProblem instance with MCQ-specific fields
         mcq = _ensure_mcq_problem(problem)
 
-        options_to_display = list(mcq.options)
-        if mcq.shuffle_options:
-            random.shuffle(options_to_display)
-
         return {
             "display": {
                 "show_reference_code": False,
@@ -305,7 +335,7 @@ class MCQHandler(ActivityHandler):
                         "id": str(opt.get("id", "")),
                         "text": opt.get("text", ""),
                     }
-                    for opt in options_to_display
+                    for opt in mcq.options
                 ],
             },
             "hints": {
@@ -320,6 +350,17 @@ class MCQHandler(ActivityHandler):
                 "show_correct_answer": True,
             },
         }
+
+    def arrange_for_student(
+        self, config: dict[str, Any], problem: "McqProblem", user_id: int | None
+    ) -> None:
+        """Shuffle the options: an order of the student's own that stays the same.
+
+        Seeded by student and problem, so a reload does not move "answer C".
+        Grading compares option ids, never positions.
+        """
+        if _ensure_mcq_problem(problem).shuffle_options:
+            random.Random(f"{user_id}:{problem.pk}").shuffle(config["input"]["options"])
 
     def serialize_result(
         self, submission: "Submission", *, show_hidden: bool = False
@@ -374,25 +415,6 @@ class MCQHandler(ActivityHandler):
             )
 
         return result
-
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for MCQ problems."""
-        return {
-            "hidden_sections": ["code_solution", "test_cases", "segmentation"],
-            "required_fields": ["title", "question_text", "options"],
-            "optional_fields": [
-                "tags",
-                "categories",
-                "allow_multiple",
-                "shuffle_options",
-            ],
-            "type_specific_section": "options",
-            "supports": {
-                "hints": False,
-                "segmentation": False,
-                "test_cases": False,
-            },
-        }
 
     # ─── Submission Execution ─────────────────────────────────────
 

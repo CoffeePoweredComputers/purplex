@@ -88,7 +88,6 @@ export const useProblemForm = (): UseProblemFormReturn => {
 
   /**
    * Basic validation - check required form fields.
-   * Note: Test case validation is handled by useTestCases.canTest
    */
   const canSave = computed<boolean>(() => {
     const hasTitle = state.title.trim().length > 0;
@@ -100,7 +99,6 @@ export const useProblemForm = (): UseProblemFormReturn => {
 
   /**
    * Get validation error messages for form fields.
-   * Note: Test case validation errors are provided by useTestCases.canTestReason
    */
   const validationErrors = computed<string[]>(() => {
     const errors: string[] = [];

@@ -109,3 +109,70 @@ describe('useTestCases.convertForBackend (type-aware)', () => {
     expect('id' in sent[2]).toBe(false);
   });
 });
+
+describe('inputs follow the parameters of the signature', () => {
+  const stored = (id: number, inputs: unknown[]): TestCaseDisplay => ({
+    ...makeCase(inputs, 0), id,
+  } as TestCaseDisplay);
+
+  function loaded(...cases: TestCaseDisplay[]) {
+    const tc = withSetup(() => useTestCases());
+    tc.loadFromBackend(cases, [param('int'), param('str')], 'int');
+    return tc;
+  }
+
+  it('adds an empty input, and no longer names the moved values as kept', () => {
+    const tc = loaded(stored(1, [1, 'a']));
+    tc.insertInput(1);
+
+    expect(tc.testCases.value[0].inputs).toEqual(['1', '', '"a"']);
+    const [out] = tc.convertForBackend([param('int'), param('bool'), param('str')], 'int');
+    expect(out.inputs).toEqual([1, null, 'a']);
+    // The server keeps stored values by position, and "a" is at another one now
+    expect(out.kept_inputs).toEqual([0]);
+    expect(out.kept_expected_output).toBe(true);
+  });
+
+  it('removes an input, and no longer names the moved values as kept', () => {
+    const tc = loaded(stored(1, [1, 'a']));
+    tc.removeInput(0);
+
+    expect(tc.testCases.value[0].inputs).toEqual(['"a"']);
+    const [out] = tc.convertForBackend([param('str')], 'int');
+    expect(out.inputs).toEqual(['a']);
+    expect(out.kept_inputs).toEqual([]);
+  });
+
+  it('keeps the values before the change', () => {
+    const tc = loaded(stored(1, [1, 'a']));
+    tc.removeInput(1);
+    expect(tc.convertForBackend([param('int')], 'int')[0].kept_inputs).toEqual([0]);
+  });
+
+  it('fills a row that is shorter than the signature up to the new input', () => {
+    const tc = loaded(stored(1, [1]), stored(2, []));
+    tc.insertInput(2);
+
+    expect(tc.testCases.value.map(row => row.inputs)).toEqual([['1', '', ''], ['', '', '']]);
+    const [first, second] = tc.convertForBackend([param('int'), param('str'), param('int')], 'int');
+    expect(first.inputs).toEqual([1, null, null]);
+    expect(first.kept_inputs).toEqual([0]);
+    expect(second.kept_inputs).toEqual([]);
+  });
+
+  it('leaves a row alone that has no input at the removed position', () => {
+    const tc = loaded(stored(1, [1]));
+    tc.removeInput(1);
+    expect(tc.testCases.value[0].inputs).toEqual(['1']);
+    expect(tc.convertForBackend([param('int')], 'int')[0].kept_inputs).toEqual([0]);
+  });
+
+  it('adds and removes inputs of new rows', () => {
+    const tc = loaded();
+    tc.addTestCase(1);
+    tc.updateParameterValue(tc.testCases.value[0], 0, '7');
+    tc.insertInput(0);
+    tc.removeInput(1);
+    expect(tc.testCases.value[0].inputs).toEqual(['']);
+  });
+});

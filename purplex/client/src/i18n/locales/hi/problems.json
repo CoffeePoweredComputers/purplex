@@ -26,7 +26,7 @@
       "submitSolution": "Solution submit करें",
       "submittingWait": "Solution submit हो रहा है, कृपया इंतज़ार करें",
       "draftSaved": "Draft save हो गया",
-      "minLength": "Submit करने के लिए कम से कम 10 characters लिखें",
+      "minLength": "Submit करने के लिए कम से कम {count} characters लिखें",
       "testSolution": "Solution test करें",
       "testingWait": "Code test हो रहा है, कृपया इंतज़ार करें",
       "codeTooShort": "Code कम से कम 10 characters का होना चाहिए",
@@ -42,7 +42,9 @@
       "sectionLabel": "यहाँ code का वर्णन करें"
     },
     "prompt": {
-      "sectionLabel": "यहाँ चित्र का वर्णन करें"
+      "sectionLabel": "यहाँ चित्र का वर्णन करें",
+      "sectionLabelTerminal": "वर्णन करें कि program क्या करता है",
+      "sectionLabelFunctionTable": "वर्णन करें कि function क्या करता है"
     },
     "mcq": {
       "sectionLabel": "अपना उत्तर चुनें",
@@ -112,6 +114,7 @@
         "int32Range": "-2147483648 और 2147483647 के बीच होना चाहिए",
         "float": "संख्या होनी चाहिए (जैसे 1.5)",
         "bool": "true या false होना चाहिए",
+        "pythonBool": "True या False होना चाहिए",
         "list": "list होनी चाहिए, जैसे [1, 2, 3]",
         "array": "array होना चाहिए, जैसे {example}",
         "arrayItems": "हर item {kind} होना चाहिए, जैसे {example}",

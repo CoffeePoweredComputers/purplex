@@ -61,11 +61,15 @@ export interface StoredTestValue {
   value: unknown;
   type: string;
   language: string | null;
+  /**
+   * Whether the server does not have the value at this position: the parameter
+   * moved, or the value was filled in or copied. It stands, but it must be sent.
+   */
+  moved?: boolean;
 }
 
 export interface TestCaseDisplay extends TestCaseInput {
   readonly id?: number;
-  error?: string | null;
   /** The stored values behind the editor's texts; null once the author edits one */
   stored?: {
     inputs: (StoredTestValue | null)[];
@@ -195,6 +199,40 @@ export interface ProgrammingLanguageInfo {
   features: {
     suggested_trace: boolean;
   };
+  /** Missing only from the built-in default used before the metadata loads. */
+  authoring?: LanguageAuthoring;
+}
+
+/**
+ * How a language writes signatures and starter code. Templates are plain
+ * text with the tokens {name}, {params}, {returns}, {signature} and {comment}.
+ */
+export interface LanguageAuthoring {
+  signature: {
+    header: string;
+    /** Parameter list of a function without parameters. */
+    no_params: string;
+    /** Template of a parameter, by canonical type. */
+    params: Record<string, string>;
+    /** Return type as written, by the canonical types a function can return. */
+    returns: Record<string, string>;
+    /** Parameter added when the function returns a list, or null. */
+    returned_list_param: string | null;
+    /** Short type names for labels and menus. */
+    type_labels: Record<string, string>;
+    reserved_words: string[];
+  };
+  literals: {
+    true: string;
+    false: string;
+    null: string;
+    list_open: string;
+    list_close: string;
+    nan: string;
+    infinity: string;
+    negative_infinity: string;
+  };
+  stub: string;
 }
 
 /** Response of GET /api/programming-languages/. */
@@ -348,6 +386,27 @@ export interface TestExecutionResult {
   execution_time: number;
   memory_used?: number;
 }
+
+/** Whether an input disproves the claim of a Refute problem being written. */
+export interface ClaimCheckRequest {
+  programming_language: string;
+  function_signature: string;
+  reference_solution: string;
+  claim_predicate: string;
+  /** Parameter name to value */
+  inputs: Record<string, unknown>;
+}
+
+export type ClaimCheckResult =
+  | {
+      ok: true;
+      result: unknown;
+      /** null without a predicate, or with one that cannot be evaluated */
+      claim_holds: boolean | null;
+      predicate_error: string | null;
+    }
+  /** The function did not return */
+  | { ok: false; error: string };
 
 // ===== LOADING STATES =====
 export interface LoadingStates {

@@ -257,9 +257,9 @@ test.describe('A Probing the oracle', () => {
     await historyLoaded;
     await expect(page.locator(probe.panel)).toBeVisible();
 
-    // Both probes restored from the server, the latest result shown, call line cleared
+    // Both probes restored from the server; the call line is cleared, so no result beside it
     await expect(page.locator(probe.historyButton)).toHaveText('History (2)');
-    await expect(page.locator(probe.result)).toHaveText('10');
+    await expect(page.locator(probe.result)).toHaveText('?');
     await expect(page.locator(probe.argsLine)).toHaveJSProperty('textContent', '');
     await expect(page.locator(probe.badge)).toHaveText('· ∞');
 

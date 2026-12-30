@@ -50,9 +50,11 @@ from typing import Any
 
 from .base import (
     ORACLE_RESULT_TOO_LARGE,
+    PORTABLE_VALUE_TYPES,
     Language,
     RunMode,
     SandboxJob,
+    SignatureForm,
     ValueType,
     register_language,
 )
@@ -137,6 +139,9 @@ MAX_RETURNED_ELEMENTS = MAX_RESULT_BYTES // 2
 
 # Name of the length parameter a list-returning function gets.
 OUT_LEN = "out_len"
+_OUT_LEN_PARAM = f"int* {OUT_LEN}"
+# What C writes between the parentheses of a function without parameters.
+_NO_PARAMS = "void"
 
 # C keywords (C11), the <stdbool.h> and <stddef.h> macros a name would
 # collide with, and main, which the harness defines.
@@ -292,21 +297,31 @@ def _param_text(pname: str, kind: ValueType) -> str:
     return f"const {C_ELEMENT_TYPE_NAMES[element]}* {pname}, int {pname}_len"
 
 
+def _header_text(returns: str, name: str, params: str) -> str:
+    return f"{returns} {name}({params})"
+
+
 def _declaration(
     name: str, params: list[tuple[str, ValueType]], returns: ValueType
 ) -> str:
     parts = [_param_text(pname, kind) for pname, kind in params]
     if returns in _LIST_ELEMENT:
-        parts.append(f"int* {OUT_LEN}")
-    return f"{_RETURN_TYPE_NAMES[returns]} {name}({', '.join(parts) or 'void'})"
+        parts.append(_OUT_LEN_PARAM)
+    return _header_text(
+        _RETURN_TYPE_NAMES[returns], name, ", ".join(parts) or _NO_PARAMS
+    )
 
 
 def _render_signature(canonical_sig: str) -> str:
     return _declaration(*_parse(canonical_sig))
 
 
+def _stub_text(header: str, comment: str) -> str:
+    return f"{header} {{\n    {_COMMENT_PREFIX} {comment}\n}}"
+
+
 def _signature_stub(signature: str, comment: str) -> str:
-    return f"{_render_signature(signature)} {{\n    {_COMMENT_PREFIX} {comment}\n}}"
+    return _stub_text(_render_signature(signature), comment)
 
 
 def _function_stub(name: str, comment: str) -> str:
@@ -1282,6 +1297,24 @@ def _check_problem(
     return errors
 
 
+_SIGNATURE_FORM = SignatureForm(
+    header=_header_text("{returns}", "{name}", "{params}"),
+    params={kind: _param_text("{name}", kind) for kind in PORTABLE_VALUE_TYPES},
+    returns=_RETURN_TYPE_NAMES,
+    # Lists are pointers in C; the picker shows them as arrays.
+    type_labels={
+        kind: f"{_RETURN_TYPE_NAMES[_LIST_ELEMENT[kind]]}[]"
+        if kind in _LIST_ELEMENT
+        else _RETURN_TYPE_NAMES[kind]
+        for kind in PORTABLE_VALUE_TYPES
+    },
+    stub=_stub_text("{signature}", "{comment}"),
+    reserved_words=C_RESERVED,
+    no_params=_NO_PARAMS,
+    returned_list_param=_OUT_LEN_PARAM,
+)
+
+
 C = register_language(
     Language(
         key="c",
@@ -1305,5 +1338,6 @@ C = register_language(
         check_problem=_check_problem,
         build_oracle_job=_build_oracle_job,
         encode_oracle_args=_encode_oracle_args,
+        signature_form=_SIGNATURE_FORM,
     )
 )

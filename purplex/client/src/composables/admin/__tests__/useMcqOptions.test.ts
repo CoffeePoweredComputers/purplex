@@ -1,5 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { type McqOption, useMcqOptions } from '../useMcqOptions'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_OPTIONS, type McqQuestion, useMcqOptions } from '../useMcqOptions'
+
+const STORED: McqQuestion = {
+  question_text: 'What is 2 + 2?',
+  options: [
+    { id: 'a', text: '4', is_correct: true, explanation: 'Count' },
+    { id: 'b', text: '3' },
+    { id: 'c', text: 'four', is_correct: true },
+  ],
+  allow_multiple: true,
+  shuffle_options: true,
+}
 
 describe('useMcqOptions', () => {
   let mcq: ReturnType<typeof useMcqOptions>
@@ -8,166 +19,71 @@ describe('useMcqOptions', () => {
     mcq = useMcqOptions()
   })
 
-  describe('initial state', () => {
-    it('should initialize with one empty option', () => {
-      expect(mcq.options.value).toHaveLength(1)
-      expect(mcq.options.value[0].text).toBe('')
-      expect(mcq.options.value[0].is_correct).toBe(false)
+  it('starts with the two options a question needs', () => {
+    expect(mcq.options.value.map(({ text }) => text)).toEqual(['', ''])
+    expect(mcq.canRemove.value).toBe(false)
+    expect(mcq.getFieldsForApi()).toMatchObject({
+      question_text: '', allow_multiple: false, shuffle_options: false,
     })
-
-    it('should initialize with empty question text', () => {
-      expect(mcq.questionText.value).toBe('')
-    })
-
-    it('should allow adding more options initially', () => {
-      expect(mcq.canAddMore.value).toBe(true)
-    })
-
-    it('should not allow removing below minimum initially', () => {
-      expect(mcq.canRemove.value).toBe(false)
-    })
+    expect(mcq.getFieldsForApi().options).toHaveLength(2)
   })
 
-  describe('setOptions', () => {
-    it('should load options from API response', () => {
-      const apiOptions: McqOption[] = [
-        { id: '1', text: 'Option A', is_correct: true, explanation: 'Correct!' },
-        { id: '2', text: 'Option B', is_correct: false, explanation: '' },
-        { id: '3', text: 'Option C', is_correct: false, explanation: '' },
-      ]
-
-      mcq.setOptions(apiOptions)
-
-      expect(mcq.options.value).toHaveLength(3)
-      expect(mcq.options.value[0].id).toBe('1')
-      expect(mcq.options.value[0].text).toBe('Option A')
-      expect(mcq.options.value[0].is_correct).toBe(true)
-      expect(mcq.options.value[0].explanation).toBe('Correct!')
-      expect(mcq.hasCorrectAnswer.value).toBe(true)
-    })
-
-    it('should create default option when given empty array', () => {
-      mcq.setOptions([])
-
-      expect(mcq.options.value).toHaveLength(1)
-      expect(mcq.options.value[0].text).toBe('')
-    })
+  it('an unchanged question does not send its options again', () => {
+    mcq.load(STORED)
+    expect(mcq.getFieldsForApi()).toEqual({ question_text: 'What is 2 + 2?', shuffle_options: true })
+    expect(mcq.allowMultiple.value).toBe(true)
   })
 
-  describe('setQuestionText', () => {
-    it('should set question text on load', () => {
-      mcq.setQuestionText('What is 2 + 2?')
-
-      expect(mcq.questionText.value).toBe('What is 2 + 2?')
+  it('an edit sends every option with its id, also an empty one', () => {
+    mcq.load(STORED)
+    mcq.options.value[1].text = ''
+    expect(mcq.getFieldsForApi()).toMatchObject({
+      options: [STORED.options[0], { id: 'b', text: '' }, STORED.options[2]], allow_multiple: true,
     })
+    expect(STORED.options[1].text).toBe('3')
+    mcq.markSaved()
+    expect(mcq.areOptionsEdited.value).toBe(false)
   })
 
-  describe('getOptionsForApi', () => {
-    it('should filter empty options in getOptionsForApi()', () => {
-      const apiOptions: McqOption[] = [
-        { id: '1', text: 'Option A', is_correct: true, explanation: '' },
-        { id: '2', text: '', is_correct: false, explanation: '' }, // Empty
-        { id: '3', text: '   ', is_correct: false, explanation: '' }, // Whitespace
-        { id: '4', text: 'Option B', is_correct: false, explanation: '' },
-      ]
-
-      mcq.setOptions(apiOptions)
-      const forApi = mcq.getOptionsForApi()
-
-      expect(forApi).toHaveLength(2)
-      expect(forApi[0].text).toBe('Option A')
-      expect(forApi[1].text).toBe('Option B')
-    })
+  it('marks one option, or several where that is allowed', () => {
+    mcq.markCorrect(0)
+    mcq.markCorrect(1)
+    expect(mcq.options.value.map(option => option.is_correct)).toEqual([false, true])
+    mcq.allowMultiple.value = true
+    mcq.markCorrect(0)
+    expect(mcq.correctOptions.value).toHaveLength(2)
   })
 
-  describe('setCorrect', () => {
-    it('should ensure only one correct answer', () => {
-      const apiOptions: McqOption[] = [
-        { id: '1', text: 'Option A', is_correct: true, explanation: '' },
-        { id: '2', text: 'Option B', is_correct: false, explanation: '' },
-        { id: '3', text: 'Option C', is_correct: false, explanation: '' },
-      ]
-
-      mcq.setOptions(apiOptions)
-      expect(mcq.options.value[0].is_correct).toBe(true)
-      expect(mcq.options.value[1].is_correct).toBe(false)
-
-      // Change correct answer to second option
-      mcq.setCorrect(1)
-
-      expect(mcq.options.value[0].is_correct).toBe(false)
-      expect(mcq.options.value[1].is_correct).toBe(true)
-      expect(mcq.options.value[2].is_correct).toBe(false)
-      expect(mcq.hasCorrectAnswer.value).toBe(true)
-    })
+  it('leaves the marks when several are no longer allowed: the author chooses', () => {
+    mcq.load(STORED)
+    mcq.allowMultiple.value = false
+    expect(mcq.correctOptions.value).toHaveLength(2)
+    expect(mcq.marksSeveral.value).toBe(true)
+    mcq.markCorrect(0)
+    expect(mcq.correctOptions.value.map(({ id }) => id)).toEqual(['c'])
+    expect(mcq.marksSeveral.value).toBe(false)
   })
 
-  describe('option limits', () => {
-    it('should prevent removing below minimum (2 options)', () => {
-      const apiOptions: McqOption[] = [
-        { id: '1', text: 'A', is_correct: true, explanation: '' },
-        { id: '2', text: 'B', is_correct: false, explanation: '' },
-      ]
-
-      mcq.setOptions(apiOptions)
-      expect(mcq.options.value).toHaveLength(2)
-      expect(mcq.canRemove.value).toBe(false)
-
-      // Try to remove - should be blocked
-      mcq.removeOption(0)
-      expect(mcq.options.value).toHaveLength(2)
-    })
-
-    it('should allow removing when above minimum', () => {
-      const apiOptions: McqOption[] = [
-        { id: '1', text: 'A', is_correct: true, explanation: '' },
-        { id: '2', text: 'B', is_correct: false, explanation: '' },
-        { id: '3', text: 'C', is_correct: false, explanation: '' },
-      ]
-
-      mcq.setOptions(apiOptions)
-      expect(mcq.canRemove.value).toBe(true)
-
-      mcq.removeOption(2)
-      expect(mcq.options.value).toHaveLength(2)
-    })
-
-    it('should prevent adding above maximum (6 options)', () => {
-      const apiOptions: McqOption[] = [
-        { id: '1', text: 'A', is_correct: true, explanation: '' },
-        { id: '2', text: 'B', is_correct: false, explanation: '' },
-        { id: '3', text: 'C', is_correct: false, explanation: '' },
-        { id: '4', text: 'D', is_correct: false, explanation: '' },
-        { id: '5', text: 'E', is_correct: false, explanation: '' },
-        { id: '6', text: 'F', is_correct: false, explanation: '' },
-      ]
-
-      mcq.setOptions(apiOptions)
-      expect(mcq.options.value).toHaveLength(6)
-      expect(mcq.canAddMore.value).toBe(false)
-
-      // Try to add - should be blocked
+  it('has between two and six options, each with its own id', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(5)
+    for (let i = 0; i < MAX_OPTIONS; i++) {
       mcq.addOption()
-      expect(mcq.options.value).toHaveLength(6)
-    })
+    }
+    expect(mcq.options.value).toHaveLength(MAX_OPTIONS)
+    expect(mcq.canAddMore.value).toBe(false)
+    expect(new Set(mcq.options.value.map(({ id }) => id)).size).toBe(MAX_OPTIONS)
+    for (let i = 0; i < MAX_OPTIONS; i++) {
+      mcq.removeOption(0)
+    }
+    expect(mcq.options.value).toHaveLength(2)
+    vi.restoreAllMocks()
   })
 
-  describe('reset', () => {
-    it('should reset to initial state', () => {
-      const apiOptions: McqOption[] = [
-        { id: '1', text: 'Option A', is_correct: true, explanation: '' },
-        { id: '2', text: 'Option B', is_correct: false, explanation: '' },
-      ]
-
-      mcq.setOptions(apiOptions)
-      mcq.setQuestionText('Test question')
-
-      mcq.reset()
-
-      expect(mcq.options.value).toHaveLength(1)
-      expect(mcq.options.value[0].text).toBe('')
-      expect(mcq.questionText.value).toBe('')
-      expect(mcq.hasCorrectAnswer.value).toBe(false)
-    })
+  it('forgets everything for the next problem', () => {
+    mcq.load(STORED)
+    mcq.reset()
+    expect(mcq.questionText.value).toBe('')
+    expect(mcq.shuffleOptions.value).toBe(false)
+    expect(mcq.getFieldsForApi()).toHaveProperty('options')
   })
 })

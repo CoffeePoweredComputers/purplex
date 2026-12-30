@@ -20,6 +20,16 @@ if TYPE_CHECKING:
     from purplex.problems_app.models import Problem
     from purplex.submissions.models import Submission
 
+from ..authoring import (
+    BASICS,
+    LEVELS,
+    MEMORY_LIMIT,
+    SYSTEM_FIELDS,
+    TESTS,
+    Authoring,
+    Tab,
+    function_pane,
+)
 from ..base import (
     ActivityHandler,
     SubmissionOutcome,
@@ -36,6 +46,21 @@ class EiPLHandler(ActivityHandler):
     """Handler for Explain in Plain Language (EiPL) problems."""
 
     SUPPORTED_LANGUAGES = ("python", "java", "c")
+
+    AUTHORING = Authoring(
+        pane=function_pane(width=500),
+        tabs=(
+            BASICS,
+            TESTS,
+            Tab("hints", needs=("signature", "reference")),
+            LEVELS,
+        ),
+        not_authored={
+            **SYSTEM_FIELDS,
+            **MEMORY_LIMIT,
+            "slug": "made from the title by the server",
+        },
+    )
 
     MIN_INPUT_LENGTH = 10
     MAX_INPUT_LENGTH = 1000
@@ -263,25 +288,6 @@ class EiPLHandler(ActivityHandler):
             }
 
         return result
-
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for EiPL problems."""
-        return {
-            "hidden_sections": [],
-            "required_fields": ["title", "function_signature", "reference_solution"],
-            "optional_fields": [
-                "description",
-                "tags",
-                "categories",
-                "segmentation_config",
-            ],
-            "type_specific_section": None,  # Uses standard code editor
-            "supports": {
-                "hints": True,
-                "segmentation": True,
-                "test_cases": True,
-            },
-        }
 
     # ─── Submission Execution ─────────────────────────────────────
 

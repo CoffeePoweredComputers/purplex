@@ -45,6 +45,7 @@ from ..serializers import (
     TestCaseSerializer,
 )
 from ..services.admin_service import AdminProblemService
+from ..services.claim_check_service import ClaimCheckError, ClaimCheckService
 from ..services.course_service import CourseService
 from ..services.docker_service_factory import SharedDockerServiceContext
 from ..services.instructor_content_service import InstructorContentService
@@ -351,6 +352,25 @@ class AdminTestProblemView(APIView):
                 },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+
+class AdminCheckClaimView(APIView):
+    """Whether an input disproves the claim of a Refute problem being written.
+
+    POST with ``programming_language``, ``function_signature``,
+    ``reference_solution``, ``claim_predicate`` and ``inputs`` (parameter name
+    to value). Nothing is stored. The answer is that of
+    ``ClaimCheckService.check``; 400 when the request itself cannot be used.
+    """
+
+    permission_classes = [IsAdmin]
+
+    def post(self, request):
+        """Run the reference solution once and evaluate the claim predicate."""
+        try:
+            return Response(ClaimCheckService.check(request.data))
+        except ClaimCheckError as e:
+            return error_response(str(e), ErrorCode.VALIDATION_ERROR, 400)
 
 
 class AdminTestCaseView(APIView):

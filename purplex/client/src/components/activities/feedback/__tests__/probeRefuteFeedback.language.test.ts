@@ -46,9 +46,10 @@ describe('ProbeableFeedback by language', () => {
     expect(wrapper.find('.debug-btn').exists()).toBe(false)
   })
 
-  it('leaves Python as it was', () => {
+  it('writes Python values as Python literals', () => {
     const wrapper = mountFeedback(undefined)
-    expect(wrapper.text()).toContain('[true]')
+    expect(wrapper.text()).toContain('[True]')
+    expect(wrapper.text()).toContain('[False]')
     expect(wrapper.find('.debug-btn').exists()).toBe(true)
   })
 })
@@ -81,11 +82,14 @@ describe('RefuteFeedback by language', () => {
     expect(mountFeedback('java', { function_signature: undefined }).find('.input-display').text()).toBe('f(true, {1, 2})')
   })
 
-  it('leaves Python as it was', () => {
-    const wrapper = mountFeedback(undefined, { result_value: null })
-    expect(JSON.parse(wrapper.find('.input-display').text())).toEqual({ on: true, xs: [1, 2] })
-    expect(wrapper.find('.output-display code').text()).toBe('null')
-  })
+  it.each([[null, 'None'], [true, 'True'], [[false], '[False]'], ['é', '"é"']])(
+    'writes Python values as Python literals (%j)',
+    (result_value, shown) => {
+      const wrapper = mountFeedback(undefined, { result_value })
+      expect(wrapper.find('.input-display').text()).toBe('{\n  "on": True,\n  "xs": [1,2]\n}')
+      expect(wrapper.find('.output-display code').text()).toBe(shown)
+    },
+  )
 })
 
 describe('submission details by language', () => {

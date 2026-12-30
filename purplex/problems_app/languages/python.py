@@ -5,10 +5,11 @@ byte-for-byte so Python problems behave exactly as before the registry.
 """
 
 import json
+import keyword
 import re
 from typing import Any
 
-from .base import Language, ValueType, register_language
+from .base import Language, SignatureForm, ValueType, register_language
 
 _COMMENT_PREFIX = "#"
 
@@ -57,6 +58,17 @@ def _syntax_precheck(code: str) -> str | None:
     return None
 
 
+# Python problems store the signature as written, so this is the canonical form.
+_SIGNATURE_FORM = SignatureForm(
+    header="def {name}({params}) -> {returns}:",
+    params={kind: f"{{name}}: {kind.value}" for kind in ValueType},
+    returns={kind: kind.value for kind in ValueType},
+    type_labels={kind: kind.value for kind in ValueType},
+    stub=f"{{signature}}\n    {_COMMENT_PREFIX} {{comment}}\n    pass",
+    reserved_words=frozenset(keyword.kwlist),
+)
+
+
 PYTHON = register_language(
     Language(
         key="python",
@@ -75,5 +87,6 @@ PYTHON = register_language(
         format_value=_format_value,
         value_types=tuple(ValueType),
         supports_suggested_trace=True,
+        signature_form=_SIGNATURE_FORM,
     )
 )

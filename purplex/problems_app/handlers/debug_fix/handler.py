@@ -10,6 +10,15 @@ from typing import TYPE_CHECKING, Any
 
 from ...languages import language_for
 from .. import register_handler
+from ..authoring import (
+    BASICS,
+    COMPLETION_FIELDS,
+    SYSTEM_FIELDS,
+    TESTS,
+    Authoring,
+    Tab,
+    function_pane,
+)
 from ..base import (
     ActivityHandler,
     SubmissionOutcome,
@@ -32,6 +41,22 @@ class DebugFixHandler(ActivityHandler):
     # buggy_code and reference_solution are in the problem's language; the
     # host-side syntax pre-check is the language's own (none for Java).
     SUPPORTED_LANGUAGES = ("python", "java", "c")
+
+    AUTHORING = Authoring(
+        pane=function_pane(width=560),
+        tabs=(
+            BASICS,
+            TESTS,
+            Tab(
+                "bug",
+                needs=("reference", "tests"),
+                fields=("buggy_code", "bug_hints"),
+                required=("buggy_code",),
+            ),
+        ),
+        checks=("tests_catch_bug",),
+        not_authored={**SYSTEM_FIELDS, **COMPLETION_FIELDS},
+    )
 
     MIN_CODE_LENGTH = 10
     MAX_CODE_LENGTH = 10000
@@ -154,7 +179,9 @@ class DebugFixHandler(ActivityHandler):
             },
             "hints": {
                 "available": ["bug_hint"],  # Progressive bug hints
-                "bug_hints": getattr(problem, "bug_hints", []),
+                # The hint texts name the bug, and this config is sent to
+                # students. No student page shows them yet, so they stay on
+                # the server; authoring reads them from the problem itself.
                 "enabled": True,
             },
             "feedback": {
@@ -190,30 +217,6 @@ class DebugFixHandler(ActivityHandler):
             )
 
         return result
-
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for Debug Fix problems."""
-        return {
-            "hidden_sections": ["mcq_options", "image_config"],
-            "required_fields": [
-                "title",
-                "function_signature",
-                "reference_solution",
-                "buggy_code",
-            ],
-            "optional_fields": [
-                "description",
-                "tags",
-                "categories",
-                "bug_hints",
-            ],
-            "type_specific_section": "debug_fix_config",
-            "supports": {
-                "hints": True,  # Bug hints
-                "segmentation": False,  # No comprehension analysis
-                "test_cases": True,
-            },
-        }
 
     # --- Submission Execution ---
 

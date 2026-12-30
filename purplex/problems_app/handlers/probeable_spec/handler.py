@@ -24,6 +24,16 @@ from typing import TYPE_CHECKING, Any
 from ...languages.signature import parse_function_signature
 from ...probe_modes import REFILL_SECONDS_DEFAULT, probe_mode_of
 from .. import register_handler
+from ..authoring import (
+    BASICS_WITH_DESCRIPTION,
+    COMPLETION_FIELDS,
+    LEVELS,
+    PROBES,
+    SYSTEM_FIELDS,
+    TESTS,
+    Authoring,
+    function_pane,
+)
 from ..base import (
     ActivityHandler,
     SubmissionOutcome,
@@ -54,6 +64,12 @@ class ProbeableSpecHandler(ActivityHandler):
     variation_count = 1
 
     SUPPORTED_LANGUAGES = ("python", "java", "c")
+
+    AUTHORING = Authoring(
+        pane=function_pane(width=480, foot="try_question"),
+        tabs=(BASICS_WITH_DESCRIPTION, TESTS, PROBES, LEVELS),
+        not_authored={**SYSTEM_FIELDS, **COMPLETION_FIELDS},
+    )
 
     @property
     def type_name(self) -> str:
@@ -295,32 +311,6 @@ class ProbeableSpecHandler(ActivityHandler):
             }
 
         return result
-
-    def get_admin_config(self) -> dict[str, Any]:
-        """Return admin UI configuration for Probeable Spec problems."""
-        return {
-            "hidden_sections": ["mcq_options", "image_config", "buggy_code"],
-            "required_fields": ["title", "function_signature", "reference_solution"],
-            "optional_fields": [
-                "description",
-                "tags",
-                "categories",
-                "segmentation_config",
-                "probe_mode",
-                "max_probes",
-                "refill_seconds",
-                "cooldown_attempts",
-                "cooldown_refill",
-                "probe_first_reminder",
-                "default_probe",
-            ],
-            "type_specific_section": "probeable_spec_config",
-            "supports": {
-                "hints": False,  # No traditional hints - probing is the discovery
-                "segmentation": True,  # Uses comprehension analysis
-                "test_cases": True,  # Uses test cases for code submission
-            },
-        }
 
     # --- Submission Execution ---
 

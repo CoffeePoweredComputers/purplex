@@ -14,6 +14,7 @@
 
 import { test, expect, Page } from '@playwright/test';
 import { apiAs } from '../helpers/api';
+import { authoring, openTab, save, waitForPanel } from '../helpers/authoring';
 import { cleanupCourse, uniqueTitle } from '../helpers/instructor';
 import { navigateAs } from '../helpers/navigation';
 import { codeFeedback } from '../helpers/selectors';
@@ -90,18 +91,14 @@ test('earlier results survive an edited and two deleted tests', async ({ page })
 
     // The author changes the first test and deletes the other two.
     await navigateAs(page, 'admin', `/admin/problems/${problem.slug}/edit`);
-    const rows = page.locator('.test-case');
-    await expect(rows).toHaveCount(3, { timeout: 15000 });
-    await rows.nth(0).locator('.smart-parameters .param-input').fill('50');
-    await rows.nth(0).locator('.output-field-container .param-input').fill('100');
-    await rows.nth(2).locator('.remove-btn').click();
-    await rows.nth(1).locator('.remove-btn').click();
-    const saved = page.waitForResponse(
-      (response) => response.request().method() === 'PUT'
-        && response.url().endsWith(`/api/admin/problems/${problem.slug}/`),
-    );
-    await page.getByRole('button', { name: /save/i }).click();
-    expect((await saved).status()).toBe(200);
+    await waitForPanel(page);
+    await openTab(page, 'tests');
+    await expect(page.locator(authoring.testRow)).toHaveCount(3);
+    await page.getByTestId('test-0-input-0').fill('50');
+    await page.getByTestId('test-0-expected').fill('100');
+    await page.getByTestId('test-2-remove').click();
+    await page.getByTestId('test-1-remove').click();
+    expect((await save(page, 'PUT')).status).toBe(200);
     const stored = await apiAs(page, 'admin', 'GET', `/api/admin/problems/${problem.slug}/`);
     expect(stored.data.test_cases).toEqual([
       { ...plain, id: problem.test_cases[0].id, inputs: [50], expected_output: 100, order: 0 },

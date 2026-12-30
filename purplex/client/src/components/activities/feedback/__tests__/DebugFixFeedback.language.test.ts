@@ -53,7 +53,7 @@ describe('DebugFixFeedback by language', () => {
     expect(wrapper.find('.actual').text()).toBe('null')
   })
 
-  it('keeps Python values as before', () => {
+  it('writes Python values as Python literals', () => {
     const wrapper = mountFeedback(undefined, [{
       isSuccessful: false,
       function_call: 'f([1, 2], "a")',
@@ -61,7 +61,7 @@ describe('DebugFixFeedback by language', () => {
       actual_output: null,
     }])
 
-    expect(wrapper.find('.expected').text()).toBe('[true,false]')
+    expect(wrapper.find('.expected').text()).toBe('[True,False]')
     expect(wrapper.find('.actual').text()).toBe('None')
   })
 
